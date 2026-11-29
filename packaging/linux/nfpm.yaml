@@ -12,7 +12,7 @@ priority: optional
 maintainer: OpenDirectory <opendirectory@users.noreply.github.com>
 vendor: OpenDirectory
 homepage: https://github.com/Lin8x/OpenDirectory
-description: ${PKG_DESCRIPTION}
+description: "${PKG_DESCRIPTION}"
 contents:
   - src: ${BIN_PATH}
     dst: /usr/bin/${BIN_NAME}

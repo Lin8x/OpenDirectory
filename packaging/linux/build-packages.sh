@@ -62,9 +62,12 @@ for c in "${components[@]}"; do
   export PKG_NAME=$pkg BIN_NAME=$bin BIN_PATH=$src PKG_DESCRIPTION=$desc \
     VERSION=$version README="$root/README.md" POSTINSTALL=$post PREREMOVE=$pre
 
-  nfpm package -f "$here/nfpm.yaml" -p deb -t "$out_dir/$pkg-linux-amd64.deb"
-  nfpm package -f "$here/nfpm.yaml" -p rpm -t "$out_dir/$pkg-linux-x86_64.rpm"
-  nfpm package -f "$here/nfpm.yaml" -p archlinux -t "$out_dir/$pkg-linux-x86_64.pkg.tar.zst"
+  # nfpm doesn't expand variables in contents paths, so render the config first.
+  conf="$work/$pkg.nfpm.yaml"
+  python3 -c 'import os, sys; print(os.path.expandvars(open(sys.argv[1]).read()))' "$here/nfpm.yaml" >"$conf"
+  nfpm package -f "$conf" -p deb -t "$out_dir/$pkg-linux-amd64.deb"
+  nfpm package -f "$conf" -p rpm -t "$out_dir/$pkg-linux-x86_64.rpm"
+  nfpm package -f "$conf" -p archlinux -t "$out_dir/$pkg-linux-x86_64.pkg.tar.zst"
 done
 
 ls -l "$out_dir"
