@@ -5,7 +5,9 @@ carries a new version, the workflow builds the Admin Center (Tauri) and the
 agent, server and CLI binaries, then repackages them into every format below and
 attaches them to the GitHub Release. To rebuild only the packages for an
 existing release, run the **Release** workflow by hand (Actions > Release > Run
-workflow) and enter the tag, for example `v0.12.0`, under *repackage*.
+workflow). It repackages the latest release by default; enter a tag such as
+`v0.12.0` under *repackage* for an older one. From a terminal:
+`gh workflow run release.yml -R Lin8x/OpenDirectory`.
 
 ## What each release carries
 

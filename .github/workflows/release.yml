@@ -12,9 +12,9 @@ on:
   workflow_dispatch:
     inputs:
       repackage:
-        description: "Only rebuild the packages, checksums and repositories for this existing release tag (e.g. v0.12.0)"
+        description: "Only rebuild the packages, checksums and repositories of an existing release: latest, or a tag such as v0.12.0. Leave empty for a normal release."
         required: false
-        default: ""
+        default: "latest"
 
 permissions:
   contents: write
@@ -41,6 +41,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPACKAGE: ${{ inputs.repackage }}
         run: |
+          if [ "$REPACKAGE" = latest ]; then
+            REPACKAGE=$(gh release view --repo "${{ github.repository }}" --json tagName -q .tagName)
+          fi
           if [ -n "$REPACKAGE" ]; then
             gh release view "$REPACKAGE" --repo "${{ github.repository }}" >/dev/null
             echo "tag=$REPACKAGE" >> "$GITHUB_OUTPUT"
