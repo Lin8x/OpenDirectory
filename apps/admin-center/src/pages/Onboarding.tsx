@@ -121,7 +121,7 @@ const adConnector = (a: AdForm) => ({
 });
 
 export function SetupWizard() {
-  const { signIn } = useSession();
+  const { signIn, setConnection } = useSession();
   const [step, setStep] = useState(0);
   const [org, setOrg] = useState("");
   const [domain, setDomain] = useState("");
@@ -292,7 +292,9 @@ export function SetupWizard() {
             </div>
           )}
           <div className="mt-7 flex justify-between">
-            <Button variant="ghost" icon={<ArrowLeft className="size-4" />} onClick={() => setStep((s) => s - 1)} disabled={step === 0}>Back</Button>
+            <Button variant="ghost" icon={<ArrowLeft className="size-4" />} disabled={step === 0 && !isDesktop}
+              title={step === 0 ? "Back to choosing where the directory runs" : undefined}
+              onClick={async () => { if (step > 0) setStep((s) => s - 1); else setConnection(await desktop.disconnect()); }}>Back</Button>
             {step < last
               ? <Button variant="primary" onClick={() => setStep((s) => s + 1)} disabled={!canNext}>Continue<ArrowRight className="size-4" /></Button>
               : <Button variant="primary" loading={busy} onClick={finish}>Create domain</Button>}
