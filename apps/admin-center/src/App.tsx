@@ -7,6 +7,7 @@ import { ConnectPage, Frame as CenterFrame, LoginPage, SetupWizard, UnreachableP
 import { MfaRequired } from "./components/Mfa";
 import OperatorConsole from "./pages/Operator";
 import Delegation from "./pages/Delegation";
+import AccessPolicies from "./pages/AccessPolicies";
 import Overview from "./pages/Overview";
 import Users from "./pages/Users";
 import Groups from "./pages/Groups";
@@ -60,6 +61,7 @@ function Gate() {
             <Route path="/groups" element={<Groups />} />
             <Route path="/ous" element={<OrgUnits />} />
             <Route path="/delegation" element={<Delegation />} />
+            <Route path="/iam" element={<AccessPolicies />} />
             <Route path="/endpoints" element={<Endpoints />} />
             <Route path="/mobile" element={<Mobile />} />
             <Route path="/helpdesk" element={<HelpDesk />} />

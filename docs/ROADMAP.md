@@ -81,6 +81,7 @@
 ## Done (unreleased)
 
 - Delegation of Control: users or groups get scoped permissions (view, remote desktop, remote shell, actions, scripts, LAPS, help desk, users, password reset, and service, software, process and container management) over endpoints, OUs (with inheritance) or groups, with optional expiry. Delegated operators get their own console and see nothing outside their scope.
+- Access policies (IAM): JSON policy documents with Effect, Action, Resource (OUs, groups, endpoints, users, tags) and Condition (time, source IP, MFA, tags, OS). Explicit deny wins, and everything else is denied by default. Policies attach to users, groups (including synced AD groups) and roles, optionally scoped. It ships OpenDirectory managed policies, a visual and JSON editor with validation, roles with Switch role, resource tags, a policy simulator and Access Analyzer. Delegations are stored as policies and older ones migrate automatically.
 - Two-factor sign-in (TOTP) with a domain policy to require it, Reset two-factor for admins and `admin reset-mfa` for break-glass.
 - Web console served by the desktop app's built-in server as well as standalone and Docker servers.
 - Remote desktop in the browser: a low-latency stream encoded on the endpoint's GPU (NVENC, AMF, Quick Sync, VAAPI, VideoToolbox, software fallback) with keyboard, mouse and game mode on Windows and Linux; RDP through guacd; VNC with noVNC.

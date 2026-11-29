@@ -107,6 +107,43 @@ This confuses everyone at first, so here's the short rule:
 
 A practical example: the Finance laptops live in the **Workstations** OU, so they get the workstation security settings. The people allowed to sign in to them are the **Finance** group.
 
+## Access policies: who can do what
+
+Domain Admins can do everything. Anyone else who signs in to the Admin Center gets only what **access policies** allow. These work like AWS IAM policies. Find them under **Directory > Access Policies**.
+
+A policy is a short JSON document made of **statements**. Each statement says:
+
+- **Effect**: `Allow` or `Deny`.
+- **Action**: what can be done, such as `endpoint:RemoteDesktop` or `user:ResetPassword`. `endpoint:*` means every endpoint action.
+- **Resource**: what it applies to, as a resource name: `odrn:ou/<id>/*` for an OU and its child OUs, `odrn:group/<id>` for a group's members, `odrn:endpoint/<id>`, `odrn:user/<id>`, `odrn:tag/env=prod` for tagged objects, or `*` for everything.
+- **Condition** (optional): when it applies, for example only with two-factor sign-in (`od:MultiFactorAuthPresent`), only from the office network (`od:SourceIp`), only until a date (`od:CurrentTime`), or only on Windows (`od:ResourceOs`).
+
+```json
+{
+  "Version": "2026-11-28",
+  "Statement": [
+    { "Effect": "Allow", "Action": ["endpoint:View", "endpoint:RemoteDesktop"], "Resource": "odrn:ou/<Sales OU id>/*" },
+    { "Effect": "Deny", "Action": "endpoint:RemoteShell", "Resource": "odrn:tag/env=prod" }
+  ]
+}
+```
+
+Three rules decide every request:
+
+1. Everything is **denied by default**.
+2. A matching **Allow** grants access.
+3. A matching **Deny** always wins, even over an Allow in another policy.
+
+You don't have to type JSON. The **visual editor** has checkboxes for actions, pickers for OUs, groups, endpoints and tags, and ready-made conditions. The **JSON** tab shows the same policy as text, and both tabs check the policy as you type.
+
+**Attach** a policy to a user, a security group (including groups synced from Active Directory) or a role. When you attach one, you can **limit it** to an OU, group, endpoint or tag. That way one built-in policy such as **HelpdeskAccess** can serve every office. OpenDirectory includes managed policies for common jobs: ReadOnlyAccess, HelpdeskAccess, EndpointOperatorAccess, RemoteDesktopUsers, LapsPasswordReaders, a RequireMfaForRemoteAccess guardrail and more.
+
+**Roles** are permissions that people switch to for a limited time ("just-in-time" admin). Say who may use a role, how long a session lasts, and whether it needs two-factor sign-in. An operator picks **Switch role** in their console, and only the role's policies apply until they switch back or time runs out.
+
+Before you change anything, use the **Policy Simulator** to see what someone can do, and why: it names the statement that allowed or denied each action. **Access Analyzer** flags risky or broken policies, such as full access with no limit or a policy that points at a deleted OU. It also answers "who can get into this computer?". Every change to policies, attachments, roles and tags is in the Audit Log.
+
+The **Delegation of Control** wizard still works. Each delegation is saved as a policy attached to its user or group, and delegations made before policies existed were converted automatically.
+
 ## Using an existing Active Directory domain
 
 If you already run Active Directory, you don't have to recreate it. There are two ways to bring it in:
@@ -133,7 +170,7 @@ Active Directory doesn't hand out password hashes over LDAP, so a migration capt
 
 When you're ready, click **Complete migration** and **Cut over**. One last sync runs, then the synced users, groups, OUs and computers become ordinary OpenDirectory objects, sign-ins stop going to the domain controllers, and the connection is removed. Anyone who never signed in needs a password reset afterwards; you can disable those accounts at cutover instead. Active Directory itself isn't touched, so decommission it on your own schedule.
 
-You can create local users, groups and OUs alongside the synced ones, link GPOs to synced OUs, and use synced groups in GPOs. To give someone limited rights, delegate to an AD group on the **Delegation of Control** page: its members sign in with their domain password and see only what you delegated.
+You can create local users, groups and OUs alongside the synced ones, link GPOs to synced OUs, and use synced groups in GPOs. To give someone limited rights, delegate to an AD group on the **Delegation of Control** page, or attach an access policy to the AD group: its members sign in with their domain password and see only what you allowed. Policies live on this server and are never written back to Active Directory, and members of the AD admin group are Domain Admins here.
 
 The **Browse** button on the connection reads the domain live from the domain controller, like Active Directory Users and Computers, without storing anything.
 

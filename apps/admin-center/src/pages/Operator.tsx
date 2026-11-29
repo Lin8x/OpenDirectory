@@ -10,7 +10,7 @@ import { post } from "../lib/api";
 import { useCan, useLearnMode, useSession } from "../lib/session";
 import type { Endpoint, User } from "../lib/types";
 import { ago, osLabel } from "../lib/format";
-import { Avatar, Badge, Button, Card, Dialog, EmptyState, ErrorNote, Field, Input, Loading, OsIcon, PageHeader, StatusDot, Switch, cx, useToast } from "../components/ui";
+import { Avatar, Badge, Button, Card, Dialog, EmptyState, ErrorNote, Field, Input, Loading, OsIcon, PageHeader, Select, StatusDot, Switch, cx, useToast } from "../components/ui";
 import { RemoteViewer } from "../components/RemoteViewer";
 import { RemoteShell } from "../components/RemoteShell";
 import { ManageTab } from "../components/manage/Manage";
@@ -58,19 +58,45 @@ function OperatorShell({ children }: { children: ReactNode }) {
             </NavLink>
           ))}
         </nav>
+        <RoleSwitcher />
         <div className="space-y-1 border-t border-[var(--hairline)] px-2.5 py-2">
           <button onClick={() => setTheme(dark ? "light" : "dark")} className="flex h-[28px] w-full items-center gap-2 rounded-md px-2 text-[13px] text-ink hover:bg-fill">{dark ? <Sun className="size-4" /> : <Moon className="size-4" />}{dark ? "Light theme" : "Dark theme"}</button>
           <div className="flex items-center gap-2.5 px-2 py-1.5">
             <Avatar name={me?.user.display_name || me?.user.username || "?"} className="size-7" />
             <div className="min-w-0 flex-1 leading-tight">
               <div className="truncate text-[13px] font-semibold">{me?.user.display_name || me?.user.username}</div>
-              <div className="truncate text-[11px] text-ink-3">Delegated operator</div>
+              <div className="truncate text-[11px] text-ink-3">{me?.assumed_role ? `Role: ${me.assumed_role.name}` : "Delegated operator"}</div>
             </div>
             <button title="Sign out" className="rounded-md p-1 text-ink-3 hover:bg-fill hover:text-ink" onClick={() => void signOut()}><LogOut className="size-4" /></button>
           </div>
         </div>
       </aside>
       <main className="min-w-0 flex-1 overflow-y-auto"><div className="mx-auto max-w-[1280px] px-9 py-8">{children}</div></main>
+    </div>
+  );
+}
+
+/** "Switch role": use a role's permissions for a limited time. */
+function RoleSwitcher() {
+  const { me, refresh } = useSession();
+  const toast = useToast();
+  const roles = me?.assumable_roles ?? [];
+  if (!roles.length) return null;
+  const active = me?.assumed_role;
+  const go = async (id: string | null) => {
+    try {
+      if (id) await post(`/iam/roles/${id}/assume`); else await post("/iam/roles/release");
+      toast("good", id ? "Switched role" : "Back to your own permissions");
+      await refresh();
+    } catch (e) { toast("bad", (e as Error).message); }
+  };
+  return (
+    <div className="border-t border-[var(--hairline)] px-4 py-2.5">
+      <div className="mb-1 text-[11px] text-ink-3">{active ? `In role ${active.name} until ${new Date(active.expires_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Switch role"}</div>
+      <Select value={active?.id ?? ""} onChange={(e) => void go(e.target.value || null)}>
+        <option value="">My own permissions</option>
+        {roles.map((r) => <option key={r.id} value={r.id}>{r.name}{r.require_mfa ? " (2FA)" : ""}</option>)}
+      </Select>
     </div>
   );
 }
@@ -203,11 +229,13 @@ function Account() {
     <div className="space-y-5">
       <PageHeader title="My account" subtitle={`Signed in as ${me?.user.username}`} />
       <MfaCard />
-      <Card title="What's delegated to you" subtitle="Ask a Domain Admin if you need more, or less.">
+      <Card title={me?.assumed_role ? `Policies of role ${me.assumed_role.name}` : "Access policies that apply to you"} subtitle="Ask a Domain Admin if you need more, or less. An explicit deny always wins.">
         <div className="space-y-2">
           {me?.delegations.map((d) => (
             <div key={d.id} className="flex flex-wrap items-center gap-2 text-sm">
               <b>{d.name}</b>
+              {d.deny && <Badge tone="warn">Has deny rules</Badge>}
+              {d.via && <span className="text-xs text-ink-3">via {d.via}</span>}
               {d.permissions.map((p) => <Badge key={p}>{PERMISSION_LABELS[p] ?? p}</Badge>)}
               {d.expires_at && <span className="text-xs text-ink-3">until {new Date(d.expires_at).toLocaleString()}</span>}
             </div>

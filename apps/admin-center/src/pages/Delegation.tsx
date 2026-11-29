@@ -1,6 +1,7 @@
 // Delegation of Control: give a user or group scoped permissions over some
 // endpoints, OUs or groups, optionally until a set time (temporary admin).
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { Clock, Plus, ShieldHalf, Trash2, X } from "lucide-react";
 import { useQuery } from "../lib/hooks";
 import { del, post, put } from "../lib/api";
@@ -63,6 +64,7 @@ export default function DelegationPage() {
     <div className="space-y-5">
       <PageHeader title="Delegation of Control" subtitle="Let people who aren't Domain Admins manage only the devices and accounts you choose. They see nothing else."
         actions={<Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setEdit("new")}>Delegate control</Button>} />
+      <Callout>Each delegation is saved as an access policy attached to its user or group, so you can also see, test and fine-tune it in <Link className="text-accent" to="/iam">Access Policies</Link>, which adds deny rules, conditions, roles and tags.</Callout>
       <Callout>Delegated operators sign in to this console (in the desktop app or the web console) with their own account. Endpoints, users and groups outside their scope are hidden from them everywhere. Require two-factor sign-in for them in <b>Settings</b>.</Callout>
       {(list.data ?? []).length === 0 ? (
         <EmptyState icon={<ShieldHalf className="size-6" />} title="Nothing delegated yet" body="For example, give a family member remote desktop to the gaming PC, or a technician help desk rights over one office's OU for a week." action={<Button variant="primary" onClick={() => setEdit("new")}>Delegate control</Button>} />

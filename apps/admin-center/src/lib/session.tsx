@@ -15,7 +15,11 @@ export interface Me {
   /** False for delegated operators, who get the operator console. */
   domain_admin: boolean;
   permissions: Permission[];
-  delegations: { id: string; name: string; permissions: Permission[]; expires_at: string | null }[];
+  /** Access policies in force (delegations are policies too). */
+  delegations: { id: string; name: string; permissions: Permission[]; expires_at: string | null; via?: string; managed?: boolean; deny?: boolean }[];
+  /** Roles this account can switch to, and the one in use. */
+  assumable_roles?: { id: string; name: string; description: string; max_session_minutes: number; require_mfa: boolean }[];
+  assumed_role?: { id: string; name: string; expires_at: string } | null;
   mfa_enabled: boolean;
   mfa_enrollment_required: boolean;
 }

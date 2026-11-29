@@ -113,6 +113,7 @@ Windows Home can't join an AD domain and ignores Group Policy, and the Pro featu
 - Enrollment tokens are single- or limited-use and expire after 7 days by default.
 - Every change is written to the audit log with the acting admin.
 - The last Domain Admin can't be deleted, disabled or demoted.
+- Delegated access is IAM-style (`crates/od-server/src/iam.rs`, API in `api/iam.rs`). Policy documents are evaluated on every request through `rbac::Access`. An explicit Deny wins, and anything without an Allow is denied. Out-of-scope objects return 404. Resources are ODRNs (`odrn:ou/<id>/*`, `odrn:tag/k=v`, ...), and each object's ODRN set covers its own name, its OU chain, the groups it belongs to and its tags. Policies, attachments, roles, role sessions and tags live in the `meta` table (`iam_*` keys), so replicas and backups carry them. They are never written to a synced Active Directory. Delegation of Control entries are customer-managed policies with a `delegation` origin, and the legacy `delegations` key is migrated once (the original is kept in `delegations_migrated`). Domain Admins bypass policies, like the AWS root user, and are never inside a delegated scope.
 - The server key that seals user passwords lives in the data directory; protect and back up that directory like an AD database (NTDS.dit).
 
 ## Known limitations
