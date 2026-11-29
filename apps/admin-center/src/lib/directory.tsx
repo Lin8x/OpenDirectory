@@ -49,7 +49,7 @@ export function SyncedBadge({ id }: { id: string | null | undefined }) {
   if (!l) return null;
   return (
     <span title={`${l.mode === "live" ? "Managed in" : "Synced from"} ${l.source_name}\n${l.dn}`}>
-      <Badge tone={l.mode === "live" ? "accent" : "neutral"}>{l.mode === "live" ? "AD · read-only" : "From AD"}</Badge>
+      <Badge tone={l.mode === "live" ? "accent" : "neutral"}>{l.mode === "live" ? "Read-only" : "Synced"}</Badge>
     </span>
   );
 }
@@ -58,15 +58,15 @@ export function SyncedBadge({ id }: { id: string | null | undefined }) {
 export function SyncedNote({ id }: { id: string | null | undefined }) {
   const l = useLink(id);
   if (!l) return null;
-  const pw = l.kind === "user" ? " They sign in with their domain password, which is checked against the domain controller." : "";
+  const pw = l.kind === "user" ? " They sign in with the password they have on the source directory, which is checked against it." : "";
   return (
     <div className="mb-4">
       <Callout tone="info" title={l.mode === "live" ? `Managed in ${l.source_name}` : `Synced from ${l.source_name}`}>
         <span className="selectable font-mono text-[11.5px] text-ink-3">{l.dn}</span>
         <div className="mt-1">
           {l.mode === "live"
-            ? "This domain is connected read-only, with Active Directory as the authoritative source, so make changes in Active Directory. They show up here at the next sync."
-            : "Active Directory values replace edits made here at the next sync."}
+            ? `This server reads it from ${l.source_name}, which is authoritative, so make changes there. They show up here within a few minutes.`
+            : "Values from the source directory replace edits made here at the next sync."}
           {pw}
         </div>
       </Callout>

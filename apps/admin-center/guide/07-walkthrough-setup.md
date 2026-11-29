@@ -23,11 +23,14 @@ This walkthrough takes you from nothing to a working directory, in about ten min
 
 The installers aren't code-signed yet, so your computer may warn you the first time. On Windows, click **More info** then **Run anyway**. On macOS, right-click the app, choose **Open**, then **Open** again.
 
-## Step 2: Choose "Host the directory on this computer"
+## Step 2: Choose "Host a new directory on this computer"
 
-The first screen asks how you want to run OpenDirectory. Click **Host the directory on this computer**. This starts the Management Server inside the app.
+The first screen asks how you want to run OpenDirectory. Click **Host a new directory on this computer**. This starts the Management Server inside the app.
 
-(The other option, **Connect to an existing server**, is for when a Management Server already runs on another machine. You'd use it to manage that server from your own laptop.)
+The other options:
+
+- **Manage an existing OpenDirectory server** turns the app into a console for a server that already runs on another machine, for example to manage it from your own laptop. Nothing runs on this computer.
+- **Read-only server** and **Synchronize with Active Directory** host a server here that gets its users from another directory. See "Already have a directory?" below.
 
 ## Step 3: Name your organization
 
@@ -37,13 +40,17 @@ The first screen asks how you want to run OpenDirectory. Click **Host the direct
 2. Check the **Domain name** it suggests. You can keep the suggestion (it ends in `.local`, which is fine for private networks) or type your own, such as `corp.yourcompany.com` if you own `yourcompany.com`. Chapter 2 explains what the domain is.
 3. Click **Continue**.
 
-### Already have Active Directory?
+### Already have a directory?
 
-At the top of this step, choose **Use an existing Active Directory domain** instead of **Start a new directory**. The wizard adds an **Active Directory** step where you:
+On the start screen, or at the top of this step, you can pick something other than a new directory:
+
+- **Synchronize with Active Directory** copies your existing AD domain in.
+- **Read-only server** reads the directory of another OpenDirectory server, without being a replica. Chapter 2 explains when to use it.
+
+For Active Directory, the wizard adds an **Active Directory** step where you:
 
 1. Enter a **domain controller** (for example `ldaps://dc01.corp.contoso.com`), a read-only **service account** and its password. The **base DN** is detected for you.
-2. Pick a **mode**. **Directory synchronization** copies the domain in and lets you edit it here too. **Read-only** keeps Active Directory authoritative: you manage users, groups and OUs in AD as usual, and OpenDirectory only reads them.
-3. Click **Test connection**. It shows how many users, groups, computers and OUs it found, and fills in the domain name.
+2. Click **Test connection**. It shows how many users, groups, computers and OUs it found, and fills in the domain name.
 
 Everything after that is the same. When setup finishes, the first sync runs and your OU tree appears under an OU named for your domain. Chapter 2 has the details.
 
@@ -130,6 +137,6 @@ Then, from that machine or any other, run the setup wizard in the terminal:
 od init --server https://<server-address>:8443 --fingerprint <sha256>
 ```
 
-Or use the Docker image ([docs/DOCKER.md](../../../docs/DOCKER.md)), which also serves the Admin Center in a web browser. In the desktop Admin Center, choose **Connect to an existing server** and enter the server address and fingerprint shown when the server starts.
+Or use the Docker image ([docs/DOCKER.md](../../../docs/DOCKER.md)), which also serves the Admin Center in a web browser. In the desktop Admin Center, choose **Manage an existing OpenDirectory server** and enter the server address and fingerprint shown when the server starts.
 
 </details>

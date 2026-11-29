@@ -57,7 +57,7 @@ Tauri is a framework for building desktop apps. The screens are built like a web
 It was chosen over Electron (what Slack, VS Code and Teams use) because:
 
 - **Size.** Electron ships a full copy of Chrome with every app (100+ MB). Tauri uses the web view that's already on the OS, so the installer is a few megabytes.
-- **Rust behind the UI.** The Admin Center can run the Management Server *inside itself*, because the server is a Rust library and so is the app's backend. That's what makes "Host the directory on this computer" work with no separate install.
+- **Rust behind the UI.** The Admin Center can run the Management Server *inside itself*, because the server is a Rust library and so is the app's backend. That's what makes "Host a new directory on this computer" work with no separate install.
 - **Security.** The UI can only call the specific Rust functions the app exposes. It has no network access of its own.
 - **Built-in signed updates** through the Tauri updater plugin.
 

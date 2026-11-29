@@ -59,9 +59,13 @@ pub struct SetupRequest {
     baseline: Option<od_core::baselines::Baseline>,
     #[serde(default)]
     modifiers: od_core::baselines::Modifiers,
-    /// Use an existing Active Directory domain: an `active_directory` connector.
+    /// Use an existing directory (Active Directory, or another OpenDirectory
+    /// server's LDAP service read-only): an `active_directory` connector.
     #[serde(default)]
     directory: Option<super::integrations::Connector>,
+    /// What to call that connection, e.g. "OpenDirectory server (corp.example.com)".
+    #[serde(default)]
+    directory_name: String,
 }
 fn yes() -> bool {
     true
@@ -105,7 +109,7 @@ pub async fn setup(State(s): State<AppState>, Json(req): Json<SetupRequest>) -> 
     let display = required("Display name", &req.admin_display_name)?;
     if let Some(c) = &req.directory {
         if !matches!(c, super::integrations::Connector::ActiveDirectory { .. }) {
-            return Err(ApiError::bad_request("Only an Active Directory domain can be used at setup"));
+            return Err(ApiError::bad_request("Only an LDAP directory connection can be used at setup"));
         }
         super::integrations::validate(c)?;
     }
@@ -159,7 +163,9 @@ pub async fn setup(State(s): State<AppState>, Json(req): Json<SetupRequest>) -> 
     if let Some(c) = req.directory {
         let mut x = super::integrations::Stored {
             id: Uuid::new_v4(),
-            name: format!("Active Directory ({domain})"),
+            name: Some(req.directory_name.trim().to_string())
+                .filter(|n| !n.is_empty())
+                .unwrap_or_else(|| format!("Active Directory ({domain})")),
             connector: c,
             enabled: true,
             created_at: now,

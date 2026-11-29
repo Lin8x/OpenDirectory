@@ -120,17 +120,22 @@ What comes across:
 
 **Passwords** can't be read out of Active Directory, so OpenDirectory asks the domain controller instead. When a synced user signs in, their password is checked against AD. If it's right, it's also saved here, so managed computers can create their sign-in account with it. If no domain controller can be reached, the saved password still works. People change their password in AD as usual (Ctrl+Alt+Delete on a domain computer).
 
-There are two modes:
+Synced users, groups and OUs stay editable here, but Active Directory's values win at each sync (every hour by default). Endpoints, GPOs, scripts, remote tools and delegation work as usual.
 
-| | Directory synchronization | Read-only |
-| --- | --- | --- |
-| Who's in charge of users, groups and OUs | Both. AD values replace edits here at each sync | Active Directory only. Synced objects are read-only here |
-| How often it refreshes | Every hour by default | Every 5 minutes |
-| Endpoints, GPOs, scripts, remote tools, delegation | Work as usual | Work as usual |
-
-Either way you can create local users, groups and OUs alongside the synced ones, link GPOs to synced OUs, and use synced groups in GPOs. To give someone limited rights, delegate to an AD group on the **Delegation of Control** page: its members sign in with their domain password and see only what you delegated.
+You can create local users, groups and OUs alongside the synced ones, link GPOs to synced OUs, and use synced groups in GPOs. To give someone limited rights, delegate to an AD group on the **Delegation of Control** page: its members sign in with their domain password and see only what you delegated.
 
 The **Browse** button on the connection reads the domain live from the domain controller, like Active Directory Users and Computers, without storing anything.
+
+## Read-only server: reading another OpenDirectory server
+
+A **read-only server** is a second OpenDirectory server that reads its users, groups and OUs from another OpenDirectory server, without being a replica. Use it for a branch office or a separate team that should share the main directory but run its own endpoints, GPOs, scripts and remote tools.
+
+- On the main server, turn on the **LDAP server** in **Network Services** and create a user for the connection.
+- On the new computer, choose **Read-only server** on the start screen and enter the main server's LDAP address and that user.
+- Users, groups and OUs from the main server are read-only here and refresh every 5 minutes. Make changes on the main server.
+- Sign-ins are checked against the main server, and the password is remembered here so it still works if the main server can't be reached.
+
+It differs from a **replica** (Replication & Failover): a replica is a full copy of the main server that can take over if it fails, and it manages the same endpoints. A read-only server only borrows the directory; everything else on it is its own.
 
 ---
 

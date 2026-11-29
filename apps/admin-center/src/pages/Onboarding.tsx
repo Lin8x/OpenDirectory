@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, BookLock, Building2, Check, KeyRound, Laptop, ListChecks, Network, Server, RefreshCw, ShieldCheck, SlidersHorizontal, Sparkles, WifiOff } from "lucide-react";
+import { ArrowLeft, ArrowRight, Building2, Library, Check, KeyRound, Laptop, ListChecks, Network, Server, RefreshCw, ShieldCheck, SlidersHorizontal, Sparkles, WifiOff } from "lucide-react";
 import { BaselineStep, ModifiersStep, ReviewStep, useBaselineCatalog, type BaselineId, type Modifiers } from "../components/Baselines";
 import { ApiError, desktop, isDesktop, post } from "../lib/api";
 import { useSession } from "../lib/session";
@@ -30,7 +30,7 @@ export function ConnectPage() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  const host = async (source: "new" | "ad-sync" | "ad-live") => {
+  const host = async (source: "new" | "ad" | "od") => {
     setBusy(true); setErr(null);
     sessionStorage.setItem(SETUP_SOURCE_KEY, source);
     try { setConnection(await desktop.hostLocally(8443)); } catch (e) { setErr(String(e)); } finally { setBusy(false); }
@@ -44,7 +44,7 @@ export function ConnectPage() {
     return (
       <Frame>
         <div className="rounded-2xl border border-line bg-panel p-7 shadow-xl">
-          <h1 className="text-xl font-semibold">Connect to a Management Server</h1>
+          <h1 className="text-xl font-semibold">Manage an existing OpenDirectory server</h1>
           <p className="mt-1 text-sm text-ink-2">Find both values in the Admin Center on the server, under Server &amp; connection.</p>
           <div className="mt-5 space-y-4">
             <Field label="Server address" hint="For example https://10.0.0.4:8443 or https://dc01.corp.example.com:8443"><Input value={url} onChange={(e) => setUrl(e.target.value)} autoFocus /></Field>
@@ -69,12 +69,12 @@ export function ConnectPage() {
       <div className="mt-8 grid gap-4 sm:grid-cols-2">
         <Choice icon={<Server className="size-5" />} title="Host a new directory on this computer" onClick={() => host("new")} busy={busy}
           body="This computer becomes your Management Server with its own directory. Endpoints on your network connect to it." badge="Recommended" />
-        <Choice icon={<Network className="size-5" />} title="Connect to an existing server" onClick={() => setMode("remote")}
-          body="Manage an OpenDirectory Management Server running on another computer, for example from your own workstation." />
-        <Choice icon={<RefreshCw className="size-5" />} title="Synchronize with Active Directory" onClick={() => host("ad-sync")} busy={busy}
-          body="Directory synchronization: users, groups, computers and OUs are copied in from your domain controllers every hour, and you can also edit them here." />
-        <Choice icon={<BookLock className="size-5" />} title="Read-only Active Directory" onClick={() => host("ad-live")} busy={busy}
-          body="Active Directory stays authoritative. OpenDirectory reads it, checks sign-ins against your domain controllers (pass-through authentication) and manages endpoints, GPOs and remote tools around it." />
+        <Choice icon={<Network className="size-5" />} title="Manage an existing OpenDirectory server" onClick={() => setMode("remote")}
+          body="Use this app as a console for an OpenDirectory server that already runs on another computer, for example from your own workstation. Nothing runs or is stored on this computer." />
+        <Choice icon={<Library className="size-5" />} title="Read-only server" onClick={() => host("od")} busy={busy}
+          body="Not a replica. This computer reads users, groups and OUs from another OpenDirectory server and checks sign-ins against it, while managing its own endpoints, GPOs and remote tools. Good for a branch office or a separate team." />
+        <Choice icon={<RefreshCw className="size-5" />} title="Synchronize with Active Directory" onClick={() => host("ad")} busy={busy}
+          body="Directory synchronization: users, groups, computers and OUs are copied in from your domain controllers every hour, and users sign in with their domain password." />
       </div>
       {err && <div className="mt-4"><Callout tone="warn">{err}</Callout></div>}
     </Frame>
@@ -118,6 +118,7 @@ export function UnreachablePage() {
 const SETUP_SOURCE_KEY = "od.setup.source";
 const NEW_STEPS = ["Organization", "Domain Admin", "Baseline", "Customize", "Review"];
 const AD_STEPS = ["Organization", "Active Directory", "Domain Admin", "Baseline", "Customize", "Review"];
+const OD_STEPS = ["Organization", "Source server", "Domain Admin", "Baseline", "Customize", "Review"];
 
 interface Probe { ok: boolean; message: string; domain: string; base_dn: string; dc_host: string; users: number; groups: number; computers: number; ous: number }
 interface AdForm { url: string; bind_dn: string; password: string; base_dn: string; starttls: boolean; skip_tls_verify: boolean; mode: "sync" | "live"; admin_group: string }
@@ -145,11 +146,13 @@ export function SetupWizard() {
   const [err, setErr] = useState<string | null>(null);
   const [join, setJoin] = useState(false);
   const started = sessionStorage.getItem(SETUP_SOURCE_KEY) ?? "new";
-  const [source, setSource] = useState<"new" | "ad">(started.startsWith("ad") ? "ad" : "new");
-  const [ad, setAd] = useState<AdForm>({ ...AD_BLANK, mode: started === "ad-live" ? "live" : "sync" });
+  const [source, setSource] = useState<"new" | "ad" | "od">(started === "ad" ? "ad" : started === "od" ? "od" : "new");
+  const ext = source !== "new";
+  const [ad, setAd] = useState<AdForm>({ ...AD_BLANK, mode: started === "od" ? "live" : "sync" });
   const [probe, setProbe] = useState<Probe | null>(null);
   const [testing, setTesting] = useState(false);
-  const STEPS = source === "ad" ? AD_STEPS : NEW_STEPS;
+  const STEPS = source === "ad" ? AD_STEPS : source === "od" ? OD_STEPS : NEW_STEPS;
+  const pickSource = (v: "new" | "ad" | "od") => { setSource(v); setStep(0); setProbe(null); setAd((a) => ({ ...a, mode: v === "od" ? "live" : "sync" })); };
   const at = (name: string) => STEPS[step] === name;
   const setAdField = <K extends keyof AdForm>(k: K, v: AdForm[K]) => { setAd((a) => ({ ...a, [k]: v })); if (k !== "mode" && k !== "admin_group") setProbe(null); };
   const testAd = async () => {
@@ -172,8 +175,9 @@ export function SetupWizard() {
   const domainOk = /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$/i.test(domain.trim());
   const userOk = /^[a-z][a-z0-9._-]{0,19}$/i.test(username.trim());
   const canNext = ({
-    "Organization": !!org.trim() && (source === "ad" || domainOk),
+    "Organization": !!org.trim() && (ext || domainOk),
     "Active Directory": !!probe?.ok && domainOk,
+    "Source server": !!probe?.ok && domainOk,
     "Domain Admin": !!name.trim() && userOk && pw.length >= 8 && pw === pw2,
     "Baseline": !!catalog,
   } as Record<string, boolean>)[STEPS[step]] ?? true;
@@ -182,7 +186,7 @@ export function SetupWizard() {
   const finish = async () => {
     setBusy(true); setErr(null);
     try {
-      const r = await post<{ token: string }>("/setup", { organization: org, domain, admin_username: username, admin_display_name: name, admin_password: pw, baseline, modifiers: mods, ...(source === "ad" ? { directory: adConnector(ad) } : {}) });
+      const r = await post<{ token: string }>("/setup", { organization: org, domain, admin_username: username, admin_display_name: name, admin_password: pw, baseline, modifiers: mods, ...(ext ? { directory: adConnector(ad), directory_name: source === "od" ? `OpenDirectory server (${domain})` : `Active Directory (${domain})` } : {}) });
       if (isDesktop && launch) await setAutostart(true).catch(() => {});
       await signIn(r.token);
     } catch (e) { setErr((e as ApiError).message); setBusy(false); }
@@ -208,10 +212,11 @@ export function SetupWizard() {
         <div className="p-7">
           {at("Organization") && (
             <div className="space-y-4">
-              <Header icon={<Building2 className="size-5" />} title="Name your organization" body={source === "ad" ? "OpenDirectory reads your existing domain and manages endpoints, Group Policy and remote tools around it." : "The domain is the name of your directory, like an Active Directory domain. Use a name you own or one ending in .local."} />
-              <div className="grid gap-2 sm:grid-cols-2">
-                <SourceChoice active={source === "new"} onClick={() => { setSource("new"); setStep(0); }} icon={<Sparkles className="size-4" />} title="Start a new directory" body="OpenDirectory is your directory. Create users, groups and OUs here." />
-                <SourceChoice active={source === "ad"} onClick={() => { setSource("ad"); setStep(0); }} icon={<Network className="size-4" />} title="Use an existing Active Directory domain" body="Connect to your domain controllers and sync users, groups, computers and OUs." />
+              <Header icon={<Building2 className="size-5" />} title="Name your organization" body={ext ? "OpenDirectory reads your existing directory and manages endpoints, Group Policy and remote tools around it." : "The domain is the name of your directory, like an Active Directory domain. Use a name you own or one ending in .local."} />
+              <div className="grid gap-2 sm:grid-cols-3">
+                <SourceChoice active={source === "new"} onClick={() => pickSource("new")} icon={<Sparkles className="size-4" />} title="Start a new directory" body="OpenDirectory is your directory. Create users, groups and OUs here." />
+                <SourceChoice active={source === "ad"} onClick={() => pickSource("ad")} icon={<Network className="size-4" />} title="Synchronize with Active Directory" body="Copy users, groups, computers and OUs in from your domain controllers." />
+                <SourceChoice active={source === "od"} onClick={() => pickSource("od")} icon={<Library className="size-4" />} title="Read-only server" body="Read the directory from another OpenDirectory server. Not a replica." />
               </div>
               <Field label="Organization name"><Input value={org} autoFocus placeholder="Contoso Ltd" onChange={(e) => { setOrg(e.target.value); if (source === "new" && (!domain || domain === suggestDomain(org))) setDomain(suggestDomain(e.target.value)); }} /></Field>
               {source === "new" && (
@@ -221,27 +226,22 @@ export function SetupWizard() {
               )}
             </div>
           )}
-          {at("Active Directory") && (
+          {(at("Active Directory") || at("Source server")) && (
             <div className="space-y-4">
-              <Header icon={<Network className="size-5" />} title="Connect to your domain" body="Use a read-only service account. A normal Domain User is enough; OpenDirectory never writes to Active Directory." />
+              {source === "ad"
+                ? <Header icon={<Network className="size-5" />} title="Connect to your domain" body="Use a read-only service account. A normal Domain User is enough; OpenDirectory never writes to Active Directory." />
+                : <Header icon={<Library className="size-5" />} title="Connect to the source OpenDirectory server" body="On that server, turn on the LDAP server in Network Services and create a user for this connection. This server only reads: users, groups and OUs from the source are read-only here and refresh every 5 minutes." />}
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Domain controller" hint="ldaps:// on port 636 is recommended"><Input value={ad.url} autoFocus placeholder="ldaps://dc01.corp.contoso.com" onChange={(e) => setAdField("url", e.target.value)} /></Field>
+                <Field label={source === "ad" ? "Domain controller" : "Source server's LDAP address"} hint="ldaps:// on port 636 is recommended"><Input value={ad.url} autoFocus placeholder={source === "ad" ? "ldaps://dc01.corp.contoso.com" : "ldaps://od01.corp.contoso.com:636"} onChange={(e) => setAdField("url", e.target.value)} /></Field>
                 <Field label="Base DN" hint="Leave empty to detect it"><Input value={ad.base_dn} placeholder="DC=corp,DC=contoso,DC=com" onChange={(e) => setAdField("base_dn", e.target.value)} /></Field>
-                <Field label="Service account"><Input value={ad.bind_dn} placeholder="svc-opendirectory@corp.contoso.com" onChange={(e) => setAdField("bind_dn", e.target.value)} /></Field>
+                <Field label="Service account"><Input value={ad.bind_dn} placeholder={source === "ad" ? "svc-opendirectory@corp.contoso.com" : "svc-branch@corp.contoso.com"} onChange={(e) => setAdField("bind_dn", e.target.value)} /></Field>
                 <Field label="Password"><Input type="password" value={ad.password} onChange={(e) => setAdField("password", e.target.value)} /></Field>
               </div>
               <div className="flex flex-wrap gap-x-6 gap-y-2">
                 <Switch checked={ad.starttls} onChange={(v) => setAdField("starttls", v)} label="Use StartTLS on port 389" />
-                <Switch checked={ad.skip_tls_verify} onChange={(v) => setAdField("skip_tls_verify", v)} label="Accept a self-signed certificate (lab only)" />
+                <Switch checked={ad.skip_tls_verify} onChange={(v) => setAdField("skip_tls_verify", v)} label={source === "ad" ? "Accept a self-signed certificate (lab only)" : "Accept the server's self-signed certificate"} />
               </div>
-              <div>
-                <div className="mb-1.5 text-[13px] font-medium">Mode</div>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <SourceChoice active={ad.mode === "sync"} onClick={() => setAdField("mode", "sync")} title="Directory synchronization" body="Copy the domain in every hour. You can also edit users, groups and OUs here." />
-                  <SourceChoice active={ad.mode === "live"} onClick={() => setAdField("mode", "live")} title="Read-only" body="Active Directory stays authoritative. Synced objects are read-only here and refresh every 5 minutes. Endpoints, GPOs and remote tools work as usual." />
-                </div>
-              </div>
-              <Field label="Domain Admins group" hint="Members of this AD group can sign in to the Admin Center as Domain Admins. Leave empty to turn this off.">
+              <Field label="Domain Admins group" hint={`Members of this ${source === "ad" ? "AD" : "source"} group can sign in to the Admin Center here as Domain Admins. Leave empty to turn this off.`}>
                 <Input value={ad.admin_group} onChange={(e) => setAdField("admin_group", e.target.value)} />
               </Field>
               <div className="flex items-center gap-3">
@@ -258,7 +258,7 @@ export function SetupWizard() {
           )}
           {at("Domain Admin") && (
             <div className="space-y-4">
-              <Header icon={<KeyRound className="size-5" />} title="Create the first Domain Admin" body={source === "ad" ? "A local break-glass account with full control. It works even when no domain controller can be reached. Use a name that isn't in Active Directory." : "This account signs in to the Admin Center and has full control. You can add more admins later."} />
+              <Header icon={<KeyRound className="size-5" />} title="Create the first Domain Admin" body={ext ? `A local break-glass account with full control. It works even when the ${source === "ad" ? "domain controllers" : "source server"} can't be reached. Use a name that isn't in the source directory.` : "This account signs in to the Admin Center and has full control. You can add more admins later."} />
               <Field label="Full name"><Input value={name} autoFocus placeholder="Dana Scott" onChange={(e) => { setName(e.target.value); if (!userTouched) setUsername((e.target.value.trim().split(/\s+/)[0] ?? "").toLowerCase().replace(/[^a-z0-9._-]/g, "")); }} /></Field>
               <Field label="Username" hint={username && !userOk ? "1 to 20 characters: letters, numbers, dot, dash or underscore, starting with a letter" : `Signs in as ${domain.split(".")[0]?.toUpperCase() || "DOMAIN"}\\${username || "username"}`}>
                 <Input value={username} onChange={(e) => { setUserTouched(true); setUsername(e.target.value.toLowerCase()); }} />
@@ -284,9 +284,9 @@ export function SetupWizard() {
           {at("Review") && (
             <div className="space-y-4">
               <Header icon={<ListChecks className="size-5" />} title="Review" body="This is exactly what will be created. Nothing changes on any computer until it enrolls." />
-              {source === "ad" && probe?.ok && (
-                <Callout tone="info" title={`${ad.mode === "live" ? "Read-only connection to" : "Directory synchronization with"} ${domain}`}>
-                  The first sync starts right after setup and brings in about {probe.users} users, {probe.groups} groups, {probe.computers} computer accounts and {probe.ous} OUs, under an OU named {domain}. Users sign in with their domain password.
+              {ext && probe?.ok && (
+                <Callout tone="info" title={`${source === "od" ? "Read-only server for" : "Directory synchronization with"} ${domain}`}>
+                  The first sync starts right after setup and brings in about {probe.users} users, {probe.groups} groups, {probe.computers} computer accounts and {probe.ous} OUs, under an OU named {domain}. Users sign in with the password they have on the source{source === "ad" ? " domain" : " server"}.
                 </Callout>
               )}
               <ReviewStep baseline={baseline} modifiers={mods} />
