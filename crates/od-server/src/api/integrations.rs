@@ -1,6 +1,6 @@
 //! Integrations: connect OpenDirectory to existing Windows services and cloud
-//! apps. Active Directory (LDAP) and Microsoft Entra ID can import users and
-//! groups; webhooks, Slack and Teams receive audit events; SMB, DNS, DHCP and
+//! apps. Active Directory (LDAP) syncs OUs, users, groups and computer
+//! accounts (see ad_sync.rs); Microsoft Entra ID imports users and groups; webhooks, Slack and Teams receive audit events; SMB, DNS, DHCP and
 //! WSUS get a guided connection test.
 
 use std::collections::{HashMap, HashSet};
@@ -24,7 +24,9 @@ use crate::AppState;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Connector {
-    /// An existing Active Directory (or Samba AD) domain controller, over LDAP/LDAPS.
+    /// An existing Active Directory domain (Windows Server, Samba AD, or any
+    /// LDAP directory with AD-style attributes, such as another
+    /// OpenDirectory server's LDAP service), over LDAP/LDAPS.
     ActiveDirectory {
         /// ldaps://dc01.corp.example.com:636 or ldap://dc01:389
         url: String,
@@ -32,13 +34,33 @@ pub enum Connector {
         bind_dn: String,
         #[serde(default)]
         password: String,
-        /// e.g. DC=corp,DC=example,DC=com
+        /// e.g. DC=corp,DC=example,DC=com. Empty reads defaultNamingContext from the rootDSE.
+        #[serde(default)]
         base_dn: String,
         #[serde(default)]
         starttls: bool,
         /// Accept a self-signed DC certificate (lab use).
         #[serde(default)]
         skip_tls_verify: bool,
+        /// sync: objects are copied in and stay editable here.
+        /// live: the domain stays the source of authority; synced objects are read-only here.
+        #[serde(default)]
+        mode: super::ad_sync::Mode,
+        /// Mirror the OU tree. Off puts everything in one OU named for the domain.
+        #[serde(default = "yes")]
+        sync_ous: bool,
+        /// Import computer accounts, matched to endpoints by host name.
+        #[serde(default = "yes")]
+        sync_computers: bool,
+        /// Minutes between automatic syncs. 0 is manual only (live mode uses 5).
+        #[serde(default)]
+        sync_interval_minutes: u32,
+        /// Check sign-ins against the domain controller (LDAP bind) and cache the password.
+        #[serde(default = "yes")]
+        password_passthrough: bool,
+        /// Members of this AD group become Domain Admins here. Empty turns it off.
+        #[serde(default = "super::ad_sync::default_admin_group")]
+        admin_group: String,
     },
     /// Microsoft Entra ID (Azure AD / Microsoft 365) via Microsoft Graph.
     EntraId {
@@ -174,7 +196,7 @@ impl From<&Stored> for View {
     }
 }
 
-fn load_all(s: &AppState) -> anyhow::Result<Vec<Stored>> {
+pub(crate) fn load_all(s: &AppState) -> anyhow::Result<Vec<Stored>> {
     let mut v = vec![];
     for (_, sealed) in s.db.list_integrations()? {
         if let Ok(x) = s.sealer.open(&sealed).and_then(|b| Ok(serde_json::from_slice::<Stored>(&b)?)) {
@@ -184,10 +206,10 @@ fn load_all(s: &AppState) -> anyhow::Result<Vec<Stored>> {
     v.sort_by_key(|x| x.name.to_lowercase());
     Ok(v)
 }
-fn load(s: &AppState, id: Uuid) -> ApiResult<Stored> {
+pub(crate) fn load(s: &AppState, id: Uuid) -> ApiResult<Stored> {
     load_all(s)?.into_iter().find(|x| x.id == id).ok_or_else(|| ApiError::not_found("Integration"))
 }
-fn save(s: &AppState, x: &Stored) -> anyhow::Result<()> {
+pub(crate) fn save(s: &AppState, x: &Stored) -> anyhow::Result<()> {
     s.db.upsert_integration(x.id, x.connector.kind(), &s.sealer.seal(&serde_json::to_vec(x)?)?)
 }
 
@@ -206,15 +228,18 @@ fn yes() -> bool {
     true
 }
 
-fn validate(c: &Connector) -> ApiResult<()> {
+pub(crate) fn validate(c: &Connector) -> ApiResult<()> {
     let bad = |m: &str| Err(ApiError::bad_request(m.to_string()));
     match c {
         Connector::ActiveDirectory { url, bind_dn, base_dn, .. } => {
             if !url.starts_with("ldap://") && !url.starts_with("ldaps://") {
                 return bad("The URL must start with ldaps:// or ldap://");
             }
-            if bind_dn.trim().is_empty() || base_dn.trim().is_empty() {
-                return bad("Enter the bind account and the base DN");
+            if bind_dn.trim().is_empty() {
+                return bad("Enter the bind account");
+            }
+            if !base_dn.trim().is_empty() && !base_dn.contains('=') {
+                return bad("The base DN looks like DC=corp,DC=example,DC=com");
             }
         }
         Connector::EntraId { tenant_id, client_id, .. } => {
@@ -277,7 +302,8 @@ pub async fn update(State(s): State<AppState>, admin: Admin, Path(id): Path<Uuid
 pub async fn remove(State(s): State<AppState>, admin: Admin, Path(id): Path<Uuid>) -> ApiResult<StatusCode> {
     let x = load(&s, id)?;
     s.db.delete_integration(id)?;
-    s.db.audit(admin.name(), "integration.delete", &x.name, "");
+    s.db.delete_links_for_source(&id.to_string())?;
+    s.db.audit(admin.name(), "integration.delete", &x.name, "Synced objects stay and become local");
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -312,10 +338,7 @@ fn default_port(service: &str) -> Option<u16> {
 
 async fn run_test(c: &Connector) -> anyhow::Result<String> {
     match c {
-        Connector::ActiveDirectory { .. } => {
-            let (users, groups) = ad::fetch(c, Some(5)).await?;
-            Ok(format!("Signed in to the domain controller. Sample: {} user(s), {} group(s) found.", users.len(), groups.len()))
-        }
+        Connector::ActiveDirectory { .. } => Ok(super::ad_sync::probe(c).await?.message),
         Connector::EntraId { .. } => {
             let tok = entra::token(c).await?;
             let v: Value = entra::get(&tok, "https://graph.microsoft.com/v1.0/organization?$select=displayName").await?;
@@ -385,7 +408,7 @@ pub struct ImportSummary {
 }
 
 /// Groups that exist in every AD domain and would only add noise.
-const SKIP_GROUPS: &[&str] = &[
+pub(crate) const SKIP_GROUPS: &[&str] = &[
     "Domain Users",
     "Domain Computers",
     "Domain Controllers",
@@ -522,8 +545,19 @@ fn apply_import(s: &AppState, source: &str, users: Vec<ImportedUser>, groups: Ve
 
 pub async fn import(State(s): State<AppState>, admin: Admin, Path(id): Path<Uuid>) -> ApiResult<Json<ImportSummary>> {
     let mut x = load(&s, id)?;
+    if matches!(x.connector, Connector::ActiveDirectory { .. }) {
+        let sum = super::ad_sync::run(&s, &mut x, admin.name()).await?;
+        return Ok(Json(ImportSummary {
+            users_created: sum.users_created,
+            users_updated: sum.users_updated,
+            users_skipped: sum.skipped.clone(),
+            groups_created: sum.groups_created,
+            memberships: sum.memberships,
+            ou: sum.root_ou.clone(),
+            note: sum.note(),
+        }));
+    }
     let fetched = match &x.connector {
-        Connector::ActiveDirectory { .. } => ad::fetch(&x.connector, None).await,
         Connector::EntraId { .. } => entra::fetch(&x.connector).await,
         _ => return Err(ApiError::bad_request("This integration doesn't import users")),
     };
@@ -609,78 +643,6 @@ pub fn spawn_dispatcher(s: AppState) {
             }
         }
     });
-}
-
-// ------------------------------------------------------------------ Active Directory (LDAP)
-mod ad {
-    use super::*;
-    use ldap3::adapters::{Adapter, EntriesOnly, PagedResults};
-    use ldap3::{LdapConnAsync, LdapConnSettings, Scope, SearchEntry};
-
-    fn first(e: &SearchEntry, a: &str) -> String {
-        e.attrs.get(a).and_then(|v| v.first()).cloned().unwrap_or_default()
-    }
-
-    pub async fn fetch(c: &Connector, limit: Option<usize>) -> anyhow::Result<(Vec<ImportedUser>, Vec<ImportedGroup>)> {
-        let Connector::ActiveDirectory { url, bind_dn, password, base_dn, starttls, skip_tls_verify } = c else { unreachable!() };
-        let _ = rustls::crypto::ring::default_provider().install_default();
-        let settings =
-            LdapConnSettings::new().set_conn_timeout(Duration::from_secs(10)).set_starttls(*starttls).set_no_tls_verify(*skip_tls_verify);
-        let (conn, mut ldap) =
-            LdapConnAsync::with_settings(settings, url).await.map_err(|e| anyhow::anyhow!("Connecting to {url}: {e}"))?;
-        ldap3::drive!(conn);
-        ldap.simple_bind(bind_dn, password)
-            .await?
-            .success()
-            .map_err(|e| anyhow::anyhow!("The domain controller rejected the bind account: {e}"))?;
-
-        let search = |filter: &'static str, attrs: Vec<&'static str>| {
-            let mut ldap = ldap.clone();
-            let base = base_dn.clone();
-            async move {
-                let adapters: Vec<Box<dyn Adapter<_, _>>> = vec![Box::new(EntriesOnly::new()), Box::new(PagedResults::new(500))];
-                let mut s = ldap.streaming_search_with(adapters, &base, Scope::Subtree, filter, attrs).await?;
-                let mut out = vec![];
-                while let Some(e) = s.next().await? {
-                    out.push(SearchEntry::construct(e));
-                    if limit.map(|l| out.len() >= l).unwrap_or(false) {
-                        break;
-                    }
-                }
-                let _ = s.finish().await;
-                anyhow::Ok(out)
-            }
-        };
-        let users = search(
-            "(&(objectCategory=person)(objectClass=user))",
-            vec!["sAMAccountName", "displayName", "mail", "title", "department", "userAccountControl", "memberOf"],
-        )
-        .await?;
-        let groups = search("(objectClass=group)", vec!["cn", "description", "groupType"]).await?;
-        let _ = ldap.unbind().await;
-
-        let users = users
-            .into_iter()
-            .filter(|e| !first(e, "sAMAccountName").ends_with('$'))
-            .map(|e| ImportedUser {
-                username: first(&e, "sAMAccountName"),
-                display_name: first(&e, "displayName"),
-                email: first(&e, "mail"),
-                title: first(&e, "title"),
-                department: first(&e, "department"),
-                // userAccountControl bit 2 = ACCOUNTDISABLE
-                enabled: first(&e, "userAccountControl").parse::<u32>().map(|v| v & 2 == 0).unwrap_or(true),
-                groups: e.attrs.get("memberOf").cloned().unwrap_or_default().into_iter().map(|d| d.to_lowercase()).collect(),
-            })
-            .collect();
-        let groups = groups
-            .into_iter()
-            // Only security groups (groupType has the 0x80000000 bit).
-            .filter(|e| first(e, "groupType").parse::<i64>().map(|t| t < 0).unwrap_or(true))
-            .map(|e| ImportedGroup { key: e.dn.to_lowercase(), name: first(&e, "cn"), description: first(&e, "description") })
-            .collect();
-        Ok((users, groups))
-    }
 }
 
 // ------------------------------------------------------------------ Entra ID (Microsoft Graph)

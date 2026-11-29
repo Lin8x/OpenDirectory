@@ -308,6 +308,22 @@ pub async fn self_service_change(State(s): State<AppState>, Json(inp): Json<Chan
         super::directory::record_failed_login(&s, &name, "Self-service change: unknown account");
         return Err(generic());
     };
+    if let Some(dir) = super::ad_sync::password_owner(&s, user.id) {
+        // Only say so to someone who knows the password.
+        let known = inp.reset_code.trim().is_empty()
+            && match super::ad_sync::authenticate(&s, &user, &inp.current_password).await {
+                super::ad_sync::Pass::Accepted => true,
+                super::ad_sync::Pass::Rejected(_) => false,
+                _ => s.db.user_secrets(user.id)?.password_hash.map(|h| verify_password(&inp.current_password, &h)).unwrap_or(false),
+            };
+        if !known {
+            super::directory::record_failed_login(&s, &name, "Self-service change: wrong password or code");
+            return Err(generic());
+        }
+        return Err(ApiError::conflict(format!(
+            "This account's password belongs to {dir}. Change it on a domain-joined computer (Ctrl+Alt+Delete) or ask your IT team. OpenDirectory picks up the new password the next time you sign in."
+        )));
+    }
     let ok = if !inp.reset_code.trim().is_empty() {
         let code = inp.reset_code.trim().to_uppercase().replace(['-', ' '], "");
         s.db.take_reset_code(user.id, &sha256_hex(code.as_bytes()))?

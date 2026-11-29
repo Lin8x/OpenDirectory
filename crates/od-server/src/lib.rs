@@ -271,6 +271,7 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer> {
     gateway::apply(&state).await;
     spawn_housekeeping(state.clone());
     api::integrations::spawn_dispatcher(state.clone());
+    api::ad_sync::spawn_scheduler(state.clone());
     api::replication::init(&state);
     netsvc::start_all(&state);
     api::replication::spawn_sync(state.clone());

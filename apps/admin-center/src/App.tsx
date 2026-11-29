@@ -35,6 +35,7 @@ import Guide from "./pages/Guide";
 import Settings from "./pages/Settings";
 import { UpdatesProvider } from "./lib/updates";
 import { BrandingProvider } from "./lib/branding";
+import { DirectoryLinksProvider } from "./lib/directory";
 
 function Gate() {
   const { phase, me } = useSession();
@@ -51,6 +52,7 @@ function Gate() {
       // Delegated operators get a console with only what they were given.
       if (me && !me.domain_admin) return <OperatorConsole />;
       return (
+        <DirectoryLinksProvider>
         <Frame>
           <Routes>
             <Route path="/" element={<Overview />} />
@@ -85,6 +87,7 @@ function Gate() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Frame>
+        </DirectoryLinksProvider>
       );
   }
 }

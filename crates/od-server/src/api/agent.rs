@@ -40,6 +40,7 @@ pub async fn enroll(
         public_ip: peer.ip().to_string(),
     };
     s.db.insert_endpoint(&e, &sha256_hex(secret.as_bytes()))?;
+    super::ad_sync::on_enroll(&s, &e);
     s.db.audit(
         "Endpoint Agent",
         "endpoint.enroll",

@@ -7,6 +7,7 @@ import { useSession } from "../lib/session";
 import type { Endpoint, Group, OrgUnit, Policy, User } from "../lib/types";
 import { Avatar, Badge, Button, Card, Confirm, Dialog, Explain, Field, Input, Loading, OsIcon, PageHeader, Textarea, cx, useToast } from "../components/ui";
 import { OuSelect } from "./Users";
+import { SyncedNote, SyncedDot } from "../lib/directory";
 
 export default function OrgUnits() {
   const { me } = useSession();
@@ -41,7 +42,7 @@ export default function OrgUnits() {
         <div className={cx("flex h-8 items-center gap-1 rounded-md pr-2 text-[13.5px]", sel === o.id ? "bg-accent-soft font-medium text-accent" : "text-ink-2 hover:bg-panel-2")} style={{ paddingLeft: 6 + depth * 16 }}>
           <button className="grid size-5 place-items-center text-ink-3" onClick={() => setOpen({ ...open, [o.id]: !isOpen })}>{kids.length ? (isOpen ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />) : null}</button>
           <button className="flex flex-1 items-center gap-2 truncate text-left" onClick={() => setParams({ id: o.id })}>
-            {sel === o.id ? <FolderOpen className="size-4 shrink-0" /> : <Folder className="size-4 shrink-0" />}<span className="truncate">{o.name}</span>
+            {sel === o.id ? <FolderOpen className="size-4 shrink-0" /> : <Folder className="size-4 shrink-0" />}<span className="truncate">{o.name}</span><SyncedDot id={o.id} />
           </button>
         </div>
         {isOpen && kids.map((k) => node(k, depth + 1))}
@@ -75,6 +76,7 @@ export default function OrgUnits() {
               <Count icon={<UsersRound className="size-4" />} label="Groups" n={inOu.groups.length} />
               <Count icon={<Monitor className="size-4" />} label="Endpoints" n={inOu.endpoints.length} />
             </div>
+            {current && <div className="mt-4 [&>div]:mb-0"><SyncedNote id={current.id} /></div>}
           </Card>
           <Card title="Linked Group Policy" subtitle={current ? "GPOs linked here or to a parent OU apply to endpoints in this OU" : "GPOs that apply to all endpoints"}>
             {inOu.linked.length === 0 ? <p className="text-sm text-ink-3">No GPOs linked directly. <Link to="/gpos/new" className="text-accent hover:underline">Create one</Link>.</p> : (

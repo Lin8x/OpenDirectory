@@ -104,6 +104,12 @@ CREATE TABLE IF NOT EXISTS device_certs (
   fingerprint TEXT PRIMARY KEY, endpoint_id TEXT NOT NULL REFERENCES endpoints(id) ON DELETE CASCADE,
   not_after TEXT NOT NULL, issued_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS directory_links (
+  source TEXT NOT NULL, guid TEXT NOT NULL, kind TEXT NOT NULL, local_id TEXT NOT NULL,
+  dn TEXT NOT NULL DEFAULT '', data TEXT NOT NULL DEFAULT '{}', synced_at TEXT NOT NULL,
+  PRIMARY KEY (source, guid)
+);
+CREATE INDEX IF NOT EXISTS directory_links_local ON directory_links(local_id);
 CREATE TABLE IF NOT EXISTS audit (
   id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, actor TEXT NOT NULL,
   action TEXT NOT NULL, target TEXT NOT NULL, details TEXT NOT NULL DEFAULT ''
@@ -156,6 +162,22 @@ pub struct Recycled {
     pub data: String,
     pub deleted_by: String,
     pub deleted_at: DateTime<Utc>,
+}
+
+/// An object synced from an external directory (Active Directory or any
+/// LDAP directory), keyed by its objectGUID in that directory.
+#[derive(Debug, Clone)]
+pub struct DirLink {
+    /// The integration id the object came from.
+    pub source: String,
+    pub guid: String,
+    /// ou, user, group or computer
+    pub kind: String,
+    /// The OpenDirectory object (nil for a computer account that hasn't enrolled).
+    pub local_id: Uuid,
+    pub dn: String,
+    pub data: String,
+    pub synced_at: DateTime<Utc>,
 }
 
 pub struct EndpointAuth {
@@ -235,6 +257,63 @@ impl Db {
         let bytes = std::fs::read(&tmp);
         let _ = std::fs::remove_file(&tmp);
         Ok(bytes?)
+    }
+
+    // ---------- external directory links ----------
+    fn map_link(r: &Row) -> rusqlite::Result<DirLink> {
+        Ok(DirLink {
+            source: r.get(0)?,
+            guid: r.get(1)?,
+            kind: r.get(2)?,
+            local_id: uid(r.get(3)?),
+            dn: r.get(4)?,
+            data: r.get(5)?,
+            synced_at: req_ts(r.get(6)?),
+        })
+    }
+    pub fn list_links(&self, source: Option<&str>) -> Result<Vec<DirLink>> {
+        let c = self.lock();
+        let sql = "SELECT source, guid, kind, local_id, dn, data, synced_at FROM directory_links";
+        let rows: Vec<DirLink> = match source {
+            Some(src) => {
+                let mut st = c.prepare(&format!("{sql} WHERE source = ?"))?;
+                let r = st.query_map([src], Self::map_link)?.collect::<rusqlite::Result<_>>()?;
+                r
+            }
+            None => {
+                let mut st = c.prepare(sql)?;
+                let r = st.query_map([], Self::map_link)?.collect::<rusqlite::Result<_>>()?;
+                r
+            }
+        };
+        Ok(rows)
+    }
+    pub fn link_for_local(&self, local: Uuid) -> Result<Option<DirLink>> {
+        Ok(self
+            .lock()
+            .query_row(
+                "SELECT source, guid, kind, local_id, dn, data, synced_at FROM directory_links WHERE local_id = ? LIMIT 1",
+                [local.to_string()],
+                Self::map_link,
+            )
+            .optional()?)
+    }
+    pub fn upsert_link(&self, l: &DirLink) -> Result<()> {
+        self.lock().execute(
+            "INSERT INTO directory_links(source, guid, kind, local_id, dn, data, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(source, guid) DO UPDATE SET kind = excluded.kind, local_id = excluded.local_id, dn = excluded.dn,
+             data = excluded.data, synced_at = excluded.synced_at",
+            params![l.source, l.guid, l.kind, l.local_id.to_string(), l.dn, l.data, ts(l.synced_at)],
+        )?;
+        Ok(())
+    }
+    pub fn delete_link(&self, source: &str, guid: &str) -> Result<()> {
+        self.lock().execute("DELETE FROM directory_links WHERE source = ? AND guid = ?", [source, guid])?;
+        Ok(())
+    }
+    pub fn delete_links_for_source(&self, source: &str) -> Result<()> {
+        self.lock().execute("DELETE FROM directory_links WHERE source = ?", [source])?;
+        Ok(())
     }
 
     // ---------- meta ----------

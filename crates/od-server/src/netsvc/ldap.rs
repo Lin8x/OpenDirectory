@@ -180,6 +180,7 @@ pub fn entries(s: &AppState) -> Vec<Entry> {
                 ("operatingSystem".into(), v(&e.inventory.os_name)),
                 ("objectGUID".into(), v(&e.id.to_string())),
                 ("distinguishedName".into(), v(&pc_dn[&e.id])),
+                ("memberOf".into(), groups.iter().filter(|g| g.endpoint_ids.contains(&e.id)).map(|g| group_dn[&g.id].clone()).collect()),
             ],
         });
     }

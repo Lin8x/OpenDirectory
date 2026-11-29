@@ -7,6 +7,7 @@ import type { Endpoint, Group, OrgUnit, User } from "../lib/types";
 import { Avatar, Badge, OsIcon, Select, Button, Card, Confirm, Dialog, Drawer, EmptyState, ErrorNote, Explain, Field, Input, Loading, PageHeader, Row, Table, Td, Textarea, useToast } from "../components/ui";
 import { OuSelect, ouFilter, ouPath } from "./Users";
 import { ListToolbar, NoMatches, useListView } from "../components/DataView";
+import { SyncedBadge, SyncedNote, useReadOnly } from "../lib/directory";
 
 const BUILTIN = ["Domain Admins", "Domain Users"];
 
@@ -51,7 +52,7 @@ export default function Groups() {
             empty={list.length === 0 && (view.total > 0 ? <NoMatches view={view} /> : <EmptyState icon={<UsersRound className="size-5" />} title="No groups" body="Create a group such as Laptop Users or Finance." action={<Button variant="primary" onClick={() => setCreating(true)}>New group</Button>} />)}>
             {list.map((g) => (
               <Row key={g.id} onClick={() => setParams({ id: g.id })} selected={g.id === selected?.id}>
-                <Td><div className="flex items-center gap-2.5"><span className="grid size-8 place-items-center rounded-lg bg-accent-soft text-accent"><UsersRound className="size-4" /></span><span className="font-medium">{g.name}</span>{BUILTIN.includes(g.name) && <Badge>Built-in</Badge>}</div></Td>
+                <Td><div className="flex items-center gap-2.5"><span className="grid size-8 place-items-center rounded-lg bg-accent-soft text-accent"><UsersRound className="size-4" /></span><span className="font-medium">{g.name}</span>{BUILTIN.includes(g.name) && <Badge>Built-in</Badge>}<SyncedBadge id={g.id} /></div></Td>
                 <Td className="text-ink-2">{g.description || "—"}</Td>
                 <Td><MemberStack ids={g.member_ids} users={users.data ?? []} /></Td>
                 <Td className="text-ink-2">{g.endpoint_ids.length || "—"}</Td>
@@ -100,6 +101,7 @@ function CreateGroup({ open, ous, onClose, onCreated }: { open: boolean; ous: Or
 }
 
 function GroupDrawer({ group, endpoints, users, ous, onClose, onChanged }: { group: Group; endpoints: Endpoint[]; users: User[]; ous: OrgUnit[]; onClose: () => void; onChanged: () => void }) {
+  const ro = useReadOnly(group.id);
   const toast = useToast();
   const [name, setName] = useState(group.name);
   const [desc, setDesc] = useState(group.description);
@@ -118,11 +120,12 @@ function GroupDrawer({ group, endpoints, users, ous, onClose, onChanged }: { gro
   return (
     <Drawer open onClose={onClose} title={group.name} subtitle={`${members.length} member${members.length === 1 ? "" : "s"}`}
       actions={!builtin && <Button size="sm" variant="ghost" icon={<Trash2 className="size-3.5" />} onClick={() => setConfirm(true)}>Delete</Button>}>
+      <SyncedNote id={group.id} />
       <div className="space-y-4">
         <Field label="Name"><Input value={name} onChange={(e) => setName(e.target.value)} disabled={builtin} /></Field>
         <Field label="Description"><Textarea rows={2} value={desc} onChange={(e) => setDesc(e.target.value)} /></Field>
         <Field label="Organizational unit"><OuSelect ous={ous} value={ou} onChange={setOu} /></Field>
-        <div className="flex justify-end"><Button variant="primary" disabled={!dirty} onClick={async () => {
+        <div className="flex justify-end"><Button variant="primary" disabled={!dirty || ro} onClick={async () => {
           try { await patch(`/groups/${group.id}`, { name, description: desc, ou_id: ou }); toast("good", "Saved"); onChanged(); } catch (e) { toast("bad", (e as Error).message); }
         }}>Save</Button></div>
       </div>

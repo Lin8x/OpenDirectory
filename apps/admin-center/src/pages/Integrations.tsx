@@ -2,29 +2,45 @@
 // ID, SMB, DNS, DHCP, WSUS…) and to cloud apps and alerting.
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Bell, Building2, CheckCircle2, Cloud, DownloadCloud, FileKey2, Globe, HardDrive, Network, Pencil, Plug, Printer, RefreshCw, Server, Trash2, Webhook, XCircle } from "lucide-react";
+import { Bell, Building2, CheckCircle2, Cloud, DownloadCloud, FileKey2, FolderTree, Globe, HardDrive, Network, Pencil, Plug, Printer, RefreshCw, Server, Trash2, Webhook, XCircle } from "lucide-react";
 import { useQuery } from "../lib/hooks";
 import { del, post, put } from "../lib/api";
 import { ago } from "../lib/format";
-import { Badge, Button, Callout, Card, Confirm, Dialog, Explain, Field, Input, PageHeader, Switch, Tabs, cx, useToast } from "../components/ui";
+import { Badge, Button, Callout, Card, Confirm, Dialog, Explain, Field, Input, PageHeader, Select, Switch, Tabs, cx, useToast } from "../components/ui";
+import { DomainBrowser } from "../components/DomainBrowser";
+import { useDirectoryLinks } from "../lib/directory";
 
 const KEEP = "••••••••";
 type Conn = { type: string } & Record<string, unknown>;
 interface Integration { id: string; name: string; kind: string; connector: Conn; enabled: boolean; can_import: boolean; last_sync_at: string | null; last_ok: boolean | null; last_message: string }
-type F = [string, string, "text" | "secret" | "bool" | "number" | "list", string?];
-interface Def { id: string; title: string; icon: React.ReactNode; blurb: string; status: "import" | "test" | "alerts" | "guide"; connector?: Conn; fields?: F[]; steps: string[]; note?: string }
+type F = [string, string, "text" | "secret" | "bool" | "number" | "list" | "select", string?, [string, string][]?];
+interface Def { id: string; title: string; icon: React.ReactNode; blurb: string; status: "sync" | "import" | "test" | "alerts" | "guide"; connector?: Conn; fields?: F[]; steps: string[]; note?: string }
 
 const WINDOWS: Def[] = [
-  { id: "ad", title: "Active Directory domain", icon: <Building2 className="size-4" />, status: "import", blurb: "Import users and security groups from an existing AD or Samba AD domain controller over LDAPS, so both directories line up.",
-    connector: { type: "active_directory", url: "ldaps://", bind_dn: "", password: "", base_dn: "", starttls: false, skip_tls_verify: false },
-    fields: [["url", "Domain controller URL", "text", "ldaps://dc01.corp.contoso.com:636"], ["bind_dn", "Bind account", "text", "svc-opendirectory@corp.contoso.com"], ["password", "Password", "secret"], ["base_dn", "Base DN", "text", "DC=corp,DC=contoso,DC=com"], ["starttls", "Use StartTLS on port 389", "bool"], ["skip_tls_verify", "Accept a self-signed certificate (lab only)", "bool"]],
-    steps: [
-      "On a domain controller, create a service account (for example svc-opendirectory) in Active Directory Users and Computers. A normal Domain User can read users and groups; it doesn't need admin rights.",
-      "Make sure LDAPS (TCP 636) is reachable from this server. If the DC has no certificate yet, install AD CS or a certificate for the DC, or use StartTLS on 389.",
-      "Find your base DN: it's your domain in DC= form, e.g. corp.contoso.com becomes DC=corp,DC=contoso,DC=com.",
-      "Fill in the form, click Test, then Import. Users land in an \"Imported from …\" OU with their groups. Passwords can't be copied from AD, so set a password for each person who should sign in through OpenDirectory.",
+  { id: "ad", title: "Active Directory domain", icon: <Building2 className="size-4" />, status: "sync", blurb: "Use an existing Windows Server or Samba AD domain. Syncs OUs, users, security groups and computer accounts, and checks sign-ins against your domain controllers. Choose Sync to edit here too, or Live to keep Active Directory in charge.",
+    connector: { type: "active_directory", url: "ldaps://", bind_dn: "", password: "", base_dn: "", starttls: false, skip_tls_verify: false, mode: "sync", sync_ous: true, sync_computers: true, sync_interval_minutes: 60, password_passthrough: true, admin_group: "Domain Admins" },
+    fields: [
+      ["url", "Domain controller URL", "text", "ldaps://dc01.corp.contoso.com:636"],
+      ["bind_dn", "Service account", "text", "svc-opendirectory@corp.contoso.com"],
+      ["password", "Password", "secret"],
+      ["base_dn", "Base DN", "text", "Leave empty to detect, or DC=corp,DC=contoso,DC=com"],
+      ["mode", "Mode", "select", undefined, [["sync", "Sync: copy into OpenDirectory, editable here"], ["live", "Live: Active Directory stays in charge (read-only here)"]]],
+      ["sync_interval_minutes", "Sync every (minutes, 0 for manual; live mode defaults to 5)", "number"],
+      ["admin_group", "AD group whose members are Domain Admins here", "text", "Domain Admins (empty turns this off)"],
+      ["password_passthrough", "Check sign-ins against the domain controller", "bool"],
+      ["sync_ous", "Mirror the OU tree", "bool"],
+      ["sync_computers", "Import computer accounts", "bool"],
+      ["starttls", "Use StartTLS on port 389", "bool"],
+      ["skip_tls_verify", "Accept a self-signed certificate (lab only)", "bool"],
     ],
-    note: "Two-way sync and acting as a domain controller come with the Domain Controller role on the roadmap." },
+    steps: [
+      "In Active Directory Users and Computers, create a service account such as svc-opendirectory. A normal Domain User can read the directory; it doesn't need admin rights, and OpenDirectory never writes to AD.",
+      "Make sure LDAPS (TCP 636) on a domain controller is reachable from this server. If the DC has no certificate yet, install AD CS or a certificate for the DC, or use StartTLS on 389. Plain LDAP sends sign-in passwords unencrypted.",
+      "Pick a mode. Sync copies the domain in and lets you edit it here. Live keeps Active Directory as the source of authority: synced users, groups and OUs are read-only here, and you manage them in AD as usual.",
+      "Save, then Test and Sync now. The OU tree lands under an OU named for your domain. Computer accounts that haven't enrolled wait under Endpoints and join their OU and groups when an agent with the same name enrolls.",
+      "Synced users sign in to the Admin Center and managed computers with their domain password. Give people scoped rights by delegating to an AD group on the Delegation page, like the Delegation of Control Wizard.",
+    ],
+    note: "Endpoints, Group Policy, scripts, remote tools and delegation all work the same in both modes. Only directory objects synced from AD are locked in Live mode." },
   { id: "entra", title: "Microsoft Entra ID / Microsoft 365", icon: <Cloud className="size-4" />, status: "import", blurb: "Import users and security groups from Entra ID (Azure AD) through Microsoft Graph.",
     connector: { type: "entra_id", tenant_id: "", client_id: "", client_secret: "" },
     fields: [["tenant_id", "Directory (tenant) ID", "text"], ["client_id", "Application (client) ID", "text"], ["client_secret", "Client secret", "secret"]],
@@ -96,13 +112,13 @@ export default function Integrations() {
             <div className="flex items-center gap-2"><span className="grid size-8 place-items-center rounded-lg bg-accent-soft text-accent">{d.icon}</span><span className="font-semibold">{d.title}</span></div>
             <p className="mt-2 flex-1 text-xs leading-relaxed text-ink-2">{d.blurb}</p>
             <div className="mt-3 flex items-center justify-between">
-              <Badge tone={d.status === "guide" ? "neutral" : "accent"}>{{ import: "Import users and groups", test: "Guide and connection test", alerts: "Alerts", guide: "Planned" }[d.status]}</Badge>
+              <Badge tone={d.status === "guide" ? "neutral" : "accent"}>{{ sync: "Sync and sign-in", import: "Import users and groups", test: "Guide and connection test", alerts: "Alerts", guide: "Planned" }[d.status]}</Badge>
               <Button size="sm" icon={<Plug className="size-3.5" />} onClick={() => setEditing({ def: d })}>{d.connector ? "Connect" : "Read guide"}</Button>
             </div>
           </div>
         ))}
       </div>
-      <div className="mt-5"><Explain>Credentials are stored encrypted on the Management Server and never shown again. Imports are one-way into OpenDirectory and never change the source directory.</Explain></div>
+      <div className="mt-5"><Explain>Credentials are stored encrypted on the Management Server and never shown again. Imports and syncs are one-way into OpenDirectory and never change the source directory.</Explain></div>
       {editing && <ConnectDialog def={editing.def} existing={editing.existing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void list.reload(); }} />}
     </>
   );
@@ -117,25 +133,31 @@ function ConnectedRow({ i, onEdit, onChanged }: { i: Integration; onEdit: () => 
   const toast = useToast();
   const [busy, setBusy] = useState<"test" | "import" | null>(null);
   const [confirm, setConfirm] = useState(false);
+  const [browsing, setBrowsing] = useState(false);
+  const links = useDirectoryLinks();
+  const ad = i.kind === "active_directory";
+  const live = ad && i.connector.mode === "live";
   return (
     <li className="flex flex-wrap items-center gap-3 px-4 py-3">
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2"><span className="font-medium">{i.name}</span>{!i.enabled && <Badge tone="warn">Off</Badge>}</div>
-        {i.last_sync_at && <div className={cx("mt-0.5 flex items-center gap-1 text-xs", i.last_ok ? "text-ink-3" : "text-warn")}>{i.last_ok ? <CheckCircle2 className="size-3" /> : <XCircle className="size-3" />}Last import {ago(i.last_sync_at)}: {i.last_message}</div>}
+        <div className="flex items-center gap-2"><span className="font-medium">{i.name}</span>{!i.enabled && <Badge tone="warn">Off</Badge>}{ad && <Badge tone={live ? "accent" : "neutral"}>{live ? "Live, read-only" : "Sync"}</Badge>}</div>
+        {i.last_sync_at && <div className={cx("mt-0.5 flex items-center gap-1 text-xs", i.last_ok ? "text-ink-3" : "text-warn")}>{i.last_ok ? <CheckCircle2 className="size-3" /> : <XCircle className="size-3" />}Last {ad ? "sync" : "import"} {ago(i.last_sync_at)}: {i.last_message}</div>}
       </div>
+      {ad && <Button size="sm" icon={<FolderTree className="size-3.5" />} onClick={() => setBrowsing(true)}>Browse</Button>}
       <Button size="sm" loading={busy === "test"} onClick={async () => {
         setBusy("test");
         try { const r = await post<{ ok: boolean; message: string }>(`/integrations/${i.id}/test`); toast(r.ok ? "good" : "bad", r.message); } catch (e) { toast("bad", (e as Error).message); } finally { setBusy(null); }
       }}>Test</Button>
       {i.can_import && <Button size="sm" variant="primary" icon={<RefreshCw className="size-3.5" />} loading={busy === "import"} onClick={async () => {
         setBusy("import");
-        try { const r = await post<{ users_created: number; users_updated: number; groups_created: number; note: string }>(`/integrations/${i.id}/import`); toast("good", `${r.users_created} users created, ${r.users_updated} updated, ${r.groups_created} groups created. ${r.note}`); onChanged(); }
+        try { const r = await post<{ users_created: number; users_updated: number; groups_created: number; note: string }>(`/integrations/${i.id}/import`); toast("good", `${r.users_created} users created, ${r.users_updated} updated, ${r.groups_created} groups created. ${r.note}`); onChanged(); links.reload(); }
         catch (e) { toast("bad", (e as Error).message); onChanged(); } finally { setBusy(null); }
-      }}>Import now</Button>}
+      }}>{ad ? "Sync now" : "Import now"}</Button>}
       <Button size="sm" variant="ghost" icon={<Pencil className="size-3.5" />} onClick={onEdit} aria-label="Edit" />
       <Button size="sm" variant="ghost" icon={<Trash2 className="size-3.5" />} onClick={() => setConfirm(true)} aria-label="Remove" />
-      <Confirm open={confirm} onClose={() => setConfirm(false)} danger title={`Remove ${i.name}?`} confirmLabel="Remove" body="Users and groups already imported stay in OpenDirectory."
-        onConfirm={async () => { await del(`/integrations/${i.id}`); onChanged(); }} />
+      <Confirm open={confirm} onClose={() => setConfirm(false)} danger title={`Remove ${i.name}?`} confirmLabel="Remove" body={ad ? "Synced users, groups and OUs stay in OpenDirectory as local objects you can edit. Synced users keep their last cached password." : "Users and groups already imported stay in OpenDirectory."}
+        onConfirm={async () => { await del(`/integrations/${i.id}`); onChanged(); links.reload(); }} />
+      {browsing && <DomainBrowser id={i.id} title={i.name} onClose={() => setBrowsing(false)} />}
     </li>
   );
 }
@@ -165,8 +187,9 @@ function ConnectDialog({ def, existing, onClose, onSaved }: { def: Def; existing
         {def.connector && def.fields && (
           <div className="space-y-3">
             <Field label="Name"><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
-            {def.fields.map(([k, label, kind, ph]) => {
+            {def.fields.map(([k, label, kind, ph, options]) => {
               const v = c[k];
+              if (kind === "select") return <Field key={k} label={label}><Select value={String(v ?? "")} onChange={(e) => setC({ ...c, [k]: e.target.value })}>{(options ?? []).map(([val, l]) => <option key={val} value={val}>{l}</option>)}</Select></Field>;
               if (kind === "bool") return <Switch key={k} checked={!!v} onChange={(x) => setC({ ...c, [k]: x })} label={label} />;
               if (kind === "list") return <Field key={k} label={label} hint={ph}><Input value={((v as string[]) ?? []).join(", ")} onChange={(e) => setC({ ...c, [k]: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) })} /></Field>;
               return <Field key={k} label={label}><Input type={kind === "secret" ? "password" : kind === "number" ? "number" : "text"} placeholder={ph} value={String(v ?? "")}

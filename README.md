@@ -32,7 +32,7 @@ OpenDirectory manages users, security groups, organizational units, Group Policy
 <td width="50%" valign="top">
 
 ### Directory
-Users, security groups and OUs with AD-style naming, fine-grained password policies (PSOs), self-service password change, LAPS and a 180-day Recycle Bin.
+Users, security groups and OUs with AD-style naming, fine-grained password policies (PSOs), self-service password change, LAPS and a 180-day Recycle Bin. Or use your existing Active Directory domain: sync it or keep it in charge in live, read-only mode, with sign-ins checked against your domain controllers.
 
 </td>
 <td width="50%" valign="top">

@@ -6,6 +6,7 @@ import { del, patch, post, put } from "../lib/api";
 import type { Group, OrgUnit, User } from "../lib/types";
 import { ago, dateTime } from "../lib/format";
 import { useSession } from "../lib/session";
+import { SyncedBadge, SyncedNote, useDirectoryLinks, useReadOnly } from "../lib/directory";
 import {
   Avatar, Badge, Button, Card, Confirm, Dialog, Drawer, EmptyState, ErrorNote, Explain, Field, Input, Loading, PageHeader, Row, Select, Switch, Table, Tabs, Td, useToast, CopyButton,
 } from "../components/ui";
@@ -37,6 +38,8 @@ export function OuSelect({ ous, value, onChange, none = "No OU (domain root)" }:
 
 export default function Users() {
   const users = useQuery<User[]>("/users");
+  const { byId: links } = useDirectoryLinks();
+  const linkOf = (id: string) => links.get(id);
   const groups = useQuery<Group[]>("/groups");
   const ous = useQuery<OrgUnit[]>("/ous");
   const [params, setParams] = useSearchParams();
@@ -51,6 +54,7 @@ export default function Users() {
       { kind: "enum", key: "role", label: "Role", get: (u) => (u.role === "admin" ? "admin" : "user"), options: [{ value: "admin", label: "Domain Admin" }, { value: "user", label: "Standard user" }] },
       { kind: "enum", key: "password", label: "Password", get: (u) => (u.password_set_at ? "set" : "none"), options: [{ value: "set", label: "Password set" }, { value: "none", label: "No password" }] },
       { kind: "enum", key: "department", label: "Department", get: (u) => u.department || null },
+      { kind: "enum", key: "source", label: "Source", get: (u) => linkOf(u.id)?.source_name ?? "OpenDirectory" },
       ouFilter(ouList, (u: User) => u.ou_id),
       { kind: "date", key: "login", label: "Last sign-in", get: (u) => u.last_login_at },
     ],
@@ -89,7 +93,8 @@ export default function Users() {
                   <div className="flex gap-1.5">
                     {u.enabled ? <Badge tone="good">Enabled</Badge> : <Badge tone="neutral">Disabled</Badge>}
                     {u.role === "admin" && <Badge tone="accent">Domain Admin</Badge>}
-                    {!u.password_set_at && <Badge tone="warn">No password</Badge>}
+                    {!u.password_set_at && !linkOf(u.id) && <Badge tone="warn">No password</Badge>}
+                    <SyncedBadge id={u.id} />
                   </div>
                 </Td>
                 <Td className="text-ink-3">{ago(u.last_login_at)}</Td>
@@ -163,6 +168,7 @@ function UserDrawer({ user, groups, ous, onClose, onChanged }: { user: User; gro
   const toast = useToast();
   const { me } = useSession();
   const [tab, setTab] = useState<"general" | "account" | "groups">("general");
+  const ro = useReadOnly(user.id);
   const [f, setF] = useState(user);
   const [saving, setSaving] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
@@ -179,8 +185,8 @@ function UserDrawer({ user, groups, ous, onClose, onChanged }: { user: User; gro
     <Drawer open onClose={onClose} title={<span className="flex items-center gap-3"><Avatar name={user.display_name} className="size-9" />{user.display_name}</span>}
       subtitle={<span className="font-mono">{user.username}</span>}
       actions={<>
-        <Button size="sm" icon={<KeyRound className="size-3.5" />} onClick={() => setPwOpen(true)}>Reset password</Button>
-        <Button size="sm" icon={user.enabled ? <Lock className="size-3.5" /> : <Unlock className="size-3.5" />} onClick={() => save({ enabled: !user.enabled }, user.enabled ? "Account disabled" : "Account enabled")}>{user.enabled ? "Disable" : "Enable"}</Button>
+        <Button size="sm" icon={<KeyRound className="size-3.5" />} disabled={ro} onClick={() => setPwOpen(true)}>Reset password</Button>
+        <Button size="sm" icon={user.enabled ? <Lock className="size-3.5" /> : <Unlock className="size-3.5" />} disabled={ro} onClick={() => save({ enabled: !user.enabled }, user.enabled ? "Account disabled" : "Account enabled")}>{user.enabled ? "Disable" : "Enable"}</Button>
         <Button size="sm" title="Remove their authenticator app (lost phone). They set it up again at the next sign-in if it's required." onClick={async () => {
           try { await del(`/users/${user.id}/mfa`); toast("good", "Two-factor sign-in reset; they've been signed out"); } catch (e) { toast("bad", (e as Error).message); }
         }}>Reset two-factor</Button>
@@ -189,7 +195,9 @@ function UserDrawer({ user, groups, ous, onClose, onChanged }: { user: User; gro
         {user.enabled ? <Badge tone="good">Enabled</Badge> : <Badge>Disabled</Badge>}
         {user.role === "admin" && <Badge tone="accent">Domain Admin</Badge>}
         {user.must_change_password && <Badge tone="warn">Must change password</Badge>}
+        <SyncedBadge id={user.id} />
       </div>
+      <SyncedNote id={user.id} />
       <Tabs value={tab} onChange={setTab} tabs={[{ id: "general", label: "General" }, { id: "account", label: "Account" }, { id: "groups", label: `Member Of (${user.group_ids.length})` }]} />
       {tab === "general" && (
         <div className="space-y-4">
@@ -200,7 +208,7 @@ function UserDrawer({ user, groups, ous, onClose, onChanged }: { user: User; gro
             <Field label="Department"><Input value={f.department} onChange={(e) => setF({ ...f, department: e.target.value })} /></Field>
             <Field label="Organizational unit" term="ou"><OuSelect ous={ous} value={f.ou_id} onChange={(v) => setF({ ...f, ou_id: v })} /></Field>
           </div>
-          <div className="flex justify-end"><Button variant="primary" disabled={!dirty} loading={saving}
+          <div className="flex justify-end"><Button variant="primary" disabled={!dirty || ro} loading={saving}
             onClick={() => save({ display_name: f.display_name, email: f.email, title: f.title, department: f.department, ou_id: f.ou_id })}>Save changes</Button></div>
         </div>
       )}

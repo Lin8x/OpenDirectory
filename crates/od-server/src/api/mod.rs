@@ -1,6 +1,7 @@
 //! The management API. Every feature in the Admin Center and CLI goes
 //! through these routes; nothing is UI-only.
 
+pub mod ad_sync;
 mod agent;
 pub mod agent_updates;
 pub mod backups;
@@ -39,6 +40,7 @@ pub fn router(state: AppState) -> Router {
     let api = Router::new()
         .route("/health", get(directory::health))
         .route("/setup", get(directory::setup_status).post(directory::setup))
+        .route("/setup/directory-test", post(ad_sync::setup_test))
         .route("/branding", get(branding::get).put(branding::set))
         .route("/baselines", get(directory::baselines))
         .route("/baselines/preview", post(directory::preview_baseline))
@@ -141,6 +143,8 @@ pub fn router(state: AppState) -> Router {
         .route("/integrations/{id}", put(integrations::update).delete(integrations::remove))
         .route("/integrations/{id}/test", post(integrations::test))
         .route("/integrations/{id}/import", post(integrations::import))
+        .route("/integrations/{id}/browse", get(ad_sync::browse))
+        .route("/directory/links", get(ad_sync::links))
         .route("/backups/test", post(backups::test_new))
         .route("/backups/download", post(backups::download_now))
         .route("/maintenance/reset-settings", get(maintenance::settings_scope).post(maintenance::reset_settings))

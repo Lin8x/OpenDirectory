@@ -107,6 +107,31 @@ This confuses everyone at first, so here's the short rule:
 
 A practical example: the Finance laptops live in the **Workstations** OU, so they get the workstation security settings. The people allowed to sign in to them are the **Finance** group.
 
+## Using an existing Active Directory domain
+
+If you already run Active Directory, you don't have to recreate it. Connect it at setup, or later under **Integrations > Active Directory domain**. OpenDirectory reads the domain over LDAPS with a read-only service account and never writes to it.
+
+What comes across:
+
+- **The OU tree**, under an OU named for your domain (for example `corp.contoso.com / Contoso / Sales`).
+- **Users**, with their OU, name, email, title, department and whether they're enabled. Users deleted in AD are disabled here.
+- **Security groups** and who's in them. Members of your AD **Domain Admins** group (or another group you choose) become Domain Admins here.
+- **Computer accounts.** A computer that already has an agent is moved to its AD OU and groups. One that doesn't is listed under **Endpoints > Computer accounts not enrolled yet**, and joins its OU and groups as soon as an agent with the same name enrolls.
+
+**Passwords** can't be read out of Active Directory, so OpenDirectory asks the domain controller instead. When a synced user signs in, their password is checked against AD. If it's right, it's also saved here, so managed computers can create their sign-in account with it. If no domain controller can be reached, the saved password still works. People change their password in AD as usual (Ctrl+Alt+Delete on a domain computer).
+
+There are two modes:
+
+| | Sync | Live (read-only) |
+| --- | --- | --- |
+| Who's in charge of users, groups and OUs | Both. AD values replace edits here at each sync | Active Directory only. Synced objects are read-only here |
+| How often it refreshes | Every hour by default | Every 5 minutes |
+| Endpoints, GPOs, scripts, remote tools, delegation | Work as usual | Work as usual |
+
+Either way you can create local users, groups and OUs alongside the synced ones, link GPOs to synced OUs, and use synced groups in GPOs. To give someone limited rights, delegate to an AD group on the **Delegation of Control** page: its members sign in with their domain password and see only what you delegated.
+
+The **Browse** button on the connection reads the domain live from the domain controller, like Active Directory Users and Computers, without storing anything.
+
 ---
 
 > **In Active Directory terms**

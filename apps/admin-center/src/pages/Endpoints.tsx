@@ -6,6 +6,7 @@ import { ago, osLabel } from "../lib/format";
 import { Badge, Button, Card, EmptyState, ErrorNote, Explain, Loading, OsIcon, PageHeader, Row, StatusDot, Table, Td } from "../components/ui";
 import { ouFilter, ouPath } from "./Users";
 import { ipKey, ListToolbar, NoMatches, useListView } from "../components/DataView";
+import { useDirectoryLinks } from "../lib/directory";
 
 export function complianceSummary(e: Endpoint) {
   const bad = e.compliance.filter((c) => c.state === "non_compliant" || c.state === "failed").length;
@@ -71,7 +72,34 @@ export default function Endpoints() {
           </Table>
         )}
       </Card>
+      <StagedComputers ous={ouList} />
       <div className="mt-5"><Explain term="agent" /></div>
     </>
+  );
+}
+
+/** Computer accounts from Active Directory that no agent has enrolled as yet. */
+function StagedComputers({ ous }: { ous: OrgUnit[] }) {
+  const { links } = useDirectoryLinks();
+  const nav = useNavigate();
+  const staged = links.filter((l) => l.kind === "computer" && !l.local_id)
+    .sort((a, b) => String(a.data.name).localeCompare(String(b.data.name)));
+  if (!staged.length) return null;
+  return (
+    <Card className="mt-5" padded={false} title="Computer accounts not enrolled yet"
+      subtitle="Pre-staged from Active Directory. When an agent with the same host name enrolls, it joins the account's OU and groups."
+      actions={<Button size="sm" onClick={() => nav("/enroll")}>Enroll</Button>}>
+      <Table head={[{ label: "Computer" }, { label: "Operating system" }, { label: "OU" }, { label: "Last domain sign-in" }, { label: "Source" }]}>
+        {staged.map((l) => (
+          <Row key={l.source + l.dn}>
+            <Td><div className="font-medium">{String(l.data.name ?? "")}</div><div className="text-xs text-ink-3">{String(l.data.dns_hostname || "")}</div></Td>
+            <Td><div className="text-ink-2">{String(l.data.os || "—")}</div><div className="text-xs text-ink-3">{String(l.data.os_version || "")}</div></Td>
+            <Td className="text-ink-2">{ouPath(ous, (l.data.ou_id as string) ?? null)}</Td>
+            <Td className="text-ink-3">{l.data.last_logon ? ago(String(l.data.last_logon)) : "Never"}</Td>
+            <Td><div className="flex items-center gap-1.5 text-ink-2">{l.source_name}{l.data.enabled === false && <Badge>Disabled</Badge>}</div></Td>
+          </Row>
+        ))}
+      </Table>
+    </Card>
   );
 }

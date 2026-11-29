@@ -59,6 +59,9 @@ pub struct SetupRequest {
     baseline: Option<od_core::baselines::Baseline>,
     #[serde(default)]
     modifiers: od_core::baselines::Modifiers,
+    /// Use an existing Active Directory domain: an `active_directory` connector.
+    #[serde(default)]
+    directory: Option<super::integrations::Connector>,
 }
 fn yes() -> bool {
     true
@@ -100,6 +103,12 @@ pub async fn setup(State(s): State<AppState>, Json(req): Json<SetupRequest>) -> 
     let username = validate_username(&req.admin_username)?;
     validate_password(&req.admin_password)?;
     let display = required("Display name", &req.admin_display_name)?;
+    if let Some(c) = &req.directory {
+        if !matches!(c, super::integrations::Connector::ActiveDirectory { .. }) {
+            return Err(ApiError::bad_request("Only an Active Directory domain can be used at setup"));
+        }
+        super::integrations::validate(c)?;
+    }
 
     s.db.meta_set("organization", &org)?;
     s.db.meta_set("domain", &domain)?;
@@ -147,6 +156,27 @@ pub async fn setup(State(s): State<AppState>, Json(req): Json<SetupRequest>) -> 
         s.db.set_user_groups(user.id, &admin_groups)?;
     }
     s.db.audit(&username, "domain.setup", &domain, &format!("Organization \"{org}\" created"));
+    if let Some(c) = req.directory {
+        let mut x = super::integrations::Stored {
+            id: Uuid::new_v4(),
+            name: format!("Active Directory ({domain})"),
+            connector: c,
+            enabled: true,
+            created_at: now,
+            last_sync_at: None,
+            last_ok: None,
+            last_message: "First sync running".into(),
+        };
+        super::integrations::save(&s, &x)?;
+        s.db.audit(&username, "integration.create", &x.name, "active_directory, at setup");
+        let st = s.clone();
+        let actor = username.clone();
+        tokio::spawn(async move {
+            if let Err(e) = super::ad_sync::run(&st, &mut x, &actor).await {
+                tracing::warn!("first directory sync failed: {}", e.message);
+            }
+        });
+    }
 
     let session = new_session(&s, user.id)?;
     Ok((StatusCode::CREATED, Json(session)))
@@ -369,8 +399,19 @@ pub async fn login(State(s): State<AppState>, Json(req): Json<LoginRequest>) -> 
         record_failure("Unknown account");
         return Err(fail());
     };
-    let secrets = s.db.user_secrets(user.id)?;
-    let ok = secrets.password_hash.as_deref().map(|h| verify_password(&req.password, h)).unwrap_or(false);
+    // Users synced from Active Directory are checked against the domain
+    // controller first; the cached password is the fallback when it's down.
+    let ok = match super::ad_sync::authenticate(&s, &user, &req.password).await {
+        super::ad_sync::Pass::Accepted => true,
+        super::ad_sync::Pass::Rejected(why) => {
+            record_failure(&format!("Domain controller: {why}"));
+            return Err(fail());
+        }
+        super::ad_sync::Pass::NotLinked | super::ad_sync::Pass::Unavailable => {
+            let secrets = s.db.user_secrets(user.id)?;
+            secrets.password_hash.as_deref().map(|h| verify_password(&req.password, h)).unwrap_or(false)
+        }
+    };
     if !ok {
         record_failure("Wrong password");
         return Err(fail());
@@ -614,6 +655,7 @@ pub async fn update_ou(
     Path(id): Path<Uuid>,
     Json(inp): Json<OuInput>,
 ) -> ApiResult<Json<OrgUnit>> {
+    super::ad_sync::guard(&s, id)?;
     let mut ou = s.db.get_ou(id)?.ok_or_else(|| ApiError::not_found("OU"))?;
     if let Some(n) = inp.name {
         ou.name = required("Name", &n)?;
@@ -631,6 +673,7 @@ pub async fn update_ou(
 }
 
 pub async fn delete_ou(State(s): State<AppState>, admin: Admin, Path(id): Path<Uuid>) -> ApiResult<StatusCode> {
+    super::ad_sync::guard(&s, id)?;
     let ou = s.db.get_ou(id)?.ok_or_else(|| ApiError::not_found("OU"))?;
     let (children, users, groups, endpoints) = s.db.ou_usage(id)?;
     if children + users + groups + endpoints > 0 {
@@ -756,6 +799,7 @@ pub async fn update_user(
     Path(id): Path<Uuid>,
     Json(inp): Json<UserInput>,
 ) -> ApiResult<Json<User>> {
+    super::ad_sync::guard(&s, id)?;
     let mut u = s.db.get_user(id)?.ok_or_else(|| ApiError::not_found("User"))?;
     let was_admin = u.role == Role::Admin && u.enabled;
     let mut changes = vec![];
@@ -811,6 +855,7 @@ pub async fn update_user(
 }
 
 pub async fn delete_user(State(s): State<AppState>, admin: Admin, Path(id): Path<Uuid>) -> ApiResult<StatusCode> {
+    super::ad_sync::guard(&s, id)?;
     let u = s.db.get_user(id)?.ok_or_else(|| ApiError::not_found("User"))?;
     if u.id == admin.user.id {
         return Err(ApiError::conflict("You can't delete your own account"));
@@ -837,6 +882,7 @@ pub async fn reset_password(
     Path(id): Path<Uuid>,
     Json(inp): Json<PasswordInput>,
 ) -> ApiResult<StatusCode> {
+    super::ad_sync::guard(&s, id)?;
     let mut u = s.db.get_user(id)?.ok_or_else(|| ApiError::not_found("User"))?;
     admin.need_user(&u, Permission::ResetPasswords)?;
     super::passwords::check(&s, Some(id), &inp.password)?;
@@ -861,6 +907,7 @@ pub async fn set_user_groups(
     Path(id): Path<Uuid>,
     Json(inp): Json<IdList>,
 ) -> ApiResult<Json<User>> {
+    super::ad_sync::guard(&s, id)?;
     let u = s.db.get_user(id)?.ok_or_else(|| ApiError::not_found("User"))?;
     if let Some(da) = domain_admins(&s)? {
         let mut members: Vec<Uuid> = da.member_ids.iter().copied().filter(|m| *m != id).collect();
@@ -991,6 +1038,7 @@ pub async fn update_group(
     Path(id): Path<Uuid>,
     Json(inp): Json<GroupInput>,
 ) -> ApiResult<Json<Group>> {
+    super::ad_sync::guard(&s, id)?;
     let mut g = s.db.get_group(id)?.ok_or_else(|| ApiError::not_found("Group"))?;
     if let Some(n) = inp.name {
         let n = required("Name", &n)?;
@@ -1025,6 +1073,7 @@ pub async fn set_group_members(
     Path(id): Path<Uuid>,
     Json(inp): Json<IdList>,
 ) -> ApiResult<Json<Group>> {
+    super::ad_sync::guard(&s, id)?;
     let g = s.db.get_group(id)?.ok_or_else(|| ApiError::not_found("Group"))?;
     if g.name == DOMAIN_ADMINS {
         apply_domain_admin_members(&s, &inp.ids)?;
@@ -1041,6 +1090,7 @@ pub async fn set_group_endpoints(
     Path(id): Path<Uuid>,
     Json(inp): Json<IdList>,
 ) -> ApiResult<Json<Group>> {
+    super::ad_sync::guard(&s, id)?;
     let g = s.db.get_group(id)?.ok_or_else(|| ApiError::not_found("Group"))?;
     for e in &inp.ids {
         s.db.get_endpoint(*e)?.ok_or_else(|| ApiError::bad_request("An endpoint in the list no longer exists"))?;
@@ -1051,6 +1101,7 @@ pub async fn set_group_endpoints(
 }
 
 pub async fn delete_group(State(s): State<AppState>, admin: Admin, Path(id): Path<Uuid>) -> ApiResult<StatusCode> {
+    super::ad_sync::guard(&s, id)?;
     let g = s.db.get_group(id)?.ok_or_else(|| ApiError::not_found("Group"))?;
     if BUILTIN_GROUPS.contains(&g.name.as_str()) {
         return Err(ApiError::conflict("Built-in groups can't be deleted"));
