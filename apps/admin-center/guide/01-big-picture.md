@@ -44,7 +44,7 @@ OpenDirectory is made of four programs that work together. Picture an office bui
    └──────────┘ └────────┘ └───────────┘
 ```
 
-The simplest setup, and the one this guide uses, puts the Admin Center and the Management Server on the **same computer**. When you install the Admin Center and choose **Host a new directory on this computer**, the Management Server runs quietly inside it. You don't install anything else.
+The simplest setup, and the one this guide uses, puts the Admin Center and the Management Server on the **same computer**. When you install the Admin Center and choose **Create a new directory**, the Management Server runs quietly inside it. You don't install anything else.
 
 Bigger organizations run the Management Server on its own dedicated machine (a *server*, which is just a computer that stays on and serves other computers), and connect to it from the Admin Center on their own laptop. Both setups work exactly the same way once they're running.
 

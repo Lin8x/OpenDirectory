@@ -126,16 +126,19 @@ You can create local users, groups and OUs alongside the synced ones, link GPOs 
 
 The **Browse** button on the connection reads the domain live from the domain controller, like Active Directory Users and Computers, without storing anything.
 
-## Read-only server: reading another OpenDirectory server
+## Replicas: more than one server
 
-A **read-only server** is a second OpenDirectory server that reads its users, groups and OUs from another OpenDirectory server, without being a replica. Use it for a branch office or a separate team that should share the main directory but run its own endpoints, GPOs, scripts and remote tools.
+To add a second server to an OpenDirectory domain, choose **Join an existing domain as a replica** on the start screen. There are two kinds:
 
-- On the main server, turn on the **LDAP server** in **Network Services** and create a user for the connection.
-- On the new computer, choose **Read-only server** on the start screen and enter the main server's LDAP address and that user.
-- Users, groups and OUs from the main server are read-only here and refresh every 5 minutes. Make changes on the main server.
-- Sign-ins are checked against the main server, and the password is remembered here so it still works if the main server can't be reached.
+| | Full replica | Directory-only replica |
+| --- | --- | --- |
+| What it copies | Everything: directory, GPOs, endpoints, settings | Users, groups and OUs |
+| How | The primary's database, every minute | Over LDAP, every 5 minutes |
+| Endpoints, GPOs, scripts, remote tools | Shared with the primary | Its own |
+| Can take over if the primary fails | Yes (promote it on Replication & Failover) | No |
+| Good for | Failover and resilience | A branch office or a separate team that shares the main directory |
 
-It differs from a **replica** (Replication & Failover): a replica is a full copy of the main server that can take over if it fails, and it manages the same endpoints. A read-only server only borrows the directory; everything else on it is its own.
+For a full replica you need a join code from the primary's **Replication & Failover** page. For a directory-only replica, turn on the **LDAP server** in the primary's **Network Services** and create a user for the connection. Directory objects from the primary are read-only on a directory-only replica; sign-ins are checked against the primary and still work from a remembered password if it can't be reached.
 
 ---
 

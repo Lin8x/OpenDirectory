@@ -2,10 +2,10 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "../lib/hooks";
 import {
-  Activity, ArrowRight, Download, BookOpen, Boxes, DatabaseBackup, FlaskConical, FolderTree, Globe, GraduationCap, LayoutDashboard, LogOut, Monitor, Moon, Network, PlusCircle, ScrollText,
+  Activity, ArrowLeftRight, ArrowRight, Download, BookOpen, Boxes, DatabaseBackup, FlaskConical, FolderTree, Globe, GraduationCap, LayoutDashboard, LogOut, Monitor, Moon, Network, PlusCircle, ScrollText,
   BookMarked, KeyRound, LifeBuoy, PanelsTopLeft, Plug, Trash2, Search, Server, Settings as SettingsIcon, ShieldCheck, ShieldHalf, Smartphone, Sun, Terminal, Users as UsersIcon, UsersRound, CopyPlus } from "lucide-react";
 import { useLearnMode, useSession } from "../lib/session";
-import { get } from "../lib/api";
+import { desktop, get, isDesktop } from "../lib/api";
 import type { SearchHit } from "../lib/types";
 import { Avatar, Switch, cx } from "./ui";
 import { BrandMark } from "../lib/branding";
@@ -62,7 +62,7 @@ const NAV: { section: string; items: { to: string; label: string; icon: ReactNod
 ];
 
 export default function Shell({ children }: { children: ReactNode }) {
-  const { me, signOut } = useSession();
+  const { me, signOut, connection, setConnection } = useSession();
   const { learn, setLearn, theme, setTheme, setUi } = useLearnMode();
   const [palette, setPalette] = useState(false);
   const loc = useLocation();
@@ -124,6 +124,7 @@ export default function Shell({ children }: { children: ReactNode }) {
                 <MenuItem icon={dark ? <Sun className="size-4" /> : <Moon className="size-4" />} onClick={() => { setTheme(dark ? "light" : "dark"); setMenu(false); }}>{dark ? "Light theme" : "Dark theme"}</MenuItem>
                 <NavLink to="/settings" onClick={() => setMenu(false)} className={MENU_ITEM}><SettingsIcon className="size-4" />Server &amp; connection</NavLink>
                 <button onClick={() => { setMenu(false); setUi("classic"); }} className={MENU_ITEM}><PanelsTopLeft className="size-4" />Classic interface</button>
+                {isDesktop && connection?.mode === "remote" && <MenuItem icon={<ArrowLeftRight className="size-4" />} onClick={async () => { setMenu(false); setConnection(await desktop.disconnect()); }}>Switch server</MenuItem>}
                 <MenuItem icon={<LogOut className="size-4" />} onClick={() => void signOut()}>Sign out</MenuItem>
               </div>
             )}

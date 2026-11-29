@@ -23,14 +23,15 @@ This walkthrough takes you from nothing to a working directory, in about ten min
 
 The installers aren't code-signed yet, so your computer may warn you the first time. On Windows, click **More info** then **Run anyway**. On macOS, right-click the app, choose **Open**, then **Open** again.
 
-## Step 2: Choose "Host a new directory on this computer"
+## Step 2: Choose "Create a new directory"
 
-The first screen asks how you want to run OpenDirectory. Click **Host a new directory on this computer**. This starts the Management Server inside the app.
+The first screen asks how you want to use OpenDirectory. Click **Create a new directory**. This starts the Management Server inside the app, as the first server of a new domain.
 
 The other options:
 
-- **Manage an existing OpenDirectory server** turns the app into a console for a server that already runs on another machine, for example to manage it from your own laptop. Nothing runs on this computer.
-- **Read-only server** and **Synchronize with Active Directory** host a server here that gets its users from another directory. See "Already have a directory?" below.
+- **Join an existing domain as a replica** adds this computer as another server of an OpenDirectory domain you already run. A **full replica** copies everything and can take over if the primary fails. A **directory-only replica** copies just users, groups and OUs and runs its own endpoints and GPOs. Chapter 2 compares them.
+- **Manage a remote server** turns the app into a console for OpenDirectory servers on other computers, like RSAT. Nothing runs here. Saved servers appear in a list, and **Switch server** in the account menu takes you back to it, which helps if you look after several sites or clients.
+- **Synchronize with Active Directory** creates a directory here that copies your existing AD domain. See "Already have a directory?" below.
 
 ## Step 3: Name your organization
 
@@ -45,7 +46,7 @@ The other options:
 On the start screen, or at the top of this step, you can pick something other than a new directory:
 
 - **Synchronize with Active Directory** copies your existing AD domain in.
-- **Read-only server** reads the directory of another OpenDirectory server, without being a replica. Chapter 2 explains when to use it.
+- **Directory-only replica** reads users, groups and OUs from an OpenDirectory primary. Chapter 2 explains when to use it.
 
 For Active Directory, the wizard adds an **Active Directory** step where you:
 
@@ -137,6 +138,6 @@ Then, from that machine or any other, run the setup wizard in the terminal:
 od init --server https://<server-address>:8443 --fingerprint <sha256>
 ```
 
-Or use the Docker image ([docs/DOCKER.md](../../../docs/DOCKER.md)), which also serves the Admin Center in a web browser. In the desktop Admin Center, choose **Manage an existing OpenDirectory server** and enter the server address and fingerprint shown when the server starts.
+Or use the Docker image ([docs/DOCKER.md](../../../docs/DOCKER.md)), which also serves the Admin Center in a web browser. In the desktop Admin Center, choose **Manage a remote server** and enter the server address and fingerprint shown when the server starts.
 
 </details>

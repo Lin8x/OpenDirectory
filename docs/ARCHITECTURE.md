@@ -27,7 +27,7 @@ OpenDirectory follows the same shape as an Active Directory domain with Group Po
   - Admins: username + password (Argon2id hashes), then `Authorization: Bearer <session>`.
   - Agents: `Authorization: Endpoint <id>.<secret>`, issued once at enrollment; only a hash is stored server-side.
 - **User passwords for endpoints.** Directory passwords are stored twice: an Argon2 hash for directory sign-in, and a copy sealed with XChaCha20-Poly1305 under a server key in the data directory. The sealed copy is what lets the server hand an agent the password it needs to create a matching local account. It is sent only to authenticated agents, only for accounts that GPOs assign to that endpoint, and only when the account version changed.
-- **Embedded or standalone.** `od_server::start()` is a library call. The Admin Center calls it in-process ("Host a new directory on this computer"); `opendirectory-server` is the same code as a headless service.
+- **Embedded or standalone.** `od_server::start()` is a library call. The Admin Center calls it in-process ("Create a new directory"); `opendirectory-server` is the same code as a headless service.
 
 ## Group Policy engine (`od-core::policy`)
 

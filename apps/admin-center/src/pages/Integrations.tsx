@@ -38,7 +38,7 @@ const WINDOWS: Def[] = [
       "Save, then Test and Sync now. The OU tree lands under an OU named for your domain. Computer accounts that haven't enrolled wait under Endpoints and join their OU and groups when an agent with the same name enrolls.",
       "Synced users sign in to the Admin Center and managed computers with their domain password. Give people scoped rights by delegating to an AD group on the Delegation page, like the Delegation of Control Wizard.",
     ],
-    note: "To read the directory of another OpenDirectory server instead, choose Read-only server when you first set up the app." },
+    note: "To read the directory of another OpenDirectory server instead, choose Join an existing domain as a replica, then Directory-only replica, when you first set up the app." },
   { id: "entra", title: "Microsoft Entra ID / Microsoft 365", icon: <Cloud className="size-4" />, status: "import", blurb: "Import users and security groups from Entra ID (Azure AD) through Microsoft Graph.",
     connector: { type: "entra_id", tenant_id: "", client_id: "", client_secret: "" },
     fields: [["tenant_id", "Directory (tenant) ID", "text"], ["client_id", "Application (client) ID", "text"], ["client_secret", "Client secret", "secret"]],

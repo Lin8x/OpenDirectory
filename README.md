@@ -32,7 +32,7 @@ OpenDirectory manages users, security groups, organizational units, Group Policy
 <td width="50%" valign="top">
 
 ### Directory
-Users, security groups and OUs with AD-style naming, fine-grained password policies (PSOs), self-service password change, LAPS and a 180-day Recycle Bin. Or synchronize with your existing Active Directory domain, with sign-ins checked against your domain controllers, or run a read-only server that reads another OpenDirectory server.
+Users, security groups and OUs with AD-style naming, fine-grained password policies (PSOs), self-service password change, LAPS and a 180-day Recycle Bin. Or synchronize with your existing Active Directory domain, with sign-ins checked against your domain controllers, or add a directory-only replica that reads another OpenDirectory server.
 
 </td>
 <td width="50%" valign="top">
@@ -251,7 +251,7 @@ The **Management Server** and the **od CLI** are built into the Admin Center. Fo
 
 **1. Install the Admin Center** from [Download](#download) and open it.
 
-**2. Create your domain.** Choose **Host a new directory on this computer**. The setup wizard creates the domain and the first Domain Admin, then applies a **security baseline**: Custom, Minimal, Home/Homelab, Small Business, Enterprise, Education or High Security. You can layer modifiers on top: security level, patch rings, device ownership, admin model, USB policy, remote access, compliance packs (HIPAA, PCI DSS, SOC 2, CMMC, GDPR, FERPA, CIPA) and rollout. A review screen shows every OU, group and GPO before anything is created. Turn on **Launch at startup** so the directory comes back after a reboot.
+**2. Create your domain.** Choose **Create a new directory**. The setup wizard creates the domain and the first Domain Admin, then applies a **security baseline**: Custom, Minimal, Home/Homelab, Small Business, Enterprise, Education or High Security. You can layer modifiers on top: security level, patch rings, device ownership, admin model, USB policy, remote access, compliance packs (HIPAA, PCI DSS, SOC 2, CMMC, GDPR, FERPA, CIPA) and rollout. A review screen shows every OU, group and GPO before anything is created. Turn on **Launch at startup** so the directory comes back after a reboot.
 
 **3. Enroll computers.** Open **Enrollment**, create a token, and run the command it shows on each computer as Administrator or root. The command downloads the Endpoint Agent from your Management Server, checks its SHA-256 and installs the background service. Prefer a file? The same page builds a ready-to-run installer (Windows .zip, macOS .command, Linux .sh) with the server and token built in. Use the fleet packages (see [Download](#download)) to roll it out through Group Policy, Intune or an MDM.
 
