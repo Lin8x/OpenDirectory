@@ -39,7 +39,7 @@ export function useLink(id: string | null | undefined) {
   return id ? byId.get(id) : undefined;
 }
 
-/** True when the object belongs to a live (read-only) directory. */
+/** True when the object belongs to a read-only (AD-authoritative) connection. */
 export function useReadOnly(id: string | null | undefined) {
   return useLink(id)?.mode === "live";
 }
@@ -65,7 +65,7 @@ export function SyncedNote({ id }: { id: string | null | undefined }) {
         <span className="selectable font-mono text-[11.5px] text-ink-3">{l.dn}</span>
         <div className="mt-1">
           {l.mode === "live"
-            ? "This domain is connected in live (read-only) mode, so make changes in Active Directory. They show up here at the next sync."
+            ? "This domain is connected read-only, with Active Directory as the authoritative source, so make changes in Active Directory. They show up here at the next sync."
             : "Active Directory values replace edits made here at the next sync."}
           {pw}
         </div>

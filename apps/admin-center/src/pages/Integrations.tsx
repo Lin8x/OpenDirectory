@@ -17,15 +17,15 @@ type F = [string, string, "text" | "secret" | "bool" | "number" | "list" | "sele
 interface Def { id: string; title: string; icon: React.ReactNode; blurb: string; status: "sync" | "import" | "test" | "alerts" | "guide"; connector?: Conn; fields?: F[]; steps: string[]; note?: string }
 
 const WINDOWS: Def[] = [
-  { id: "ad", title: "Active Directory domain", icon: <Building2 className="size-4" />, status: "sync", blurb: "Use an existing Windows Server or Samba AD domain. Syncs OUs, users, security groups and computer accounts, and checks sign-ins against your domain controllers. Choose Sync to edit here too, or Live to keep Active Directory in charge.",
+  { id: "ad", title: "Active Directory domain", icon: <Building2 className="size-4" />, status: "sync", blurb: "Use an existing Windows Server or Samba AD domain. Syncs OUs, users, security groups and computer accounts, and checks sign-ins against your domain controllers. Choose directory synchronization to edit here too, or read-only to keep Active Directory authoritative.",
     connector: { type: "active_directory", url: "ldaps://", bind_dn: "", password: "", base_dn: "", starttls: false, skip_tls_verify: false, mode: "sync", sync_ous: true, sync_computers: true, sync_interval_minutes: 60, password_passthrough: true, admin_group: "Domain Admins" },
     fields: [
       ["url", "Domain controller URL", "text", "ldaps://dc01.corp.contoso.com:636"],
       ["bind_dn", "Service account", "text", "svc-opendirectory@corp.contoso.com"],
       ["password", "Password", "secret"],
       ["base_dn", "Base DN", "text", "Leave empty to detect, or DC=corp,DC=contoso,DC=com"],
-      ["mode", "Mode", "select", undefined, [["sync", "Sync: copy into OpenDirectory, editable here"], ["live", "Live: Active Directory stays in charge (read-only here)"]]],
-      ["sync_interval_minutes", "Sync every (minutes, 0 for manual; live mode defaults to 5)", "number"],
+      ["mode", "Mode", "select", undefined, [["sync", "Directory synchronization: copied in, editable here"], ["live", "Read-only: Active Directory is authoritative"]]],
+      ["sync_interval_minutes", "Sync every (minutes, 0 for manual; read-only defaults to 5)", "number"],
       ["admin_group", "AD group whose members are Domain Admins here", "text", "Domain Admins (empty turns this off)"],
       ["password_passthrough", "Check sign-ins against the domain controller", "bool"],
       ["sync_ous", "Mirror the OU tree", "bool"],
@@ -36,11 +36,11 @@ const WINDOWS: Def[] = [
     steps: [
       "In Active Directory Users and Computers, create a service account such as svc-opendirectory. A normal Domain User can read the directory; it doesn't need admin rights, and OpenDirectory never writes to AD.",
       "Make sure LDAPS (TCP 636) on a domain controller is reachable from this server. If the DC has no certificate yet, install AD CS or a certificate for the DC, or use StartTLS on 389. Plain LDAP sends sign-in passwords unencrypted.",
-      "Pick a mode. Sync copies the domain in and lets you edit it here. Live keeps Active Directory as the source of authority: synced users, groups and OUs are read-only here, and you manage them in AD as usual.",
+      "Pick a mode. Directory synchronization copies the domain in and lets you edit it here. Read-only keeps Active Directory as the authoritative source: synced users, groups and OUs are read-only here, and you manage them in AD as usual.",
       "Save, then Test and Sync now. The OU tree lands under an OU named for your domain. Computer accounts that haven't enrolled wait under Endpoints and join their OU and groups when an agent with the same name enrolls.",
       "Synced users sign in to the Admin Center and managed computers with their domain password. Give people scoped rights by delegating to an AD group on the Delegation page, like the Delegation of Control Wizard.",
     ],
-    note: "Endpoints, Group Policy, scripts, remote tools and delegation all work the same in both modes. Only directory objects synced from AD are locked in Live mode." },
+    note: "Endpoints, Group Policy, scripts, remote tools and delegation all work the same in both modes. Only directory objects synced from AD are locked in read-only mode." },
   { id: "entra", title: "Microsoft Entra ID / Microsoft 365", icon: <Cloud className="size-4" />, status: "import", blurb: "Import users and security groups from Entra ID (Azure AD) through Microsoft Graph.",
     connector: { type: "entra_id", tenant_id: "", client_id: "", client_secret: "" },
     fields: [["tenant_id", "Directory (tenant) ID", "text"], ["client_id", "Application (client) ID", "text"], ["client_secret", "Client secret", "secret"]],
@@ -140,7 +140,7 @@ function ConnectedRow({ i, onEdit, onChanged }: { i: Integration; onEdit: () => 
   return (
     <li className="flex flex-wrap items-center gap-3 px-4 py-3">
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2"><span className="font-medium">{i.name}</span>{!i.enabled && <Badge tone="warn">Off</Badge>}{ad && <Badge tone={live ? "accent" : "neutral"}>{live ? "Live, read-only" : "Sync"}</Badge>}</div>
+        <div className="flex items-center gap-2"><span className="font-medium">{i.name}</span>{!i.enabled && <Badge tone="warn">Off</Badge>}{ad && <Badge tone={live ? "accent" : "neutral"}>{live ? "Read-only" : "Synchronized"}</Badge>}</div>
         {i.last_sync_at && <div className={cx("mt-0.5 flex items-center gap-1 text-xs", i.last_ok ? "text-ink-3" : "text-warn")}>{i.last_ok ? <CheckCircle2 className="size-3" /> : <XCircle className="size-3" />}Last {ad ? "sync" : "import"} {ago(i.last_sync_at)}: {i.last_message}</div>}
       </div>
       {ad && <Button size="sm" icon={<FolderTree className="size-3.5" />} onClick={() => setBrowsing(true)}>Browse</Button>}

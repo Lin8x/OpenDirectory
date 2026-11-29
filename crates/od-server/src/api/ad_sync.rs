@@ -974,7 +974,7 @@ pub fn guard(s: &AppState, id: Uuid) -> ApiResult<()> {
             _ => "user",
         };
         return Err(ApiError::conflict(format!(
-            "This {what} is read-only here because {} is connected in live mode. Change it in Active Directory; OpenDirectory picks it up at the next sync.",
+            "This {what} is read-only here because {} is connected read-only (Active Directory is authoritative). Change it in Active Directory; OpenDirectory picks it up at the next sync.",
             x.name
         )));
     }

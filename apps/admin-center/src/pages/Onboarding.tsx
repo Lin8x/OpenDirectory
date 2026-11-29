@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, Building2, Check, KeyRound, Laptop, ListChecks, Network, Server, ShieldCheck, SlidersHorizontal, Sparkles, WifiOff } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookLock, Building2, Check, KeyRound, Laptop, ListChecks, Network, Server, RefreshCw, ShieldCheck, SlidersHorizontal, Sparkles, WifiOff } from "lucide-react";
 import { BaselineStep, ModifiersStep, ReviewStep, useBaselineCatalog, type BaselineId, type Modifiers } from "../components/Baselines";
 import { ApiError, desktop, isDesktop, post } from "../lib/api";
 import { useSession } from "../lib/session";
@@ -30,7 +30,7 @@ export function ConnectPage() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  const host = async (source: "new" | "ad") => {
+  const host = async (source: "new" | "ad-sync" | "ad-live") => {
     setBusy(true); setErr(null);
     sessionStorage.setItem(SETUP_SOURCE_KEY, source);
     try { setConnection(await desktop.hostLocally(8443)); } catch (e) { setErr(String(e)); } finally { setBusy(false); }
@@ -61,18 +61,20 @@ export function ConnectPage() {
   }
 
   return (
-    <Frame wider>
+    <Frame wide>
       <div className="text-center">
         <h1 className="text-2xl font-semibold tracking-tight">Welcome to OpenDirectory</h1>
         <p className="mx-auto mt-2 max-w-xl text-sm text-ink-2">Directory, Group Policy and endpoint management for Windows, macOS and Linux. Everything runs on your own network, with no internet or cloud account required.</p>
       </div>
-      <div className="mt-8 grid gap-4 md:grid-cols-3">
-        <Choice icon={<Server className="size-5" />} title="Host the directory on this computer" onClick={() => host("new")} busy={busy}
-          body="This computer becomes your Management Server with a new directory. Endpoints on your network connect to it." badge="Recommended" />
-        <Choice icon={<Building2 className="size-5" />} title="Use an existing Active Directory domain" onClick={() => host("ad")} busy={busy}
-          body="Host OpenDirectory here and connect it to your domain controllers. Users, groups, computers and OUs come from Active Directory." />
+      <div className="mt-8 grid gap-4 sm:grid-cols-2">
+        <Choice icon={<Server className="size-5" />} title="Host a new directory on this computer" onClick={() => host("new")} busy={busy}
+          body="This computer becomes your Management Server with its own directory. Endpoints on your network connect to it." badge="Recommended" />
         <Choice icon={<Network className="size-5" />} title="Connect to an existing server" onClick={() => setMode("remote")}
-          body="Manage a Management Server running on another computer, for example from your own workstation." />
+          body="Manage an OpenDirectory Management Server running on another computer, for example from your own workstation." />
+        <Choice icon={<RefreshCw className="size-5" />} title="Synchronize with Active Directory" onClick={() => host("ad-sync")} busy={busy}
+          body="Directory synchronization: users, groups, computers and OUs are copied in from your domain controllers every hour, and you can also edit them here." />
+        <Choice icon={<BookLock className="size-5" />} title="Read-only Active Directory" onClick={() => host("ad-live")} busy={busy}
+          body="Active Directory stays authoritative. OpenDirectory reads it, checks sign-ins against your domain controllers (pass-through authentication) and manages endpoints, GPOs and remote tools around it." />
       </div>
       {err && <div className="mt-4"><Callout tone="warn">{err}</Callout></div>}
     </Frame>
@@ -142,8 +144,9 @@ export function SetupWizard() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [join, setJoin] = useState(false);
-  const [source, setSource] = useState<"new" | "ad">(() => (sessionStorage.getItem(SETUP_SOURCE_KEY) === "ad" ? "ad" : "new"));
-  const [ad, setAd] = useState<AdForm>(AD_BLANK);
+  const started = sessionStorage.getItem(SETUP_SOURCE_KEY) ?? "new";
+  const [source, setSource] = useState<"new" | "ad">(started.startsWith("ad") ? "ad" : "new");
+  const [ad, setAd] = useState<AdForm>({ ...AD_BLANK, mode: started === "ad-live" ? "live" : "sync" });
   const [probe, setProbe] = useState<Probe | null>(null);
   const [testing, setTesting] = useState(false);
   const STEPS = source === "ad" ? AD_STEPS : NEW_STEPS;
@@ -234,8 +237,8 @@ export function SetupWizard() {
               <div>
                 <div className="mb-1.5 text-[13px] font-medium">Mode</div>
                 <div className="grid gap-2 sm:grid-cols-2">
-                  <SourceChoice active={ad.mode === "sync"} onClick={() => setAdField("mode", "sync")} title="Sync" body="Copy the domain in every hour. You can also edit users, groups and OUs here." />
-                  <SourceChoice active={ad.mode === "live"} onClick={() => setAdField("mode", "live")} title="Live (read-only)" body="Active Directory stays in charge. Synced objects are read-only here and refresh every 5 minutes. Endpoints, GPOs and remote tools work as usual." />
+                  <SourceChoice active={ad.mode === "sync"} onClick={() => setAdField("mode", "sync")} title="Directory synchronization" body="Copy the domain in every hour. You can also edit users, groups and OUs here." />
+                  <SourceChoice active={ad.mode === "live"} onClick={() => setAdField("mode", "live")} title="Read-only" body="Active Directory stays authoritative. Synced objects are read-only here and refresh every 5 minutes. Endpoints, GPOs and remote tools work as usual." />
                 </div>
               </div>
               <Field label="Domain Admins group" hint="Members of this AD group can sign in to the Admin Center as Domain Admins. Leave empty to turn this off.">
@@ -282,7 +285,7 @@ export function SetupWizard() {
             <div className="space-y-4">
               <Header icon={<ListChecks className="size-5" />} title="Review" body="This is exactly what will be created. Nothing changes on any computer until it enrolls." />
               {source === "ad" && probe?.ok && (
-                <Callout tone="info" title={`${ad.mode === "live" ? "Live, read-only" : "Sync"} with ${domain}`}>
+                <Callout tone="info" title={`${ad.mode === "live" ? "Read-only connection to" : "Directory synchronization with"} ${domain}`}>
                   The first sync starts right after setup and brings in about {probe.users} users, {probe.groups} groups, {probe.computers} computer accounts and {probe.ous} OUs, under an OU named {domain}. Users sign in with their domain password.
                 </Callout>
               )}

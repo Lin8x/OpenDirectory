@@ -42,7 +42,7 @@ The first screen asks how you want to run OpenDirectory. Click **Host the direct
 At the top of this step, choose **Use an existing Active Directory domain** instead of **Start a new directory**. The wizard adds an **Active Directory** step where you:
 
 1. Enter a **domain controller** (for example `ldaps://dc01.corp.contoso.com`), a read-only **service account** and its password. The **base DN** is detected for you.
-2. Pick a **mode**. **Sync** copies the domain in and lets you edit it here too. **Live (read-only)** keeps Active Directory in charge: you manage users, groups and OUs in AD as usual, and OpenDirectory only reads them.
+2. Pick a **mode**. **Directory synchronization** copies the domain in and lets you edit it here too. **Read-only** keeps Active Directory authoritative: you manage users, groups and OUs in AD as usual, and OpenDirectory only reads them.
 3. Click **Test connection**. It shows how many users, groups, computers and OUs it found, and fills in the domain name.
 
 Everything after that is the same. When setup finishes, the first sync runs and your OU tree appears under an OU named for your domain. Chapter 2 has the details.

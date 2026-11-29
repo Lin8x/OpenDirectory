@@ -122,7 +122,7 @@ What comes across:
 
 There are two modes:
 
-| | Sync | Live (read-only) |
+| | Directory synchronization | Read-only |
 | --- | --- | --- |
 | Who's in charge of users, groups and OUs | Both. AD values replace edits here at each sync | Active Directory only. Synced objects are read-only here |
 | How often it refreshes | Every hour by default | Every 5 minutes |
