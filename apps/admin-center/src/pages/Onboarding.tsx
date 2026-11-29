@@ -8,12 +8,12 @@ import { JoinDialog } from "./Replication";
 import { BrandMark, useBranding } from "../lib/branding";
 import { Button, Callout, Field, Input, Select, Switch, cx } from "../components/ui";
 
-export function Frame({ children, wide }: { children: ReactNode; wide?: boolean }) {
+export function Frame({ children, wide, wider }: { children: ReactNode; wide?: boolean; wider?: boolean }) {
   return (
     <div className="relative grid min-h-full place-items-center overflow-hidden px-6 py-10">
       <div className="pointer-events-none absolute -left-40 -top-40 size-[520px] rounded-full bg-accent/10 blur-3xl" />
       <div className="pointer-events-none absolute -bottom-48 -right-40 size-[560px] rounded-full bg-[#7c4dff]/10 blur-3xl" />
-      <div className={cx("anim-pop relative w-full", wide ? "max-w-3xl" : "max-w-md")}>
+      <div className={cx("anim-pop relative w-full", wider ? "max-w-5xl" : wide ? "max-w-3xl" : "max-w-md")}>
         <div className="mb-6 flex items-center justify-center gap-3"><BrandMark className="size-10 max-w-40" /></div>
         {children}
       </div>
@@ -30,8 +30,9 @@ export function ConnectPage() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  const host = async () => {
+  const host = async (source: "new" | "ad") => {
     setBusy(true); setErr(null);
+    sessionStorage.setItem(SETUP_SOURCE_KEY, source);
     try { setConnection(await desktop.hostLocally(8443)); } catch (e) { setErr(String(e)); } finally { setBusy(false); }
   };
   const connect = async () => {
@@ -60,14 +61,16 @@ export function ConnectPage() {
   }
 
   return (
-    <Frame wide>
+    <Frame wider>
       <div className="text-center">
         <h1 className="text-2xl font-semibold tracking-tight">Welcome to OpenDirectory</h1>
         <p className="mx-auto mt-2 max-w-xl text-sm text-ink-2">Directory, Group Policy and endpoint management for Windows, macOS and Linux. Everything runs on your own network, with no internet or cloud account required.</p>
       </div>
-      <div className="mt-8 grid gap-4 sm:grid-cols-2">
-        <Choice icon={<Server className="size-5" />} title="Host the directory on this computer" onClick={host} busy={busy}
-          body="This computer becomes your Management Server. Endpoints on your network connect to it. Choose this for your first or only server." badge="Recommended" />
+      <div className="mt-8 grid gap-4 md:grid-cols-3">
+        <Choice icon={<Server className="size-5" />} title="Host the directory on this computer" onClick={() => host("new")} busy={busy}
+          body="This computer becomes your Management Server with a new directory. Endpoints on your network connect to it." badge="Recommended" />
+        <Choice icon={<Building2 className="size-5" />} title="Use an existing Active Directory domain" onClick={() => host("ad")} busy={busy}
+          body="Host OpenDirectory here and connect it to your domain controllers. Users, groups, computers and OUs come from Active Directory." />
         <Choice icon={<Network className="size-5" />} title="Connect to an existing server" onClick={() => setMode("remote")}
           body="Manage a Management Server running on another computer, for example from your own workstation." />
       </div>
@@ -109,6 +112,8 @@ export function UnreachablePage() {
 }
 
 // -------------------------------------------------------------- first-run setup
+/** Which start-screen option led to the setup wizard. */
+const SETUP_SOURCE_KEY = "od.setup.source";
 const NEW_STEPS = ["Organization", "Domain Admin", "Baseline", "Customize", "Review"];
 const AD_STEPS = ["Organization", "Active Directory", "Domain Admin", "Baseline", "Customize", "Review"];
 
@@ -137,7 +142,7 @@ export function SetupWizard() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [join, setJoin] = useState(false);
-  const [source, setSource] = useState<"new" | "ad">("new");
+  const [source, setSource] = useState<"new" | "ad">(() => (sessionStorage.getItem(SETUP_SOURCE_KEY) === "ad" ? "ad" : "new"));
   const [ad, setAd] = useState<AdForm>(AD_BLANK);
   const [probe, setProbe] = useState<Probe | null>(null);
   const [testing, setTesting] = useState(false);
