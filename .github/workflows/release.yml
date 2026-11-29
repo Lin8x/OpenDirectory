@@ -35,7 +35,7 @@ jobs:
       release: ${{ steps.v.outputs.release }}
       package: ${{ steps.v.outputs.package }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: v
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -80,8 +80,8 @@ jobs:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -106,7 +106,7 @@ jobs:
           else
             echo "::warning::TAURI_SIGNING_PRIVATE_KEY is not set, so this release has no in-app update bundle. Run 'cargo x updater-secrets'."
           fi
-      - uses: tauri-apps/tauri-action@v0
+      - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -140,7 +140,7 @@ jobs:
           - { os: ubuntu-22.04, name: linux-x64, ext: "" }
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target || '' }}
@@ -180,7 +180,7 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       TAG: ${{ needs.plan.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install nfpm
         run: |
           echo 'deb [trusted=yes] https://repo.goreleaser.com/apt/ /' | sudo tee /etc/apt/sources.list.d/goreleaser.list
@@ -223,7 +223,7 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       TAG: ${{ needs.plan.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install WiX
         run: dotnet tool install --global wix --version 5.0.2
       - name: Build
@@ -244,7 +244,7 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       TAG: ${{ needs.plan.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build
         run: |
           gh release download "$TAG" --repo "${{ github.repository }}" --dir in \
@@ -263,7 +263,7 @@ jobs:
       TAG: ${{ needs.plan.outputs.tag }}
       SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Prepare
         run: |
           gh release download "$TAG" --repo "${{ github.repository }}" --dir packaging/snap -p 'OpenDirectory-AdminCenter-linux-amd64.deb'
@@ -296,7 +296,7 @@ jobs:
     env:
       TAG: ${{ needs.plan.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Render the manifest for this release
         run: |
           mkdir -p assets
@@ -311,7 +311,7 @@ jobs:
           upload-artifact: false
           cache: false
       # The container has no gh CLI; the publish job attaches the bundle.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: flatpak
           path: OpenDirectory-AdminCenter-linux-x86_64.flatpak
@@ -329,11 +329,11 @@ jobs:
       HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
       REPO_SIGNING_KEY: ${{ secrets.REPO_SIGNING_KEY }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Download every release asset
         run: gh release download "$TAG" --repo "${{ github.repository }}" --dir assets --skip-existing
       - name: Download the Flatpak bundle
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         continue-on-error: true
         with:
           name: flatpak
@@ -403,7 +403,7 @@ jobs:
           printf '<!doctype html><meta charset="utf-8"><title>OpenDirectory packages</title><meta http-equiv="refresh" content="0; url=https://github.com/%s#download"><a href="https://github.com/%s#download">OpenDirectory downloads</a>\n' \
             "${{ github.repository }}" "${{ github.repository }}" > site/index.html
           echo "built=true" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         if: steps.repos.outputs.built == 'true'
         with:
           path: site
@@ -420,5 +420,5 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/deploy-pages@v4
+      - uses: actions/deploy-pages@v5
         id: deploy
