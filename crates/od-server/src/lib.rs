@@ -10,6 +10,7 @@ pub mod auth;
 pub mod backup;
 pub mod crypto;
 pub mod db;
+pub mod demo;
 pub mod destinations;
 pub mod error;
 pub mod gateway;
@@ -271,6 +272,9 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer> {
     *state.gateway.tls.lock().unwrap_or_else(|e| e.into_inner()) = tls_pem;
     gateway::apply(&state).await;
     spawn_housekeeping(state.clone());
+    if demo::is_demo(&state) {
+        demo::spawn_simulator(state.clone());
+    }
     api::integrations::spawn_dispatcher(state.clone());
     api::ad_sync::spawn_scheduler(state.clone());
     api::replication::init(&state);

@@ -14,7 +14,7 @@ git clone https://github.com/Lin8x/OpenDirectory && cd OpenDirectory
 ## Workflow
 
 1. Branch from `main`.
-2. Make your change. `./scripts/dev.sh` runs the Admin Center with hot reload; `./scripts/dev.sh --browser` runs it in a browser against a dev server.
+2. Make your change. `./scripts/dev.sh` runs the Admin Center with hot reload; `./scripts/dev.sh --browser` runs it in a browser against a dev server. To test against realistic data, start a server with `--demo` and an empty data folder, for example `opendirectory-server --demo --data-dir /tmp/od-demo --insecure-http --listen 127.0.0.1:18150 --public-host 127.0.0.1`. It fills the folder with the demo directory (the same one as "Explore a demo directory" in the app) and prints the sign-in. Delete the folder to start over.
 3. `./scripts/check.sh` runs exactly what CI runs (format, clippy, tests, UI typecheck).
 4. Commit with `./scripts/commit.sh`, or by hand using Conventional Commits.
 5. Open a pull request. CI builds the agent and the Admin Center on Windows, macOS and Linux.

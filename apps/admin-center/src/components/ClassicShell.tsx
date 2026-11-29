@@ -16,6 +16,7 @@ import { useLearnMode, useSession } from "../lib/session";
 import type { Endpoint, Group, OrgUnit, Policy, User } from "../lib/types";
 import { Button, Dialog, Field, Input, Switch, Tabs, Textarea, cx, useToast } from "./ui";
 import { BrandMark } from "../lib/branding";
+import { DemoBanner } from "./Demo";
 
 type Node =
   | { kind: "root" } | { kind: "aduc" } | { kind: "domain" } | { kind: "ou"; id: string } | { kind: "users" } | { kind: "computers" }
@@ -150,6 +151,7 @@ export default function ClassicShell({ children }: { children: ReactNode }) {
         <div className="flex items-center gap-1.5 [&_img]:size-4 [&_div.leading-tight]:hidden"><BrandMark /></div>
         <span className="font-medium">{me?.organization ?? "OpenDirectory"} Admin Center</span>
       </div>
+      <DemoBanner compact />
       <div className="relative flex h-6 items-center border-b border-[#d9d9d9] bg-[#f8f8f8] px-1 dark:border-white/10 dark:bg-[#252525]">
         {Object.keys(MENUS).map((m) => (
           <div key={m} className="relative">

@@ -9,6 +9,7 @@ import { desktop, get, isDesktop } from "../lib/api";
 import type { SearchHit } from "../lib/types";
 import { Avatar, Switch, cx } from "./ui";
 import { BrandMark } from "../lib/branding";
+import { DemoBanner } from "./Demo";
 
 const NAV: { section: string; items: { to: string; label: string; icon: ReactNode }[] }[] = [
   { section: "", items: [{ to: "/", label: "Overview", icon: <LayoutDashboard className="size-4" /> }] },
@@ -133,6 +134,7 @@ export default function Shell({ children }: { children: ReactNode }) {
         </div>
       </aside>
       <main className="min-w-0 flex-1 overflow-y-auto">
+        <DemoBanner />
         <ReplicaBanner />
         <div className="mx-auto max-w-[1280px] px-9 py-8">{children}</div>
       </main>

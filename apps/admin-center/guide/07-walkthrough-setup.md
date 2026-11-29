@@ -34,6 +34,12 @@ The other options:
 - **Synchronize with Active Directory** runs OpenDirectory alongside your existing AD domain, which stays in charge.
 - **Migrate from Active Directory** moves you off AD step by step. See "Already have a directory?" below.
 
+### Just want to look around?
+
+**Explore a demo directory**, at the bottom of the start screen, opens a sandbox with a sample company called Harborline Freight. It has users in department OUs, security groups, Windows, macOS, Linux and Android endpoints, GPOs, access policies, a just-in-time role, help desk chats and a month of audit history, so you can try every page without building a lab. The endpoints are simulated: jobs and the Services, Software, Processes and Containers views answer with sample results, but remote shell and remote desktop don't connect to anything.
+
+The demo keeps its data in its own folder and only listens on this computer, so it never touches a real directory. You're signed in as the sample Domain Admin. To see the delegated operator console, sign out and pick **Jordan Patel** (help desk) or **Sam Rivera** (server admin, who can **Switch role**). The purple **Demo** bar at the top of every page has **Reset demo**, which erases your changes and creates the sample data again, and **Exit demo**, which takes you back to the start screen.
+
 ## Step 3: Name your organization
 
 ![Setup wizard step 1: organization name Contoso Ltd and domain name corp.contosoltd.local](images/setup-1-organization.png)

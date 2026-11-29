@@ -29,7 +29,8 @@ export function useCan() {
   const { me } = useSession();
   return (p: Permission) => !!me && (me.domain_admin || me.permissions.includes(p));
 }
-interface SetupInfo { needs_setup: boolean; organization: string | null; domain: string | null; server: ServerInfo }
+export interface DemoInfo { password: string; accounts: { username: string; display_name: string; description: string }[] }
+interface SetupInfo { needs_setup: boolean; organization: string | null; domain: string | null; server: ServerInfo; demo?: DemoInfo }
 
 interface SessionCtx {
   phase: Phase;

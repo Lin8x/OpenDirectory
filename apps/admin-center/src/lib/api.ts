@@ -69,7 +69,8 @@ export const del = (p: string) => api<null>("DELETE", p);
 
 // ---- Desktop-only connection management ----
 export interface ConnectionState {
-  mode: "local" | "remote" | null;
+  /** "demo": the demo directory, with sample data, hosted on this computer. */
+  mode: "local" | "remote" | "demo" | null;
   url: string | null;
   fingerprint: string | null;
   data_dir: string | null;
@@ -81,6 +82,10 @@ export const desktop = {
   hostLocally: (listenPort: number) => invoke<ConnectionState>("host_locally", { listenPort }),
   connectRemote: (url: string, fingerprint: string) => invoke<ConnectionState>("connect_remote", { url, fingerprint }),
   disconnect: () => invoke<ConnectionState>("disconnect"),
+  /** Open the demo directory (created with sample data the first time). */
+  hostDemo: () => invoke<ConnectionState>("host_demo"),
+  /** Erase the demo directory and create it again with fresh sample data. */
+  resetDemo: () => invoke<ConnectionState>("reset_demo"),
   /** Domain Admins of the directory hosted on this computer ("Forgot password?"). */
   recoveryAccounts: () => invoke<{ username: string; display_name: string; enabled: boolean }[]>("recovery_accounts"),
   /** Break-glass reset; the OS shows its own administrator prompt first. */

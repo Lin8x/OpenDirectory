@@ -18,6 +18,7 @@ import { HelpDeskChat } from "../components/HelpDeskChat";
 import { MfaCard } from "../components/Mfa";
 import { LapsCard } from "./EndpointDetail";
 import HelpDesk from "./HelpDesk";
+import { DemoBanner } from "../components/Demo";
 
 export default function OperatorConsole() {
   const can = useCan();
@@ -71,7 +72,7 @@ function OperatorShell({ children }: { children: ReactNode }) {
           </div>
         </div>
       </aside>
-      <main className="min-w-0 flex-1 overflow-y-auto"><div className="mx-auto max-w-[1280px] px-9 py-8">{children}</div></main>
+      <main className="min-w-0 flex-1 overflow-y-auto"><DemoBanner /><div className="mx-auto max-w-[1280px] px-9 py-8">{children}</div></main>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, ArrowRightLeft, Building2, Copy, Library, Trash2, Check, KeyRound, Laptop, ListChecks, Network, Server, RefreshCw, ShieldCheck, SlidersHorizontal, Sparkles, WifiOff } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowRightLeft, Building2, Copy, FlaskConical, Library, Trash2, Check, KeyRound, Laptop, ListChecks, Network, Server, RefreshCw, ShieldCheck, SlidersHorizontal, Sparkles, WifiOff } from "lucide-react";
 import { BaselineStep, ModifiersStep, ReviewStep, useBaselineCatalog, type BaselineId, type Modifiers } from "../components/Baselines";
 import { ApiError, desktop, isDesktop, post } from "../lib/api";
 import { useSession } from "../lib/session";
@@ -7,6 +7,7 @@ import { setAutostart } from "../lib/autostart";
 import { JoinDialog } from "./Replication";
 import { BrandMark, useBranding } from "../lib/branding";
 import { Button, Callout, Field, Input, Select, Switch, cx } from "../components/ui";
+import { DEMO_AUTOLOGIN_KEY, DemoSignIn, useDemo } from "../components/Demo";
 
 export function Frame({ children, wide, wider }: { children: ReactNode; wide?: boolean; wider?: boolean }) {
   return (
@@ -42,6 +43,11 @@ export function ConnectPage() {
     setBusy(source); setErr(null);
     sessionStorage.setItem(SETUP_SOURCE_KEY, source);
     try { setConnection(await desktop.hostLocally(8443)); } catch (e) { setErr(String(e)); } finally { setBusy(null); }
+  };
+  const demo = async () => {
+    setBusy("demo"); setErr(null);
+    sessionStorage.setItem(DEMO_AUTOLOGIN_KEY, "1");
+    try { setConnection(await desktop.hostDemo()); } catch (e) { setErr(String(e)); } finally { setBusy(null); }
   };
   const connect = async (srv: SavedServer, save: boolean) => {
     setBusy(srv.url); setErr(null);
@@ -114,6 +120,15 @@ export function ConnectPage() {
           body="Move off Active Directory step by step. Everything is imported and kept in sync, passwords are captured as people sign in, and a cutover makes OpenDirectory authoritative when you're ready." />
       </div>
       {err && <div className="mt-4"><Callout tone="warn">{err}</Callout></div>}
+      <button onClick={() => void demo()} disabled={!!busy}
+        className="group mt-6 flex w-full items-center gap-3 rounded-2xl border border-dashed border-line px-5 py-3.5 text-left transition hover:border-[#af52de]/50 hover:bg-[#af52de]/[0.04] disabled:opacity-60">
+        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[#af52de]/12 text-[#8944ab] dark:bg-[#bf5af2]/20 dark:text-[#da8fff]"><FlaskConical className="size-4" /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-medium">Explore a demo directory</span>
+          <span className="block text-xs leading-snug text-ink-3">A sandbox with a sample company: users, groups, endpoints on every OS, GPOs and access policies. Kept apart from any real directory, and easy to reset.</span>
+        </span>
+        <span className="flex items-center gap-1 text-[13px] font-medium text-accent">{busy === "demo" ? "Starting…" : "Open"}<ArrowRight className="size-4 transition group-hover:translate-x-0.5" /></span>
+      </button>
     </Frame>
   );
 }
@@ -409,6 +424,14 @@ export function LoginPage() {
   const [otp, setOtp] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const demo = useDemo();
+  // Opened from "Explore a demo directory": sign in as the sample Domain Admin.
+  useEffect(() => {
+    if (!demo?.accounts[0] || !sessionStorage.getItem(DEMO_AUTOLOGIN_KEY)) return;
+    sessionStorage.removeItem(DEMO_AUTOLOGIN_KEY);
+    post<{ token: string }>("/auth/login", { username: demo.accounts[0].username, password: demo.password })
+      .then((r) => signIn(r.token)).catch((e: Error) => setErr(e.message));
+  }, [demo, signIn]);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true); setErr(null);
@@ -440,9 +463,10 @@ export function LoginPage() {
           {err && <Callout tone="warn">{err}</Callout>}
           <Button variant="primary" className="w-full" loading={busy} type="submit" disabled={!u || !p || (otp !== null && otp.length !== 6)}>{otp !== null ? "Verify" : "Sign in"}</Button>
         </div>
+        <DemoSignIn onError={setErr} />
         <div className="mt-5 flex items-center justify-between border-t border-line pt-4 text-xs text-ink-3">
-          <span className="flex items-center gap-1.5"><Laptop className="size-3.5" />{connection?.mode === "local" ? "Hosted on this computer" : connection?.url ?? "Development server"}</span>
-          {isDesktop && <button type="button" className="text-accent hover:underline" onClick={async () => setConnection(await desktop.disconnect())}>Change server</button>}
+          <span className="flex items-center gap-1.5"><Laptop className="size-3.5" />{connection?.mode === "local" ? "Hosted on this computer" : connection?.mode === "demo" ? "Demo directory on this computer" : connection?.url ?? "Development server"}</span>
+          {isDesktop && <button type="button" className="text-accent hover:underline" onClick={async () => setConnection(await desktop.disconnect())}>{connection?.mode === "demo" ? "Exit demo" : "Change server"}</button>}
         </div>
         <p className="mt-3 text-center text-xs"><button type="button" className="text-accent hover:underline" onClick={() => setChanging(true)}>Change password or use a reset code</button></p>
         {isDesktop && connection?.mode === "local" && <p className="mt-1 text-center text-xs"><button type="button" className="text-accent hover:underline" onClick={() => setForgot(true)}>Forgot password?</button></p>}

@@ -57,6 +57,18 @@ pub(crate) fn take_queries(endpoint: Uuid) -> Vec<QueryRequest> {
     RELAY.pending.lock().unwrap_or_else(|e| e.into_inner()).remove(&endpoint).unwrap_or_default()
 }
 
+/// Answers a query without an agent (the demo directory's simulated endpoints).
+pub(crate) fn answer(endpoint: Uuid, id: Uuid, r: QueryResult) -> bool {
+    let w = {
+        let mut m = RELAY.waiting.lock().unwrap_or_else(|e| e.into_inner());
+        match m.get(&id) {
+            Some(w) if w.endpoint == endpoint => m.remove(&id),
+            _ => None,
+        }
+    };
+    w.map(|w| w.tx.send(r).is_ok()).unwrap_or(false)
+}
+
 /// Removes a query that timed out, whether or not it was delivered.
 struct Cleanup(Uuid, Uuid);
 impl Drop for Cleanup {

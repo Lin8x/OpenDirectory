@@ -33,6 +33,15 @@ pub struct SetupStatus {
     organization: Option<String>,
     domain: Option<String>,
     server: crate::ServerInfo,
+    /// Set when this is a demo directory: its sample sign-ins.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    demo: Option<DemoInfo>,
+}
+
+#[derive(Serialize)]
+pub struct DemoInfo {
+    password: &'static str,
+    accounts: &'static [crate::demo::DemoAccount],
 }
 
 pub async fn setup_status(State(s): State<AppState>) -> ApiResult<Json<SetupStatus>> {
@@ -41,6 +50,7 @@ pub async fn setup_status(State(s): State<AppState>) -> ApiResult<Json<SetupStat
         organization: s.db.meta_get("organization")?,
         domain: s.db.meta_get("domain")?,
         server: (*s.info).clone(),
+        demo: crate::demo::is_demo(&s).then_some(DemoInfo { password: crate::demo::PASSWORD, accounts: crate::demo::ACCOUNTS }),
     }))
 }
 

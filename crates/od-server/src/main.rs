@@ -31,6 +31,11 @@ struct Args {
     /// TLS private key (PEM) for --tls-cert.
     #[arg(long, env = "OD_TLS_KEY", global = true)]
     tls_key: Option<PathBuf>,
+    /// Fill an empty --data-dir with the demo directory (sample company,
+    /// users, endpoints, GPOs and history) before starting. Use a separate
+    /// data directory: this never touches one that is already set up.
+    #[arg(long, env = "OD_DEMO", global = true)]
+    demo: bool,
     #[command(subcommand)]
     cmd: Option<Cmd>,
 }
@@ -122,7 +127,17 @@ fn main() -> anyhow::Result<()> {
         public_host: args.public_host.clone(),
     };
     match args.cmd.as_ref().unwrap_or(&Cmd::Run) {
-        Cmd::Run => tokio::runtime::Runtime::new()?.block_on(run(config)),
+        Cmd::Run => tokio::runtime::Runtime::new()?.block_on(async {
+            if args.demo {
+                od_server::demo::seed_dir(&config.data_dir).await?;
+                println!(
+                    "Demo directory: sign in as {} with password {}",
+                    od_server::demo::ACCOUNTS[0].username,
+                    od_server::demo::PASSWORD
+                );
+            }
+            run(config).await
+        }),
         Cmd::InstallService => {
             od_server::service::install(&svc_args())?;
             println!("{} installed and started. It starts automatically at boot.", od_server::service::DISPLAY_NAME);

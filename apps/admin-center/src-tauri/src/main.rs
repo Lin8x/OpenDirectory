@@ -49,6 +49,8 @@ struct App {
     inner: Mutex<Inner>,
     config_path: PathBuf,
     data_dir: PathBuf,
+    /// The demo directory's own data, kept apart from the real directory.
+    demo_dir: PathBuf,
     /// This app's own UI, also served to browsers by a directory hosted here
     /// (the web console), so other computers can sign in with a browser.
     web_assets: od_server::AssetFn,
@@ -67,16 +69,32 @@ impl App {
 }
 
 async fn start_local(app: &App, port: u16) -> Result<ConnectionState, String> {
+    start_server(app, app.data_dir.clone(), format!("0.0.0.0:{port}"), "local").await
+}
+
+/// The demo directory: sample data in its own folder, reachable only from
+/// this computer (its accounts share a published password).
+async fn start_demo(app: &App) -> Result<ConnectionState, String> {
+    if let Some(old) = app.inner.lock().await.server.take() {
+        old.shutdown();
+    }
+    od_server::demo::seed_dir(&app.demo_dir).await.map_err(|e| format!("Couldn't create the demo directory: {e:#}"))?;
+    start_server(app, app.demo_dir.clone(), "127.0.0.1:0".into(), "demo").await
+}
+
+async fn start_server(app: &App, data_dir: PathBuf, listen: String, mode: &str) -> Result<ConnectionState, String> {
+    let port = listen.rsplit(':').next().unwrap_or_default().to_string();
+    let demo = mode == "demo";
     let mut inner = app.inner.lock().await;
     if let Some(old) = inner.server.take() {
         old.shutdown();
     }
     let cfg = od_server::ServerConfig {
-        data_dir: app.data_dir.clone(),
-        listen: format!("0.0.0.0:{port}").parse().map_err(|e| format!("{e}"))?,
+        data_dir,
+        listen: listen.parse().map_err(|e| format!("{e}"))?,
         tls: true,
         local_listen: Some("127.0.0.1:0".parse().unwrap()),
-        public_host: None,
+        public_host: demo.then(|| "127.0.0.1".to_string()),
         web_ui: None,
         tls_cert: None,
         web_assets: Some(app.web_assets.clone()),
@@ -92,7 +110,7 @@ async fn start_local(app: &App, port: u16) -> Result<ConnectionState, String> {
     let local = server.local_url().ok_or("local listener missing")?;
     let client = Client::new(&ServerTarget { url: local.clone(), fingerprint: None }).map_err(|e| e.to_string())?;
     inner.state = ConnectionState {
-        mode: Some("local".into()),
+        mode: Some(mode.into()),
         url: Some(local),
         fingerprint: server.info.tls_fingerprint.clone(),
         data_dir: Some(server.info.data_dir.clone()),
@@ -134,6 +152,32 @@ async fn host_locally(app: State<'_, Arc<App>>, listen_port: u16) -> Result<Conn
     let st = start_local(&app, listen_port).await?;
     app.save(&SavedConnection { mode: Some("local".into()), listen_port: Some(listen_port), ..Default::default() });
     Ok(st)
+}
+
+#[tauri::command]
+async fn host_demo(app: State<'_, Arc<App>>) -> Result<ConnectionState, String> {
+    let st = start_demo(&app).await?;
+    app.save(&SavedConnection { mode: Some("demo".into()), ..Default::default() });
+    Ok(st)
+}
+
+/// Erase the demo directory and create it again with fresh sample data.
+/// Only ever touches the demo folder.
+#[tauri::command]
+async fn reset_demo(app: State<'_, Arc<App>>) -> Result<ConnectionState, String> {
+    if app.inner.lock().await.state.mode.as_deref() != Some("demo") {
+        return Err("Reset demo only works while the demo directory is open.".into());
+    }
+    if let Some(server) = app.inner.lock().await.server.take() {
+        server.shutdown();
+    }
+    // Let the server's tasks finish and close the database (Windows can't
+    // delete open files).
+    tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+    if app.demo_dir.exists() {
+        std::fs::remove_dir_all(&app.demo_dir).map_err(|e| format!("Couldn't erase the demo directory: {e}"))?;
+    }
+    start_demo(&app).await
 }
 
 #[tauri::command]
@@ -443,12 +487,14 @@ fn main() {
             }
             let config_dir = app.path().app_config_dir()?;
             let data_dir = app.path().app_data_dir()?.join("server");
+            let demo_dir = app.path().app_data_dir()?.join("demo");
             let resolver = app.asset_resolver();
             let web_assets: od_server::AssetFn = Arc::new(move |path: &str| resolver.get(path.to_string()).map(|a| (a.bytes, a.mime_type)));
             let state = Arc::new(App {
                 inner: Mutex::new(Inner::default()),
                 config_path: config_dir.join("connection.json"),
                 data_dir,
+                demo_dir,
                 web_assets,
             });
             app.manage(state.clone());
@@ -463,6 +509,12 @@ fn main() {
                         if let Err(e) = start_local(&state, saved.listen_port.unwrap_or(8443)).await {
                             let mut inner = state.inner.lock().await;
                             inner.state = ConnectionState { mode: Some("local".into()), error: Some(e), ..Default::default() };
+                        }
+                    }
+                    Some("demo") => {
+                        if let Err(e) = start_demo(&state).await {
+                            let mut inner = state.inner.lock().await;
+                            inner.state = ConnectionState { mode: Some("demo".into()), error: Some(e), ..Default::default() };
                         }
                     }
                     Some("remote") => {
@@ -495,7 +547,13 @@ fn main() {
                 let app = window.app_handle();
                 let hosting = app
                     .try_state::<Arc<App>>()
-                    .map(|s| tauri::async_runtime::block_on(async { s.inner.lock().await.server.is_some() }))
+                    .map(|s| {
+                        tauri::async_runtime::block_on(async {
+                            let inner = s.inner.lock().await;
+                            // A demo isn't worth keeping in the tray.
+                            inner.server.is_some() && inner.state.mode.as_deref() != Some("demo")
+                        })
+                    })
                     .unwrap_or(false);
                 if hosting {
                     api.prevent_close();
@@ -506,6 +564,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             connection_status,
             host_locally,
+            host_demo,
+            reset_demo,
             connect_remote,
             disconnect,
             api_request,
