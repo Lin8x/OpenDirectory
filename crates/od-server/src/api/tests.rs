@@ -1502,3 +1502,6 @@ fn decode_b32(s: &str) -> Vec<u8> {
 
 #[path = "manage_tests.rs"]
 mod manage_tests;
+
+#[path = "iam_tests.rs"]
+mod iam_tests;

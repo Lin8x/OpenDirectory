@@ -13,6 +13,7 @@ pub mod db;
 pub mod destinations;
 pub mod error;
 pub mod gateway;
+pub mod iam;
 pub mod netsvc;
 pub mod rbac;
 pub mod recovery;

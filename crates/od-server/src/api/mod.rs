@@ -13,6 +13,7 @@ mod downloads;
 mod endpoints;
 mod enroll_files;
 mod helpdesk;
+mod iam;
 pub mod integrations;
 mod lab;
 pub mod maintenance;
@@ -60,6 +61,21 @@ pub fn router(state: AppState) -> Router {
         .route("/users/{id}/mfa", delete(mfa::reset_for_user))
         .route("/delegations", get(delegation::list).post(delegation::create))
         .route("/delegations/{id}", put(delegation::update).delete(delegation::remove))
+        .route("/iam/catalog", get(iam::catalog))
+        .route("/iam/policies", get(iam::list_policies).post(iam::create_policy))
+        .route("/iam/policies/validate", post(iam::validate))
+        .route("/iam/policies/{*id}", get(iam::get_policy).put(iam::update_policy).delete(iam::delete_policy))
+        .route("/iam/attachments", get(iam::list_attachments).post(iam::attach))
+        .route("/iam/attachments/{id}", delete(iam::detach))
+        .route("/iam/roles", get(iam::list_roles).post(iam::create_role))
+        .route("/iam/roles/release", post(iam::release_role))
+        .route("/iam/roles/{id}", put(iam::update_role).delete(iam::delete_role))
+        .route("/iam/roles/{id}/assume", post(iam::assume_role))
+        .route("/iam/tags", get(iam::list_tags))
+        .route("/iam/tags/{kind}/{id}", put(iam::set_tags))
+        .route("/iam/simulate", post(iam::simulate))
+        .route("/iam/analyzer", get(iam::analyzer))
+        .route("/iam/who-has-access", get(iam::who_has_access))
         .route("/overview", get(directory::overview))
         .route("/search", get(directory::search))
         .route("/audit", get(directory::audit))

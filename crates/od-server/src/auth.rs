@@ -60,7 +60,7 @@ impl Operator {
         if self.access.endpoint(e, p) {
             Ok(())
         } else if self.access.sees_endpoint(e) {
-            Err(ApiError::forbidden("Your delegation doesn't include that for this endpoint"))
+            Err(ApiError::forbidden("Your access policies don't allow that on this endpoint"))
         } else {
             Err(ApiError::not_found("Endpoint"))
         }
@@ -69,7 +69,7 @@ impl Operator {
         if self.access.user(u, p) {
             Ok(())
         } else if self.access.sees_user(u) {
-            Err(ApiError::forbidden("Your delegation doesn't include that for this account"))
+            Err(ApiError::forbidden("Your access policies don't allow that on this account"))
         } else {
             Err(ApiError::not_found("User"))
         }
@@ -88,7 +88,8 @@ impl FromRequestParts<AppState> for Operator {
         if !user.enabled {
             return Err(ApiError::forbidden("This account can't use the Admin Center"));
         }
-        let access = crate::rbac::Access::resolve(state, &user)?;
+        let ip = parts.extensions.get::<axum::extract::ConnectInfo<std::net::SocketAddr>>().map(|c| c.0.ip());
+        let access = crate::rbac::Access::resolve_for(state, &user, Some(&token_hash), ip)?;
         if access.is_empty() {
             // Delegation removed or expired: end the session.
             let _ = state.db.delete_session(&token_hash);

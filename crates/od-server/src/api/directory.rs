@@ -426,10 +426,10 @@ pub async fn login(State(s): State<AppState>, Json(req): Json<LoginRequest>) -> 
         s.db.audit(&user.username, "auth.failed", "", "Account disabled");
         return Err(ApiError::forbidden("This account is disabled"));
     }
-    if user.role != Role::Admin && crate::rbac::for_user(&s, &user).is_empty() {
+    if user.role != Role::Admin && crate::rbac::Access::resolve(&s, &user)?.is_empty() {
         s.db.audit(&user.username, "auth.failed", "", "No Admin Center access");
         return Err(ApiError::forbidden(
-            "This account has no Admin Center access. Ask a Domain Admin to delegate endpoints or accounts to you.",
+            "This account has no Admin Center access. Ask a Domain Admin to attach an access policy or delegate endpoints or accounts to you.",
         ));
     }
     if super::passwords::expired(&s, &user) {
@@ -467,15 +467,42 @@ pub async fn logout(State(s): State<AppState>, admin: Operator) -> ApiResult<Sta
 }
 
 pub async fn me(State(s): State<AppState>, admin: Operator) -> ApiResult<Json<Value>> {
-    let delegations: Vec<Value> = crate::rbac::for_user(&s, &admin.user)
+    // Each policy in force, with the permissions it can grant (the operator console lists them).
+    let mut delegations: Vec<Value> = vec![];
+    let mut seen = std::collections::HashSet::new();
+    let policies = crate::iam::all_policies(&s);
+    for e in admin.access.effective() {
+        if !seen.insert(e.policy_id.clone()) {
+            continue;
+        }
+        let Some(p) = policies.iter().find(|p| p.id == e.policy_id) else { continue };
+        let perms: Vec<crate::rbac::Permission> = crate::rbac::Permission::ALL
+            .iter()
+            .copied()
+            .filter(|perm| {
+                p.document
+                    .statement
+                    .iter()
+                    .any(|st| st.effect == crate::iam::Effect::Allow && crate::iam::action_matches(st, crate::iam::action_of(*perm)))
+            })
+            .collect();
+        let deny = p.document.statement.iter().any(|st| st.effect == crate::iam::Effect::Deny);
+        delegations.push(json!({ "id": p.id, "name": p.name, "permissions": perms, "expires_at": crate::iam::expiry(&p.document), "via": e.via, "managed": p.managed, "deny": deny }));
+    }
+    let roles: Vec<Value> = admin
+        .access
+        .assumable_roles
         .iter()
-        .map(|d| json!({ "id": d.id, "name": d.name, "permissions": d.permissions, "expires_at": d.expires_at }))
+        .map(|r| json!({ "id": r.id, "name": r.name, "description": r.description, "max_session_minutes": r.max_session_minutes, "require_mfa": r.require_mfa }))
         .collect();
+    let assumed = admin.access.assumed_role.as_ref().map(|(r, rs)| json!({ "id": r.id, "name": r.name, "expires_at": rs.expires_at }));
     Ok(Json(json!({
         "user": admin.user,
         "domain_admin": admin.access.domain_admin,
         "permissions": admin.access.permissions(),
         "delegations": delegations,
+        "assumable_roles": roles,
+        "assumed_role": assumed,
         "mfa_enabled": super::mfa::enabled(&s, admin.user.id),
         "mfa_enrollment_required": super::mfa::must_enroll(&s, admin.user.id, admin.access.domain_admin),
         "organization": s.db.meta_get("organization")?,
