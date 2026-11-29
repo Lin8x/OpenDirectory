@@ -3,6 +3,7 @@ name = "od-client"
 description = "HTTP client for the OpenDirectory management API with certificate pinning"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 
 [dependencies]

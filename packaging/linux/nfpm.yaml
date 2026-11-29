@@ -9,7 +9,7 @@ version: ${VERSION}
 release: 1
 section: admin
 priority: optional
-maintainer: OpenDirectory <opendirectory@users.noreply.github.com>
+maintainer: Lin8x <lin8x.github@gmail.com>
 vendor: OpenDirectory
 homepage: https://github.com/Lin8x/OpenDirectory
 description: "${PKG_DESCRIPTION}"

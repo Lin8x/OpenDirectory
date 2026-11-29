@@ -1,0 +1,25 @@
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      rust-minor: { update-types: [minor, patch] }
+    open-pull-requests-limit: 5
+  - package-ecosystem: npm
+    directory: /apps/admin-center
+    schedule: { interval: weekly }
+    groups:
+      npm-minor: { update-types: [minor, patch] }
+    open-pull-requests-limit: 5
+  - package-ecosystem: gradle
+    directory: /apps/android-agent
+    schedule: { interval: monthly }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      actions: { patterns: ["*"] }
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: weekly }

@@ -20,7 +20,7 @@ export GNUPGHOME
 trap 'rm -rf "$GNUPGHOME"' EXIT
 
 gpg --batch --passphrase '' --quick-generate-key \
-  "OpenDirectory Packages <opendirectory@users.noreply.github.com>" ed25519 sign never
+  "OpenDirectory Packages <lin8x.github@gmail.com>" ed25519 sign never
 fpr=$(gpg --batch --list-secret-keys --with-colons | awk -F: '/^fpr:/ {print $10; exit}')
 
 mkdir -p "$backup_dir"

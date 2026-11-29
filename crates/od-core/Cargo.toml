@@ -3,6 +3,7 @@ name = "od-core"
 description = "Shared data model and policy engine for OpenDirectory"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 
 [dependencies]

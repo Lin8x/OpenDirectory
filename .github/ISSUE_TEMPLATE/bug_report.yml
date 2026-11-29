@@ -1,0 +1,42 @@
+name: Bug report
+description: Something in OpenDirectory doesn't work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Security problem? Don't file it here. See [SECURITY.md](https://github.com/Lin8x/OpenDirectory/blob/main/SECURITY.md)."
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options: [Admin Center (desktop), Web console, Management Server, Endpoint Agent, Android app, iOS app, Installers or packages, Docker, Other]
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Settings → About and updates, or `opendirectory-server --version`.
+      placeholder: v0.14.0
+    validations: { required: true }
+  - type: input
+    id: platform
+    attributes:
+      label: OS and how you installed it
+      placeholder: "Ubuntu 24.04, .deb from the APT repository"
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. Open Users and Groups\n2. ..."
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: Settings → About and updates → Copy diagnostics. It leaves out names, addresses and secrets.
+      render: text

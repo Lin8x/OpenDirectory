@@ -116,7 +116,7 @@ jobs:
           releaseBody: |
             **Admin Center:** see [Download](https://github.com/${{ github.repository }}#download) for one-line installs, package managers and per-OS buttons. Installers below are `OpenDirectory-AdminCenter-*`: `.msi` or `-setup.exe` for Windows, `.dmg` for macOS, and `.deb`, `.rpm`, `.pkg.tar.zst` (Arch), `.AppImage`, `.snap` or `.flatpak` for Linux.
             **Endpoint Agent** fleet packages: `OpenDirectory-Agent-windows-x64.msi` (silent install with `SERVER`, `TOKEN` and `FINGERPRINT`), `OpenDirectory-Agent-macos-universal.pkg`, and `opendirectory-agent-linux-*` `.deb`, `.rpm` and `.pkg.tar.zst`. The **Management Server** and **od CLI** come as raw binaries (`opendirectory-server-*`, `od-*`) and Linux packages (`opendirectory-server-*`, `opendirectory-cli-*`).
-            Check downloads against `SHA256SUMS`.
+            Check downloads against `SHA256SUMS`, which is GPG-signed (`SHA256SUMS.asc`) by the release key `4B51 2DE1 32A9 FA7A BE6B CD91 43CC 60D1 FA77 EB79`. See [docs/verify.md](https://github.com/${{ github.repository }}/blob/main/docs/verify.md).
 
             Installers are not code-signed yet: Windows SmartScreen will ask you to confirm ("More info" → "Run anyway"), and on macOS right-click the app and choose Open the first time.
             Existing installs offer this update automatically when the Admin Center opens.
@@ -343,18 +343,40 @@ jobs:
         run: |
           gh release upload "$TAG" flatpak/*.flatpak --clobber --repo "${{ github.repository }}"
           cp flatpak/*.flatpak assets/
+      - name: SBOM (SPDX) for the source tree
+        uses: anchore/sbom-action@v0
+        with:
+          path: .
+          format: spdx-json
+          output-file: assets/OpenDirectory-sbom.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
       - name: SHA256SUMS
         working-directory: assets
         run: |
-          rm -f SHA256SUMS store-manifests.tar.gz
+          rm -f SHA256SUMS SHA256SUMS.asc store-manifests.tar.gz
           sha256sum -- * > ../SHA256SUMS
           cat ../SHA256SUMS
+      - name: Sign SHA256SUMS with the release key
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          if [ -z "$RELEASE_SIGNING_KEY" ]; then
+            echo "::error::RELEASE_SIGNING_KEY is not set, so SHA256SUMS can't be signed."
+            exit 1
+          fi
+          export GNUPGHOME=$(mktemp -d)
+          printf '%s\n' "$RELEASE_SIGNING_KEY" | gpg --batch --import
+          gpg --batch --yes --armor --detach-sign -o SHA256SUMS.asc SHA256SUMS
+          # The signature must check out against the key committed to the repo.
+          gpg --batch --status-fd 1 --verify SHA256SUMS.asc SHA256SUMS | grep -q "VALIDSIG $(gpg --show-keys --with-colons docs/release-key.asc | awk -F: '/^fpr:/ {print $10; exit}') "
+          rm -rf "$GNUPGHOME"
       - name: Store and package-manager manifests
         run: |
           packaging/render-manifests.sh "$TAG" assets store-manifests
           tar -czf store-manifests.tar.gz -C store-manifests .
       - name: Attach to the release
-        run: gh release upload "$TAG" SHA256SUMS store-manifests.tar.gz --clobber --repo "${{ github.repository }}"
+        run: gh release upload "$TAG" SHA256SUMS SHA256SUMS.asc assets/OpenDirectory-sbom.spdx.json store-manifests.tar.gz docs/release-key.asc --clobber --repo "${{ github.repository }}"
       - name: Update the Homebrew tap
         if: env.HOMEBREW_TAP_TOKEN != ''
         run: |

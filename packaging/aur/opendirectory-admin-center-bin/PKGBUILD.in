@@ -1,4 +1,4 @@
-# Maintainer: OpenDirectory <opendirectory@users.noreply.github.com>
+# Maintainer: Lin8x <lin8x.github@gmail.com>
 # Template: packaging/render-manifests.sh fills in the version and checksum.
 # Publish the rendered PKGBUILD and .SRCINFO to
 # ssh://aur@aur.archlinux.org/opendirectory-admin-center-bin.git
@@ -8,7 +8,7 @@ pkgrel=1
 pkgdesc="Directory, Group Policy and endpoint management for every OS (Admin Center)"
 arch=('x86_64')
 url="https://github.com/Lin8x/OpenDirectory"
-license=('custom')
+license=('Apache-2.0')
 depends=('webkit2gtk-4.1' 'gtk3' 'libayatana-appindicator')
 provides=('opendirectory-admin-center')
 conflicts=('opendirectory-admin-center')

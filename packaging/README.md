@@ -46,13 +46,11 @@ itself and the rest of the release still publishes.
    - Settings > Pages > Build and deployment > Source: **GitHub Actions**.
    - Settings > Environments > `github-pages` > Deployment branches: add `main`
      (the default branch isn't `main`, so Pages would refuse the deploy).
-   - Create the signing key and store it as the `REPO_SIGNING_KEY` secret:
-
-     ```bash
-     packaging/repo/create-signing-key.sh ~/opendirectory-keys
-     ```
-
-     Keep the backup it writes somewhere safe and out of the repository.
+   - The repositories are signed with the OpenDirectory release key (the same
+     key that signs `SHA256SUMS`, see [docs/verify.md](../docs/verify.md)).
+     It's already stored as both the `RELEASE_SIGNING_KEY` and `REPO_SIGNING_KEY`
+     secrets. `packaging/repo/create-signing-key.sh` is only for forks that need
+     their own key.
 
 3. **Homebrew tap.** The cask lives in [Lin8x/homebrew-tap](https://github.com/Lin8x/homebrew-tap)
    (`brew install --cask lin8x/tap/opendirectory`). For the release workflow to update it
@@ -78,9 +76,6 @@ itself and the rest of the release still publishes.
    The snap uses strict confinement, so it doesn't need a manual store review.
 
 5. **Flathub.** Flathub builds from its own repository, one per app:
-   - Choose a license for OpenDirectory and add a `LICENSE` file. Flathub
-     requires one: add `<project_license>` (an SPDX id such as `Apache-2.0`)
-     to `flatpak/io.github.lin8x.OpenDirectory.metainfo.xml`.
    - Fork https://github.com/flathub/flathub, branch from `new-pr`, and add the
      rendered `flatpak/io.github.lin8x.OpenDirectory.yml` and `.metainfo.xml`
      from the release's `store-manifests.tar.gz`, plus `shared-modules` as a git
@@ -100,8 +95,6 @@ itself and the rest of the release still publishes.
    # copy PKGBUILD and .SRCINFO from store-manifests.tar.gz (aur/opendirectory-admin-center-bin/)
    cd opendirectory-admin-center-bin && git add PKGBUILD .SRCINFO && git commit -m "Update to <version>" && git push
    ```
-
-   The `PKGBUILD` says `license=('custom')` until the repository has a license.
 
 7. **Nix.** The flake in `nix/` reads `nix/sources.json`. After a release,
    replace that file with the one in `store-manifests.tar.gz` (`nix/sources.json`)

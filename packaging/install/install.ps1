@@ -35,6 +35,20 @@ $tmp = Join-Path ([IO.Path]::GetTempPath()) ("opendirectory-" + [guid]::NewGuid(
 New-Item -ItemType Directory -Path $tmp | Out-Null
 $file = Join-Path $tmp $asset
 
+$ReleaseFingerprint = '4B512DE132A9FA7ABE6BCD9143CC60D1FA77EB79'
+$ReleaseKey = @'
+-----BEGIN PGP PUBLIC KEY BLOCK-----
+
+mDMEawy3LxYJKwYBBAHaRw8BAQdAHUJuXmUT+oDqJ14dzqfnjB+efyv83SpZcM5p
+Tww/b0C0N09wZW5EaXJlY3RvcnkgUmVsZWFzZXMgKExpbjh4KSA8bGluOHguZ2l0
+aHViQGdtYWlsLmNvbT6IkAQTFgoAOBYhBEtRLeEyqfp6vmvNkUPMYNH6d+t5BQJr
+DLcvAhsDBQsJCAcCBhUKCQgLAgQWAgMBAh4BAheAAAoJEEPMYNH6d+t5bmcBAMvi
+7EmsIal5Zjh7KG9/6kYWnw41LyIUUmInH/PL8ZFWAP9CPU/jdlKmuSqaHIX7+kKZ
+sSL8fLSColRITukHxo1cCQ==
+=9QoD
+-----END PGP PUBLIC KEY BLOCK-----
+'@
+
 try {
   Write-Host "Downloading $asset from $base"
   Invoke-WebRequest -UseBasicParsing -Uri "$base/$asset" -OutFile $file
@@ -49,6 +63,29 @@ try {
     $got = (Get-FileHash -Algorithm SHA256 -Path $file).Hash.ToLowerInvariant()
     if ($want -ne $got) { throw "Checksum mismatch for $asset (expected $want, got $got)" }
     Write-Host 'Checksum verified.'
+    # Check SHA256SUMS against the official release key when gpg is available
+    # (Gpg4win or Git for Windows ship it).
+    $gpg = Get-Command gpg -ErrorAction SilentlyContinue
+    $sigFile = Join-Path $tmp 'SHA256SUMS.asc'
+    $hasSig = $true
+    try { Invoke-WebRequest -UseBasicParsing -Uri "$base/SHA256SUMS.asc" -OutFile $sigFile } catch { $hasSig = $false }
+    if (-not $hasSig) {
+      Write-Host 'No SHA256SUMS.asc for this release (releases before v0.14.0 are not signed); skipping the signature check.'
+    } elseif (-not $gpg) {
+      Write-Host 'gpg is not installed, so the release signature was not checked (the checksum was). See docs/verify.md.'
+    } else {
+      $sumsFile = Join-Path $tmp 'SHA256SUMS'
+      [IO.File]::WriteAllText($sumsFile, $sums)
+      $home2 = Join-Path $tmp 'gnupg'; New-Item -ItemType Directory -Force -Path $home2 | Out-Null
+      $keyFile = Join-Path $tmp 'release-key.asc'
+      [IO.File]::WriteAllText($keyFile, $ReleaseKey)
+      & gpg --homedir $home2 --batch --quiet --import $keyFile 2>$null | Out-Null
+      $status = & gpg --homedir $home2 --batch --status-fd 1 --verify $sigFile $sumsFile 2>$null
+      if (-not ($status -match "^\[GNUPG:\] VALIDSIG $ReleaseFingerprint ")) {
+        throw "SHA256SUMS.asc is not signed by the official OpenDirectory release key ($ReleaseFingerprint). Do not install this download."
+      }
+      Write-Host 'Signature verified: matches the official OpenDirectory release key.'
+    }
   } else {
     Write-Host 'No SHA256SUMS for this release; skipping checksum verification.'
   }

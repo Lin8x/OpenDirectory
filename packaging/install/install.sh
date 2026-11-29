@@ -14,7 +14,8 @@
 # dnf, yum and zypper it also adds the signed OpenDirectory repository, so
 # routine system updates keep the Admin Center current.
 # macOS: copies the app from the .dmg into /Applications.
-# Every download is checked against the release's SHA256SUMS.
+# Every download is checked against the release's SHA256SUMS, and SHA256SUMS
+# against its GPG signature (SHA256SUMS.asc) when gpg is installed.
 set -eu
 
 repo=Lin8x/OpenDirectory
@@ -97,6 +98,39 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT INT TERM
 file="$tmp/$asset"
 
+# The OpenDirectory release key. Its fingerprint is published in the README,
+# SECURITY.md and docs/verify.md. SHA256SUMS.asc must be signed by it.
+release_fpr=4B512DE132A9FA7ABE6BCD9143CC60D1FA77EB79
+release_key='-----BEGIN PGP PUBLIC KEY BLOCK-----
+
+mDMEawy3LxYJKwYBBAHaRw8BAQdAHUJuXmUT+oDqJ14dzqfnjB+efyv83SpZcM5p
+Tww/b0C0N09wZW5EaXJlY3RvcnkgUmVsZWFzZXMgKExpbjh4KSA8bGluOHguZ2l0
+aHViQGdtYWlsLmNvbT6IkAQTFgoAOBYhBEtRLeEyqfp6vmvNkUPMYNH6d+t5BQJr
+DLcvAhsDBQsJCAcCBhUKCQgLAgQWAgMBAh4BAheAAAoJEEPMYNH6d+t5bmcBAMvi
+7EmsIal5Zjh7KG9/6kYWnw41LyIUUmInH/PL8ZFWAP9CPU/jdlKmuSqaHIX7+kKZ
+sSL8fLSColRITukHxo1cCQ==
+=9QoD
+-----END PGP PUBLIC KEY BLOCK-----'
+
+verify_signature() {
+  # shellcheck disable=SC2086
+  if ! curl -fsSL $proto -o "$tmp/SHA256SUMS.asc" "$base/SHA256SUMS.asc" 2>/dev/null; then
+    say "No SHA256SUMS.asc for this release (releases before v0.14.0 aren't signed); skipping the signature check."
+    return 0
+  fi
+  if ! have gpg; then
+    say "gpg isn't installed, so the release signature wasn't checked (the checksum was). Install gnupg to check it too."
+    return 0
+  fi
+  gnupg="$tmp/gnupg"; mkdir -p "$gnupg"; chmod 700 "$gnupg"
+  printf '%s\n' "$release_key" | gpg --homedir "$gnupg" --batch --quiet --import 2>/dev/null \
+    || die "couldn't load the release key"
+  status=$(gpg --homedir "$gnupg" --batch --status-fd 1 --verify "$tmp/SHA256SUMS.asc" "$tmp/SHA256SUMS" 2>/dev/null || true)
+  printf '%s\n' "$status" | grep -q "^\[GNUPG:\] VALIDSIG $release_fpr " \
+    || die "SHA256SUMS.asc isn't signed by the official OpenDirectory release key ($release_fpr). Don't install this download."
+  say "Signature verified: matches the official OpenDirectory release key."
+}
+
 say "Downloading $asset from $base"
 # HTTPS only, unless OD_RELEASE_BASE points somewhere else (local testing).
 proto="--proto =https"
@@ -113,6 +147,7 @@ if curl -fsSL $proto -o "$tmp/SHA256SUMS" "$base/SHA256SUMS" 2>/dev/null; then
   fi
   [ "$want" = "$got" ] || die "checksum mismatch for $asset (expected $want, got $got)"
   say "Checksum verified."
+  verify_signature
 else
   say "No SHA256SUMS for this release; skipping checksum verification."
 fi

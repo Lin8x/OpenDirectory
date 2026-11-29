@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- AppStream metadata for Flathub, GNOME Software and KDE Discover.
-     packaging/render-manifests.sh fills in the release version and date.
-     Flathub also needs <project_license>: add it once the repository has a
-     LICENSE file (see packaging/README.md). -->
+     packaging/render-manifests.sh fills in the release version and date. -->
 <component type="desktop-application">
   <id>io.github.lin8x.OpenDirectory</id>
   <name>OpenDirectory Admin Center</name>
   <summary>Directory, Group Policy and endpoint management for every OS</summary>
   <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
   <developer id="io.github.lin8x">
-    <name>OpenDirectory</name>
+    <name>Lin8x</name>
   </developer>
+  <update_contact>lin8x.github@gmail.com</update_contact>
   <description>
     <p>
       OpenDirectory gives you the parts of Windows Server and Active Directory

@@ -3,6 +3,7 @@ name = "od-agent"
 description = "OpenDirectory Endpoint Agent: inventory, policy, sign-in accounts and remote scripts"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 
 [[bin]]

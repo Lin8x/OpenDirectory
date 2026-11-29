@@ -6,7 +6,7 @@ arch: amd64
 platform: linux
 version: ${VERSION}
 release: 1
-maintainer: OpenDirectory <opendirectory@users.noreply.github.com>
+maintainer: Lin8x <lin8x.github@gmail.com>
 homepage: https://github.com/Lin8x/OpenDirectory
 description: OpenDirectory Admin Center, directory, Group Policy and endpoint management for every OS
 depends:
