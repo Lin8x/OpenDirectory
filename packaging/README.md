@@ -100,7 +100,27 @@ itself and the rest of the release still publishes.
    replace that file with the one in `store-manifests.tar.gz` (`nix/sources.json`)
    in the next PR.
 
-8. **Code signing (later).** Without signatures, Windows SmartScreen warns,
+8. **winget.** Create a classic GitHub token with the `public_repo` scope
+   (it opens a pull request to microsoft/winget-pkgs from a fork) and save it:
+   `gh secret set WINGET_TOKEN --repo Lin8x/OpenDirectory`. Until then the
+   manifests are in each release's `store-manifests.tar.gz`
+   (`winget/manifests/l/Lin8x/OpenDirectory/<version>/`).
+
+9. **Chocolatey.** Create an account at https://community.chocolatey.org,
+   copy your API key from your account page, and save it:
+   `gh secret set CHOCOLATEY_API_KEY --repo Lin8x/OpenDirectory`. The first
+   version goes through Chocolatey's moderation queue.
+
+10. **Scoop.** Nothing to set up. Each release has `OpenDirectory-scoop.json`, so
+    `scoop install https://github.com/Lin8x/OpenDirectory/releases/latest/download/OpenDirectory-scoop.json` works.
+    Scoop's `checkver`/`autoupdate` fields let it pick up later releases.
+
+11. **Container image.** The first release pushes `ghcr.io/lin8x/opendirectory`.
+    If `docker pull` asks for a login, open the package at
+    https://github.com/users/Lin8x/packages/container/package/opendirectory,
+    then **Package settings → Change visibility → Public**.
+
+12. **Code signing (later).** Without signatures, Windows SmartScreen warns,
    macOS needs right-click > Open, and Intune refuses the agent `.pkg`. Signing
    needs a Windows code-signing certificate and an Apple Developer ID
    ($99/year).

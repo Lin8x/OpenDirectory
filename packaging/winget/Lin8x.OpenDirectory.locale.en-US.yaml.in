@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.9.0.schema.json
+PackageIdentifier: Lin8x.OpenDirectory
+PackageVersion: @VERSION@
+PackageLocale: en-US
+Publisher: Lin8x
+PublisherUrl: https://github.com/Lin8x
+PublisherSupportUrl: https://github.com/Lin8x/OpenDirectory/issues
+PackageName: OpenDirectory Admin Center
+PackageUrl: https://github.com/Lin8x/OpenDirectory
+License: Apache-2.0
+LicenseUrl: https://github.com/Lin8x/OpenDirectory/blob/main/LICENSE
+ShortDescription: Directory, Group Policy and endpoint management for every OS
+Description: OpenDirectory is a cross-platform alternative to Active Directory. The Admin Center manages users, groups, OUs, Group Policy, endpoints and network services on Windows, macOS and Linux.
+Moniker: opendirectory
+Tags:
+  - active-directory
+  - directory
+  - group-policy
+  - endpoint-management
+  - ldap
+  - sysadmin
+ReleaseNotesUrl: https://github.com/Lin8x/OpenDirectory/releases/tag/v@VERSION@
+ManifestType: defaultLocale
+ManifestVersion: 1.9.0

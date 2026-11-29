@@ -8,6 +8,9 @@
 #   -Format msi|exe   Windows Installer package (default) or the setup .exe
 #   -Version vX.Y.Z   a specific release (default: latest)
 #   -DryRun           download and verify, but don't run the installer
+#   -Uninstall        remove the Admin Center (your settings are kept)
+#
+# Running it again updates an existing install to the latest release.
 #
 # The download is checked against the release's SHA256SUMS. The installer runs
 # with a progress bar and no prompts; Windows asks for administrator approval
@@ -15,10 +18,31 @@
 param(
   [ValidateSet('msi', 'exe')] [string] $Format = 'msi',
   [string] $Version = 'latest',
-  [switch] $DryRun
+  [switch] $DryRun,
+  [switch] $Uninstall
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue' # Invoke-WebRequest is much faster without it
+
+if ($Uninstall) {
+  $keys = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
+          'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
+          'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
+  $apps = Get-ItemProperty $keys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq 'OpenDirectory Admin Center' }
+  if (-not $apps) { Write-Host 'The OpenDirectory Admin Center is not installed.'; return }
+  foreach ($a in $apps) {
+    if ($a.PSChildName -match '^\{[0-9A-Fa-f-]+\}$') {
+      Start-Process msiexec.exe -ArgumentList '/x', $a.PSChildName, '/passive', '/norestart' -Wait
+    } else {
+      $cmd = ($a.QuietUninstallString, $a.UninstallString | Where-Object { $_ } | Select-Object -First 1)
+      $exe = if ($cmd -match '^"([^"]+)"') { $Matches[1] } else { ($cmd -split ' ')[0] }
+      Start-Process $exe -ArgumentList '/S' -Wait
+    }
+  }
+  Write-Host 'Removed the OpenDirectory Admin Center.'
+  Write-Host "Your settings are still in $env:APPDATA\dev.opendirectory.admincenter. Delete that folder to remove them too."
+  return
+}
 
 $repo = 'Lin8x/OpenDirectory'
 $base = $env:OD_RELEASE_BASE

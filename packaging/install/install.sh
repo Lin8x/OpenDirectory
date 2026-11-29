@@ -8,6 +8,9 @@
 #   --version v0.13.0                     install a specific release (default: latest)
 #   --no-repo                             don't add the OpenDirectory APT/DNF repository
 #   --dry-run                             download and verify, but only print the install steps
+#   --uninstall                           remove the Admin Center (your settings are kept)
+#
+# Running it again updates an existing install to the latest release.
 #
 # Linux: uses the .deb with apt, the .rpm with dnf, yum or zypper, the Arch
 # package with pacman, and otherwise the AppImage in ~/.local/bin. With apt,
@@ -24,6 +27,7 @@ version=latest
 format=
 dry_run=0
 use_repo=1
+uninstall=0
 repo_url=${OD_REPO_URL:-https://lin8x.github.io/OpenDirectory}
 
 say() { printf '%s\n' "$*"; }
@@ -40,8 +44,9 @@ while [ $# -gt 0 ]; do
     --version=*) version=${1#*=}; shift ;;
     --dry-run) dry_run=1; shift ;;
     --no-repo) use_repo=0; shift ;;
+    --uninstall) uninstall=1; shift ;;
     -h | --help)
-      say "Usage: install.sh [--format deb|rpm|pacman|appimage|dmg] [--version vX.Y.Z] [--no-repo] [--dry-run]"
+      say "Usage: install.sh [--format deb|rpm|pacman|appimage|dmg] [--version vX.Y.Z] [--no-repo] [--dry-run] [--uninstall]"
       exit 0 ;;
     *) die "unknown option: $1 (try --help)" ;;
   esac
@@ -70,6 +75,47 @@ have() { command -v "$1" >/dev/null 2>&1; }
 
 os=$(uname -s)
 arch=$(uname -m)
+
+if [ "$uninstall" = 1 ]; then
+  removed=0
+  if [ "$os" = Darwin ]; then
+    for d in /Applications "$HOME/Applications"; do
+      if [ -d "$d/OpenDirectory Admin Center.app" ]; then
+        if [ -w "$d" ]; then run rm -rf "$d/OpenDirectory Admin Center.app"; else as_root rm -rf "$d/OpenDirectory Admin Center.app"; fi
+        removed=1
+      fi
+    done
+    have brew && brew list --cask opendirectory >/dev/null 2>&1 && { run brew uninstall --cask opendirectory; removed=1; }
+    data="$HOME/Library/Application Support/dev.opendirectory.admincenter"
+  else
+    if have dpkg && dpkg -s open-directory-admin-center >/dev/null 2>&1; then
+      as_root apt-get remove -y open-directory-admin-center; removed=1
+      as_root rm -f /etc/apt/sources.list.d/opendirectory.list /usr/share/keyrings/opendirectory.gpg
+    fi
+    if have rpm && rpm -q open-directory-admin-center >/dev/null 2>&1; then
+      if have dnf; then as_root dnf remove -y open-directory-admin-center
+      elif have yum; then as_root yum remove -y open-directory-admin-center
+      else as_root zypper --non-interactive remove open-directory-admin-center; fi
+      removed=1
+      as_root rm -f /etc/yum.repos.d/opendirectory.repo
+      have zypper && as_root zypper --non-interactive removerepo opendirectory >/dev/null 2>&1 || true
+    fi
+    if have pacman && pacman -Q opendirectory-admin-center >/dev/null 2>&1; then
+      as_root pacman -R --noconfirm opendirectory-admin-center; removed=1
+    fi
+    if [ -f "$HOME/.local/bin/opendirectory-admin-center" ]; then
+      run rm -f "$HOME/.local/bin/opendirectory-admin-center"; removed=1
+    fi
+    data="${XDG_DATA_HOME:-$HOME/.local/share}/dev.opendirectory.admincenter"
+  fi
+  if [ "$removed" = 1 ]; then
+    say "Removed the OpenDirectory Admin Center."
+  else
+    say "The OpenDirectory Admin Center isn't installed by this script (Snap, Flatpak and other package managers remove it themselves)."
+  fi
+  [ -d "$data" ] && say "Your settings and any built-in server data are still in $data. Delete that folder to remove them too."
+  exit 0
+fi
 if [ -z "$format" ]; then
   case "$os" in
     Darwin) format=dmg ;;

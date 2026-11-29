@@ -1,0 +1,6 @@
+$ErrorActionPreference = 'Stop'
+Install-ChocolateyPackage -PackageName 'opendirectory' `
+  -FileType 'msi' `
+  -Url64bit 'https://github.com/Lin8x/OpenDirectory/releases/download/v@VERSION@/OpenDirectory-AdminCenter-windows-x64.msi' `
+  -Checksum64 '@MSI_SHA256@' -ChecksumType64 'sha256' `
+  -SilentArgs '/qn /norestart' -ValidExitCodes @(0, 3010, 1641)

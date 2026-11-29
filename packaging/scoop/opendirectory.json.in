@@ -1,0 +1,27 @@
+{
+    "version": "@VERSION@",
+    "description": "OpenDirectory Admin Center: directory, Group Policy and endpoint management for every OS",
+    "homepage": "https://github.com/Lin8x/OpenDirectory",
+    "license": "Apache-2.0",
+    "notes": "Needs the Microsoft Edge WebView2 runtime, which Windows 10 and 11 include. Update with `scoop update opendirectory`.",
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/Lin8x/OpenDirectory/releases/download/v@VERSION@/OpenDirectory-AdminCenter-windows-x64-portable.zip",
+            "hash": "@ZIP_SHA256@"
+        }
+    },
+    "bin": [["OpenDirectory Admin Center.exe", "opendirectory-admin-center"]],
+    "shortcuts": [["OpenDirectory Admin Center.exe", "OpenDirectory Admin Center"]],
+    "checkver": "github",
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/Lin8x/OpenDirectory/releases/download/v$version/OpenDirectory-AdminCenter-windows-x64-portable.zip"
+            }
+        },
+        "hash": {
+            "url": "https://github.com/Lin8x/OpenDirectory/releases/download/v$version/SHA256SUMS",
+            "regex": "$sha256\\s+$basename"
+        }
+    }
+}

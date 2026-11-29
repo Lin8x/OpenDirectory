@@ -126,6 +126,30 @@ jobs:
           prerelease: false
           includeUpdaterJson: true
           args: ${{ matrix.args }} ${{ steps.updater.outputs.args }}
+      - name: Portable .zip (Windows) and tarball (Linux)
+        if: runner.os != 'macOS'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          mkdir -p portable
+          if [ "$RUNNER_OS" = Windows ]; then
+            # Needs the WebView2 runtime, which Windows 10 and 11 include.
+            cp target/release/opendirectory-admin-center.exe "portable/OpenDirectory Admin Center.exe"
+            printf 'Portable OpenDirectory Admin Center.\r\nRun "OpenDirectory Admin Center.exe". Settings are kept in %%APPDATA%%\\dev.opendirectory.admincenter.\r\nIt updates itself from Settings > About and updates.\r\n' > portable/README.txt
+            (cd portable && 7z a -tzip ../OpenDirectory-AdminCenter-windows-x64-portable.zip . >/dev/null)
+            gh release upload "$TAG" OpenDirectory-AdminCenter-windows-x64-portable.zip --clobber --repo "${{ github.repository }}"
+          else
+            d=portable/opendirectory-admin-center
+            mkdir -p "$d"
+            cp target/release/opendirectory-admin-center "$d/"
+            cp apps/admin-center/src-tauri/icons/128x128.png "$d/opendirectory-admin-center.png"
+            cp LICENSE "$d/"
+            printf '[Desktop Entry]\nType=Application\nName=OpenDirectory Admin Center\nExec=opendirectory-admin-center\nIcon=opendirectory-admin-center\nCategories=System;Network;\n' > "$d/opendirectory-admin-center.desktop"
+            tar -C portable -czf OpenDirectory-AdminCenter-linux-x86_64.tar.gz opendirectory-admin-center
+            gh release upload "$TAG" OpenDirectory-AdminCenter-linux-x86_64.tar.gz --clobber --repo "${{ github.repository }}"
+          fi
 
   binaries:
     name: Agent, server and CLI (${{ matrix.name }})
@@ -459,7 +483,10 @@ jobs:
           packaging/render-manifests.sh "$TAG" assets store-manifests
           tar -czf store-manifests.tar.gz -C store-manifests .
       - name: Attach to the release
-        run: gh release upload "$TAG" SHA256SUMS SHA256SUMS.asc assets/OpenDirectory-sbom.spdx.json store-manifests.tar.gz docs/release-key.asc --clobber --repo "${{ github.repository }}"
+        run: |
+          cp store-manifests/scoop/opendirectory.json OpenDirectory-scoop.json
+          gh release upload "$TAG" OpenDirectory-scoop.json --clobber --repo "${{ github.repository }}"
+          gh release upload "$TAG" SHA256SUMS SHA256SUMS.asc assets/OpenDirectory-sbom.spdx.json store-manifests.tar.gz docs/release-key.asc --clobber --repo "${{ github.repository }}"
       - name: Update the Homebrew tap
         if: env.HOMEBREW_TAP_TOKEN != ''
         run: |
@@ -490,6 +517,42 @@ jobs:
         if: steps.repos.outputs.built == 'true'
         with:
           path: site
+
+  windows-stores:
+    name: winget and Chocolatey
+    needs: [plan, publish]
+    if: ${{ always() && needs.publish.result == 'success' }}
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ needs.plan.outputs.tag }}
+      WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+      CHOCOLATEY_API_KEY: ${{ secrets.CHOCOLATEY_API_KEY }}
+    steps:
+      - name: Get the rendered manifests
+        shell: bash
+        run: |
+          gh release download "$TAG" --repo "${{ github.repository }}" --pattern store-manifests.tar.gz
+          mkdir m && tar -xzf store-manifests.tar.gz -C m
+      - name: Chocolatey package
+        shell: pwsh
+        run: |
+          choco pack m/chocolatey/opendirectory/opendirectory.nuspec --outputdirectory .
+          if ($env:CHOCOLATEY_API_KEY) {
+            choco push (Get-ChildItem opendirectory.*.nupkg).FullName --source https://push.chocolatey.org/ --api-key $env:CHOCOLATEY_API_KEY
+          } else {
+            Write-Host "::notice::CHOCOLATEY_API_KEY is not set, so the package wasn't pushed to the Chocolatey community repository."
+          }
+      - name: winget (pull request to microsoft/winget-pkgs)
+        shell: pwsh
+        run: |
+          if (-not $env:WINGET_TOKEN) {
+            Write-Host "::notice::WINGET_TOKEN is not set, so no winget-pkgs pull request was opened. The manifests are in store-manifests.tar.gz."
+            exit 0
+          }
+          Invoke-WebRequest https://aka.ms/wingetcreate/latest -OutFile wingetcreate.exe
+          $v = $env:TAG.TrimStart('v')
+          ./wingetcreate.exe submit --token $env:WINGET_TOKEN "m/winget/manifests/l/Lin8x/OpenDirectory/$v"
 
   pages:
     name: Deploy the package repositories to GitHub Pages

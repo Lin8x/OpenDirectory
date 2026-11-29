@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>opendirectory</id>
+    <version>@VERSION@</version>
+    <title>OpenDirectory Admin Center</title>
+    <authors>Lin8x</authors>
+    <owners>Lin8x</owners>
+    <projectUrl>https://github.com/Lin8x/OpenDirectory</projectUrl>
+    <projectSourceUrl>https://github.com/Lin8x/OpenDirectory</projectSourceUrl>
+    <bugTrackerUrl>https://github.com/Lin8x/OpenDirectory/issues</bugTrackerUrl>
+    <licenseUrl>https://github.com/Lin8x/OpenDirectory/blob/main/LICENSE</licenseUrl>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <iconUrl>https://raw.githubusercontent.com/Lin8x/OpenDirectory/main/apps/admin-center/src-tauri/icons/128x128.png</iconUrl>
+    <releaseNotes>https://github.com/Lin8x/OpenDirectory/releases/tag/v@VERSION@</releaseNotes>
+    <tags>active-directory directory group-policy endpoint-management ldap sysadmin admin</tags>
+    <summary>Directory, Group Policy and endpoint management for every OS</summary>
+    <description>OpenDirectory is a cross-platform alternative to Active Directory. The Admin Center manages users, groups, OUs, Group Policy, endpoints and network services on Windows, macOS and Linux.</description>
+  </metadata>
+  <files>
+    <file src="tools\**" target="tools" />
+  </files>
+</package>
