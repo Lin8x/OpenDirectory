@@ -187,3 +187,59 @@ async fn use_an_existing_directory() {
     let lg: Value = b.get(&format!("/groups/{}", local["id"].as_str().unwrap())).await.unwrap();
     assert_eq!(lg["member_ids"].as_array().unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn migrate_from_active_directory() {
+    let (_a, ta) = server("msrc").await;
+    let v: Value = Client::new(&ta)
+        .unwrap()
+        .post("/setup", &json!({"organization":"Src","domain":"corp.test","admin_username":"srcadmin","admin_display_name":"Source Admin","admin_password":"source-admin-pass-1","baseline":"custom"}))
+        .await
+        .unwrap();
+    let a = Client::new(&ta).unwrap().with_session(v["token"].as_str().unwrap());
+    for (u, n) in [("jsmith", "Jane Smith"), ("bjones", "Bob Jones")] {
+        let _: Value = a.post("/users", &json!({"username":u,"display_name":n,"password":format!("{u}-password-123")})).await.unwrap();
+    }
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    a.request(Method::PUT, "/ldap", Some(&json!({"enabled":true,"listen":format!("127.0.0.1:{port}"),"ldaps_listen":""}))).await.unwrap();
+
+    let (_b, tb) = server("mtgt").await;
+    let conn = json!({
+        "type": "active_directory", "url": format!("ldap://127.0.0.1:{port}"),
+        "bind_dn": "srcadmin@corp.test", "password": "source-admin-pass-1", "base_dn": "DC=corp,DC=test", "mode": "migrate"
+    });
+    let v: Value = Client::new(&tb)
+        .unwrap()
+        .post("/setup", &json!({"organization":"Tgt","domain":"corp.test","admin_username":"localadmin","admin_display_name":"Local Admin","admin_password":"local-admin-pass-1","baseline":"custom","directory":conn,"directory_name":"Migration"}))
+        .await
+        .unwrap();
+    let b = Client::new(&tb).unwrap().with_session(v["token"].as_str().unwrap());
+    let mut id = String::new();
+    for _ in 0..50 {
+        let list: Value = b.get("/integrations").await.unwrap();
+        if !list[0]["last_ok"].is_null() {
+            assert_eq!(list[0]["last_ok"], true, "{list}");
+            id = list[0]["id"].as_str().unwrap().to_string();
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    let m: Value = b.get(&format!("/integrations/{id}/migration")).await.unwrap();
+    assert_eq!(m["passwords_captured"], 0, "{m}");
+    // Jane signs in once: her password is captured.
+    let _ = login(&tb, "jsmith", "jsmith-password-123").await;
+    let m: Value = b.get(&format!("/integrations/{id}/migration")).await.unwrap();
+    assert_eq!(m["passwords_captured"], 1, "{m}");
+    assert!(m["waiting"].as_array().unwrap().contains(&json!("bjones")), "{m}");
+
+    // Cutover, then turn the source off: Jane still signs in, Bob is disabled.
+    let c: Value = b.post(&format!("/integrations/{id}/cutover"), &json!({"disable_waiting": true})).await.unwrap();
+    assert_eq!(c["disabled"], 2, "bjones and srcadmin never signed in here: {c}");
+    a.request(Method::PUT, "/ldap", Some(&json!({"enabled":false,"listen":format!("127.0.0.1:{port}"),"ldaps_listen":""}))).await.unwrap();
+    let e = login(&tb, "jsmith", "jsmith-password-123").await.unwrap_err();
+    assert!(e.contains("no Admin Center access"), "{e}");
+    let list: Value = b.get("/integrations").await.unwrap();
+    assert_eq!(list.as_array().unwrap().len(), 0);
+    let links: Value = b.get("/directory/links").await.unwrap();
+    assert_eq!(links.as_array().unwrap().len(), 0);
+}

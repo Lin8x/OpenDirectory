@@ -52,9 +52,13 @@ use crate::AppState;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum Mode {
+    /// Coexistence: the source stays authoritative; synced objects are editable here, but its values win at each sync.
     #[default]
     Sync,
+    /// Read-only: the source is authoritative and synced objects can't be edited here (directory-only replica).
     Live,
+    /// Migration: like Sync, while passwords are captured at sign-in, until cutover makes OpenDirectory authoritative.
+    Migrate,
 }
 
 pub fn default_admin_group() -> String {
@@ -65,6 +69,8 @@ pub fn default_admin_group() -> String {
 pub const SYSTEM: &str = "Directory Sync";
 /// Minutes between refreshes in live mode when no interval is set.
 const LIVE_REFRESH_MINUTES: u32 = 5;
+/// Minutes between refreshes during a migration when no interval is set.
+const MIGRATE_REFRESH_MINUTES: u32 = 15;
 /// Accounts every AD domain has that shouldn't become people here.
 const SKIP_USERS: &[&str] = &["krbtgt", "guest", "defaultaccount", "wdagutilityaccount"];
 
@@ -124,6 +130,7 @@ impl Cfg {
     fn every_minutes(&self) -> u32 {
         match (self.mode, self.interval) {
             (Mode::Live, 0) => LIVE_REFRESH_MINUTES,
+            (Mode::Migrate, 0) => MIGRATE_REFRESH_MINUTES,
             (_, n) => n,
         }
     }
@@ -1204,6 +1211,128 @@ pub async fn setup_test(State(s): State<AppState>, Json(c): Json<Connector>) -> 
         Ok(p) => p,
         Err(e) => Probe { ok: false, message: format!("{e:#}"), ..Default::default() },
     }))
+}
+
+// ------------------------------------------------------------------ migration
+
+#[derive(Serialize)]
+pub struct Migration {
+    users: usize,
+    /// Synced users whose password is known here (captured at sign-in or set by an admin).
+    passwords_captured: usize,
+    /// Synced, enabled users without a password here yet (first 100).
+    waiting: Vec<String>,
+    groups: usize,
+    ous: usize,
+    computers: usize,
+    /// Computer accounts with an enrolled agent.
+    computers_enrolled: usize,
+}
+
+fn source_of(s: &AppState, id: Uuid) -> ApiResult<(Stored, Cfg)> {
+    let x = super::integrations::load(s, id)?;
+    let cfg = Cfg::from(&x.connector).ok_or_else(|| ApiError::bad_request("Not an Active Directory connection"))?;
+    Ok((x, cfg))
+}
+
+/// How far a migration from Active Directory has got.
+pub async fn migration(State(s): State<AppState>, _a: Admin, Path(id): Path<Uuid>) -> ApiResult<Json<Migration>> {
+    source_of(&s, id)?;
+    let links = s.db.list_links(Some(&id.to_string()))?;
+    let users: HashMap<Uuid, User> = s.db.list_users()?.into_iter().map(|u| (u.id, u)).collect();
+    let mut m = Migration { users: 0, passwords_captured: 0, waiting: vec![], groups: 0, ous: 0, computers: 0, computers_enrolled: 0 };
+    let mut waiting = vec![];
+    for l in &links {
+        match l.kind.as_str() {
+            "user" => {
+                let Some(u) = users.get(&l.local_id) else { continue };
+                m.users += 1;
+                if u.password_set_at.is_some() {
+                    m.passwords_captured += 1;
+                } else if u.enabled {
+                    waiting.push(u.username.clone());
+                }
+            }
+            "group" => m.groups += 1,
+            "ou" => m.ous += 1,
+            "computer" => {
+                m.computers += 1;
+                if !l.local_id.is_nil() {
+                    m.computers_enrolled += 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    waiting.sort();
+    waiting.truncate(100);
+    m.waiting = waiting;
+    Ok(Json(m))
+}
+
+#[derive(Deserialize, Default)]
+pub struct CutoverInput {
+    /// Disable synced users whose password was never captured, instead of leaving them enabled without one.
+    #[serde(default)]
+    disable_waiting: bool,
+}
+
+#[derive(Serialize)]
+pub struct Cutover {
+    final_sync: String,
+    users: usize,
+    without_password: usize,
+    disabled: usize,
+}
+
+/// Cutover: one last sync, then OpenDirectory becomes authoritative. Synced
+/// objects become ordinary OpenDirectory objects, sign-ins stop going to the
+/// domain controllers, and the connection is removed. Active Directory itself
+/// is not changed.
+pub async fn cutover(
+    State(s): State<AppState>,
+    admin: Admin,
+    Path(id): Path<Uuid>,
+    body: Option<Json<CutoverInput>>,
+) -> ApiResult<Json<Cutover>> {
+    let inp = body.map(|b| b.0).unwrap_or_default();
+    let (mut x, _) = source_of(&s, id)?;
+    let final_sync = match run(&s, &mut x, admin.name()).await {
+        Ok(sum) => sum.line(),
+        Err(e) => format!("Final sync skipped: {}", e.message),
+    };
+    let src = id.to_string();
+    let mut out = Cutover { final_sync, users: 0, without_password: 0, disabled: 0 };
+    for l in s.db.list_links(Some(&src))?.into_iter().filter(|l| l.kind == "user") {
+        let Some(mut u) = s.db.get_user(l.local_id)? else { continue };
+        out.users += 1;
+        if u.password_set_at.is_none() {
+            out.without_password += 1;
+            if inp.disable_waiting && u.enabled {
+                u.enabled = false;
+                s.db.update_user(&u)?;
+                out.disabled += 1;
+            } else {
+                u.must_change_password = true;
+                s.db.update_user(&u)?;
+            }
+        }
+    }
+    let _one = RUNNING.lock().await;
+    s.db.delete_links_for_source(&src)?;
+    s.db.delete_integration(id)?;
+    s.db.audit(
+        admin.name(),
+        "directory.cutover",
+        &x.name,
+        &format!(
+            "OpenDirectory is now authoritative for {} users; {} had no captured password{}",
+            out.users,
+            out.without_password,
+            if out.disabled > 0 { format!(" ({} disabled)", out.disabled) } else { String::new() }
+        ),
+    );
+    Ok(Json(out))
 }
 
 #[cfg(test)]

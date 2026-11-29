@@ -109,7 +109,12 @@ A practical example: the Finance laptops live in the **Workstations** OU, so the
 
 ## Using an existing Active Directory domain
 
-If you already run Active Directory, you don't have to recreate it. Connect it at setup, or later under **Integrations > Active Directory domain**. OpenDirectory reads the domain over LDAPS with a read-only service account and never writes to it.
+If you already run Active Directory, you don't have to recreate it. There are two ways to bring it in:
+
+- **Synchronize with Active Directory (coexistence).** AD stays exactly as it is and stays authoritative. OpenDirectory follows it and adds what AD doesn't do well: managing macOS, Linux and Windows Home, GPOs for every OS, scripts, patching and remote tools. Good for organizations that can't or don't want to replace an older setup, and as a fallback while you evaluate OpenDirectory.
+- **Migrate from Active Directory.** For moving off AD. Everything is imported and kept in sync while you migrate, and when you're ready, a cutover makes OpenDirectory authoritative.
+
+ Connect it at setup, or later under **Integrations > Active Directory domain**. OpenDirectory reads the domain over LDAPS with a read-only service account and never writes to it.
 
 What comes across:
 
@@ -120,7 +125,13 @@ What comes across:
 
 **Passwords** can't be read out of Active Directory, so OpenDirectory asks the domain controller instead. When a synced user signs in, their password is checked against AD. If it's right, it's also saved here, so managed computers can create their sign-in account with it. If no domain controller can be reached, the saved password still works. People change their password in AD as usual (Ctrl+Alt+Delete on a domain computer).
 
-Synced users, groups and OUs stay editable here, but Active Directory's values win at each sync (every hour by default). Endpoints, GPOs, scripts, remote tools and delegation work as usual.
+Synced users, groups and OUs can be edited here, but Active Directory's values win at each sync (every 15 minutes by default), so make lasting changes in AD. Endpoints, GPOs, scripts, remote tools and delegation work as usual.
+
+### Migrating: capture passwords, then cut over
+
+Active Directory doesn't hand out password hashes over LDAP, so a migration captures each person's password the first time they sign in to OpenDirectory (the Admin Center, the web console, or a self-service password change). **Integrations** shows the progress: how many users' passwords are captured, who hasn't signed in yet, and how many computer accounts have an agent enrolled.
+
+When you're ready, click **Complete migration** and **Cut over**. One last sync runs, then the synced users, groups, OUs and computers become ordinary OpenDirectory objects, sign-ins stop going to the domain controllers, and the connection is removed. Anyone who never signed in needs a password reset afterwards; you can disable those accounts at cutover instead. Active Directory itself isn't touched, so decommission it on your own schedule.
 
 You can create local users, groups and OUs alongside the synced ones, link GPOs to synced OUs, and use synced groups in GPOs. To give someone limited rights, delegate to an AD group on the **Delegation of Control** page: its members sign in with their domain password and see only what you delegated.
 

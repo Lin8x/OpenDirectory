@@ -31,7 +31,8 @@ The other options:
 
 - **Join an existing domain as a replica** adds this computer as another server of an OpenDirectory domain you already run. A **full replica** copies everything and can take over if the primary fails. A **directory-only replica** copies just users, groups and OUs and runs its own endpoints and GPOs. Chapter 2 compares them.
 - **Manage a remote server** turns the app into a console for OpenDirectory servers on other computers, like RSAT. Nothing runs here. Saved servers appear in a list, and **Switch server** in the account menu takes you back to it, which helps if you look after several sites or clients.
-- **Synchronize with Active Directory** creates a directory here that copies your existing AD domain. See "Already have a directory?" below.
+- **Synchronize with Active Directory** runs OpenDirectory alongside your existing AD domain, which stays in charge.
+- **Migrate from Active Directory** moves you off AD step by step. See "Already have a directory?" below.
 
 ## Step 3: Name your organization
 
@@ -45,7 +46,8 @@ The other options:
 
 On the start screen, or at the top of this step, you can pick something other than a new directory:
 
-- **Synchronize with Active Directory** copies your existing AD domain in.
+- **Synchronize with Active Directory** keeps your AD domain in place and adds OpenDirectory on top (coexistence).
+- **Migrate from Active Directory** imports your AD domain so you can switch to OpenDirectory.
 - **Directory-only replica** reads users, groups and OUs from an OpenDirectory primary. Chapter 2 explains when to use it.
 
 For Active Directory, the wizard adds an **Active Directory** step where you:

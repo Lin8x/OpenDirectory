@@ -144,6 +144,8 @@ pub fn router(state: AppState) -> Router {
         .route("/integrations/{id}/test", post(integrations::test))
         .route("/integrations/{id}/import", post(integrations::import))
         .route("/integrations/{id}/browse", get(ad_sync::browse))
+        .route("/integrations/{id}/migration", get(ad_sync::migration))
+        .route("/integrations/{id}/cutover", post(ad_sync::cutover))
         .route("/directory/links", get(ad_sync::links))
         .route("/backups/test", post(backups::test_new))
         .route("/backups/download", post(backups::download_now))

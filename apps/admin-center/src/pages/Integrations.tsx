@@ -17,13 +17,14 @@ type F = [string, string, "text" | "secret" | "bool" | "number" | "list" | "sele
 interface Def { id: string; title: string; icon: React.ReactNode; blurb: string; status: "sync" | "import" | "test" | "alerts" | "guide"; connector?: Conn; fields?: F[]; steps: string[]; note?: string }
 
 const WINDOWS: Def[] = [
-  { id: "ad", title: "Active Directory domain", icon: <Building2 className="size-4" />, status: "sync", blurb: "Use an existing Windows Server or Samba AD domain. Syncs OUs, users, security groups and computer accounts, and checks sign-ins against your domain controllers. Synced objects stay editable here; Active Directory's values win at each sync.",
-    connector: { type: "active_directory", url: "ldaps://", bind_dn: "", password: "", base_dn: "", starttls: false, skip_tls_verify: false, mode: "sync", sync_ous: true, sync_computers: true, sync_interval_minutes: 60, password_passthrough: true, admin_group: "Domain Admins" },
+  { id: "ad", title: "Active Directory domain", icon: <Building2 className="size-4" />, status: "sync", blurb: "Use an existing Windows Server or Samba AD domain. Syncs OUs, users, security groups and computer accounts, and checks sign-ins against your domain controllers. Choose Coexistence to keep AD in place and authoritative, or Migration to move off it.",
+    connector: { type: "active_directory", url: "ldaps://", bind_dn: "", password: "", base_dn: "", starttls: false, skip_tls_verify: false, mode: "sync", sync_ous: true, sync_computers: true, sync_interval_minutes: 15, password_passthrough: true, admin_group: "Domain Admins" },
     fields: [
       ["url", "Domain controller URL", "text", "ldaps://dc01.corp.contoso.com:636"],
       ["bind_dn", "Service account", "text", "svc-opendirectory@corp.contoso.com"],
       ["password", "Password", "secret"],
       ["base_dn", "Base DN", "text", "Leave empty to detect, or DC=corp,DC=contoso,DC=com"],
+      ["mode", "Mode", "select", undefined, [["sync", "Coexistence: Active Directory stays authoritative"], ["migrate", "Migration: capture passwords, then cut over"], ["live", "Read-only (directory-only replica)"]]],
       ["sync_interval_minutes", "Sync every (minutes, 0 for manual)", "number"],
       ["admin_group", "AD group whose members are Domain Admins here", "text", "Domain Admins (empty turns this off)"],
       ["password_passthrough", "Check sign-ins against the domain controller", "bool"],
@@ -135,10 +136,11 @@ function ConnectedRow({ i, onEdit, onChanged }: { i: Integration; onEdit: () => 
   const links = useDirectoryLinks();
   const ad = i.kind === "active_directory";
   const live = ad && i.connector.mode === "live";
+  const migrating = ad && i.connector.mode === "migrate";
   return (
     <li className="flex flex-wrap items-center gap-3 px-4 py-3">
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2"><span className="font-medium">{i.name}</span>{!i.enabled && <Badge tone="warn">Off</Badge>}{ad && <Badge tone={live ? "accent" : "neutral"}>{live ? "Read-only" : "Synchronized"}</Badge>}</div>
+        <div className="flex items-center gap-2"><span className="font-medium">{i.name}</span>{!i.enabled && <Badge tone="warn">Off</Badge>}{ad && <Badge tone={live || migrating ? "accent" : "neutral"}>{live ? "Read-only" : migrating ? "Migration" : "Coexistence"}</Badge>}</div>
         {i.last_sync_at && <div className={cx("mt-0.5 flex items-center gap-1 text-xs", i.last_ok ? "text-ink-3" : "text-warn")}>{i.last_ok ? <CheckCircle2 className="size-3" /> : <XCircle className="size-3" />}Last {ad ? "sync" : "import"} {ago(i.last_sync_at)}: {i.last_message}</div>}
       </div>
       {ad && <Button size="sm" icon={<FolderTree className="size-3.5" />} onClick={() => setBrowsing(true)}>Browse</Button>}
@@ -156,6 +158,7 @@ function ConnectedRow({ i, onEdit, onChanged }: { i: Integration; onEdit: () => 
       <Confirm open={confirm} onClose={() => setConfirm(false)} danger title={`Remove ${i.name}?`} confirmLabel="Remove" body={ad ? "Synced users, groups and OUs stay in OpenDirectory as local objects you can edit. Synced users keep their last cached password." : "Users and groups already imported stay in OpenDirectory."}
         onConfirm={async () => { await del(`/integrations/${i.id}`); onChanged(); links.reload(); }} />
       {browsing && <DomainBrowser id={i.id} title={i.name} onClose={() => setBrowsing(false)} />}
+      {migrating && <MigrationPanel i={i} onDone={() => { onChanged(); links.reload(); }} />}
     </li>
   );
 }
@@ -199,5 +202,53 @@ function ConnectDialog({ def, existing, onClose, onSaved }: { def: Def; existing
         )}
       </div>
     </Dialog>
+  );
+}
+
+interface Migration { users: number; passwords_captured: number; waiting: string[]; groups: number; ous: number; computers: number; computers_enrolled: number }
+
+/** Progress of a migration from Active Directory, and the cutover. */
+function MigrationPanel({ i, onDone }: { i: Integration; onDone: () => void }) {
+  const toast = useToast();
+  const m = useQuery<Migration>(`/integrations/${i.id}/migration`, { poll: 30000 });
+  const [open, setOpen] = useState(false);
+  const [disableWaiting, setDisableWaiting] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const d = m.data;
+  if (!d) return null;
+  const pct = d.users ? Math.round((d.passwords_captured / d.users) * 100) : 0;
+  const waiting = d.users - d.passwords_captured;
+  return (
+    <div className="basis-full rounded-xl bg-fill/60 p-3">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[13px]">
+        <div className="min-w-56 flex-1">
+          <div className="flex justify-between"><span className="font-medium">Passwords captured</span><span className="text-ink-2">{d.passwords_captured} of {d.users} users ({pct}%)</span></div>
+          <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-line"><div className="h-full rounded-full bg-accent transition-all" style={{ width: `${pct}%` }} /></div>
+        </div>
+        <span className="text-ink-2">{d.groups} groups · {d.ous} OUs</span>
+        <span className="text-ink-2">{d.computers_enrolled} of {d.computers} computers enrolled</span>
+        <Button size="sm" variant="primary" onClick={() => setOpen(true)}>Complete migration…</Button>
+      </div>
+      <Dialog open={open} onClose={() => setOpen(false)} title="Complete the migration"
+        footer={<><Button onClick={() => setOpen(false)}>Cancel</Button><Button variant="primary" loading={busy} onClick={async () => {
+          setBusy(true);
+          try {
+            const r = await post<{ users: number; without_password: number; disabled: number }>(`/integrations/${i.id}/cutover`, { disable_waiting: disableWaiting });
+            toast("good", `OpenDirectory is now authoritative for ${r.users} users.${r.without_password ? ` ${r.without_password} had no captured password${r.disabled ? ` and ${r.disabled === r.without_password ? "were" : `${r.disabled} were`} disabled` : ""}.` : ""}`);
+            setOpen(false); onDone();
+          } catch (e) { toast("bad", (e as Error).message); } finally { setBusy(false); }
+        }}>Cut over</Button></>}>
+        <div className="space-y-3 text-sm text-ink-2">
+          <p>Cutover runs one last sync, then makes OpenDirectory authoritative. Users, groups, OUs and computers from {i.name} become ordinary OpenDirectory objects you edit here, sign-ins stop going to the domain controllers, and the connection is removed. Active Directory itself isn't changed, so you can decommission it when you're ready.</p>
+          {waiting > 0 ? (
+            <Callout tone="warn" title={`${waiting} user${waiting === 1 ? " hasn't" : "s haven't"} signed in yet`}>
+              Their password isn't known here, so after cutover they need a password reset before they can sign in.
+              {d.waiting.length > 0 && <div className="mt-1.5 font-mono text-[11.5px]">{d.waiting.slice(0, 20).join(", ")}{d.waiting.length > 20 ? ", …" : ""}</div>}
+            </Callout>
+          ) : <Callout tone="good">Every synced user's password has been captured.</Callout>}
+          {waiting > 0 && <Switch checked={disableWaiting} onChange={setDisableWaiting} label="Disable those accounts at cutover" />}
+        </div>
+      </Dialog>
+    </div>
   );
 }
