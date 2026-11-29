@@ -370,7 +370,7 @@ The Management Server serves the Admin Center to any browser: the **web console*
 docker compose up -d     # builds the image from this repository and starts it on port 8443
 ```
 
-The included [`docker-compose.yml`](docker-compose.yml) also works as a Portainer stack. See [docs/DOCKER.md](docs/DOCKER.md).
+The included [`compose.yaml`](compose.yaml) also works as a Portainer stack. See [docs/DOCKER.md](docs/DOCKER.md).
 
 </details>
 

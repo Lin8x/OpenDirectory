@@ -79,3 +79,33 @@ jobs:
       - name: Build desktop app
         working-directory: apps/admin-center
         run: npx tauri build --no-bundle
+
+  docker:
+    name: Docker image (build and health check)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: opendirectory:ci
+          cache-from: type=gha,scope=docker-amd64
+          cache-to: type=gha,mode=max,scope=docker-amd64
+      - name: Start it and wait for the health check
+        run: |
+          docker run -d --name od -p 8443:8443 -e OD_PUBLIC_HOST=127.0.0.1 opendirectory:ci
+          for i in $(seq 1 40); do
+            s=$(docker inspect -f '{{.State.Health.Status}}' od)
+            echo "health: $s"
+            [ "$s" = healthy ] && break
+            sleep 3
+          done
+          docker logs od
+          [ "$(docker inspect -f '{{.State.Health.Status}}' od)" = healthy ]
+          curl -kfsS https://127.0.0.1:8443/healthz
+          curl -kfsS https://127.0.0.1:8443/readyz
+          curl -kfsS https://127.0.0.1:8443/ | grep -q '<div id="root">'
+          docker images opendirectory:ci --format 'Image size: {{.Size}}'
+          docker stop -t 10 od

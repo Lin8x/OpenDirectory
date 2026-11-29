@@ -1,0 +1,17 @@
+# Caddy in front of the OpenDirectory web console, with an automatic
+# Let's Encrypt certificate. Replace od.example.com with your name.
+#
+# Set OD_TRUST_PROXY=1 on the server so rate limiting and the audit log see
+# the real client address. Keep Endpoint Agents on port 8443 directly: they
+# pin the server's own certificate (see docs/self-hosting.md).
+od.example.com {
+	encode zstd gzip
+	reverse_proxy https://127.0.0.1:8443 {
+		transport http {
+			# The server's certificate is self-signed unless you set OD_TLS_CERT.
+			tls_insecure_skip_verify
+			# Agent long polls and remote sessions stay open for a while.
+			read_timeout 10m
+		}
+	}
+}

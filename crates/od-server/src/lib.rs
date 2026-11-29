@@ -16,6 +16,7 @@ pub mod error;
 pub mod gateway;
 pub mod iam;
 pub mod netsvc;
+pub mod ops;
 pub mod rbac;
 pub mod recovery;
 pub mod service;
@@ -271,6 +272,7 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer> {
     let info = state.info.clone();
     *state.gateway.tls.lock().unwrap_or_else(|e| e.into_inner()) = tls_pem;
     gateway::apply(&state).await;
+    ops::mark_started();
     spawn_housekeeping(state.clone());
     if demo::is_demo(&state) {
         demo::spawn_simulator(state.clone());

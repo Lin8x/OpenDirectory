@@ -1,0 +1,56 @@
+# CasaOS: App Store > Custom Install > Import (the "Docker Compose" tab), paste
+# this file, set OD_PUBLIC_HOST to this machine's IP, then Install.
+name: opendirectory
+services:
+  opendirectory:
+    image: ghcr.io/lin8x/opendirectory:latest
+    container_name: opendirectory
+    restart: unless-stopped
+    ports:
+      - target: 8443
+        published: "8443"
+        protocol: tcp
+    environment:
+      OD_PUBLIC_HOST: ""
+      OD_GUACD: guacd:4822
+      OD_GUACD_CALLBACK: opendirectory
+    volumes:
+      # A named volume, so the container's own user (uid 10001) can write it.
+      - type: volume
+        source: opendirectory-data
+        target: /var/lib/opendirectory
+    x-casaos:
+      envs:
+        - container: OD_PUBLIC_HOST
+          description:
+            en_us: Host name or IP that endpoints and browsers use to reach this server
+      ports:
+        - container: "8443"
+          description:
+            en_us: Web console, od CLI and Endpoint Agents (HTTPS)
+      volumes:
+        - container: /var/lib/opendirectory
+          description:
+            en_us: Directory database, keys and certificates
+  guacd:
+    image: guacamole/guacd:1.6.0
+    container_name: opendirectory-guacd
+    restart: unless-stopped
+volumes:
+  opendirectory-data:
+x-casaos:
+  architectures: [amd64, arm64]
+  main: opendirectory
+  author: Lin8x
+  developer: Lin8x
+  category: Network
+  title:
+    en_us: OpenDirectory
+  tagline:
+    en_us: Directory, Group Policy and endpoint management for every OS
+  description:
+    en_us: A cross-platform alternative to Active Directory, with a web Admin Center.
+  icon: https://raw.githubusercontent.com/Lin8x/OpenDirectory/main/apps/admin-center/public/logo.svg
+  port_map: "8443"
+  scheme: https
+  index: /

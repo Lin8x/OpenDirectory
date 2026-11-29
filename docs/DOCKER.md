@@ -7,16 +7,14 @@ The Docker image runs the **Management Server** and serves the **Admin Center in
 ## Quick start
 
 ```bash
-git clone https://github.com/Lin8x/OpenDirectory && cd OpenDirectory
-docker build -t opendirectory .
 docker run -d --name opendirectory --restart unless-stopped \
   -p 8443:8443 \
   -e OD_PUBLIC_HOST=od.example.lan \
   -v opendirectory-data:/var/lib/opendirectory \
-  opendirectory
+  ghcr.io/lin8x/opendirectory:latest
 ```
 
-> A prebuilt image (`ghcr.io/lin8x/opendirectory`) will be published from GitHub Releases once the Docker workflow is enabled; until then, build it as above.
+The image is built for **amd64 and arm64** (so it runs on a Raspberry Pi 4/5 and Apple silicon too), on a distroless base with no shell or package manager. It's signed with cosign; see [verify.md](verify.md#container-images). Tags: `latest`, the minor version (`0.14`) and the exact version (`0.14.0`).
 
 1. Open `https://<host>:8443`. The server makes its own certificate, so your browser warns the first time; continue, or supply your own certificate (below).
 2. The setup wizard creates your domain, the first Domain Admin and a security baseline.
@@ -30,13 +28,13 @@ docker logs opendirectory | grep fingerprint
 
 ## Docker Compose (recommended)
 
-The repository has a ready [`docker-compose.yml`](../docker-compose.yml) with two services: `opendirectory` (the server and web console) and `guacd` (the RDP helper, reachable only inside the stack):
+The repository has a ready [`compose.yaml`](../compose.yaml) with two services: `opendirectory` (the server and web console) and `guacd` (the RDP helper, reachable only inside the stack):
 
 ```bash
 OD_PUBLIC_HOST=192.168.1.10 docker compose up -d
 ```
 
-Use the address other computers will use for `OD_PUBLIC_HOST`. The compose file builds the image from the repository the first time (`docker compose build` to rebuild after pulling changes).
+Use the address other computers will use for `OD_PUBLIC_HOST`. To build the image from source instead of pulling it, uncomment `build: .` in the file.
 
 ## Reaching the web console from another computer
 
@@ -64,9 +62,17 @@ OD_GUACD=127.0.0.1:4822 OD_GUACD_CALLBACK=127.0.0.1 opendirectory-server run
 ## Portainer
 
 1. In Portainer, open **Stacks** and click **Add stack**.
-2. Name it `opendirectory`, choose **Repository**, and point it at this repository's URL with `docker-compose.yml` as the compose path, so Portainer can build the image. (The **Web editor** works once a prebuilt image is published.)
+2. Name it `opendirectory`, choose **Web editor**, and paste [`packaging/docker/portainer-stack.yml`](../packaging/docker/portainer-stack.yml).
 3. Under **Environment variables**, add `OD_PUBLIC_HOST` with the name or IP your endpoints will use.
 4. Click **Deploy the stack**, then open `https://<host>:8443`.
+
+## Unraid, TrueNAS and CasaOS
+
+| Platform | How |
+| --- | --- |
+| **Unraid** | Copy [`unraid-opendirectory.xml`](../packaging/docker/unraid-opendirectory.xml) to `/boot/config/plugins/dockerMan/templates-user/`, then **Docker → Add Container → Template: OpenDirectory**. It runs as `nobody:users` (99:100), the Unraid default for appdata. |
+| **TrueNAS SCALE** (24.10+) | **Apps → Discover Apps → ⋮ → Install via YAML**, and paste [`truenas-compose.yaml`](../packaging/docker/truenas-compose.yaml). Give uid 10001 write access to the dataset. |
+| **CasaOS** | **App Store → Custom Install → Import**, and paste [`casaos-compose.yaml`](../packaging/docker/casaos-compose.yaml). |
 
 ## Settings
 
@@ -78,16 +84,27 @@ OD_GUACD=127.0.0.1:4822 OD_GUACD_CALLBACK=127.0.0.1 opendirectory-server run
 | `OD_TLS_CERT`, `OD_TLS_KEY` | unset | PEM certificate and key to use instead of the self-signed certificate. Mount them read-only. |
 | `OD_WEB_UI` | `/usr/share/opendirectory/web` | The web Admin Center. Unset it to run API-only. |
 | `OD_GUACD` | unset (`guacd:4822` in Compose) | Where guacd listens. Turns on browser RDP. |
+| `OD_TRUST_PROXY` | unset | `1` takes the client address from `X-Forwarded-For`. Set it only behind a reverse proxy. |
+| `OD_RATE_LIMIT` | `30` | Sign-in, setup, password-reset and enrollment requests allowed per client address per minute. `0` turns it off. |
+| `OD_METRICS`, `OD_METRICS_TOKEN` | unset | `OD_METRICS=1` serves Prometheus metrics at `/metrics`; with a token, scrapers send `Authorization: Bearer <token>`. |
+| `OD_LOG_LEVEL`, `OD_LOG_FORMAT` | `info`, text | Log level (`error`, `warn`, `info`, `debug`, `trace`), and `json` for one JSON object per line. |
 | `OD_GUACD_CALLBACK` | `127.0.0.1` (`opendirectory` in Compose) | The name or IP guacd uses to reach this server for the RDP connection. |
+
+## Health checks and monitoring
+
+- `GET /healthz` answers `200` while the process is up, and `GET /readyz` answers `200` once the directory database is ready (`503` otherwise). The image's `HEALTHCHECK` uses `opendirectory-server healthcheck`, so `docker ps` shows **healthy**.
+- With `OD_METRICS=1`, `GET /metrics` serves Prometheus metrics: users, groups, endpoints, endpoints online, uptime, rate-limited requests and the build version.
 
 ## Behind a reverse proxy
 
-Traefik, Caddy, nginx and others work. Proxy HTTPS to `https://opendirectory:8443` and either trust its certificate or give the server your own with `OD_TLS_CERT`/`OD_TLS_KEY`. Endpoint Agents pin the certificate fingerprint they see, so point agents at a name whose certificate won't change, or let them connect to port 8443 directly.
+Ready-made configurations are in [`packaging/reverse-proxy/`](../packaging/reverse-proxy): [Caddy](../packaging/reverse-proxy/Caddyfile), [nginx](../packaging/reverse-proxy/nginx.conf) and [Traefik](../packaging/reverse-proxy/traefik-compose.yaml). Each one proxies HTTPS to `https://opendirectory:8443`, passes WebSockets (remote shell and desktop), and allows long requests. Set `OD_TRUST_PROXY=1` on the server so the rate limiter and audit log see real client addresses.
 
-## Backups and upgrades
+Endpoint Agents pin the certificate fingerprint they see, so keep agents on port 8443 directly, or give the server the same certificate the proxy uses (`OD_TLS_CERT`/`OD_TLS_KEY`).
+
+## Backups and updates
 
 - Use **Backup & Restore** in the Admin Center for scheduled, encrypted backups to SFTP, S3, WebDAV and more. Backing up the `opendirectory-data` volume also works.
-- To upgrade, `git pull` and `docker compose up -d --build`. The database is migrated automatically.
+- To update: `docker compose pull && docker compose up -d` (or `docker pull` and re-create the container). The database is migrated automatically on start. The web console tells you when a new version is out.
 
 ## Security notes
 

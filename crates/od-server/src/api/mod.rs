@@ -201,7 +201,8 @@ pub fn router(state: AppState) -> Router {
         .route("/agent/shell/{id}", get(shell::agent_ws));
 
     let api = api.layer(axum::middleware::from_fn_with_state(state.clone(), replication::read_only_guard));
-    let mut router = Router::new().nest("/api/v1", api);
+    let api = api.layer(axum::middleware::from_fn(crate::ops::rate_limit));
+    let mut router = Router::new().nest("/api/v1", api).merge(crate::ops::routes());
     // Only for running the Admin Center UI in a browser during development.
     if std::env::var("OD_DEV_CORS").as_deref() == Ok("1") {
         router = router.layer(tower_http::cors::CorsLayer::permissive());

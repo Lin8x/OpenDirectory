@@ -24,7 +24,7 @@ This works wherever the server runs:
 
 - **In the desktop Admin Center**, if you chose **Host on this computer**. Leave the app running (it can sit in the system tray), and other computers on your network can open the address above.
 - **As a service** (`opendirectory-server install-service`), when the `web` folder sits next to the program.
-- **In Docker**, with the included `docker-compose.yml` (see [docs/DOCKER.md](../../../docs/DOCKER.md)).
+- **In Docker**, with the included `compose.yaml` (see [docs/DOCKER.md](../../../docs/DOCKER.md)).
 
 **The certificate warning.** The server makes its own certificate, so the first time you open the page your browser warns you. Check that the address is right and continue. To get rid of the warning for good, give the server a certificate your browsers trust (`--tls-cert` and `--tls-key`, or `OD_TLS_CERT` and `OD_TLS_KEY` in Docker).
 

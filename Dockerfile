@@ -20,23 +20,30 @@ COPY . .
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target,sharing=locked \
     cargo build --release --locked -p od-server -p od-cli \
- && mkdir -p /out && cp target/release/opendirectory-server target/release/od /out/
+ && mkdir -p /out/empty && cp target/release/opendirectory-server target/release/od /out/
 
-# ---- runtime
-FROM debian:bookworm-slim
-RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates tini \
- && rm -rf /var/lib/apt/lists/* \
- && useradd --system --uid 10001 --home-dir /var/lib/opendirectory --shell /usr/sbin/nologin opendirectory \
- && mkdir -p /var/lib/opendirectory \
- && chown opendirectory:opendirectory /var/lib/opendirectory
+# ---- runtime: distroless (no shell, no package manager), about 25 MB plus the binaries
+FROM gcr.io/distroless/cc-debian12 AS runtime
+# The data folder is owned by uid 10001, the same user earlier images used, so
+# existing volumes keep working.
+COPY --from=build --chown=10001:10001 /out/empty /var/lib/opendirectory
 COPY --from=build /out/opendirectory-server /out/od /usr/local/bin/
 COPY --from=ui /src/apps/admin-center/dist /usr/share/opendirectory/web
 ENV OD_DATA_DIR=/var/lib/opendirectory \
     OD_LISTEN=0.0.0.0:8443 \
-    OD_WEB_UI=/usr/share/opendirectory/web
+    OD_WEB_UI=/usr/share/opendirectory/web \
+    OD_IN_CONTAINER=1
 VOLUME ["/var/lib/opendirectory"]
 EXPOSE 8443 8444
-USER opendirectory
-ENTRYPOINT ["/usr/bin/tini", "--", "opendirectory-server"]
+USER 10001:10001
+HEALTHCHECK --interval=30s --timeout=6s --start-period=30s --start-interval=2s --retries=3 \
+  CMD ["/usr/local/bin/opendirectory-server", "healthcheck"]
+# The server handles SIGTERM itself, so it can run as PID 1 without an init.
+ENTRYPOINT ["/usr/local/bin/opendirectory-server"]
 CMD ["run"]
+
+LABEL org.opencontainers.image.title="OpenDirectory Management Server" \
+      org.opencontainers.image.description="Directory, Group Policy and endpoint management for every OS, with the web Admin Center" \
+      org.opencontainers.image.source="https://github.com/Lin8x/OpenDirectory" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.vendor="Lin8x"

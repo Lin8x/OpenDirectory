@@ -1,0 +1,46 @@
+# Traefik in front of the OpenDirectory web console, with Let's Encrypt.
+# Replace od.example.com and admin@example.com, then `docker compose up -d`.
+# Endpoint Agents keep using port 8443 directly, because they pin the server's
+# own certificate (see docs/self-hosting.md).
+services:
+  traefik:
+    image: traefik:v3.3
+    restart: unless-stopped
+    command:
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --entrypoints.web.address=:80
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.websecure.address=:443
+      - --certificatesresolvers.le.acme.tlschallenge=true
+      - --certificatesresolvers.le.acme.email=admin@example.com
+      - --certificatesresolvers.le.acme.storage=/letsencrypt/acme.json
+      - --serverstransport.insecureskipverify=true
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - letsencrypt:/letsencrypt
+
+  opendirectory:
+    image: ghcr.io/lin8x/opendirectory:latest
+    restart: unless-stopped
+    ports:
+      - "8443:8443"   # Endpoint Agents connect here directly
+    environment:
+      OD_PUBLIC_HOST: od.example.com
+      OD_TRUST_PROXY: "1"
+    volumes:
+      - opendirectory-data:/var/lib/opendirectory
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.od.rule=Host(`od.example.com`)
+      - traefik.http.routers.od.entrypoints=websecure
+      - traefik.http.routers.od.tls.certresolver=le
+      - traefik.http.services.od.loadbalancer.server.port=8443
+      - traefik.http.services.od.loadbalancer.server.scheme=https
+
+volumes:
+  letsencrypt:
+  opendirectory-data:

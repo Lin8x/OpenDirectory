@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<!-- Unraid Docker template. Add the repository to Community Applications, or
+     copy this file to /boot/config/plugins/dockerMan/templates-user/ and pick
+     it under Docker > Add Container > Template. -->
+<Container version="2">
+  <Name>OpenDirectory</Name>
+  <Repository>ghcr.io/lin8x/opendirectory:latest</Repository>
+  <Registry>https://github.com/Lin8x/OpenDirectory/pkgs/container/opendirectory</Registry>
+  <Network>bridge</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/Lin8x/OpenDirectory/issues</Support>
+  <Project>https://github.com/Lin8x/OpenDirectory</Project>
+  <Overview>Directory, Group Policy and endpoint management for Windows, macOS and Linux: a cross-platform alternative to Active Directory. Runs the Management Server and the web Admin Center. For Remote Desktop (RDP) in the browser, also run guacamole/guacd and set OD_GUACD.</Overview>
+  <Category>Network:Management Tools:</Category>
+  <WebUI>https://[IP]:[PORT:8443]/</WebUI>
+  <Icon>https://raw.githubusercontent.com/Lin8x/OpenDirectory/main/apps/admin-center/public/logo.svg</Icon>
+  <ExtraParams>--restart unless-stopped --user 99:100</ExtraParams>
+  <Config Name="Web console and agents" Target="8443" Default="8443" Mode="tcp" Description="HTTPS port for the web Admin Center, the od CLI and Endpoint Agents." Type="Port" Display="always" Required="true" Mask="false">8443</Config>
+  <Config Name="Internet Gateway" Target="8444" Default="8444" Mode="tcp" Description="Optional: agents outside your network (mutual TLS). Turn it on in the console first." Type="Port" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Data" Target="/var/lib/opendirectory" Default="/mnt/user/appdata/opendirectory" Mode="rw" Description="Directory database, keys and certificates. Back this up." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/opendirectory</Config>
+  <Config Name="Public host" Target="OD_PUBLIC_HOST" Default="" Mode="" Description="Host name or IP that endpoints and browsers use to reach this server, for example your Unraid server's IP." Type="Variable" Display="always" Required="true" Mask="false"/>
+  <Config Name="guacd address" Target="OD_GUACD" Default="" Mode="" Description="Optional: host:4822 of a guacamole/guacd container, for RDP in the browser." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Prometheus metrics" Target="OD_METRICS" Default="0" Mode="" Description="1 serves Prometheus metrics at /metrics." Type="Variable" Display="advanced" Required="false" Mask="false">0</Config>
+</Container>

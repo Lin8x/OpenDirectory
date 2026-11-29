@@ -62,6 +62,9 @@ enum Cmd {
         #[arg(long)]
         confirm: Option<String>,
     },
+    /// Exit 0 when the server on --listen answers /readyz. For container
+    /// health checks (the image has no shell or curl).
+    Healthcheck,
     /// Started by the Windows Service Control Manager.
     #[command(hide = true)]
     WindowsService,
@@ -105,9 +108,15 @@ fn default_data_dir() -> &'static str {
 }
 
 fn main() -> anyhow::Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info,tower_http=warn".into()))
-        .init();
+    // RUST_LOG (or OD_LOG_LEVEL) sets the level; OD_LOG_FORMAT=json writes one
+    // JSON object per line for log collectors.
+    let filter = std::env::var("RUST_LOG").or_else(|_| std::env::var("OD_LOG_LEVEL")).unwrap_or_else(|_| "info,tower_http=warn".into());
+    let fmt = tracing_subscriber::fmt().with_env_filter(tracing_subscriber::EnvFilter::new(filter));
+    if std::env::var("OD_LOG_FORMAT").is_ok_and(|v| v.eq_ignore_ascii_case("json")) {
+        fmt.json().init();
+    } else {
+        fmt.init();
+    }
     let args = Args::parse();
     let config = od_server::ServerConfig {
         data_dir: args.data_dir.clone(),
@@ -127,6 +136,13 @@ fn main() -> anyhow::Result<()> {
         public_host: args.public_host.clone(),
     };
     match args.cmd.as_ref().unwrap_or(&Cmd::Run) {
+        Cmd::Healthcheck => match healthcheck(args.listen, !args.insecure_http) {
+            Ok(()) => Ok(()),
+            Err(e) => {
+                eprintln!("unhealthy: {e}");
+                std::process::exit(1);
+            }
+        },
         Cmd::Run => tokio::runtime::Runtime::new()?.block_on(async {
             if args.demo {
                 od_server::demo::seed_dir(&config.data_dir).await?;
@@ -229,7 +245,47 @@ async fn run(config: od_server::ServerConfig) -> anyhow::Result<()> {
     println!("  Data directory:   {}", server.info.data_dir);
     tokio::select! {
         _ = server.wait() => {}
-        _ = tokio::signal::ctrl_c() => { println!("Shutting down"); }
+        _ = shutdown_signal() => { println!("Shutting down"); }
     }
     Ok(())
+}
+
+/// Ctrl+C, or SIGTERM from systemd, Docker or Kubernetes.
+async fn shutdown_signal() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{signal, SignalKind};
+        match signal(SignalKind::terminate()) {
+            Ok(mut term) => {
+                tokio::select! {
+                    _ = tokio::signal::ctrl_c() => {}
+                    _ = term.recv() => {}
+                }
+            }
+            Err(_) => {
+                let _ = tokio::signal::ctrl_c().await;
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = tokio::signal::ctrl_c().await;
+    }
+}
+
+/// Probe this machine's server for container health checks.
+fn healthcheck(listen: std::net::SocketAddr, tls: bool) -> anyhow::Result<()> {
+    let port = listen.port();
+    let host = if listen.ip().is_unspecified() { "127.0.0.1".to_string() } else { listen.ip().to_string() };
+    let host = if host.contains(':') { format!("[{host}]") } else { host };
+    let url = format!("{}://{host}:{port}/readyz", if tls { "https" } else { "http" });
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    rt.block_on(async {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        // The certificate is usually self-signed, and this only talks to localhost.
+        let client = reqwest::Client::builder().danger_accept_invalid_certs(true).timeout(std::time::Duration::from_secs(5)).build()?;
+        let r = client.get(&url).send().await?;
+        anyhow::ensure!(r.status().is_success(), "{url} answered {}", r.status());
+        Ok(())
+    })
 }
