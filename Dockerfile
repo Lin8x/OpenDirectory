@@ -6,7 +6,7 @@
 # Then open https://<host>:8443 and create your domain. See docs/DOCKER.md.
 
 # ---- web Admin Center (React)
-FROM node:22-bookworm-slim AS ui
+FROM node:26-bookworm-slim AS ui
 WORKDIR /src/apps/admin-center
 COPY apps/admin-center/package.json apps/admin-center/package-lock.json ./
 RUN npm ci --no-audit --no-fund
