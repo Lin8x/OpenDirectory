@@ -6,10 +6,12 @@ import type { ChatMessage } from "../lib/types";
 import { ago } from "../lib/format";
 import { Button, Loading, Textarea, cx, useToast } from "./ui";
 
-/** One help desk conversation with the person at an endpoint. */
-export function HelpDeskChat({ endpointId, hostname }: { endpointId: string; hostname: string }) {
+/** A help desk conversation: one ticket, or (without `ticketId`) every
+ *  message with the people at an endpoint. */
+export function HelpDeskChat({ endpointId, hostname, ticketId, onSent }: { endpointId: string; hostname: string; ticketId?: number; onSent?: () => void }) {
   const toast = useToast();
-  const msgs = useQuery<ChatMessage[]>(`/endpoints/${endpointId}/chat`, { poll: 4000 });
+  const path = ticketId != null ? `/helpdesk/tickets/${ticketId}/messages` : `/endpoints/${endpointId}/chat`;
+  const msgs = useQuery<ChatMessage[]>(path, { poll: 4000 });
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null);
@@ -19,7 +21,7 @@ export function HelpDeskChat({ endpointId, hostname }: { endpointId: string; hos
     const t = text.trim();
     if (!t) return;
     setBusy(true);
-    try { await post(`/endpoints/${endpointId}/chat`, { text: t }); setText(""); void msgs.reload(); }
+    try { await post(path, { text: t }); setText(""); void msgs.reload(); onSent?.(); }
     catch (e) { toast("bad", (e as Error).message); } finally { setBusy(false); }
   };
   return (

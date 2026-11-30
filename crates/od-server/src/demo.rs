@@ -534,7 +534,11 @@ fn inventory(b: &Machine, r: &mut Rng) -> Inventory {
         _ if b.os_name.starts_with("Fedora") => "btrfs",
         _ => "ext4",
     };
-    let free_pct = if b.host == "HQ-FS-01" { 9 } else { r.range(18, 72) };
+    let free_pct = match b.host {
+        "HQ-FS-01" => 9,
+        "ENG-WS-202" | "SLS-LT-031" => 13,
+        _ => r.range(18, 72),
+    };
     let mut disks = vec![Disk {
         mount: mount.into(),
         total_bytes: b.disk_gb * gb,
@@ -564,7 +568,8 @@ fn inventory(b: &Machine, r: &mut Rng) -> Inventory {
         cpu_model: b.cpu.into(),
         cpu_cores: b.cores,
         memory_bytes: b.mem_gb * gb,
-        uptime_secs: r.range(3600, 3600 * 24 * 21),
+        // Servers run for weeks between maintenance windows; a few are overdue.
+        uptime_secs: if b.host.starts_with("HQ-") { r.range(3600 * 24 * 12, 3600 * 24 * 58) } else { r.range(3600, 3600 * 24 * 21) },
         disks,
         interfaces: vec![NetInterface { name: nic.into(), mac, ips: vec![b.ip.into()] }],
         logged_in_users: if b.user.is_empty() || b.offline_for.is_some() { vec![] } else { vec![b.user.into()] },
@@ -1046,7 +1051,7 @@ pub async fn seed(s: &AppState) -> Result<()> {
         s.db.insert_finished_job(j)?;
     }
 
-    // ---- Help desk conversations.
+    // ---- Help desk tickets, one per person and conversation, in every status.
     let chat = |eid: Uuid, from_it: bool, author: &str, text: &str, mins: i64, read: bool| -> Result<()> {
         s.db.lock().execute(
             "INSERT INTO helpdesk_messages(endpoint_id, from_it, author, body, at, read) VALUES(?, ?, ?, ?, ?, ?)",
@@ -1054,6 +1059,7 @@ pub async fn seed(s: &AppState) -> Result<()> {
         )?;
         Ok(())
     };
+    let mut resolved: Vec<(Uuid, &str, &str)> = Vec::new();
     if let Some(e) = ep("FIN-DT-003") {
         chat(e, false, "priya.nair", "Hi, my computer keeps saying BitLocker needs attention. Is that something I did?", 140, true)?;
         chat(
@@ -1065,14 +1071,43 @@ pub async fn seed(s: &AppState) -> Result<()> {
             true,
         )?;
         chat(e, false, "priya.nair", "Great, thank you!", 130, true)?;
+        resolved.push((e, "priya.nair", "Jordan Patel"));
     }
     if let Some(e) = ep("SLS-LT-044") {
+        // New: nobody from IT has answered yet.
         chat(e, false, "aisha.rahman", "The F: drive isn't showing up after I signed in from the hotel.", 25, false)?;
         chat(e, false, "aisha.rahman", "I'm connected to the VPN.", 24, false)?;
     }
     if let Some(e) = ep("OPS-DT-012") {
-        chat(e, false, "victor.alvarez", "Label printer in dispatch is printing blank labels again.", 60 * 26, true)?;
-        chat(e, true, "Jordan Patel", "Restarted the print spooler on HQ-PRINT-01. Can you try one more label?", 60 * 25, true)?;
+        // Pending: IT answered and is waiting on the user.
+        // Yesterday's conversation on the same PC ended on its own.
+        chat(e, false, "victor.alvarez", "Can you install the new carrier rate tool?", 60 * 27, true)?;
+        chat(e, true, "Jordan Patel", "Done, it's in the Start menu. Let me know if it asks for a license.", 60 * 26 + 30, true)?;
+        chat(e, false, "victor.alvarez", "Label printer in dispatch is printing blank labels again.", 52, true)?;
+        chat(e, true, "Jordan Patel", "Restarted the print spooler on HQ-PRINT-01. Can you try one more label?", 41, true)?;
+    }
+    if let Some(e) = ep("HR-LT-007") {
+        // Open: the user wrote again after IT answered.
+        chat(e, false, "hannah.weiss", "Teams says my camera is in use by another app.", 70, true)?;
+        chat(e, true, "Riley Morgan", "Could you close Zoom from the tray and try again?", 64, true)?;
+        chat(e, false, "hannah.weiss", "Zoom isn't running. Still the same message.", 9, false)?;
+    }
+    if let Some(e) = ep("ENG-MBP-101") {
+        // Two people signed in to one Mac each get their own ticket.
+        chat(e, false, "elena.petrova", "Docker Desktop wants an admin password to update.", 18, false)?;
+        chat(e, false, "mateo.silva", "Homebrew can't write to /opt/homebrew, permission denied.", 33, true)?;
+        chat(e, true, "Riley Morgan", "Fixed the folder ownership. Try `brew update` again?", 30, true)?;
+        chat(e, false, "mateo.silva", "Works now, thanks!", 28, true)?;
+        resolved.push((e, "mateo.silva", "mateo.silva"));
+    }
+    s.db.assign_helpdesk_tickets()?;
+    for t in s.db.list_tickets()? {
+        if let Some((_, _, by)) = resolved.iter().find(|(e, who, _)| *e == t.endpoint_id && *who == t.requester && t.status != "resolved") {
+            s.db.lock().execute(
+                "UPDATE helpdesk_tickets SET status = 'resolved', resolved_at = updated_at, resolved_by = ? WHERE id = ?",
+                rusqlite::params![by, t.id],
+            )?;
+        }
     }
 
     // Everyone gets the demo password (hashed once), so any account can sign in to an endpoint.
@@ -1143,6 +1178,11 @@ fn audit_history(s: &AppState, eps: &[(Uuid, &Machine)], r: &mut Rng) -> Result<
             4 => add(base + 545, "unknown", "auth.failed", who, "Wrong password from 10.20.10.88"),
             _ => add(base + 610, "sam.rivera", "script.run", "Check uptime", "3 endpoints"),
         }
+    }
+    // A burst of failed sign-ins this morning, which the Overview flags.
+    let target = &people[7];
+    for (i, ip) in ["203.0.113.24", "203.0.113.24", "203.0.113.24", "198.51.100.7", "198.51.100.7", "203.0.113.24"].iter().enumerate() {
+        add(95 - 6 * i as i64, "unknown", "auth.failed", target, &format!("Wrong password from {ip}"));
     }
     add(60 * 24 * 21, "avery.chen", "group.create", "Patch Pilot", "");
     add(60 * 24 * 21, "avery.chen", "group.computers", "Patch Pilot", "4 computers");

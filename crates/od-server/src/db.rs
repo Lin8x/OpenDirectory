@@ -100,6 +100,12 @@ CREATE TABLE IF NOT EXISTS helpdesk_messages (
   from_it INTEGER NOT NULL, author TEXT NOT NULL, body TEXT NOT NULL, at TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS helpdesk_by_endpoint ON helpdesk_messages(endpoint_id, id);
+CREATE TABLE IF NOT EXISTS helpdesk_tickets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, endpoint_id TEXT NOT NULL REFERENCES endpoints(id) ON DELETE CASCADE,
+  requester TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'new', opened_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+  resolved_at TEXT, resolved_by TEXT
+);
+CREATE INDEX IF NOT EXISTS helpdesk_tickets_by_endpoint ON helpdesk_tickets(endpoint_id, id);
 CREATE TABLE IF NOT EXISTS device_certs (
   fingerprint TEXT PRIMARY KEY, endpoint_id TEXT NOT NULL REFERENCES endpoints(id) ON DELETE CASCADE,
   not_after TEXT NOT NULL, issued_at TEXT NOT NULL
@@ -187,10 +193,94 @@ pub struct EndpointAuth {
     pub want_inventory: bool,
 }
 
+pub const HELPDESK_IDLE_DEFAULT_MINUTES: i64 = 60;
+
+/// A help desk conversation with one person at one endpoint.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct HelpdeskTicket {
+    pub id: i64,
+    pub endpoint_id: Uuid,
+    pub requester: String,
+    /// new, open, pending or resolved
+    pub status: String,
+    pub opened_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    pub resolved_at: Option<DateTime<Utc>>,
+    pub resolved_by: Option<String>,
+    pub last: od_core::protocol::ChatMessage,
+    pub unread: i64,
+    pub messages: i64,
+}
+
+fn new_ticket(conn: &Connection, endpoint: &str, requester: &str, status: &str, at: DateTime<Utc>) -> Result<i64> {
+    conn.execute(
+        "INSERT INTO helpdesk_tickets(endpoint_id, requester, status, opened_at, updated_at) VALUES(?, ?, ?, ?, ?)",
+        rusqlite::params![endpoint, requester, status, ts(at), ts(at)],
+    )?;
+    Ok(conn.last_insert_rowid())
+}
+
+fn assign_tickets(conn: &Connection, idle_minutes: i64) -> Result<()> {
+    let rows: Vec<(i64, String, bool, String, String)> = conn
+        .prepare("SELECT id, endpoint_id, from_it, author, at FROM helpdesk_messages WHERE ticket_id IS NULL ORDER BY endpoint_id, at, id")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let idle = chrono::Duration::minutes(idle_minutes);
+    // (ticket, endpoint, requester, last message at, last from IT, IT ever replied)
+    let mut cur: Option<(i64, String, String, DateTime<Utc>, bool, bool)> = None;
+    let finish = |t: &(i64, String, String, DateTime<Utc>, bool, bool)| -> Result<()> {
+        let (id, _, _, last, last_it, replied) = t;
+        let (status, resolved) = match (last_it, replied) {
+            (true, _) if Utc::now() - *last > idle => ("resolved", Some(ts(*last))),
+            (true, _) => ("pending", None),
+            (false, true) => ("open", None),
+            (false, false) => ("new", None),
+        };
+        conn.execute(
+            "UPDATE helpdesk_tickets SET status = ?, updated_at = ?, resolved_at = ?, resolved_by = CASE WHEN ? IS NULL THEN NULL ELSE 'Idle timeout' END WHERE id = ?",
+            rusqlite::params![status, ts(*last), resolved, resolved, id],
+        )?;
+        Ok(())
+    };
+    for (mid, ep, from_it, author, at) in rows {
+        let at = req_ts(at);
+        let starts_new = match &cur {
+            None => true,
+            Some((_, cep, req, last, _, _)) => *cep != ep || (!from_it && (*req != author || at - *last > idle)),
+        };
+        if starts_new {
+            if let Some(t) = &cur {
+                finish(t)?;
+            }
+            let requester = if from_it { "Device user" } else { author.as_str() };
+            let id = new_ticket(conn, &ep, requester, "new", at)?;
+            cur = Some((id, ep.clone(), requester.to_string(), at, from_it, from_it));
+        } else if let Some(t) = cur.as_mut() {
+            t.3 = at;
+            t.4 = from_it;
+            t.5 |= from_it;
+        }
+        let tid = cur.as_ref().map(|t| t.0);
+        conn.execute("UPDATE helpdesk_messages SET ticket_id = ? WHERE id = ?", rusqlite::params![tid, mid])?;
+    }
+    if let Some(t) = &cur {
+        finish(t)?;
+    }
+    Ok(())
+}
+
 /// Columns added after v0.2. `CREATE TABLE IF NOT EXISTS` doesn't add
 /// columns to existing databases, so each is added here when missing.
-const ADDED_COLUMNS: &[(&str, &str, &str)] =
-    &[("jobs", "script_id", "TEXT"), ("jobs", "batch_id", "TEXT"), ("users", "mfa_secret", "BLOB"), ("users", "mfa_pending", "BLOB")];
+const ADDED_COLUMNS: &[(&str, &str, &str)] = &[
+    ("jobs", "script_id", "TEXT"),
+    ("jobs", "batch_id", "TEXT"),
+    ("users", "mfa_secret", "BLOB"),
+    ("users", "mfa_pending", "BLOB"),
+    ("helpdesk_messages", "ticket_id", "INTEGER"),
+];
 
 fn migrate(conn: &Connection) -> Result<()> {
     conn.execute_batch(SCHEMA)?;
@@ -200,6 +290,9 @@ fn migrate(conn: &Connection) -> Result<()> {
             conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {col} {def}"))?;
         }
     }
+    conn.execute_batch("CREATE INDEX IF NOT EXISTS helpdesk_by_ticket ON helpdesk_messages(ticket_id, id);")?;
+    // Chats from before tickets existed are split into tickets once.
+    assign_tickets(conn, HELPDESK_IDLE_DEFAULT_MINUTES)?;
     Ok(())
 }
 
@@ -896,15 +989,88 @@ impl Db {
     }
 
     // ---------- help desk ----------
+    /// Minutes without a message before a help desk conversation ends, so
+    /// the user's next message opens a new ticket.
+    pub fn helpdesk_idle_minutes(&self) -> i64 {
+        self.meta_get("helpdesk_idle_minutes")
+            .ok()
+            .flatten()
+            .and_then(|v| v.parse().ok())
+            .filter(|m: &i64| *m > 0)
+            .unwrap_or(HELPDESK_IDLE_DEFAULT_MINUTES)
+    }
+    /// Adds a message and files it in a ticket. A message from the device's
+    /// user joins that user's active ticket on the endpoint, or opens a new
+    /// one when there's none, it's resolved, or it has been idle longer than
+    /// the idle timeout. A reply from IT joins `ticket` (or the endpoint's
+    /// most recent ticket) and sets it to Pending.
     pub fn add_chat(&self, endpoint: Uuid, from_it: bool, author: &str, text: &str) -> Result<od_core::protocol::ChatMessage> {
+        self.add_chat_to(endpoint, None, from_it, author, text).map(|(m, _)| m)
+    }
+    pub fn add_chat_to(
+        &self,
+        endpoint: Uuid,
+        ticket: Option<i64>,
+        from_it: bool,
+        author: &str,
+        text: &str,
+    ) -> Result<(od_core::protocol::ChatMessage, i64)> {
+        let idle = self.helpdesk_idle_minutes();
         let at = Utc::now();
         let conn = self.lock();
+        let ep = endpoint.to_string();
+        let ticket_id = if from_it {
+            let t = match ticket {
+                Some(t) => Some(t),
+                None => conn
+                    .query_row(
+                        "SELECT id FROM helpdesk_tickets WHERE endpoint_id = ? ORDER BY (status = 'resolved'), updated_at DESC LIMIT 1",
+                        [&ep],
+                        |r| r.get(0),
+                    )
+                    .optional()?,
+            };
+            match t {
+                Some(t) => {
+                    conn.execute(
+                        "UPDATE helpdesk_tickets SET status = 'pending', updated_at = ?, resolved_at = NULL, resolved_by = NULL WHERE id = ?",
+                        rusqlite::params![ts(at), t],
+                    )?;
+                    t
+                }
+                None => new_ticket(&conn, &ep, "Device user", "pending", at)?,
+            }
+        } else {
+            let cutoff = ts(at - chrono::Duration::minutes(idle));
+            let active: Option<(i64, String)> = conn
+                .query_row(
+                    "SELECT id, status FROM helpdesk_tickets WHERE endpoint_id = ? AND requester = ? AND status != 'resolved' AND updated_at >= ?
+                     ORDER BY id DESC LIMIT 1",
+                    rusqlite::params![ep, author, cutoff],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()?;
+            match active {
+                Some((t, status)) => {
+                    let next = if status == "new" { "new" } else { "open" };
+                    conn.execute(
+                        "UPDATE helpdesk_tickets SET status = ?, updated_at = ? WHERE id = ?",
+                        rusqlite::params![next, ts(at), t],
+                    )?;
+                    t
+                }
+                None => new_ticket(&conn, &ep, author, "new", at)?,
+            }
+        };
         // Messages from IT start out read; the user's start out unread.
         conn.execute(
-            "INSERT INTO helpdesk_messages(endpoint_id, from_it, author, body, at, read) VALUES(?, ?, ?, ?, ?, ?)",
-            rusqlite::params![endpoint.to_string(), from_it, author, text, ts(at), from_it],
+            "INSERT INTO helpdesk_messages(endpoint_id, ticket_id, from_it, author, body, at, read) VALUES(?, ?, ?, ?, ?, ?, ?)",
+            rusqlite::params![ep, ticket_id, from_it, author, text, ts(at), from_it],
         )?;
-        Ok(od_core::protocol::ChatMessage { id: conn.last_insert_rowid(), from_it, author: author.into(), text: text.into(), at })
+        Ok((
+            od_core::protocol::ChatMessage { id: conn.last_insert_rowid(), from_it, author: author.into(), text: text.into(), at },
+            ticket_id,
+        ))
     }
     /// Messages for one endpoint after `since`, oldest first, at most `limit`
     /// (the newest ones when there are more).
@@ -931,32 +1097,99 @@ impl Db {
         self.lock().execute("UPDATE helpdesk_messages SET read = 1 WHERE endpoint_id = ? AND read = 0", [endpoint.to_string()])?;
         Ok(())
     }
-    /// One row per endpoint with messages: (endpoint, last message, unread count).
-    pub fn chat_threads(&self) -> Result<Vec<(Uuid, od_core::protocol::ChatMessage, i64)>> {
+    /// Resolves tickets that are waiting on the user (Pending) and have had
+    /// no message for the idle timeout. Tickets still waiting on IT stay open.
+    pub fn close_idle_tickets(&self) -> Result<usize> {
+        let cutoff = ts(Utc::now() - chrono::Duration::minutes(self.helpdesk_idle_minutes()));
+        Ok(self.lock().execute(
+            "UPDATE helpdesk_tickets SET status = 'resolved', resolved_at = updated_at, resolved_by = 'Idle timeout'
+             WHERE status = 'pending' AND updated_at < ?",
+            [cutoff],
+        )?)
+    }
+    pub fn list_tickets(&self) -> Result<Vec<HelpdeskTicket>> {
         let conn = self.lock();
         let mut st = conn.prepare(
-            "SELECT m.endpoint_id, m.id, m.from_it, m.author, m.body, m.at,
-                    (SELECT COUNT(*) FROM helpdesk_messages u WHERE u.endpoint_id = m.endpoint_id AND u.read = 0)
-             FROM helpdesk_messages m
-             WHERE m.id = (SELECT MAX(id) FROM helpdesk_messages x WHERE x.endpoint_id = m.endpoint_id)
-             ORDER BY m.id DESC",
+            "SELECT t.id, t.endpoint_id, t.requester, t.status, t.opened_at, t.updated_at, t.resolved_at, t.resolved_by,
+                    m.id, m.from_it, m.author, m.body, m.at,
+                    (SELECT COUNT(*) FROM helpdesk_messages u WHERE u.ticket_id = t.id AND u.read = 0),
+                    (SELECT COUNT(*) FROM helpdesk_messages c WHERE c.ticket_id = t.id)
+             FROM helpdesk_tickets t
+             JOIN helpdesk_messages m ON m.id = (SELECT MAX(id) FROM helpdesk_messages x WHERE x.ticket_id = t.id)
+             ORDER BY t.updated_at DESC",
         )?;
         let v = st
             .query_map([], |r| {
-                Ok((
-                    uid(r.get(0)?),
-                    od_core::protocol::ChatMessage {
-                        id: r.get(1)?,
-                        from_it: r.get(2)?,
-                        author: r.get(3)?,
-                        text: r.get(4)?,
-                        at: req_ts(r.get(5)?),
+                Ok(HelpdeskTicket {
+                    id: r.get(0)?,
+                    endpoint_id: uid(r.get(1)?),
+                    requester: r.get(2)?,
+                    status: r.get(3)?,
+                    opened_at: req_ts(r.get(4)?),
+                    updated_at: req_ts(r.get(5)?),
+                    resolved_at: parse_ts(r.get(6)?),
+                    resolved_by: r.get(7)?,
+                    last: od_core::protocol::ChatMessage {
+                        id: r.get(8)?,
+                        from_it: r.get(9)?,
+                        author: r.get(10)?,
+                        text: r.get(11)?,
+                        at: req_ts(r.get(12)?),
                     },
-                    r.get(6)?,
-                ))
+                    unread: r.get(13)?,
+                    messages: r.get(14)?,
+                })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(v)
+    }
+    pub fn ticket_endpoint(&self, ticket: i64) -> Result<Option<Uuid>> {
+        Ok(self
+            .lock()
+            .query_row("SELECT endpoint_id FROM helpdesk_tickets WHERE id = ?", [ticket], |r| r.get::<_, String>(0))
+            .optional()?
+            .map(uid))
+    }
+    pub fn ticket_messages(&self, ticket: i64) -> Result<Vec<od_core::protocol::ChatMessage>> {
+        let conn = self.lock();
+        let mut st = conn.prepare("SELECT id, from_it, author, body, at FROM helpdesk_messages WHERE ticket_id = ? ORDER BY id")?;
+        let v = st
+            .query_map([ticket], |r| {
+                Ok(od_core::protocol::ChatMessage {
+                    id: r.get(0)?,
+                    from_it: r.get(1)?,
+                    author: r.get(2)?,
+                    text: r.get(3)?,
+                    at: req_ts(r.get(4)?),
+                })
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(v)
+    }
+    pub fn mark_ticket_read(&self, ticket: i64) -> Result<()> {
+        self.lock().execute("UPDATE helpdesk_messages SET read = 1 WHERE ticket_id = ? AND read = 0", [ticket])?;
+        Ok(())
+    }
+    pub fn set_ticket_status(&self, ticket: i64, status: &str, by: &str) -> Result<()> {
+        let now = ts(Utc::now());
+        if status == "resolved" {
+            self.lock().execute(
+                "UPDATE helpdesk_tickets SET status = ?, updated_at = ?, resolved_at = ?, resolved_by = ? WHERE id = ?",
+                rusqlite::params![status, now, now, by, ticket],
+            )?;
+        } else {
+            self.lock().execute(
+                "UPDATE helpdesk_tickets SET status = ?, updated_at = ?, resolved_at = NULL, resolved_by = NULL WHERE id = ?",
+                rusqlite::params![status, now, ticket],
+            )?;
+        }
+        Ok(())
+    }
+    /// Files messages that aren't in a ticket yet (from before tickets, or
+    /// seeded directly), splitting them by requester and idle gaps.
+    pub fn assign_helpdesk_tickets(&self) -> Result<()> {
+        let idle = self.helpdesk_idle_minutes();
+        assign_tickets(&self.lock(), idle)
     }
 
     // ---------- enrollment tokens ----------

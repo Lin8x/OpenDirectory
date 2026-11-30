@@ -1192,6 +1192,41 @@ async fn end_user_settings_targeting_and_help_desk() {
     assert_eq!(r["chat"].as_array().unwrap().len(), 1, "{r}");
     assert_eq!(r["chat"][0]["from_it"], true);
 
+    // Each conversation is a ticket per person, with a status.
+    let (_, t) = call(&app, Method::GET, "/helpdesk", auth, None).await;
+    assert_eq!(t[0]["status"], "pending", "{t}");
+    assert_eq!(t[0]["requester"], "sam");
+    let sam_ticket = t[0]["id"].as_i64().unwrap();
+    call(&app, Method::POST, "/agent/chat", Some(&phone_auth), Some(json!({"text":"Still broken","author":"sam"}))).await;
+    call(&app, Method::POST, "/agent/chat", Some(&phone_auth), Some(json!({"text":"Printer is jammed","author":"alex"}))).await;
+    let (_, t) = call(&app, Method::GET, "/helpdesk", auth, None).await;
+    assert_eq!(t.as_array().unwrap().len(), 2, "{t}");
+    let by = |who: &str| t.as_array().unwrap().iter().find(|x| x["requester"] == who).cloned().unwrap();
+    assert_eq!(by("sam")["status"], "open");
+    assert_eq!(by("alex")["status"], "new");
+    let (_, msgs) = call(&app, Method::GET, &format!("/helpdesk/tickets/{sam_ticket}/messages"), auth, None).await;
+    assert_eq!(msgs.as_array().unwrap().len(), 3, "{msgs}");
+    // A technician resolves it; the user's next message opens a new ticket.
+    let (st, _) = call(&app, Method::PATCH, &format!("/helpdesk/tickets/{sam_ticket}"), auth, Some(json!({"status":"resolved"}))).await;
+    assert_eq!(st, StatusCode::OK);
+    let (st, _) = call(&app, Method::PATCH, &format!("/helpdesk/tickets/{sam_ticket}"), auth, Some(json!({"status":"done"}))).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    call(&app, Method::POST, "/agent/chat", Some(&phone_auth), Some(json!({"text":"New problem","author":"sam"}))).await;
+    // The device's user can end their own chat.
+    let (st, r) = call(&app, Method::POST, "/agent/chat/close", Some(&phone_auth), Some(json!({"author":"alex"}))).await;
+    assert_eq!((st, r["resolved"].as_i64()), (StatusCode::OK, Some(1)), "{r}");
+    let (_, t) = call(&app, Method::GET, "/helpdesk", auth, None).await;
+    let statuses: Vec<(String, String)> =
+        t.as_array().unwrap().iter().map(|x| (x["requester"].as_str().unwrap().into(), x["status"].as_str().unwrap().into())).collect();
+    assert_eq!(statuses.len(), 3, "{t}");
+    assert!(statuses.contains(&("alex".into(), "resolved".into())), "{statuses:?}");
+    assert_eq!(statuses.iter().filter(|(w, s)| w == "sam" && s == "new").count(), 1, "{statuses:?}");
+    // The idle timeout is configurable.
+    let (st, _) = call(&app, Method::PUT, "/helpdesk/settings", auth, Some(json!({"idle_minutes": 1}))).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    let (st, v) = call(&app, Method::PUT, "/helpdesk/settings", auth, Some(json!({"idle_minutes": 30}))).await;
+    assert_eq!((st, v["idle_minutes"].as_i64()), (StatusCode::OK, Some(30)));
+
     // Message-the-user jobs need a 0.13 agent and are validated.
     let (st, _) =
         call(&app, Method::POST, &format!("/endpoints/{lin}/jobs"), auth, Some(json!({"type":"notify_user","title":"","message":"x"})))

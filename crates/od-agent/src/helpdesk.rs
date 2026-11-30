@@ -23,6 +23,9 @@ const KEEP: usize = 200;
 struct Shared {
     messages: Vec<ChatMessage>,
     contact: String,
+    /// The user ended the chat after this message id; their next message
+    /// opens a new ticket with IT.
+    ended_after: i64,
 }
 
 #[derive(Default)]
@@ -200,7 +203,7 @@ async fn handle(sock: &mut tokio::net::TcpStream, shared: &Mutex<Shared>, client
         ("GET", "/api/messages") => {
             let body = {
                 let sh = lock(shared);
-                serde_json::json!({ "messages": sh.messages, "contact": sh.contact })
+                serde_json::json!({ "messages": sh.messages, "contact": sh.contact, "ended_after": sh.ended_after })
             };
             respond(sock, "200 OK", "application/json", body.to_string().as_bytes()).await
         }
@@ -229,6 +232,25 @@ async fn handle(sock: &mut tokio::net::TcpStream, shared: &Mutex<Shared>, client
                 }
                 Err(e) => {
                     let msg = format!("Couldn't send your message right now: {e}. Try again in a minute.");
+                    respond(sock, "502 Bad Gateway", "text/plain; charset=utf-8", msg.as_bytes()).await
+                }
+            }
+        }
+        ("POST", "/api/end") => {
+            if req.header("x-od-helpdesk") != Some("1") {
+                return respond(sock, "403 Forbidden", "text/plain", b"Forbidden").await;
+            }
+            let author = crate::desktop::console_user().await.map(|u| u.name).unwrap_or_default();
+            match client.post::<serde_json::Value, _>("/agent/chat/close", &serde_json::json!({ "author": author })).await {
+                Ok(v) => {
+                    {
+                        let mut sh = lock(shared);
+                        sh.ended_after = sh.messages.last().map(|m| m.id).unwrap_or(0);
+                    }
+                    respond(sock, "200 OK", "application/json", v.to_string().as_bytes()).await
+                }
+                Err(e) => {
+                    let msg = format!("Couldn't end the chat right now: {e}. Try again in a minute.");
                     respond(sock, "502 Bad Gateway", "text/plain; charset=utf-8", msg.as_bytes()).await
                 }
             }
@@ -284,22 +306,25 @@ form{display:flex;align-items:flex-end;gap:8px;padding:10px 14px 14px;border-top
 textarea{flex:1;resize:none;height:36px;padding:8px 14px;border-radius:18px;border:.5px solid var(--line);background:var(--field);color:var(--ink);font:inherit;font-size:14px;outline:none}
 textarea:focus{box-shadow:0 0 0 3.5px color-mix(in srgb,var(--me) 35%,transparent)}
 button{height:36px;padding:0 16px;border:0;border-radius:18px;background:var(--me);color:#fff;font:inherit;font-size:13px;font-weight:600;cursor:default}button:hover{filter:brightness(1.08)}button:disabled{opacity:.4}
+#end{position:absolute;right:14px;top:12px;height:26px;padding:0 12px;border-radius:13px;background:var(--in);color:var(--ink);font-weight:500;font-size:12px}#end[hidden]{display:none}header{position:relative}
+.sep{align-self:center;color:var(--mute);font-size:11px;margin:8px 0 10px}
 #err{color:var(--bad);font-size:12px;padding:0 20px 6px;background:var(--bar)}#err:empty{display:none}
 </style></head><body>
-<header><h1>Contact IT</h1><p>Messages go to your organization's IT team. They can see this device's name, not your files.<span id="contact"></span></p></header>
+<header><h1>Contact IT</h1><button id="end" type="button" hidden title="Tell IT your problem is solved. Your next message starts a new conversation.">End chat</button><p>Messages go to your organization's IT team. They can see this device's name, not your files.<span id="contact"></span></p></header>
 <main id="list"><div class="empty">No messages yet. Describe your problem below and IT will reply here.</div></main>
 <div id="err"></div>
 <form id="f"><textarea id="t" placeholder="Describe the problem…" maxlength="4000"></textarea><button id="b">Send</button></form>
 <script>
-const list=document.getElementById('list'),t=document.getElementById('t'),b=document.getElementById('b'),err=document.getElementById('err');let last=-1;
+const list=document.getElementById('list'),t=document.getElementById('t'),b=document.getElementById('b'),err=document.getElementById('err'),end=document.getElementById('end');let last=-1,ended=-1;
 function render(d){const c=document.getElementById('contact');c.textContent=d.contact?' Other ways to reach IT: '+d.contact:'';
- const ms=d.messages||[];const top=ms.length?ms[ms.length-1].id:0;if(top===last)return;last=top;if(!ms.length)return;list.textContent='';
+ const ms=d.messages||[];const top=ms.length?ms[ms.length-1].id:0;const ea=d.ended_after||0;end.hidden=!ms.length||ea>=top;if(top===last&&ea===ended)return;last=top;ended=ea;if(!ms.length)return;list.textContent='';
  for(const m of ms){const e=document.createElement('div');e.className='m'+(m.from_it?'':' me');e.textContent=m.text;const meta=document.createElement('div');meta.className='meta';
-  meta.textContent=(m.from_it?m.author+' (IT) · ':'You · ')+new Date(m.at).toLocaleString();e.appendChild(meta);list.appendChild(e)}list.scrollTop=list.scrollHeight}
+  meta.textContent=(m.from_it?m.author+' (IT) · ':'You · ')+new Date(m.at).toLocaleString();e.appendChild(meta);list.appendChild(e);if(ea&&m.id===ea){const s=document.createElement('div');s.className='sep';s.textContent='You ended this chat. Send a message to start a new one.';list.appendChild(s)}}list.scrollTop=list.scrollHeight}
 async function load(){try{const r=await fetch('/api/messages');render(await r.json())}catch(e){}}
 document.getElementById('f').onsubmit=async e=>{e.preventDefault();const text=t.value.trim();if(!text)return;b.disabled=true;err.textContent='';
  try{const r=await fetch('/api/messages',{method:'POST',headers:{'Content-Type':'application/json','X-OD-Helpdesk':'1'},body:JSON.stringify({text})});
   if(!r.ok)throw new Error(await r.text());t.value='';await load()}catch(x){err.textContent=x.message}b.disabled=false};
+end.onclick=async()=>{end.disabled=true;err.textContent='';try{const r=await fetch('/api/end',{method:'POST',headers:{'Content-Type':'application/json','X-OD-Helpdesk':'1'},body:'{}'});if(!r.ok)throw new Error(await r.text());await load()}catch(x){err.textContent=x.message}end.disabled=false};
 t.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();document.getElementById('f').requestSubmit()}});
 load();setInterval(load,5000);
 </script></body></html>

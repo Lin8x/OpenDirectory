@@ -588,9 +588,325 @@ pub async fn overview(State(s): State<AppState>, _admin: Admin) -> ApiResult<Jso
             "configured_sign_in": has_account_policy,
             "ran_script": !jobs.is_empty(),
         },
-        "recent_activity": s.db.list_audit(8, None)?,
+        "recent_activity": s.db.list_audit(12, None)?,
+        "health": fleet_health(&s, &users, &endpoints, &jobs)?,
         "server": *s.info,
     })))
+}
+
+/// Severity of an Overview alert, most urgent first.
+#[derive(Serialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(rename_all = "lowercase")]
+enum Severity {
+    Critical,
+    Warning,
+    Info,
+}
+
+#[derive(Serialize)]
+struct Alert {
+    severity: Severity,
+    category: &'static str,
+    title: String,
+    detail: String,
+    endpoint_id: Option<Uuid>,
+    hostname: Option<String>,
+}
+
+fn human_duration(d: Duration) -> String {
+    if d.num_days() >= 1 {
+        format!("{} day{}", d.num_days(), if d.num_days() == 1 { "" } else { "s" })
+    } else if d.num_hours() >= 1 {
+        format!("{} hour{}", d.num_hours(), if d.num_hours() == 1 { "" } else { "s" })
+    } else {
+        format!("{} minutes", d.num_minutes().max(1))
+    }
+}
+
+/// Fleet health for the Overview dashboard: alerts, availability, uptime,
+/// patch, security and storage posture, agent versions, jobs, help desk
+/// tickets and identity hygiene. Computed from what agents last reported.
+fn fleet_health(s: &AppState, users: &[User], endpoints: &[Endpoint], jobs: &[Job]) -> ApiResult<Value> {
+    let now = Utc::now();
+    let server_version = s.info.version;
+    let mut alerts: Vec<Alert> = Vec::new();
+    let alert = |alerts: &mut Vec<Alert>, sev, cat, e: &Endpoint, title: String, detail: String| {
+        alerts.push(Alert { severity: sev, category: cat, title, detail, endpoint_id: Some(e.id), hostname: Some(e.hostname.clone()) });
+    };
+
+    let (mut online, mut offline, mut stale) = (0, 0, 0);
+    let mut uptimes: Vec<(&Endpoint, u64)> = Vec::new();
+    let (mut up_to_date, mut pending, mut security, mut reboot, mut scan_failed, mut unscanned) = (0, 0, 0, 0, 0, 0);
+    let (mut pending_updates, mut security_updates) = (0usize, 0usize);
+    let (mut enc_on, mut enc_off, mut enc_unknown, mut fw_on, mut fw_off, mut fw_unknown) = (0, 0, 0, 0, 0, 0);
+    let (mut compliant, mut noncompliant) = (0, 0);
+    let (mut agents_current, mut agents_outdated) = (0, 0);
+    let mut low_disk: Vec<Value> = Vec::new();
+
+    for e in endpoints {
+        let since = e.last_seen_at.map(|t| now - t);
+        let is_stale = since.map(|d| d > Duration::days(14)).unwrap_or(true);
+        if e.online {
+            online += 1;
+            uptimes.push((e, e.inventory.uptime_secs));
+            if e.inventory.uptime_secs > 30 * 86400 {
+                alert(
+                    &mut alerts,
+                    Severity::Info,
+                    "Uptime",
+                    e,
+                    "Restart overdue".into(),
+                    format!("Up for {} without a restart", human_duration(Duration::seconds(e.inventory.uptime_secs as i64))),
+                );
+            }
+        } else if is_stale {
+            stale += 1;
+        } else {
+            offline += 1;
+            if let Some(d) = since.filter(|d| *d > Duration::hours(24)) {
+                alert(
+                    &mut alerts,
+                    Severity::Warning,
+                    "Availability",
+                    e,
+                    "Offline".into(),
+                    format!("No check-in for {}", human_duration(d)),
+                );
+            }
+        }
+
+        match &e.inventory.patches {
+            None => unscanned += 1,
+            Some(r) if !r.error.is_empty() => {
+                scan_failed += 1;
+                alert(&mut alerts, Severity::Warning, "Patching", e, "Update scan failed".into(), r.error.clone());
+            }
+            Some(r) => {
+                let sec: Vec<&Patch> = r.pending.iter().filter(|p| p.security).collect();
+                pending_updates += r.pending.len();
+                security_updates += sec.len();
+                if r.pending.is_empty() {
+                    up_to_date += 1;
+                } else {
+                    pending += 1;
+                }
+                if !sec.is_empty() {
+                    security += 1;
+                    let critical = sec.iter().filter(|p| p.severity.eq_ignore_ascii_case("critical")).count();
+                    let (sev, title) = if critical > 0 {
+                        (Severity::Critical, format!("{critical} critical security update{} missing", if critical == 1 { "" } else { "s" }))
+                    } else {
+                        (Severity::Warning, format!("{} security update{} missing", sec.len(), if sec.len() == 1 { "" } else { "s" }))
+                    };
+                    alert(
+                        &mut alerts,
+                        sev,
+                        "Patching",
+                        e,
+                        title,
+                        sec.iter().take(2).map(|p| p.title.as_str()).collect::<Vec<_>>().join(", "),
+                    );
+                }
+                if r.reboot_required {
+                    reboot += 1;
+                    alert(
+                        &mut alerts,
+                        Severity::Warning,
+                        "Patching",
+                        e,
+                        "Restart pending".into(),
+                        "A restart is needed to finish installing updates".into(),
+                    );
+                }
+            }
+        }
+
+        let failed: Vec<&ComplianceItem> = e.compliance.iter().filter(|c| c.state == ComplianceState::Failed).collect();
+        let nc: Vec<&ComplianceItem> = e.compliance.iter().filter(|c| c.state == ComplianceState::NonCompliant).collect();
+        if failed.is_empty() && nc.is_empty() {
+            compliant += 1;
+        } else {
+            noncompliant += 1;
+        }
+        let setting_name = |c: &ComplianceItem| {
+            let t = c.setting.replace('_', " ");
+            let mut ch = t.chars();
+            ch.next().map(|f| f.to_uppercase().collect::<String>() + ch.as_str()).unwrap_or_default()
+        };
+        if let Some(c) = failed.first() {
+            alert(&mut alerts, Severity::Critical, "Policy", e, format!("GPO setting failed: {}", setting_name(c)), c.message.clone());
+        } else if let Some(c) = nc.first() {
+            alert(&mut alerts, Severity::Warning, "Policy", e, format!("Non-compliant: {}", setting_name(c)), c.message.clone());
+        }
+        // A GPO alert about encryption or the firewall already covers the
+        // inventory alert for the same thing.
+        let covered = |name: &str| failed.iter().chain(nc.iter()).take(1).any(|c| c.setting.contains(name));
+
+        match e.inventory.disk_encrypted {
+            Some(true) => enc_on += 1,
+            Some(false) => {
+                enc_off += 1;
+                if !covered("encryption") {
+                    alert(
+                        &mut alerts,
+                        Severity::Warning,
+                        "Security",
+                        e,
+                        "Disk not encrypted".into(),
+                        format!(
+                            "{} is off",
+                            if e.os == OsFamily::Windows {
+                                "BitLocker"
+                            } else if e.os == OsFamily::Macos {
+                                "FileVault"
+                            } else {
+                                "Disk encryption"
+                            }
+                        ),
+                    );
+                }
+            }
+            None => enc_unknown += 1,
+        }
+        match e.inventory.firewall_enabled {
+            Some(true) => fw_on += 1,
+            Some(false) => {
+                fw_off += 1;
+                if !covered("firewall") {
+                    alert(&mut alerts, Severity::Warning, "Security", e, "Firewall off".into(), "The host firewall is turned off".into());
+                }
+            }
+            None => fw_unknown += 1,
+        }
+
+        for d in &e.inventory.disks {
+            if d.total_bytes < 1 << 30 {
+                continue;
+            }
+            let pct = d.free_bytes as f64 * 100.0 / d.total_bytes as f64;
+            if pct < 15.0 {
+                let sev = if pct < 10.0 { Severity::Critical } else { Severity::Warning };
+                alert(
+                    &mut alerts,
+                    sev,
+                    "Storage",
+                    e,
+                    format!("Low disk space on {}", d.mount),
+                    format!("{:.0}% free ({:.1} GB of {:.0} GB)", pct, d.free_bytes as f64 / 1e9, d.total_bytes as f64 / 1e9),
+                );
+                low_disk.push(json!({ "endpoint_id": e.id, "hostname": e.hostname, "os": e.os, "mount": d.mount, "free_pct": pct, "free_bytes": d.free_bytes, "total_bytes": d.total_bytes }));
+            }
+        }
+
+        if e.agent_version.is_empty() || od_core::policy::version_at_least(&e.agent_version, server_version) {
+            agents_current += 1;
+        } else {
+            agents_outdated += 1;
+            alert(
+                &mut alerts,
+                Severity::Info,
+                "Agent",
+                e,
+                "Endpoint Agent out of date".into(),
+                format!("Running {} (server is {server_version})", e.agent_version),
+            );
+        }
+    }
+
+    // Identity: brute force and admin accounts without MFA.
+    let day_ago = now - Duration::hours(24);
+    let failed_sign_ins: Vec<AuditEntry> =
+        s.db.list_audit(1000, Some("auth.failed"))?.into_iter().filter(|a| a.action == "auth.failed" && a.at > day_ago).collect();
+    let mut by_target: HashMap<&str, usize> = HashMap::new();
+    for a in &failed_sign_ins {
+        *by_target.entry(a.target.as_str()).or_default() += 1;
+    }
+    for (who, n) in &by_target {
+        if *n >= 5 {
+            alerts.push(Alert {
+                severity: Severity::Warning,
+                category: "Identity",
+                title: format!("{n} failed sign-ins for {who}"),
+                detail: "In the last 24 hours. Check for password spraying or a stale saved password.".into(),
+                endpoint_id: None,
+                hostname: None,
+            });
+        }
+    }
+    let admins_without_mfa: Vec<&User> =
+        users.iter().filter(|u| u.enabled && u.role == Role::Admin && !super::mfa::enabled(s, u.id)).collect();
+    if !admins_without_mfa.is_empty() {
+        alerts.push(Alert {
+            severity: Severity::Warning,
+            category: "Identity",
+            title: format!("{} Domain Admin{} without MFA", admins_without_mfa.len(), if admins_without_mfa.len() == 1 { "" } else { "s" }),
+            detail: admins_without_mfa.iter().take(3).map(|u| u.username.as_str()).collect::<Vec<_>>().join(", "),
+            endpoint_id: None,
+            hostname: None,
+        });
+    }
+
+    alerts.sort_by(|a, b| a.severity.cmp(&b.severity).then_with(|| a.hostname.cmp(&b.hostname)));
+    let count = |sev| alerts.iter().filter(|a| a.severity == sev).count();
+    let alert_counts = json!({ "critical": count(Severity::Critical), "warning": count(Severity::Warning), "info": count(Severity::Info) });
+    alerts.truncate(60);
+
+    uptimes.sort_by_key(|u| std::cmp::Reverse(u.1));
+    let avg_uptime = if uptimes.is_empty() { 0 } else { uptimes.iter().map(|u| u.1).sum::<u64>() / uptimes.len() as u64 };
+    let longest: Vec<Value> =
+        uptimes.iter().take(5).map(|(e, u)| json!({ "endpoint_id": e.id, "hostname": e.hostname, "os": e.os, "uptime_secs": u })).collect();
+    let buckets = [
+        (0u64, 86400u64, "Under 1 day"),
+        (86400, 7 * 86400, "1 to 7 days"),
+        (7 * 86400, 30 * 86400, "7 to 30 days"),
+        (30 * 86400, u64::MAX, "Over 30 days"),
+    ];
+    let uptime_buckets: Vec<Value> = buckets
+        .iter()
+        .map(|(lo, hi, label)| json!({ "label": label, "count": uptimes.iter().filter(|u| u.1 >= *lo && u.1 < *hi).count() }))
+        .collect();
+    low_disk.sort_by(|a, b| a["free_pct"].as_f64().partial_cmp(&b["free_pct"].as_f64()).unwrap_or(std::cmp::Ordering::Equal));
+    low_disk.truncate(6);
+
+    let recent: Vec<&Job> = jobs.iter().filter(|j| j.created_at > day_ago).collect();
+    let job_count = |st: JobStatus| recent.iter().filter(|j| j.status == st).count();
+
+    let tickets = s.db.list_tickets()?;
+    let tcount = |st: &str| tickets.iter().filter(|t| t.status == st).count();
+    let oldest_waiting = tickets.iter().filter(|t| t.status == "new" || t.status == "open").map(|t| t.updated_at).min();
+
+    Ok(json!({
+        "alerts": alerts,
+        "alert_counts": alert_counts,
+        "availability": {
+            "online": online, "offline": offline, "stale": stale,
+            "online_pct": if endpoints.is_empty() { 0.0 } else { online as f64 * 100.0 / endpoints.len() as f64 },
+        },
+        "uptime": { "average_secs": avg_uptime, "longest": longest, "buckets": uptime_buckets, "restart_overdue": uptimes.iter().filter(|u| u.1 > 30 * 86400).count() },
+        "patching": {
+            "up_to_date": up_to_date, "pending": pending, "security": security, "reboot_required": reboot,
+            "scan_failed": scan_failed, "unscanned": unscanned, "pending_updates": pending_updates, "security_updates": security_updates,
+        },
+        "security": {
+            "encrypted": enc_on, "unencrypted": enc_off, "encryption_unknown": enc_unknown,
+            "firewall_on": fw_on, "firewall_off": fw_off, "firewall_unknown": fw_unknown,
+            "compliant": compliant, "noncompliant": noncompliant,
+        },
+        "low_disk": low_disk,
+        "agents": { "current": agents_current, "outdated": agents_outdated, "server_version": server_version },
+        "jobs_24h": { "succeeded": job_count(JobStatus::Succeeded), "failed": job_count(JobStatus::Failed), "queued": job_count(JobStatus::Queued), "running": job_count(JobStatus::Running) },
+        "helpdesk": { "new": tcount("new"), "open": tcount("open"), "pending": tcount("pending"),
+            "resolved_24h": tickets.iter().filter(|t| t.status == "resolved" && t.resolved_at.is_some_and(|r| r > day_ago)).count(),
+            "oldest_waiting": oldest_waiting },
+        "identity": {
+            "disabled": users.iter().filter(|u| !u.enabled).count(),
+            "never_signed_in": users.iter().filter(|u| u.enabled && u.last_login_at.is_none()).count(),
+            "must_change_password": users.iter().filter(|u| u.enabled && u.must_change_password).count(),
+            "inactive_90d": users.iter().filter(|u| u.enabled && u.last_login_at.is_some_and(|t| now - t > Duration::days(90))).count(),
+            "failed_sign_ins_24h": failed_sign_ins.len(),
+            "admins_without_mfa": admins_without_mfa.len(),
+        },
+    }))
 }
 
 #[derive(Deserialize)]

@@ -79,7 +79,13 @@ export type SettingKind = Setting["kind"];
 export interface PolicyTargets { all_endpoints: boolean; ou_ids: Uuid[]; endpoint_ids?: Uuid[]; os_families?: OsFamily[] }
 
 export interface ChatMessage { id: number; from_it: boolean; author: string; text: string; at: string }
-export interface ChatThread { endpoint_id: Uuid; hostname: string; last: ChatMessage; unread: number }
+export type TicketStatus = "new" | "open" | "pending" | "resolved";
+/** A help desk conversation with one person at one endpoint. */
+export interface HelpdeskTicket {
+  id: number; endpoint_id: Uuid; hostname: string; requester: string; status: TicketStatus;
+  opened_at: string; updated_at: string; resolved_at: string | null; resolved_by: string | null;
+  last: ChatMessage; unread: number; messages: number;
+}
 
 export interface Policy {
   id: Uuid; name: string; description: string; enabled: boolean; priority: number;
@@ -102,7 +108,24 @@ export interface Overview {
   endpoints_by_os: Record<string, number>;
   getting_started: Record<string, boolean>;
   recent_activity: AuditEntry[];
+  health: FleetHealth;
   server: ServerInfo;
+}
+export type AlertSeverity = "critical" | "warning" | "info";
+export interface FleetAlert { severity: AlertSeverity; category: string; title: string; detail: string; endpoint_id: Uuid | null; hostname: string | null }
+/** Fleet health for the Overview dashboard, from what agents last reported. */
+export interface FleetHealth {
+  alerts: FleetAlert[];
+  alert_counts: Record<AlertSeverity, number>;
+  availability: { online: number; offline: number; stale: number; online_pct: number };
+  uptime: { average_secs: number; restart_overdue: number; buckets: { label: string; count: number }[]; longest: { endpoint_id: Uuid; hostname: string; os: OsFamily; uptime_secs: number }[] };
+  patching: { up_to_date: number; pending: number; security: number; reboot_required: number; scan_failed: number; unscanned: number; pending_updates: number; security_updates: number };
+  security: { encrypted: number; unencrypted: number; encryption_unknown: number; firewall_on: number; firewall_off: number; firewall_unknown: number; compliant: number; noncompliant: number };
+  low_disk: { endpoint_id: Uuid; hostname: string; os: OsFamily; mount: string; free_pct: number; free_bytes: number; total_bytes: number }[];
+  agents: { current: number; outdated: number; server_version: string };
+  jobs_24h: { succeeded: number; failed: number; queued: number; running: number };
+  helpdesk: { new: number; open: number; pending: number; resolved_24h: number; oldest_waiting: string | null };
+  identity: { disabled: number; never_signed_in: number; must_change_password: number; inactive_90d: number; failed_sign_ins_24h: number; admins_without_mfa: number };
 }
 export interface SearchHit { type: "user" | "group" | "endpoint" | "ou" | "policy"; id: Uuid; title: string; subtitle: string }
 

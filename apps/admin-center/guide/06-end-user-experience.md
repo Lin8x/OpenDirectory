@@ -49,6 +49,17 @@ These settings need agent version 0.13.0 or newer. Older agents skip them until 
 
 **How it works for you:** conversations show up on the **Help Desk** page in the Admin Center, and on the **Help desk** tab of each endpoint. You reply from there, and can open a remote session from the same endpoint page if you need to look.
 
+**Tickets and statuses:** every conversation is a ticket for one person on one endpoint, so two people sharing a computer get separate tickets. Each ticket has a status, and you can filter the list by it:
+
+| Status | Meaning |
+|---|---|
+| **New** | The person wrote and nobody from IT has answered yet. |
+| **Open** | IT answered, and the person wrote again. It's waiting on you. |
+| **Pending** | IT answered last. It's waiting on the person. |
+| **Resolved** | Done. Closed by a technician (**Mark resolved**), by the person (**End chat** on their Contact IT page), or by the idle timeout. |
+
+When a conversation has had no messages for the **idle timeout** (1 hour by default, change it under **Settings** on the Help Desk page), the person's next message opens a new ticket. Pending tickets are resolved automatically at that point. New and Open tickets stay open until someone from IT deals with them, so nothing unanswered is lost. You can change any ticket's status by hand, and **Reopen** a resolved one.
+
 **Options:** **Other ways to reach IT** lets you add a phone number or email shown alongside the chat.
 
 You can also send a one-way pop-up to a computer at any time with **Message user** on its endpoint page, for example "Please save your work, this PC restarts at 6 PM."

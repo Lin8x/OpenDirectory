@@ -32,7 +32,7 @@ mod scripts;
 pub mod server_updates;
 pub mod shell;
 
-use axum::routing::{delete, get, post, put};
+use axum::routing::{delete, get, patch, post, put};
 use axum::Router;
 use tower_http::trace::TraceLayer;
 
@@ -203,10 +203,14 @@ pub fn router(state: AppState) -> Router {
         .route("/agent/wait", get(shell::wait))
         .route("/agent/queries/{id}", post(manage::agent_result))
         .route("/agent/chat", post(helpdesk::agent_post))
+        .route("/agent/chat/close", post(helpdesk::agent_close))
         .route("/agent/downloads/android-agent.apk", get(downloads::android_apk))
         .route("/agent/device-certificate", post(crate::gateway::agent_certificate))
         .route("/internet-gateway", get(crate::gateway::get).put(crate::gateway::set))
         .route("/helpdesk", get(helpdesk::threads))
+        .route("/helpdesk/settings", get(helpdesk::get_settings).put(helpdesk::put_settings))
+        .route("/helpdesk/tickets/{id}", patch(helpdesk::set_status))
+        .route("/helpdesk/tickets/{id}/messages", get(helpdesk::ticket_messages).post(helpdesk::ticket_reply))
         .route("/endpoints/{id}/chat", get(helpdesk::messages).post(helpdesk::reply))
         .route("/agent/shell/{id}", get(shell::agent_ws));
 
