@@ -28,6 +28,15 @@ RAW = {
 
 # id: (icon, tile colour, caption, label, coming soon?)
 BUTTONS = {
+    # Platform buttons for the top of the README; each links to its install section.
+    "get-windows": ("windows", "#0078D4", "Get it for", "Windows", False),
+    "get-macos": ("apple", "#1d1d1f", "Get it for", "macOS", False),
+    "get-linux": ("linux", "#333333", "Get it for", "Linux", False),
+    "get-android": ("raw:android", "#34A853", "Get it for", "Android", False),
+    "get-ios": ("apple", "#147EFB", "Get it for", "iPhone & iPad", False),
+    "get-web": ("raw:globe", "#5E5CE6", "Open it as a", "Web app", False),
+    "get-docker": ("raw:container", "#1D63ED", "Run it in", "Docker", False),
+    # Download buttons for each install section.
     "exe": ("windows", "#0078D4", "Windows 10 · 11", ".exe installer", False),
     "msi": ("windows", "#0078D4", "Windows · GPO · Intune", ".msi package", False),
     "dmg": ("apple", "#1d1d1f", "Apple silicon · Intel", ".dmg disk image", False),
