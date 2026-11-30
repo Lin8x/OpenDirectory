@@ -137,7 +137,7 @@ Targets can also be a whole security group or OU, so the same script can run on 
 
 ### Step 11: Open a remote shell
 
-1. On the computer's page, open **Remote shell & desktop**.
+1. On the computer's page, open the **Remote shell** tab.
 2. Click **Open remote shell**.
 3. Because the default consent mode is **Ask the user to allow it**, Alex gets a prompt on the computer. Once they click Allow, you have a command window on that computer. If nobody is signed in, it connects straight away (you can change that, see chapter 6).
 4. Click **Disconnect** when you're done.

@@ -430,6 +430,95 @@ async fn tunnel_start(
     Ok(local)
 }
 
+/// WebSocket bridge for the in-app remote desktop viewer (stream, VNC, RDP).
+/// The webview can't open a WebSocket to a server with a pinned self-signed
+/// certificate, and video is too much for the event bridge, so this listens
+/// once on loopback at an unguessable path and relays that one connection to
+/// the Management Server. Returns the `ws://127.0.0.1:…` URL to use.
+#[tauri::command]
+async fn ws_bridge(app: State<'_, Arc<App>>, path: String) -> Result<String, String> {
+    let client = app.inner.lock().await.client.clone().ok_or("Not connected to a Management Server")?;
+    start_ws_bridge(client, &path).await
+}
+
+#[allow(clippy::result_large_err)] // the handshake callback type is tungstenite's
+async fn start_ws_bridge(client: od_client::Client, path: &str) -> Result<String, String> {
+    use futures_util::{SinkExt, StreamExt};
+    use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
+    use tokio_tungstenite::tungstenite::http::HeaderValue;
+    let rel = path.strip_prefix("/api/v1").unwrap_or(path).to_string();
+    let ok_chars = rel.chars().all(|c| c.is_ascii_alphanumeric() || "/-_?=&.%".contains(c));
+    if !ok_chars || !(rel.starts_with("/shell/") || rel.starts_with("/remote/")) || rel.contains("..") {
+        return Err("invalid remote session path".into());
+    }
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.map_err(|e| e.to_string())?;
+    let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+    let secret: String = rand::random::<[u8; 16]>().iter().map(|b| format!("{b:02x}")).collect();
+    let want = format!("/{secret}");
+    tauri::async_runtime::spawn(async move {
+        // Wait up to 30 s for the viewer; connections to any other path
+        // (another local process guessing) are refused and don't use it up.
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
+        let (local, query) = loop {
+            let Ok(Ok((tcp, _))) = tokio::time::timeout_at(deadline, listener.accept()).await else { return };
+            let mut query = String::new();
+            let accepted = tokio_tungstenite::accept_hdr_async(tcp, |req: &Request, mut resp: Response| {
+                if req.uri().path() != want {
+                    let mut r = tokio_tungstenite::tungstenite::handshake::server::ErrorResponse::new(Some("not found".into()));
+                    *r.status_mut() = tokio_tungstenite::tungstenite::http::StatusCode::NOT_FOUND;
+                    return Err(r);
+                }
+                query = req.uri().query().unwrap_or_default().to_string();
+                // Echo the Guacamole subprotocol the RDP client asks for.
+                let offered = req.headers().get("sec-websocket-protocol").and_then(|v| v.to_str().ok()).unwrap_or_default();
+                if offered.split(',').any(|p| p.trim() == "guacamole") {
+                    resp.headers_mut().insert("sec-websocket-protocol", HeaderValue::from_static("guacamole"));
+                }
+                Ok(resp)
+            })
+            .await;
+            if let Ok(ws) = accepted {
+                break (ws, query);
+            }
+        };
+        drop(listener);
+        let upstream_path = if query.is_empty() {
+            rel
+        } else if rel.contains('?') {
+            format!("{rel}&{query}")
+        } else {
+            format!("{rel}?{query}")
+        };
+        let (mut lsink, mut lstream) = local.split();
+        let up = match client.websocket(&upstream_path).await {
+            Ok(u) => u,
+            Err(e) => {
+                tracing::warn!("remote desktop bridge: {e:#}");
+                let _ = lsink.send(od_client::WsMessage::Close(None)).await;
+                return;
+            }
+        };
+        let (mut usink, mut ustream) = up.split();
+        loop {
+            tokio::select! {
+                m = lstream.next() => match m {
+                    Some(Ok(m @ (od_client::WsMessage::Binary(_) | od_client::WsMessage::Text(_)))) => { if usink.send(m).await.is_err() { break; } }
+                    Some(Ok(od_client::WsMessage::Close(_))) | None | Some(Err(_)) => break,
+                    _ => {}
+                },
+                m = ustream.next() => match m {
+                    Some(Ok(m @ (od_client::WsMessage::Binary(_) | od_client::WsMessage::Text(_)))) => { if lsink.send(m).await.is_err() { break; } }
+                    Some(Ok(od_client::WsMessage::Close(_))) | None | Some(Err(_)) => break,
+                    _ => {}
+                },
+            }
+        }
+        let _ = usink.send(od_client::WsMessage::Close(None)).await;
+        let _ = lsink.send(od_client::WsMessage::Close(None)).await;
+    });
+    Ok(format!("ws://127.0.0.1:{port}/{secret}"))
+}
+
 #[tauri::command]
 async fn tunnel_stop(tunnels: State<'_, Arc<Tunnels>>, local_port: u16) -> Result<(), String> {
     if let Some(t) = tunnels.0.lock().await.remove(&local_port) {
@@ -604,6 +693,9 @@ fn main() {
             save_export,
             shell_connect,
             shell_send,
+            ws_bridge,
+            tunnel_start,
+            tunnel_stop,
             recovery_accounts,
             recovery_reset,
             factory_reset,
@@ -615,4 +707,39 @@ fn main() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running OpenDirectory Admin Center");
+}
+
+#[cfg(test)]
+mod tests {
+    /// Against a running server with an online endpoint (OD_TEST_SERVER,
+    /// OD_TEST_TOKEN, OD_TEST_ENDPOINT): open a stream session, bridge it and
+    /// read the stream host's first message through the loopback URL.
+    #[tokio::test]
+    #[ignore]
+    async fn ws_bridge_relays_a_stream_session() {
+        use futures_util::StreamExt;
+        let (url, token, ep) =
+            (std::env::var("OD_TEST_SERVER").unwrap(), std::env::var("OD_TEST_TOKEN").unwrap(), std::env::var("OD_TEST_ENDPOINT").unwrap());
+        let client = od_client::Client::new(&od_client::ServerTarget { url, fingerprint: None }).unwrap().with_session(&token);
+        let body = serde_json::json!({ "protocol": "stream", "stream": { "max_height": 360, "fps": 15 }, "background": { "desktop": "xterm", "width": 1280, "height": 720 } });
+        let v = client.request(od_client::Method::POST, &format!("/endpoints/{ep}/remote-desktop"), Some(&body)).await.unwrap();
+        let path = v["ws_path"].as_str().unwrap().to_string();
+        assert!(super::start_ws_bridge(client.clone(), "/api/v1/endpoints/x/../../users").await.is_err());
+        let local = super::start_ws_bridge(client, &path).await.unwrap();
+        // A wrong path is refused and doesn't use up the bridge.
+        assert!(tokio_tungstenite::connect_async(format!("{}x", local)).await.is_err());
+        let (mut ws, _) = tokio_tungstenite::connect_async(&local).await.unwrap();
+        let mut kinds = vec![];
+        while kinds.len() < 3 {
+            let m = tokio::time::timeout(std::time::Duration::from_secs(40), ws.next()).await.unwrap().unwrap().unwrap();
+            if let od_client::WsMessage::Binary(b) = m {
+                kinds.push(b[0]);
+                if b[0] == 3 {
+                    println!("status: {}", String::from_utf8_lossy(&b[5..]));
+                }
+            }
+        }
+        println!("message types: {kinds:?}");
+        assert!(kinds.contains(&1) || kinds.contains(&2), "no hello or video frame came through");
+    }
 }

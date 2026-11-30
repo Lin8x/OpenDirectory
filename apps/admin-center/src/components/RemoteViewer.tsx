@@ -13,6 +13,7 @@
 // over RDP). The user keeps working and sees nothing.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { EyeOff, Gamepad2, Keyboard, Maximize, MonitorPlay, Plug, X } from "lucide-react";
+import { invoke } from "@tauri-apps/api/core";
 import { apiBase, isDesktop, post } from "../lib/api";
 import { useQuery } from "../lib/hooks";
 import type { Endpoint } from "../lib/types";
@@ -40,6 +41,20 @@ const DESKTOPS = [
 ] as const;
 const RESOLUTIONS = [[1280, 720], [1600, 900], [1920, 1080], [2560, 1440], [3840, 2160]] as const;
 
+/** Why this app can't play the stream's H.264 video, if it can't. The
+ * Linux desktop app's web engine (WebKitGTK) decodes through GStreamer,
+ * which needs an H.264 decoder plugin installed. */
+async function h264Unavailable(): Promise<string | null> {
+  const VD = (window as unknown as { VideoDecoder?: typeof VideoDecoder }).VideoDecoder;
+  let ok = false;
+  try { ok = !!VD && !!(await VD.isConfigSupported({ codec: "avc1.640028", optimizeForLatency: true })).supported; } catch { ok = false; }
+  if (ok) return null;
+  if (isDesktop && /Linux/.test(navigator.userAgent)) {
+    return "This computer can't play the stream's H.264 video yet: the Admin Center's web engine needs GStreamer's H.264 decoder. Install it (Ubuntu/Debian: sudo apt install gstreamer1.0-libav; Fedora: sudo dnf install gstreamer1-plugin-libav; Arch: sudo pacman -S gst-libav), then restart the Admin Center. Or open the web console in Chrome, Edge or Firefox.";
+  }
+  return "This browser can't decode the stream's H.264 video (no WebCodecs). Use a current Chrome, Edge, Safari or Firefox, over HTTPS.";
+}
+
 /** Where background mode works, and how. */
 function backgroundSupport(e: Endpoint): { ok: boolean; proto?: Protocol; note: string } {
   if (e.os === "linux") return { ok: true, proto: "stream", note: "The agent starts a virtual display with its own desktop session. Needs Xvfb (or Xvnc, or KDE's KWin) and FFmpeg on the endpoint." };
@@ -53,12 +68,14 @@ function backgroundSupport(e: Endpoint): { ok: boolean; proto?: Protocol; note: 
   return { ok: false, note: "macOS has no supported way for a management agent to start a second, hidden desktop session." };
 }
 
-const wsUrl = (path: string) => `${apiBase().replace(/^http/, "ws")}${path}`;
+// In the desktop app the viewer connects to a one-time loopback bridge
+// (ws_bridge), which already is a full ws:// URL.
+const wsUrl = (path: string) => (path.startsWith("ws") ? path : `${apiBase().replace(/^http/, "ws")}${path}`);
 
-export function RemoteViewer({ endpoint, canInput = true, attended = true, background = true }: { endpoint: Endpoint; canInput?: boolean; attended?: boolean; background?: boolean }) {
+export function RemoteViewer({ endpoint, canInput = true, attended = true, background = true, initialMode }: { endpoint: Endpoint; canInput?: boolean; attended?: boolean; background?: boolean; initialMode?: Mode }) {
   const caps = useQuery<Caps>("/remote/capabilities");
   const bgSupport = backgroundSupport(endpoint);
-  const [mode, setMode] = useState<Mode>(attended ? "attended" : "background");
+  const [mode, setMode] = useState<Mode>(initialMode === "background" && background && bgSupport.ok ? "background" : attended ? "attended" : "background");
   const [proto, setProto] = useState<Protocol>("stream");
   const [runAs, setRunAs] = useState("console_user");
   const [account, setAccount] = useState("");
@@ -75,8 +92,6 @@ export function RemoteViewer({ endpoint, canInput = true, attended = true, backg
   const [busy, setBusy] = useState(false);
   const demo = useDemo();
 
-  // The desktop app uses tunnels, but the demo's endpoints are simulated: show the sample desktop.
-  if (isDesktop && !demo) return null;
   if (endpoint.os === "android") return null;
 
   const bg = mode === "background";
@@ -89,6 +104,10 @@ export function RemoteViewer({ endpoint, canInput = true, attended = true, backg
       return;
     }
     try {
+      if (effProto === "stream") {
+        const why = await h264Unavailable();
+        if (why) { setErr(why); return; }
+      }
       const p = PRESETS[preset];
       const [width, height] = res.split("x").map(Number);
       const started = await post<Started>(`/endpoints/${endpoint.id}/remote-desktop`, {
@@ -97,6 +116,7 @@ export function RemoteViewer({ endpoint, canInput = true, attended = true, backg
         ...(effProto === "rdp" ? { rdp: { username: rdpUser, password: rdpPass, domain: rdpDomain } } : {}),
         ...(bg ? { background: { run_as: runAs === "account" ? account.trim() : runAs, desktop: desktopEnv, width, height } } : {}),
       });
+      if (isDesktop) started.ws_path = await invoke<string>("ws_bridge", { path: started.ws_path });
       setRdpPass("");
       setSession({ proto: effProto, started, background: bg });
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
@@ -108,8 +128,8 @@ export function RemoteViewer({ endpoint, canInput = true, attended = true, backg
 
   const c = caps.data;
   return (
-    <Card title={<span className="flex items-center gap-2"><MonitorPlay className="size-4" />Remote desktop in the browser</span>}
-      subtitle="See and control the screen from this browser. Nothing is opened to the network; it travels through the agent's own connection.">
+    <Card title={<span className="flex items-center gap-2"><MonitorPlay className="size-4" />{isDesktop ? "Remote desktop" : "Remote desktop in the browser"}</span>}
+      subtitle="See and control the screen, or open a hidden background session, right here. Nothing is opened to the network; it travels through the agent's own connection.">
       <div className="space-y-4">
         {background && (
           <div className="grid gap-2 sm:grid-cols-2">

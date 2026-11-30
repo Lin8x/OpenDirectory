@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Cpu, HardDrive, MemoryStick, MessageSquare, Network, Play, RefreshCw, RotateCw, ShieldCheck, Trash2, UserRound } from "lucide-react";
+import { ArrowLeft, Cpu, EyeOff, MonitorPlay, HardDrive, MemoryStick, MessageSquare, Network, Play, RefreshCw, RotateCw, ShieldCheck, Trash2, UserRound } from "lucide-react";
 import { useQuery } from "../lib/hooks";
 import { del, get, patch, post } from "../lib/api";
 import type { Endpoint, Job, OrgUnit, RsopEntry, Shell } from "../lib/types";
@@ -21,7 +21,9 @@ export default function EndpointDetail() {
   const toast = useToast();
   const ep = useQuery<Endpoint>(`/endpoints/${id}`, { poll: 8000 });
   const ous = useQuery<OrgUnit[]>("/ous");
-  const [tab, setTab] = useState<"overview" | "policy" | "manage" | "scripts" | "shell" | "helpdesk">("overview");
+  const [tab, setTab] = useState<"overview" | "policy" | "manage" | "scripts" | "desktop" | "shell" | "helpdesk">("overview");
+  const [rdMode, setRdMode] = useState<{ mode: "attended" | "background"; n: number }>({ mode: "attended", n: 0 });
+  const openDesktop = (mode: "attended" | "background") => { setRdMode((m) => ({ mode, n: m.n + 1 })); setTab("desktop"); };
   const [confirm, setConfirm] = useState(false);
   const [notify, setNotify] = useState<{ title: string; message: string } | null>(null);
 
@@ -44,7 +46,9 @@ export default function EndpointDetail() {
             <p className="text-sm text-ink-2">{i.os_name} {i.os_edition && <span className="text-ink-3">· {i.os_edition}</span>} · {e.online ? <span className="text-good">Online</span> : `Last seen ${ago(e.last_seen_at)}`}</p>
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {e.os !== "android" && <Button variant="primary" icon={<MonitorPlay className="size-4" />} onClick={() => openDesktop("attended")}>Remote desktop</Button>}
+          {(e.os === "linux" || e.os === "windows") && <Button icon={<EyeOff className="size-4" />} onClick={() => openDesktop("background")}>Background mode</Button>}
           <Button icon={<RefreshCw className="size-4" />} onClick={() => action("refresh_inventory", "Inventory refresh requested")}>Refresh inventory</Button>
           <Button icon={<MessageSquare className="size-4" />} onClick={() => setNotify({ title: "Message from IT", message: "" })}>Message user</Button>
           {e.os !== "android" && <Button icon={<RotateCw className="size-4" />} onClick={() => action("restart_agent", "Agent restart requested")}>Restart agent</Button>}
@@ -54,7 +58,7 @@ export default function EndpointDetail() {
 
       <Tabs value={tab} onChange={setTab} tabs={[
         { id: "overview", label: "Overview" }, { id: "policy", label: "Policy & compliance" },
-        ...(e.os === "android" ? [] : [{ id: "manage" as const, label: "Manage" }, { id: "scripts" as const, label: "Remote scripts" }, { id: "shell" as const, label: "Remote shell & desktop" }]),
+        ...(e.os === "android" ? [] : [{ id: "desktop" as const, label: "Remote desktop" }, { id: "shell" as const, label: "Remote shell" }, { id: "manage" as const, label: "Manage" }, { id: "scripts" as const, label: "Remote scripts" }]),
         { id: "helpdesk", label: "Help desk" },
       ]} />
       {tab === "helpdesk" && <div className="rounded-xl border border-line bg-panel"><HelpDeskChat endpointId={e.id} hostname={e.hostname} /></div>}
@@ -122,7 +126,8 @@ export default function EndpointDetail() {
       {tab === "policy" && <PolicyTab e={e} />}
       {tab === "manage" && <ManageTab endpoint={e} />}
       {tab === "scripts" && <ScriptsTab e={e} />}
-      {tab === "shell" && <div className="space-y-5"><RemoteViewer endpoint={e} /><RemoteShell endpoint={e} /><RemoteDesktop endpoint={e} /></div>}
+      {tab === "desktop" && <div className="space-y-5"><RemoteViewer key={rdMode.n} endpoint={e} initialMode={rdMode.mode} /><RemoteDesktop endpoint={e} /></div>}
+      {tab === "shell" && <RemoteShell endpoint={e} />}
 
       <Confirm open={confirm} onClose={() => setConfirm(false)} danger title={`Retire ${e.hostname}?`} confirmLabel="Retire endpoint"
         body="The agent's credentials are revoked and the endpoint is removed from the directory. Settings and accounts already applied stay on the computer. To manage it again, enroll it with a new token."

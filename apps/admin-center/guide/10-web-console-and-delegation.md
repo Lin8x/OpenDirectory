@@ -73,7 +73,7 @@ Turning a delegation off, deleting it or letting it expire ends access at once. 
 
 ## Remote desktop in the browser
 
-Open a device (or **My devices** for delegated operators) and choose a way to connect:
+Open a device and click **Remote desktop** at the top (or open the **Remote desktop** tab, which is separate from **Remote shell**). Delegated operators use **My devices**. This works the same in a browser and in the desktop Admin Center. Choose a way to connect:
 
 | Option | Best for | What the endpoint needs |
 | --- | --- | --- |
@@ -97,7 +97,9 @@ The agent captures the screen and compresses it into video on the computer's gra
 
 Sometimes you need a desktop on a computer without interrupting the person using it: to test an app, change a setting in a program, or install something that only has a graphical installer. **Background mode** opens a separate, hidden desktop session on the endpoint. The person at the computer keeps working and sees nothing: their screen, keyboard and mouse are never touched, and they aren't asked or notified.
 
-Open the device and pick **Background mode** above the connection options, then **Start background session**.
+Open the device and click **Background mode** at the top (or pick it in the **Remote desktop** tab), then **Start background session**.
+
+> **Linux desktop app:** the Admin Center's web engine on Linux plays the stream through GStreamer, which needs an H.264 decoder. If it says it can't play the video, install it (`sudo apt install gstreamer1.0-libav` on Ubuntu or Debian, `sudo dnf install gstreamer1-plugin-libav` on Fedora) and restart the Admin Center. Browsers don't need this.
 
 | Endpoint | How it works | What it needs |
 | --- | --- | --- |

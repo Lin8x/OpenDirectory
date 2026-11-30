@@ -32,7 +32,7 @@ export function RemoteDesktop({ endpoint }: { endpoint: Endpoint }) {
   };
   const addr = open ? `127.0.0.1:${open.local}` : "";
   return (
-    <Card title={<span className="flex items-center gap-2"><MonitorUp className="size-4" />Remote desktop</span>} subtitle="Uses the endpoint's own service through an encrypted tunnel; nothing is exposed to the network">
+    <Card title={<span className="flex items-center gap-2"><MonitorUp className="size-4" />Use your own RDP, VNC or SSH client</span>} subtitle="A local tunnel to the endpoint's own service, for Remote Desktop Connection, Remmina and the like. Nothing is exposed to the network">
       {open ? (
         <div className="space-y-3">
           <p className="text-sm">The tunnel to <b>{open.label}</b> on {endpoint.hostname} is open. Connect {open.client} to:</p>
