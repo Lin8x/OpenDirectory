@@ -274,14 +274,6 @@ brew install --cask lin8x/tap/opendirectory
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/dnf.svg"><img src="docs/buttons/light/dnf.svg" width="248" height="64" alt="Coming soon: DNF repository"></picture>
 </p>
 
-<p align="center">
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/flathub.svg"><img src="docs/buttons/light/flathub.svg" width="248" height="64" alt="Coming soon to Flathub"></picture>
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/snapstore.svg"><img src="docs/buttons/light/snapstore.svg" width="248" height="64" alt="Coming soon to the Snap Store"></picture>
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/aur.svg"><img src="docs/buttons/light/aur.svg" width="248" height="64" alt="Coming soon to the AUR"></picture>
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/apt.svg"><img src="docs/buttons/light/apt.svg" width="248" height="64" alt="Coming soon: APT repository"></picture>
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/dnf.svg"><img src="docs/buttons/light/dnf.svg" width="248" height="64" alt="Coming soon: DNF repository"></picture>
-</p>
-
 <a id="linux-one-command"></a>Or install with one command. It picks the right package for your distribution:
 
 ```bash
@@ -491,23 +483,9 @@ Prefer typing Cargo? `cargo x <task>` does the same thing as `./scripts/<task>.s
 ./scripts/release.sh patch             # or minor / major / 1.4.0
 ```
 
-`release` checks you're on an up-to-date `main` with a clean tree, runs lint and tests, bumps the version everywhere, prepends the changelog from Conventional Commits, commits `chore(release): vX.Y.Z`, tags it and pushes. Whenever `main` carries a version that has no GitHub Release yet, `.github/workflows/release.yml` builds installers for every OS and publishes the release. If `main` is protected, use `--no-push`, push the commit to a branch and merge it as a PR: the release is published when it lands.
+`release` checks you're on an up-to-date `main` with a clean tree, runs lint and tests, bumps the version everywhere, prepends the changelog from Conventional Commits, commits `chore(release): vX.Y.Z`, tags it and pushes. Whenever `main` carries a version without a GitHub Release, `.github/workflows/release.yml` builds every platform (including the Android apps and, on a macOS runner, the iOS app), signs everything, writes `SHA256SUMS`, `SHA256SUMS.asc`, the update manifests and the SBOM, pushes the signed container image and updates the Homebrew tap, the AltStore source and the package manifests. A version like `0.15.0-beta.1` goes out as a pre-release on the beta channel. If `main` is protected, use `--no-push`, push the commit to a branch and merge it: the release is published when it lands.
 
 Releases are signed in CI with keys kept only in GitHub secrets: the OpenPGP release key (`SHA256SUMS.asc`), the update key (`SHA256SUMS.sig` and the Admin Center's update bundles), the Android certificate and keyless cosign for the image.
-
-</details>
-
-<details>
-<summary><b>Releasing</b></summary>
-
-<br>
-
-```bash
-./scripts/release.sh patch --dry-run   # preview the version bump and changelog
-./scripts/release.sh patch             # or minor / major / 1.4.0
-```
-
-`release` checks you're on an up-to-date `main` with a clean tree, runs lint and tests, bumps the version everywhere, prepends the changelog from Conventional Commits, commits `chore(release): vX.Y.Z`, tags it and pushes. Whenever `main` carries a version without a GitHub Release, `.github/workflows/release.yml` builds every platform (including the Android apps and, on a macOS runner, the iOS app), signs everything, writes `SHA256SUMS`, `SHA256SUMS.asc`, the update manifests and the SBOM, pushes the signed container image and updates the Homebrew tap, the AltStore source and the package manifests. A version like `0.15.0-beta.1` goes out as a pre-release on the beta channel.
 
 </details>
 
