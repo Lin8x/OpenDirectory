@@ -156,9 +156,52 @@ jobs:
             gh release upload "$TAG" OpenDirectory-AdminCenter-linux-x86_64.tar.gz --clobber --repo "${{ github.repository }}"
           fi
 
+  android:
+    name: Android apps (signed)
+    needs: [plan, admin-center]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ needs.plan.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - name: Build and sign
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          test -n "$ANDROID_KEYSTORE_BASE64" || { echo "::error::ANDROID_KEYSTORE_BASE64 is not set"; exit 1; }
+          export ANDROID_KEYSTORE="$RUNNER_TEMP/opendirectory.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$ANDROID_KEYSTORE"
+          (cd apps/android-mobile && ./gradlew --no-daemon -q assembleRelease)
+          (cd apps/android-agent && ./gradlew --no-daemon -q assembleRelease)
+          rm -f "$ANDROID_KEYSTORE"
+          mkdir -p out
+          cp apps/android-mobile/app/build/outputs/apk/release/app-release.apk out/OpenDirectory.apk
+          cp apps/android-agent/app/build/outputs/apk/release/app-release.apk out/OpenDirectory-Agent-android.apk
+          # Both must carry the official certificate (docs/verify.md).
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          for a in out/*.apk; do
+            "$apksigner" verify --print-certs "$a" | grep -q "SHA-256 digest: cd18a14a11460ee691a305c54242bb7c5cdbb3defbdadff309cde9e3d158705b" \
+              || { echo "::error::$a isn't signed with the official certificate"; exit 1; }
+          done
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: out/*.apk
+      - name: Attach to the release
+        run: gh release upload "$TAG" out/*.apk --clobber --repo "${{ github.repository }}"
+
   binaries:
     name: Agent, server and CLI (${{ matrix.name }})
-    needs: [plan, admin-center]
+    needs: [plan, admin-center, android]
+    if: ${{ !cancelled() && needs.admin-center.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -176,9 +219,19 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.name }}
+      - name: Bundle the signed Android agent into the server
+        # The Management Server hands this APK to phones at enrollment.
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: android
+          path: android
       - name: Build
         shell: bash
         run: |
+          if [ -f android/OpenDirectory-Agent-android.apk ]; then
+            cp android/OpenDirectory-Agent-android.apk crates/od-server/assets/opendirectory-agent-android.apk
+          fi
           if [ -n "${{ matrix.target }}" ]; then
             cargo build --release -p od-agent -p od-server -p od-cli --target ${{ matrix.target }}
             dir=target/${{ matrix.target }}/release

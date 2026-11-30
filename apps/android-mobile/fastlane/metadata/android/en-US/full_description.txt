@@ -1,0 +1,11 @@
+OpenDirectory is a cross-platform alternative to Active Directory. This app is a read-only Admin Center for your phone or tablet.
+
+<ul>
+<li>Overview of your directory: endpoints online, compliance, users, groups, OUs and Group Policy Objects</li>
+<li>Search users and devices</li>
+<li>Read the audit log</li>
+<li>Pins your Management Server's certificate, like the desktop Admin Center</li>
+<li>Updates itself from signed GitHub releases, or through F-Droid and Obtainium</li>
+</ul>
+
+Changes are made in the desktop Admin Center or the web console. No trackers, no ads, no Google Play services.

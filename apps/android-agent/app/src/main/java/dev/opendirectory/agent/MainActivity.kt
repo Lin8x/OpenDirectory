@@ -53,6 +53,7 @@ class MainActivity : Activity() {
         screen = intent.getStringExtra("screen") ?: "status"
         // Force-stopping an app cancels its jobs; put the check-in back.
         if (agent.store.enrolled) CheckinJob.schedule(applicationContext)
+        dev.opendirectory.shared.UpdateJob.schedule(applicationContext)
         render()
     }
 
@@ -173,8 +174,12 @@ class MainActivity : Activity() {
         tab("status", "Status")
         if (agent.setting("consent_notice") != null) tab("notice", "Notice")
         if (agent.helpDesk() != null) tab("helpdesk", "Help desk")
+        tab("about", "About")
         gap(8)
         when (screen) {
+            "about" -> dev.opendirectory.shared.AboutView(this, "OpenDirectory-Agent-android.apk").render(
+                LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; root.addView(this) },
+            )
             "notice" -> noticeScreen()
             "helpdesk" -> if (agent.helpDesk() != null) helpDeskScreen() else statusScreen()
             else -> statusScreen()

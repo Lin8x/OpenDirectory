@@ -1,0 +1,10 @@
+The OpenDirectory Endpoint Agent connects a phone or tablet to your organization's OpenDirectory Management Server.
+
+<ul>
+<li>Reports inventory and security status (screen lock, encryption, patch level)</li>
+<li>Shows your IT team's managed-device notice</li>
+<li>Help desk chat with IT</li>
+<li>No background service: a check-in about every 15 minutes through Android's JobScheduler</li>
+</ul>
+
+IT can't see your apps' data, messages, photos or location, and can't control the device remotely.
