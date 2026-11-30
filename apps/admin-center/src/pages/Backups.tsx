@@ -11,10 +11,35 @@ const KEEP = "••••••••";
 type DestType = "local" | "sftp" | "ftp" | "webdav" | "s3" | "http" | "google_drive" | "onedrive" | "dropbox";
 type Dest = { type: DestType } & Record<string, string | number | boolean>;
 interface Plan {
-  id: string; name: string; kind: string; destination: Dest; schedule: { frequency: "manual" | "hourly" | "daily" | "weekly"; time: string; weekday: number };
-  retention: { keep_last: number; max_age_days: number }; encrypt: boolean; has_passphrase: boolean; enabled: boolean;
+  id: string; name: string; kind: string; destination: Dest; schedule: Schedule;
+  retention: Retention; encrypt: boolean; has_passphrase: boolean; enabled: boolean;
   last_run_at: string | null; last_ok: boolean | null; last_message: string; next_run_at: string | null; warnings: string[];
+  failures?: number; last_success_at?: string | null;
 }
+type Frequency = "manual" | "hourly" | "daily" | "weekly" | "monthly" | "every" | "cron";
+type Unit = "minutes" | "hours" | "days" | "weeks" | "months";
+interface Schedule { frequency: Frequency; time: string; weekday: number; day_of_month?: number; every?: number; unit?: Unit; cron?: string }
+interface Retention { keep_last: number; max_age_days: number; keep_daily?: number; keep_weekly?: number; keep_monthly?: number }
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+function describeSchedule(s: Schedule): string {
+  switch (s.frequency) {
+    case "manual": return "Manual only";
+    case "hourly": return "Every hour";
+    case "daily": return `Daily at ${s.time}`;
+    case "weekly": return `Weekly, ${DAYS[s.weekday]} at ${s.time}`;
+    case "monthly": return `Monthly, ${(s.day_of_month ?? 1) >= 31 ? "last day" : `day ${s.day_of_month ?? 1}`} at ${s.time}`;
+    case "every": return `Every ${s.every ?? 1} ${(s.every ?? 1) === 1 ? (s.unit ?? "hours").replace(/s$/, "") : s.unit ?? "hours"}`;
+    case "cron": return `Cron: ${s.cron}`;
+  }
+}
+
+function describeRetention(r: Retention): string {
+  const parts = [r.keep_last ? `newest ${r.keep_last}` : "", r.keep_daily ? `${r.keep_daily} daily` : "", r.keep_weekly ? `${r.keep_weekly} weekly` : "", r.keep_monthly ? `${r.keep_monthly} monthly` : ""].filter(Boolean);
+  const keep = parts.length ? `Keep ${parts.join(", ")}` : "Keep all";
+  return r.max_age_days ? `${keep}, max ${r.max_age_days} d` : keep;
+}
+
 interface RemoteFile { name: string; size: number; modified: string | null }
 interface Verified { header: { created_at: string; domain: string | null; organization: string | null; encrypted: boolean; server_version: string }; users: number; groups: number; endpoints: number; policies: number }
 
@@ -69,8 +94,7 @@ function PlanCard({ plan: p, onEdit, onRestore, onChanged }: { plan: Plan; onEdi
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
-  const sched = p.schedule.frequency === "manual" ? "Manual only" : p.schedule.frequency === "hourly" ? "Every hour" :
-    p.schedule.frequency === "daily" ? `Daily at ${p.schedule.time}` : `Weekly, ${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][p.schedule.weekday]} at ${p.schedule.time}`;
+  const sched = describeSchedule(p.schedule);
   return (
     <Card title={<span className="flex items-center gap-2">{DEST_ICON[p.destination.type] ?? <CloudUpload className="size-4" />}{p.name}</span>}
       actions={<div className="flex gap-1"><Button size="sm" variant="ghost" icon={<Pencil className="size-3.5" />} onClick={onEdit}>Edit</Button><Button size="sm" variant="ghost" icon={<Trash2 className="size-3.5" />} onClick={() => setConfirm(true)} aria-label="Delete" /></div>}>
@@ -78,7 +102,8 @@ function PlanCard({ plan: p, onEdit, onRestore, onChanged }: { plan: Plan; onEdi
         <div className="flex flex-wrap gap-1.5">
           <Badge>{p.kind}</Badge><Badge>{sched}</Badge>
           {p.encrypt ? <Badge tone="good">Encrypted</Badge> : <Badge tone="warn">Not encrypted</Badge>}
-          <Badge>{p.retention.keep_last ? `Keep ${p.retention.keep_last}` : "Keep all"}{p.retention.max_age_days ? `, max ${p.retention.max_age_days} d` : ""}</Badge>
+          <Badge>{describeRetention(p.retention)}</Badge>
+          {(p.failures ?? 0) >= 3 && <Badge tone="bad">Failing</Badge>}
           {!p.enabled && <Badge tone="warn">Paused</Badge>}
         </div>
         {p.last_run_at ? (
@@ -87,7 +112,8 @@ function PlanCard({ plan: p, onEdit, onRestore, onChanged }: { plan: Plan; onEdi
             <div><div className="font-medium">{p.last_ok ? "Last backup succeeded" : "Last backup failed"} · {ago(p.last_run_at)}</div><div className="selectable mt-0.5 break-all text-ink-2">{p.last_message}</div></div>
           </div>
         ) : <p className="text-xs text-ink-3">Hasn't run yet.</p>}
-        {p.next_run_at && <p className="text-xs text-ink-3">Next backup: {dateTime(p.next_run_at)}</p>}
+        {p.last_success_at && !p.last_ok && <p className="text-xs text-ink-3">Last successful backup: {ago(p.last_success_at)}</p>}
+        {p.next_run_at && <p className="text-xs text-ink-3">{p.last_ok === false && (p.failures ?? 0) > 0 && (p.failures ?? 0) <= 3 ? "Retrying" : "Next backup"}: {dateTime(p.next_run_at)}</p>}
         {p.warnings.map((w) => <p key={w} className="flex gap-1.5 text-xs text-warn"><AlertTriangle className="mt-0.5 size-3.5 shrink-0" />{w}</p>)}
         <div className="flex flex-wrap gap-2 pt-1">
           <Button size="sm" variant="primary" icon={<Play className="size-3.5" />} loading={busy} onClick={async () => {
@@ -107,8 +133,8 @@ function PlanDialog({ plan, onClose, onSaved }: { plan: Plan | null; onClose: ()
   const toast = useToast();
   const [name, setName] = useState(plan?.name ?? "Nightly backup");
   const [dest, setDest] = useState<Dest>(plan?.destination ?? { type: "local", path: "" });
-  const [schedule, setSchedule] = useState(plan?.schedule ?? { frequency: "daily" as const, time: "02:00", weekday: 6 });
-  const [retention, setRetention] = useState(plan?.retention ?? { keep_last: 14, max_age_days: 0 });
+  const [schedule, setSchedule] = useState<Schedule>(plan?.schedule ?? { frequency: "daily", time: "02:00", weekday: 6, day_of_month: 1, every: 6, unit: "hours", cron: "0 2 * * *" });
+  const [retention, setRetention] = useState<Retention>(plan?.retention ?? { keep_last: 14, max_age_days: 0, keep_daily: 0, keep_weekly: 0, keep_monthly: 0 });
   const [encrypt, setEncrypt] = useState(plan?.encrypt ?? true);
   const [pass, setPass] = useState(plan?.has_passphrase ? KEEP : "");
   const [pass2, setPass2] = useState(plan?.has_passphrase ? KEEP : "");
@@ -156,14 +182,32 @@ function PlanDialog({ plan, onClose, onSaved }: { plan: Plan | null; onClose: ()
           {test && <span className={cx("text-xs", test.ok ? "text-good" : "text-bad")}>{test.message}</span>}
         </div>
         <div className="grid gap-3 sm:grid-cols-3">
-          <Field label="Schedule"><Select value={schedule.frequency} onChange={(e) => setSchedule({ ...schedule, frequency: e.target.value as Plan["schedule"]["frequency"] })}><option value="manual">Manual only</option><option value="hourly">Every hour</option><option value="daily">Daily</option><option value="weekly">Weekly</option></Select></Field>
-          {(schedule.frequency === "daily" || schedule.frequency === "weekly") && <Field label="Time (server's local time)"><Input type="time" value={schedule.time} onChange={(e) => setSchedule({ ...schedule, time: e.target.value })} /></Field>}
+          <Field label="Schedule"><Select value={schedule.frequency} onChange={(e) => setSchedule({ ...schedule, frequency: e.target.value as Frequency })}>
+            <option value="manual">Manual only</option><option value="hourly">Every hour</option><option value="daily">Daily</option><option value="weekly">Weekly</option>
+            <option value="monthly">Monthly</option><option value="every">Every N minutes, hours, days, weeks or months</option><option value="cron">Advanced (cron expression)</option>
+          </Select></Field>
+          {["daily", "weekly", "monthly"].includes(schedule.frequency) && <Field label="Time (server's local time)"><Input type="time" value={schedule.time} onChange={(e) => setSchedule({ ...schedule, time: e.target.value })} /></Field>}
           {schedule.frequency === "weekly" && <Field label="Day"><Select value={schedule.weekday} onChange={(e) => setSchedule({ ...schedule, weekday: Number(e.target.value) })}>{["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map((d, i) => <option key={d} value={i}>{d}</option>)}</Select></Field>}
+          {schedule.frequency === "monthly" && <Field label="Day of the month" hint="31 means the last day."><Input type="number" min={1} max={31} value={schedule.day_of_month ?? 1} onChange={(e) => setSchedule({ ...schedule, day_of_month: Number(e.target.value) })} /></Field>}
+          {schedule.frequency === "every" && <>
+            <Field label="Every"><Input type="number" min={1} value={schedule.every ?? 1} onChange={(e) => setSchedule({ ...schedule, every: Number(e.target.value) })} /></Field>
+            <Field label="Unit" hint={schedule.unit === "minutes" ? "At least 5 minutes." : undefined}><Select value={schedule.unit ?? "hours"} onChange={(e) => setSchedule({ ...schedule, unit: e.target.value as Unit })}><option value="minutes">Minutes</option><option value="hours">Hours</option><option value="days">Days</option><option value="weeks">Weeks</option><option value="months">Months</option></Select></Field>
+          </>}
+          {schedule.frequency === "cron" && <Field label="Cron expression" hint="minute hour day month weekday, in the server's local time. Example: 0 2 * * 1-5"><Input className="font-mono" value={schedule.cron ?? ""} onChange={(e) => setSchedule({ ...schedule, cron: e.target.value })} placeholder="0 2 * * *" /></Field>}
         </div>
+        <p className="text-xs text-ink-3">Failed backups are retried after 5 minutes, 15 minutes and an hour. After three failures in a row, a <code className="font-mono">backup.failing</code> event goes to the audit log and to any webhook, Slack or Teams integration. If the server was off when a backup was due, it runs as soon as the server starts.</p>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Keep the newest" hint="0 keeps every backup."><Input type="number" min={0} value={retention.keep_last} onChange={(e) => setRetention({ ...retention, keep_last: Number(e.target.value) })} /></Field>
           <Field label="Delete backups older than (days)" hint="0 means no age limit."><Input type="number" min={0} value={retention.max_age_days} onChange={(e) => setRetention({ ...retention, max_age_days: Number(e.target.value) })} /></Field>
         </div>
+        <details className="rounded-xl border border-line p-3 text-sm">
+          <summary className="cursor-pointer text-ink-2">Also keep daily, weekly and monthly copies</summary>
+          <div className="mt-3 grid gap-3 sm:grid-cols-3">
+            <Field label="Daily copies" hint="Newest backup of each of the last N days."><Input type="number" min={0} value={retention.keep_daily ?? 0} onChange={(e) => setRetention({ ...retention, keep_daily: Number(e.target.value) })} /></Field>
+            <Field label="Weekly copies"><Input type="number" min={0} value={retention.keep_weekly ?? 0} onChange={(e) => setRetention({ ...retention, keep_weekly: Number(e.target.value) })} /></Field>
+            <Field label="Monthly copies"><Input type="number" min={0} value={retention.keep_monthly ?? 0} onChange={(e) => setRetention({ ...retention, keep_monthly: Number(e.target.value) })} /></Field>
+          </div>
+        </details>
         <div className="rounded-xl border border-line p-3">
           <Switch checked={encrypt} onChange={setEncrypt} label={<span><b>Encrypt backups</b> (recommended)</span>} />
           {encrypt ? (

@@ -12,6 +12,7 @@ use uuid::Uuid;
 use super::required;
 use crate::auth::Admin;
 use crate::backup;
+use crate::cron;
 use crate::destinations::{Destination, RemoteFile, KEEP};
 use crate::error::{ApiError, ApiResult};
 use crate::AppState;
@@ -23,6 +24,24 @@ pub enum Frequency {
     Hourly,
     Daily,
     Weekly,
+    /// Day `day_of_month` of every month, at `time` (31 means the last day).
+    Monthly,
+    /// Every `every` `unit`s (minutes, hours, days, weeks or months),
+    /// counted from the last run.
+    Every,
+    /// A five-field cron expression in `cron` (server's local time).
+    Cron,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Unit {
+    Minutes,
+    #[default]
+    Hours,
+    Days,
+    Weeks,
+    Months,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -34,6 +53,20 @@ pub struct Schedule {
     /// 0 = Monday … 6 = Sunday, for weekly.
     #[serde(default)]
     pub weekday: u32,
+    /// 1-31, for monthly (31 = the last day of the month).
+    #[serde(default = "one")]
+    pub day_of_month: u32,
+    /// For "every": how many units between runs.
+    #[serde(default = "one")]
+    pub every: u32,
+    #[serde(default)]
+    pub unit: Unit,
+    /// For "cron": minute hour day-of-month month day-of-week.
+    #[serde(default)]
+    pub cron: String,
+}
+fn one() -> u32 {
+    1
 }
 fn two_am() -> String {
     "02:00".into()
@@ -46,6 +79,32 @@ impl Schedule {
         match self.frequency {
             Frequency::Manual => None,
             Frequency::Hourly => Some(after + Duration::hours(1)),
+            Frequency::Every => {
+                let n = self.every.max(1) as i64;
+                Some(match self.unit {
+                    Unit::Minutes => after + Duration::minutes(n.max(5)),
+                    Unit::Hours => after + Duration::hours(n),
+                    Unit::Days => after + Duration::days(n),
+                    Unit::Weeks => after + Duration::weeks(n),
+                    Unit::Months => after.checked_add_months(chrono::Months::new(n as u32)).unwrap_or(after + Duration::days(30 * n)),
+                })
+            }
+            Frequency::Cron => cron::Cron::parse(&self.cron).ok().and_then(|c| c.next_after(local)).map(|t| t.with_timezone(&Utc)),
+            Frequency::Monthly => {
+                let mut month = local.date_naive().with_day(1)?;
+                for _ in 0..14 {
+                    let last = (month + chrono::Months::new(1) - Duration::days(1)).day();
+                    let day = month.with_day(self.day_of_month.clamp(1, 31).min(last))?;
+                    if let Some(at) = Local.from_local_datetime(&day.and_time(t)).earliest() {
+                        let at = at.with_timezone(&Utc);
+                        if at > after {
+                            return Some(at);
+                        }
+                    }
+                    month = month + chrono::Months::new(1);
+                }
+                None
+            }
             Frequency::Daily | Frequency::Weekly => {
                 for d in 0..9 {
                     let day = local.date_naive() + Duration::days(d);
@@ -73,6 +132,20 @@ pub struct Retention {
     /// Delete backups older than this many days (0 = no limit).
     #[serde(default)]
     pub max_age_days: u32,
+    /// Also keep the newest backup of each of the last N days, ISO weeks and
+    /// months ("grandfather-father-son"). 0 turns each off.
+    #[serde(default)]
+    pub keep_daily: u32,
+    #[serde(default)]
+    pub keep_weekly: u32,
+    #[serde(default)]
+    pub keep_monthly: u32,
+}
+
+impl Retention {
+    fn active(&self) -> bool {
+        self.keep_last > 0 || self.max_age_days > 0 || self.keep_daily > 0 || self.keep_weekly > 0 || self.keep_monthly > 0
+    }
 }
 fn fourteen() -> u32 {
     14
@@ -99,6 +172,11 @@ pub struct StoredPlan {
     pub last_message: String,
     #[serde(default)]
     pub next_run_at: Option<DateTime<Utc>>,
+    /// Consecutive failed runs, for retries with backoff and alerts.
+    #[serde(default)]
+    pub failures: u32,
+    #[serde(default)]
+    pub last_success_at: Option<DateTime<Utc>>,
 }
 
 /// What the Admin Center sees.
@@ -118,6 +196,8 @@ pub struct PlanView {
     last_ok: Option<bool>,
     last_message: String,
     next_run_at: Option<DateTime<Utc>>,
+    failures: u32,
+    last_success_at: Option<DateTime<Utc>>,
     warnings: Vec<String>,
 }
 
@@ -142,6 +222,8 @@ impl From<&StoredPlan> for PlanView {
             last_ok: p.last_ok,
             last_message: p.last_message.clone(),
             next_run_at: p.next_run_at,
+            failures: p.failures,
+            last_success_at: p.last_success_at,
             warnings,
         }
     }
@@ -188,7 +270,7 @@ fn yes() -> bool {
     true
 }
 fn default_retention() -> Retention {
-    Retention { keep_last: 14, max_age_days: 0 }
+    Retention { keep_last: 14, max_age_days: 0, keep_daily: 0, keep_weekly: 0, keep_monthly: 0 }
 }
 
 fn apply_input(p: &mut StoredPlan, inp: PlanInput) -> ApiResult<()> {
@@ -197,6 +279,9 @@ fn apply_input(p: &mut StoredPlan, inp: PlanInput) -> ApiResult<()> {
     d.merge_secrets(&p.destination);
     d.validate().map_err(|e| ApiError::bad_request(e.to_string()))?;
     p.destination = d;
+    if inp.schedule.frequency == Frequency::Cron {
+        cron::Cron::parse(&inp.schedule.cron).map_err(|e| ApiError::bad_request(format!("Cron expression: {e}")))?;
+    }
     if NaiveTime::parse_from_str(&inp.schedule.time, "%H:%M").is_err() {
         return Err(ApiError::bad_request("Enter the time as HH:MM, e.g. 02:00"));
     }
@@ -227,7 +312,15 @@ pub async fn create(State(s): State<AppState>, admin: Admin, Json(inp): Json<Pla
         id: Uuid::new_v4(),
         name: String::new(),
         destination: Destination::Local { path: String::new() },
-        schedule: Schedule { frequency: Frequency::Manual, time: two_am(), weekday: 0 },
+        schedule: Schedule {
+            frequency: Frequency::Manual,
+            time: two_am(),
+            weekday: 0,
+            day_of_month: 1,
+            every: 1,
+            unit: Unit::Hours,
+            cron: String::new(),
+        },
         retention: default_retention(),
         encrypt: true,
         passphrase: String::new(),
@@ -237,6 +330,8 @@ pub async fn create(State(s): State<AppState>, admin: Admin, Json(inp): Json<Pla
         last_ok: None,
         last_message: String::new(),
         next_run_at: None,
+        failures: 0,
+        last_success_at: None,
     };
     apply_input(&mut p, inp)?;
     save(&s, &p)?;
@@ -281,7 +376,7 @@ pub async fn run_plan(s: &AppState, mut p: StoredPlan, actor: &str) -> RunResult
         let bytes = backup::create(&s.db, &data_dir, if p.encrypt { Some(p.passphrase.as_str()) } else { None })?;
         p.destination.upload(&name, &bytes).await?;
         let mut deleted = vec![];
-        if p.retention.keep_last > 0 || p.retention.max_age_days > 0 {
+        if p.retention.active() {
             if let Ok(files) = p.destination.list().await {
                 for f in retention_victims(&files, &p.retention, &name, started) {
                     if p.destination.delete(&f).await.is_ok() {
@@ -309,7 +404,29 @@ pub async fn run_plan(s: &AppState, mut p: StoredPlan, actor: &str) -> RunResult
     p.last_run_at = Some(started);
     p.last_ok = Some(ok);
     p.last_message = message.clone();
-    p.next_run_at = if p.enabled { p.schedule.next_after(Utc::now()) } else { None };
+    let scheduled = p.schedule.next_after(Utc::now());
+    if ok {
+        p.failures = 0;
+        p.last_success_at = Some(started);
+        p.next_run_at = if p.enabled { scheduled } else { None };
+    } else {
+        p.failures += 1;
+        // Retry after 5 minutes, 15 minutes, then an hour, unless the next
+        // scheduled run comes sooner.
+        let retry = Utc::now()
+            + Duration::minutes(match p.failures {
+                1 => 5,
+                2 => 15,
+                _ => 60,
+            });
+        p.next_run_at = if !p.enabled || p.schedule.frequency == Frequency::Manual {
+            None
+        } else if p.failures <= 3 {
+            Some(scheduled.map_or(retry, |n| n.min(retry)))
+        } else {
+            scheduled
+        };
+    }
     // Keep anything learned during the run (e.g. a pinned SFTP host key).
     if let Ok(current) = load(s, p.id) {
         p.name = current.name;
@@ -317,23 +434,73 @@ pub async fn run_plan(s: &AppState, mut p: StoredPlan, actor: &str) -> RunResult
     }
     let _ = save(s, &p);
     s.db.audit(actor, if ok { "backup.success" } else { "backup.failed" }, &p.name, &message);
+    if !ok && p.failures == 3 {
+        // Webhook, Slack and Teams integrations forward this to the admins.
+        s.db.audit(
+            "Scheduled backup",
+            "backup.failing",
+            &p.name,
+            &format!(
+                "{} backups in a row failed. Last error: {message}. Last success: {}",
+                p.failures,
+                p.last_success_at.map(|t| t.to_rfc3339()).unwrap_or_else(|| "never".into())
+            ),
+        );
+    }
     RunResult { ok, message, file: ok.then_some(name), deleted }
 }
 
+/// When a backup was made, from its name (`...-YYYYMMDD-HHMMSS.odbackup`).
+fn made_at(name: &str) -> Option<chrono::NaiveDateTime> {
+    let stem = name.strip_suffix(".odbackup")?;
+    let ts = stem.get(stem.len().checked_sub(15)?..)?;
+    chrono::NaiveDateTime::parse_from_str(ts, "%Y%m%d-%H%M%S").ok()
+}
+
 /// Which files retention removes. The backup just made is never removed.
+/// A file is kept when it's among the newest `keep_last`, or the newest of
+/// one of the last `keep_daily` days, `keep_weekly` weeks or `keep_monthly`
+/// months; files older than `max_age_days` go regardless.
 pub fn retention_victims(files: &[RemoteFile], r: &Retention, just_made: &str, now: DateTime<Utc>) -> Vec<String> {
+    use std::collections::HashSet;
     let mut sorted: Vec<&RemoteFile> =
         files.iter().filter(|f| crate::destinations::is_backup(&f.name) && !f.name.contains("connection-test")).collect();
     // Names embed the timestamp, so name order is age order.
     sorted.sort_by(|a, b| b.name.cmp(&a.name));
+    let count_rules = r.keep_last > 0 || r.keep_daily > 0 || r.keep_weekly > 0 || r.keep_monthly > 0;
+    let mut keep: HashSet<&str> = HashSet::new();
+    if r.keep_last > 0 {
+        keep.extend(sorted.iter().take(r.keep_last as usize).map(|f| f.name.as_str()));
+    }
+    let mut bucket = |n: u32, key: &dyn Fn(chrono::NaiveDateTime) -> (i32, u32)| {
+        if n == 0 {
+            return;
+        }
+        let mut seen = HashSet::new();
+        for f in &sorted {
+            let Some(t) = made_at(&f.name) else { continue };
+            let k = key(t);
+            if seen.contains(&k) {
+                continue;
+            }
+            if seen.len() >= n as usize {
+                break;
+            }
+            seen.insert(k);
+            keep.insert(f.name.as_str());
+        }
+    };
+    bucket(r.keep_daily, &|t| (t.year(), t.ordinal()));
+    bucket(r.keep_weekly, &|t| (t.iso_week().year(), t.iso_week().week()));
+    bucket(r.keep_monthly, &|t| (t.year(), t.month()));
     let mut out = vec![];
-    for (i, f) in sorted.iter().enumerate() {
+    for f in sorted {
         if f.name == just_made {
             continue;
         }
-        let too_many = r.keep_last > 0 && i >= r.keep_last as usize;
         let too_old = r.max_age_days > 0 && f.modified.map(|m| now - m > Duration::days(r.max_age_days as i64)).unwrap_or(false);
-        if too_many || too_old {
+        let unkept = count_rules && !keep.contains(f.name.as_str());
+        if too_old || unkept {
             out.push(f.name.clone());
         }
     }
@@ -514,18 +681,66 @@ pub async fn run_due(s: &AppState) {
 mod tests {
     use super::*;
 
+    fn sch(frequency: Frequency, time: &str, weekday: u32) -> Schedule {
+        Schedule { frequency, time: time.into(), weekday, day_of_month: 1, every: 1, unit: Unit::Hours, cron: String::new() }
+    }
+    fn ret0() -> Retention {
+        Retention { keep_last: 0, max_age_days: 0, keep_daily: 0, keep_weekly: 0, keep_monthly: 0 }
+    }
+
+    #[test]
+    fn schedule_every_monthly_and_cron() {
+        use chrono::Timelike;
+        let base = Utc.with_ymd_and_hms(2026, 11, 25, 12, 0, 0).unwrap();
+        let mut e = sch(Frequency::Every, "02:00", 0);
+        e.every = 30;
+        e.unit = Unit::Minutes;
+        assert_eq!(e.next_after(base), Some(base + Duration::minutes(30)));
+        e.every = 2;
+        e.unit = Unit::Months;
+        assert_eq!(e.next_after(base), Some(Utc.with_ymd_and_hms(2027, 1, 25, 12, 0, 0).unwrap()));
+        let mut m = sch(Frequency::Monthly, "03:30", 0);
+        m.day_of_month = 31;
+        let n = m.next_after(base).unwrap().with_timezone(&Local);
+        assert_eq!((n.month(), n.day()), (11, 30), "31 means the last day of the month");
+        let mut c = sch(Frequency::Cron, "02:00", 0);
+        c.cron = "15 */6 * * 1-5".into();
+        let n = c.next_after(base).unwrap().with_timezone(&Local);
+        assert_eq!(n.minute(), 15);
+        assert_eq!(n.hour() % 6, 0);
+        assert!(n.weekday().num_days_from_monday() < 5);
+    }
+
+    #[test]
+    fn retention_grandfather_father_son() {
+        let now = Utc::now();
+        // One backup every day at midnight for 100 days.
+        let files: Vec<RemoteFile> = (0..100)
+            .map(|d| {
+                let t = Utc.with_ymd_and_hms(2026, 11, 25, 0, 0, 0).unwrap() - Duration::days(d);
+                RemoteFile { name: format!("opendirectory-x-{}.odbackup", t.format("%Y%m%d-%H%M%S")), size: 1, modified: Some(t) }
+            })
+            .collect();
+        let r = Retention { keep_daily: 7, keep_weekly: 4, keep_monthly: 3, ..ret0() };
+        let gone = retention_victims(&files, &r, &files[0].name, now);
+        let kept: Vec<_> = files.iter().filter(|f| !gone.contains(&f.name)).collect();
+        // 7 dailies, plus older weekly and monthly picks that aren't already kept.
+        assert!(kept.len() >= 7 && kept.len() <= 7 + 4 + 3, "{}", kept.len());
+        assert!(kept.iter().any(|f| f.name.contains("20260901") || f.name.contains("202609")), "a September monthly is kept");
+    }
+
     #[test]
     fn schedule_next() {
         let base = Utc.with_ymd_and_hms(2026, 11, 25, 12, 0, 0).unwrap();
-        let s = Schedule { frequency: Frequency::Hourly, time: two_am(), weekday: 0 };
+        let s = sch(Frequency::Hourly, "02:00", 0);
         assert_eq!(s.next_after(base), Some(base + Duration::hours(1)));
-        let d = Schedule { frequency: Frequency::Daily, time: "02:00".into(), weekday: 0 };
+        let d = sch(Frequency::Daily, "02:00", 0);
         let n = d.next_after(base).unwrap();
         assert!(n > base && n - base <= Duration::hours(24));
-        let w = Schedule { frequency: Frequency::Weekly, time: "02:00".into(), weekday: 6 };
+        let w = sch(Frequency::Weekly, "02:00", 6);
         let n = w.next_after(base).unwrap();
         assert_eq!(n.with_timezone(&Local).weekday().num_days_from_monday(), 6);
-        assert!(Schedule { frequency: Frequency::Manual, time: two_am(), weekday: 0 }.next_after(base).is_none());
+        assert!(sch(Frequency::Manual, "02:00", 0).next_after(base).is_none());
     }
 
     #[test]
@@ -539,9 +754,9 @@ mod tests {
             f("opendirectory-x-20261125-000000.odbackup", 0),
             f("notes.txt", 100),
         ];
-        let v = retention_victims(&files, &Retention { keep_last: 2, max_age_days: 0 }, "opendirectory-x-20261125-000000.odbackup", now);
+        let v = retention_victims(&files, &Retention { keep_last: 2, ..ret0() }, "opendirectory-x-20261125-000000.odbackup", now);
         assert_eq!(v, vec!["opendirectory-x-20261120-000000.odbackup", "opendirectory-x-20261101-000000.odbackup"]);
-        let v = retention_victims(&files, &Retention { keep_last: 0, max_age_days: 7 }, "x", now);
+        let v = retention_victims(&files, &Retention { max_age_days: 7, ..ret0() }, "x", now);
         assert_eq!(v, vec!["opendirectory-x-20261101-000000.odbackup"]);
     }
 }
