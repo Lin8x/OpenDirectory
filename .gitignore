@@ -10,3 +10,4 @@
 /apps/admin-center/src-tauri/gen
 /apps/admin-center/src-tauri/target
 *.tsbuildinfo
+/dist/

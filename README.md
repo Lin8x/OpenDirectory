@@ -1,31 +1,36 @@
 <div align="center">
 
-<img src="apps/admin-center/public/logo.svg" width="96" height="96" alt="OpenDirectory logo">
+<img src="apps/admin-center/public/logo.svg" width="112" height="112" alt="OpenDirectory logo">
 
 # OpenDirectory
 
-**Directory services, Group Policy and endpoint management for Windows, macOS, Linux and Android.**<br>
-The parts of Windows Server and Active Directory you use every day, in one app that runs anywhere.
+**The directory for every computer you manage.**
 
-[![Latest release](https://img.shields.io/github/v/release/Lin8x/OpenDirectory?style=flat-square&label=release&color=3a63f3)](https://github.com/Lin8x/OpenDirectory/releases/latest) [![Downloads](https://img.shields.io/github/downloads/Lin8x/OpenDirectory/total?style=flat-square&color=2ea44f)](https://github.com/Lin8x/OpenDirectory/releases) ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-555?style=flat-square) ![Built with Rust and Tauri](https://img.shields.io/badge/built%20with-Rust%20%2B%20Tauri-dea584?style=flat-square)
+Users, security groups, Group Policy and endpoint management for Windows, macOS, Linux and Android.<br>The parts of Windows Server and Active Directory you use every day, in one app that runs anywhere.
 
-[**Download**](#download) · [Features](#features) · [Quick start](#quick-start) · [How it works](#how-it-works) · [**Beginner's guide**](apps/admin-center/guide/README.md) · [Roadmap](docs/ROADMAP.md)
+<a href="https://github.com/Lin8x/OpenDirectory/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Lin8x/OpenDirectory?label=release&color=3a63f3&style=for-the-badge"></a> <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/github/license/Lin8x/OpenDirectory?color=7b4fe0&style=for-the-badge"></a> <a href="https://github.com/Lin8x/OpenDirectory/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/Lin8x/OpenDirectory/total?color=2ea44f&style=for-the-badge"></a> <a href="https://github.com/Lin8x/OpenDirectory/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Lin8x/OpenDirectory/ci.yml?branch=main&label=CI&style=for-the-badge"></a>
+
+<br>
+
+<a href="#windows"><img src="docs/buttons/light/exe.svg" height="56" alt="Get it for Windows"></a> <a href="#macos"><img src="docs/buttons/light/dmg.svg" height="56" alt="Get it for macOS"></a> <a href="#linux"><img src="docs/buttons/light/deb.svg" height="56" alt="Get it for Linux"></a> <a href="#docker"><img src="docs/buttons/light/docker.svg" height="56" alt="Run it in Docker"></a>
 
 <br>
 
 <img src="docs/screenshots/overview.png" alt="The Admin Center overview: users, security groups, endpoints, compliance and recent activity" width="900">
 
+**Jump to:** [Overview](#overview) · [Installation](#installation) · [Quick start](#quick-start) · [Building from source](#building-from-source) · [Verifying downloads](#verifying-downloads) · [Self-hosting](#self-hosting) · [Documentation](#documentation) · [Contributing](#contributing) · [Security](#security) · [License](#license)
+
 </div>
 
 <br>
 
-OpenDirectory manages users, security groups, organizational units, Group Policy, scripts, patches and device inventory for a whole fleet from one console. It works on the editions Active Directory can't reach, including **Windows Home** and unactivated Windows, and on **macOS, Linux and Android** too. Run the directory inside the desktop app for a small office or homelab, or on a dedicated Management Server, in Docker, or with replicas for failover.
+# Overview
+
+OpenDirectory manages users, security groups, organizational units, Group Policy, scripts, patches and device inventory for a whole fleet from one console. It works on the editions Active Directory can't reach, including **Windows Home** and unactivated Windows, and on **macOS, Linux and Android** too. Run the directory inside the desktop app for a small office or homelab, or on a dedicated Management Server, in Docker, or with replicas for failover. Check on it from your phone with the read-only Android and iOS apps.
 
 > **Status:** early but working. Linux is verified end to end. Windows and macOS build in CI on every change and still need more real-hardware testing. See the [roadmap](docs/ROADMAP.md).
 
-<br>
-
-## Highlights
+## Features
 
 <table>
 <tr>
@@ -74,8 +79,6 @@ Learn mode explains every term next to its Active Directory equivalent, a Networ
 
 <br>
 
-## Screenshots
-
 <table>
 <tr>
 <td width="50%"><img src="docs/screenshots/endpoints.png" alt="Endpoints list with OS, serial number, IP address, OU, compliance and status"><br><sub><b>Endpoints.</b> Every managed computer with its live status and compliance.</sub></td>
@@ -93,186 +96,7 @@ Learn mode explains every term next to its Active Directory equivalent, a Networ
 
 <br>
 
-## Download
-
-<p align="center">
-Install the <b>Admin Center</b>, the desktop app you run everything from.<br>
-<sub>Every button downloads the latest release from GitHub. The app updates itself after that.</sub>
-</p>
-
-<br>
-
-### Windows
-
-<p align="center">
-<a href="https://github.com/Lin8x/OpenDirectory/releases/latest/download/OpenDirectory-AdminCenter-windows-x64-setup.exe"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/exe.svg"><img src="docs/buttons/light/exe.svg" width="248" height="64" alt="Download the Windows .exe installer"></picture></a>
-<a href="https://github.com/Lin8x/OpenDirectory/releases/latest/download/OpenDirectory-AdminCenter-windows-x64.msi"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/msi.svg"><img src="docs/buttons/light/msi.svg" width="248" height="64" alt="Download the Windows .msi package"></picture></a>
-<a href="#windows-one-command"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/terminal.svg"><img src="docs/buttons/light/terminal.svg" width="248" height="64" alt="Install on Windows with one command"></picture></a>
-</p>
-
-<a id="windows-one-command"></a>Or install with one command in PowerShell (run it as your usual user, not as admin):
-
-```powershell
-irm https://github.com/Lin8x/OpenDirectory/releases/latest/download/install.ps1 | iex
-```
-
-<sub>Windows 10 and 11, x64. Pick the <code>.msi</code> to deploy with Group Policy, Intune or ConfigMgr, and the <code>.exe</code> for a single PC.</sub>
-
-<br>
-
-### macOS
-
-<p align="center">
-<a href="https://github.com/Lin8x/OpenDirectory/releases/latest/download/OpenDirectory-AdminCenter-macos-universal.dmg"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/dmg.svg"><img src="docs/buttons/light/dmg.svg" width="248" height="64" alt="Download the macOS .dmg disk image"></picture></a>
-<a href="#macos-one-command"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/terminal.svg"><img src="docs/buttons/light/terminal.svg" width="248" height="64" alt="Install on macOS with one command"></picture></a>
-<a href="#macos-homebrew"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/homebrew.svg"><img src="docs/buttons/light/homebrew.svg" width="248" height="64" alt="Install with Homebrew"></picture></a>
-</p>
-
-<a id="macos-one-command"></a>Or install with one command in Terminal:
-
-```bash
-curl -fsSL https://github.com/Lin8x/OpenDirectory/releases/latest/download/install.sh | sh
-```
-
-<a id="macos-homebrew"></a>Or with Homebrew:
-
-```bash
-brew install --cask lin8x/tap/opendirectory
-```
-
-<sub>One universal app for Apple silicon and Intel Macs.</sub>
-
-<br>
-
-### Linux
-
-<p align="center">
-<a href="https://github.com/Lin8x/OpenDirectory/releases/latest/download/OpenDirectory-AdminCenter-linux-amd64.deb"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/deb.svg"><img src="docs/buttons/light/deb.svg" width="248" height="64" alt="Download the .deb package for Debian and Ubuntu"></picture></a>
-<a href="https://github.com/Lin8x/OpenDirectory/releases/latest/download/OpenDirectory-AdminCenter-linux-x86_64.rpm"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/rpm.svg"><img src="docs/buttons/light/rpm.svg" width="248" height="64" alt="Download the .rpm package for Fedora, RHEL and openSUSE"></picture></a>
-<a href="https://github.com/Lin8x/OpenDirectory/releases/latest/download/OpenDirectory-AdminCenter-linux-x86_64.pkg.tar.zst"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/arch.svg"><img src="docs/buttons/light/arch.svg" width="248" height="64" alt="Download the Arch Linux package"></picture></a>
-<a href="https://github.com/Lin8x/OpenDirectory/releases/latest/download/OpenDirectory-AdminCenter-linux-x86_64.AppImage"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/appimage.svg"><img src="docs/buttons/light/appimage.svg" width="248" height="64" alt="Download the AppImage"></picture></a>
-<a href="https://github.com/Lin8x/OpenDirectory/releases/latest/download/OpenDirectory-AdminCenter-linux-x86_64.flatpak"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/flatpak.svg"><img src="docs/buttons/light/flatpak.svg" width="248" height="64" alt="Download the .flatpak bundle"></picture></a>
-<a href="https://github.com/Lin8x/OpenDirectory/releases/latest/download/OpenDirectory-AdminCenter-linux-amd64.snap"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/snap.svg"><img src="docs/buttons/light/snap.svg" width="248" height="64" alt="Download the .snap package"></picture></a>
-<a href="#linux-one-command"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/terminal.svg"><img src="docs/buttons/light/terminal.svg" width="248" height="64" alt="Install on Linux with one command"></picture></a>
-</p>
-
-<p align="center">
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/flathub.svg"><img src="docs/buttons/light/flathub.svg" width="248" height="64" alt="Coming soon to Flathub"></picture>
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/snapstore.svg"><img src="docs/buttons/light/snapstore.svg" width="248" height="64" alt="Coming soon to the Snap Store"></picture>
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/aur.svg"><img src="docs/buttons/light/aur.svg" width="248" height="64" alt="Coming soon to the AUR"></picture>
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/apt.svg"><img src="docs/buttons/light/apt.svg" width="248" height="64" alt="Coming soon: APT repository"></picture>
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/dnf.svg"><img src="docs/buttons/light/dnf.svg" width="248" height="64" alt="Coming soon: DNF repository"></picture>
-</p>
-
-<a id="linux-one-command"></a>Or install with one command. It picks the right package for your distribution:
-
-```bash
-curl -fsSL https://github.com/Lin8x/OpenDirectory/releases/latest/download/install.sh | sh
-```
-
-<sub>64-bit PCs (x86_64). On Alpine, use the Flatpak (the app needs glibc).</sub>
-
-<details>
-<summary><b>Install with a package manager</b> (coming soon)</summary>
-
-<br>
-
-These go live as each repository is published.
-
-**Debian, Ubuntu, Linux Mint, Pop!_OS (APT)**
-
-```bash
-curl -fsSL https://lin8x.github.io/OpenDirectory/opendirectory.gpg | sudo tee /usr/share/keyrings/opendirectory.gpg >/dev/null
-echo "deb [signed-by=/usr/share/keyrings/opendirectory.gpg] https://lin8x.github.io/OpenDirectory/apt ./" | sudo tee /etc/apt/sources.list.d/opendirectory.list
-sudo apt update && sudo apt install open-directory-admin-center
-```
-
-**Fedora, RHEL, Rocky Linux, AlmaLinux (DNF)**
-
-```bash
-sudo curl -fsSL -o /etc/yum.repos.d/opendirectory.repo https://lin8x.github.io/OpenDirectory/opendirectory.repo
-sudo dnf install open-directory-admin-center
-```
-
-**openSUSE (Zypper)**
-
-```bash
-sudo zypper addrepo --refresh https://lin8x.github.io/OpenDirectory/opendirectory.repo
-sudo zypper install open-directory-admin-center
-```
-
-**Arch, Manjaro, EndeavourOS (AUR)**
-
-```bash
-yay -S opendirectory-admin-center-bin
-```
-
-**Flathub, Snap Store and Nix**
-
-```bash
-flatpak install flathub io.github.lin8x.OpenDirectory
-sudo snap install opendirectory-admin-center
-nix profile install 'github:Lin8x/OpenDirectory?dir=packaging/nix'
-```
-
-</details>
-
-<details>
-<summary><b>Verify your download</b></summary>
-
-<br>
-
-Every release lists a SHA-256 checksum for each file in [`SHA256SUMS`](https://github.com/Lin8x/OpenDirectory/releases/latest/download/SHA256SUMS), and the one-command installers check it for you. Installers aren't code-signed yet: Windows SmartScreen asks you to confirm (**More info** > **Run anyway**), and on macOS you right-click the app and choose **Open** the first time.
-
-</details>
-
-<details>
-<summary><b>Endpoint Agent, Management Server and CLI</b></summary>
-
-<br>
-
-You don't download the Endpoint Agent by hand: **Admin Center > Enrollment** shows one command that downloads it from your Management Server and enrolls the computer. To roll it out to a whole fleet, every release also has agent packages for your deployment tool:
-
-| OS | Package | Unattended install |
-| --- | --- | --- |
-| Windows | `OpenDirectory-Agent-windows-x64.msi` | `msiexec /i OpenDirectory-Agent-windows-x64.msi /qn SERVER=https://dc01.example.com:8443 TOKEN=<token> FINGERPRINT=<sha256>` (Group Policy, Intune, ConfigMgr, RMM) |
-| macOS | `OpenDirectory-Agent-macos-universal.pkg` | Stage `/Library/Application Support/OpenDirectory/enroll.conf` with `SERVER=`, `TOKEN=` and `FINGERPRINT=` lines, then install the package with your MDM |
-| Linux | `opendirectory-agent-linux-amd64.deb`, `-x86_64.rpm`, `-x86_64.pkg.tar.zst` | Stage `/etc/opendirectory/enroll.conf` the same way, then install the package (Ansible, Puppet, Salt, kickstart) |
-
-The **Management Server** and the **od CLI** are built into the Admin Center. For a dedicated server, use the [Docker image](docs/DOCKER.md), the `opendirectory-server` and `opendirectory-cli` Linux packages, or the raw binaries on the [Releases page](https://github.com/Lin8x/OpenDirectory/releases/latest). Packaging details are in [packaging/README.md](packaging/README.md).
-
-</details>
-
-<br>
-
-## Quick start
-
-> **New to directory services?** Open **Guide** in the Admin Center's sidebar. The [Beginner's guide](apps/admin-center/guide/README.md) explains domains, OUs, users, groups, Group Policy, agents and enrollment in plain language, then walks you from installing to managing your first computer, with screenshots and a glossary of Active Directory equivalents.
-
-**1. Install the Admin Center** from [Download](#download) and open it.
-
-**2. Create your domain.** Choose **Create a new directory**. The setup wizard creates the domain and the first Domain Admin, then applies a **security baseline**: Custom, Minimal, Home/Homelab, Small Business, Enterprise, Education or High Security. You can layer modifiers on top: security level, patch rings, device ownership, admin model, USB policy, remote access, compliance packs (HIPAA, PCI DSS, SOC 2, CMMC, GDPR, FERPA, CIPA) and rollout. A review screen shows every OU, group and GPO before anything is created. Turn on **Launch at startup** so the directory comes back after a reboot.
-
-**3. Enroll computers.** Open **Enrollment**, create a token, and run the command it shows on each computer as Administrator or root. The command downloads the Endpoint Agent from your Management Server, checks its SHA-256 and installs the background service. Prefer a file? The same page builds a ready-to-run installer (Windows .zip, macOS .command, Linux .sh) with the server and token built in. Use the fleet packages (see [Download](#download)) to roll it out through Group Policy, Intune or an MDM.
-
-**4. Let people sign in.** Create users, add them to a security group, then add a **Sign-in accounts** setting to a GPO. The agent creates matching local accounts on each endpoint.
-
-<details>
-<summary><b>Headless server (no GUI)</b></summary>
-
-```bash
-sudo opendirectory-server install-service     # systemd, launchd or a Windows Service; starts at boot
-od init --server https://<host>:8443 --fingerprint <sha256>   # interactive wizard, or pass --baseline, --organization, ... flags
-od status
-```
-
-`od init --help` lists every flag, so setup can be fully scripted (`OD_PASSWORD` supplies the password). `od init --dry-run` prints the plan without creating anything. For Docker, see [Docker and web mode](#docker-and-web-mode).
-
-</details>
-
-<br>
-
-## Features
+<sub>Click a section to expand it.</sub>
 
 <sub>Click a section to expand it.</sub>
 
@@ -326,7 +150,7 @@ The Management Server can host the roles a Windows Server usually provides, each
 <br>
 
 - **Replication and failover:** add read-only **replica servers** under **Replication & Failover**. Each copies the whole directory every minute and serves agents, sign-in, DNS, RADIUS and LDAP. Agents learn every server and fail over automatically. If the primary is lost, **promote** a replica.
-- **Backup & Restore:** one `.odbackup` file holds the whole configuration, encrypted with a passphrase (Argon2id + XChaCha20-Poly1305). Plans run hourly, daily or weekly with retention, to a local folder or SMB/NFS share, SFTP, FTPS/FTP, WebDAV, S3-compatible storage, any HTTPS endpoint, Google Drive, OneDrive or Dropbox. Restores are verified first and keep the old data in a `pre-restore` folder.
+- **Backup & Restore:** one `.odbackup` file holds the whole configuration, encrypted with a passphrase (Argon2id + XChaCha20-Poly1305). Plans run on any schedule (every N minutes to months, monthly, or a cron expression) with keep-last, daily/weekly/monthly and age-based retention, retries and failure alerts, to a local folder or SMB/NFS share, SFTP, FTPS/FTP, WebDAV, S3-compatible storage, any HTTPS endpoint, Google Drive, OneDrive or Dropbox. Restores are verified first and keep the old data in a `pre-restore` folder.
 
 <details>
 <summary><b>Sign-in and break-glass recovery</b></summary>
@@ -360,64 +184,256 @@ The reset follows the password policy, signs out the account's existing sessions
 </details>
 
 <details>
-<summary><b>🐳 Docker and web mode</b></summary>
+<summary><b>⬆️ Updates and verification</b></summary>
 
 <br>
 
-The Management Server serves the Admin Center to any browser: the **web console**, at the same address agents use (for example `https://192.168.1.10:8443/`). A directory hosted in the desktop Admin Center serves it too, so other computers can sign in with just a browser. Standalone servers use `--web-ui <folder>` or a `web` folder next to the binary. The Docker image does this out of the box, and its Compose file adds guacd for Remote Desktop in the browser:
+- **Everything updates from inside the app.** The Admin Center works out how it was installed and updates the right way: its signed updater for installers, AppImage, .deb and .rpm; the package manager for Flatpak, Snap, Scoop, Chocolatey, the AUR, pacman and Nix. Choose daily, weekly or manual checks, notify or download-then-ask, and the stable or beta channel in **Settings → About and updates**.
+- **The Management Server** checks daily and updates itself from **Settings** (packages, services and binaries; in Docker, optionally through the Docker socket). It saves the database before migrating and puts it back if the new version can't upgrade it.
+- **Endpoint Agents** update from the Management Server in rollout rings. The web console shows **Update ready, reload** when the server is upgraded, and the mobile apps check daily.
+- **Every download is verified** against the official keys before anything is installed. See [Verifying downloads](#verifying-downloads).
+
+</details>
+
+<br>
+
+# Installation
+
+<p align="center">
+Install the <b>Admin Center</b>, the app you run everything from, on your computer.<br>
+<sub>Every button downloads the latest release from GitHub. After that, the app updates itself.</sub>
+</p>
+
+## Windows
+
+<p align="center">
+<a href="https://github.com/Lin8x/OpenDirectory/releases/latest/download/OpenDirectory-AdminCenter-windows-x64-setup.exe"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/exe.svg"><img src="docs/buttons/light/exe.svg" width="248" height="64" alt="Download the Windows .exe installer"></picture></a>
+<a href="https://github.com/Lin8x/OpenDirectory/releases/latest/download/OpenDirectory-AdminCenter-windows-x64.msi"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/msi.svg"><img src="docs/buttons/light/msi.svg" width="248" height="64" alt="Download the Windows .msi package"></picture></a>
+<a href="#windows-one-command"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/terminal.svg"><img src="docs/buttons/light/terminal.svg" width="248" height="64" alt="Install on Windows with one command"></picture></a>
+</p>
+
+<a id="windows-one-command"></a>Or install with one command in PowerShell (run it as your usual user, not as admin):
+
+```powershell
+irm https://github.com/Lin8x/OpenDirectory/releases/latest/download/install.ps1 | iex
+```
+
+Or use a package manager:
+
+```powershell
+scoop install https://github.com/Lin8x/OpenDirectory/releases/latest/download/OpenDirectory-scoop.json
+winget install Lin8x.OpenDirectory          # once the winget-pkgs listing is approved
+choco install opendirectory                 # once the Chocolatey listing is approved
+```
+
+<sub>Windows 10 and 11, x64. Pick the <code>.msi</code> to deploy with Group Policy, Intune or ConfigMgr, the <code>.exe</code> for a single PC, or the <a href="https://github.com/Lin8x/OpenDirectory/releases/latest/download/OpenDirectory-AdminCenter-windows-x64-portable.zip">portable .zip</a> to run it without installing.</sub>
+
+**Update:** Settings → About and updates → **Update now** (or run the one-line install again). **Uninstall:** Settings → Apps, or `& ([scriptblock]::Create((irm https://github.com/Lin8x/OpenDirectory/releases/latest/download/install.ps1))) -Uninstall`.
+
+## macOS
+
+<p align="center">
+<a href="https://github.com/Lin8x/OpenDirectory/releases/latest/download/OpenDirectory-AdminCenter-macos-universal.dmg"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/dmg.svg"><img src="docs/buttons/light/dmg.svg" width="248" height="64" alt="Download the macOS .dmg disk image"></picture></a>
+<a href="#macos-one-command"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/terminal.svg"><img src="docs/buttons/light/terminal.svg" width="248" height="64" alt="Install on macOS with one command"></picture></a>
+<a href="#macos-homebrew"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/homebrew.svg"><img src="docs/buttons/light/homebrew.svg" width="248" height="64" alt="Install with Homebrew"></picture></a>
+</p>
+
+<a id="macos-one-command"></a>Or install with one command in Terminal:
 
 ```bash
-docker compose up -d     # builds the image from this repository and starts it on port 8443
+curl -fsSL https://github.com/Lin8x/OpenDirectory/releases/latest/download/install.sh | sh
 ```
 
-The included [`compose.yaml`](compose.yaml) also works as a Portainer stack. See [docs/DOCKER.md](docs/DOCKER.md).
+<a id="macos-homebrew"></a>Or with Homebrew:
 
-</details>
-
-<br>
-
-## How it works
-
-```mermaid
-flowchart LR
-    AC["Admin Center<br/>(desktop or browser)"] -- HTTPS --> MS
-    CLI["od CLI"] -- HTTPS --> MS
-    MS["Management Server<br/>directory · GPO engine · API"]
-    MS -- "replicates" --> R["Replica servers"]
-    EA["Endpoint Agents<br/>Windows · macOS · Linux"] -- "check in over pinned TLS<br/>(LAN or Internet Gateway)" --> MS
-    AA["Android agent"] -- "check in" --> MS
+```bash
+brew install --cask lin8x/tap/opendirectory
 ```
 
-| Component | Binary | What it is |
-| --- | --- | --- |
-| Admin Center | `opendirectory-admin-center` | Native desktop app (Tauri). Hosts the Management Server in-process, or connects to a remote one. A tray icon keeps it running. |
-| Management Server | `opendirectory-server` | Directory database (SQLite), Group Policy engine and REST API over TLS. Same code as the embedded server. |
-| Endpoint Agent | `opendirectory-agent` | Low-priority background service that applies GPOs, runs jobs and reports inventory and compliance. |
-| Android agent | `apps/android-agent` | 48 KB Android app with inventory, security status, the managed-device notice and help desk chat. |
-| CLI | `od` | Everything the Admin Center does, scriptable, with `od explain <term>` for newcomers. |
+<sub>One universal app for Apple silicon and Intel Macs. It isn't notarized yet: the first time, right-click it in Applications and choose <b>Open</b>.</sub>
 
-Agents always connect out to the Management Server and pin its certificate fingerprint, so endpoints never need inbound ports. Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the details.
+**Update:** Settings → About and updates → **Update now**. **Uninstall:** drag it to the Trash, `brew uninstall --cask opendirectory`, or `curl -fsSL https://github.com/Lin8x/OpenDirectory/releases/latest/download/install.sh | sh -s -- --uninstall`.
+
+## Linux
+
+<p align="center">
+<a href="https://github.com/Lin8x/OpenDirectory/releases/latest/download/OpenDirectory-AdminCenter-linux-amd64.deb"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/deb.svg"><img src="docs/buttons/light/deb.svg" width="248" height="64" alt="Download the .deb package for Debian and Ubuntu"></picture></a>
+<a href="https://github.com/Lin8x/OpenDirectory/releases/latest/download/OpenDirectory-AdminCenter-linux-x86_64.rpm"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/rpm.svg"><img src="docs/buttons/light/rpm.svg" width="248" height="64" alt="Download the .rpm package for Fedora, RHEL and openSUSE"></picture></a>
+<a href="https://github.com/Lin8x/OpenDirectory/releases/latest/download/OpenDirectory-AdminCenter-linux-x86_64.pkg.tar.zst"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/arch.svg"><img src="docs/buttons/light/arch.svg" width="248" height="64" alt="Download the Arch Linux package"></picture></a>
+<a href="https://github.com/Lin8x/OpenDirectory/releases/latest/download/OpenDirectory-AdminCenter-linux-x86_64.AppImage"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/appimage.svg"><img src="docs/buttons/light/appimage.svg" width="248" height="64" alt="Download the AppImage"></picture></a>
+<a href="https://github.com/Lin8x/OpenDirectory/releases/latest/download/OpenDirectory-AdminCenter-linux-x86_64.flatpak"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/flatpak.svg"><img src="docs/buttons/light/flatpak.svg" width="248" height="64" alt="Download the .flatpak bundle"></picture></a>
+<a href="https://github.com/Lin8x/OpenDirectory/releases/latest/download/OpenDirectory-AdminCenter-linux-amd64.snap"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/snap.svg"><img src="docs/buttons/light/snap.svg" width="248" height="64" alt="Download the .snap package"></picture></a>
+<a href="#linux-one-command"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/terminal.svg"><img src="docs/buttons/light/terminal.svg" width="248" height="64" alt="Install on Linux with one command"></picture></a>
+</p>
+
+<p align="center">
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/flathub.svg"><img src="docs/buttons/light/flathub.svg" width="248" height="64" alt="Coming soon to Flathub"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/snapstore.svg"><img src="docs/buttons/light/snapstore.svg" width="248" height="64" alt="Coming soon to the Snap Store"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/aur.svg"><img src="docs/buttons/light/aur.svg" width="248" height="64" alt="Coming soon to the AUR"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/apt.svg"><img src="docs/buttons/light/apt.svg" width="248" height="64" alt="Coming soon: APT repository"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/dnf.svg"><img src="docs/buttons/light/dnf.svg" width="248" height="64" alt="Coming soon: DNF repository"></picture>
+</p>
+
+<p align="center">
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/flathub.svg"><img src="docs/buttons/light/flathub.svg" width="248" height="64" alt="Coming soon to Flathub"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/snapstore.svg"><img src="docs/buttons/light/snapstore.svg" width="248" height="64" alt="Coming soon to the Snap Store"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/aur.svg"><img src="docs/buttons/light/aur.svg" width="248" height="64" alt="Coming soon to the AUR"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/apt.svg"><img src="docs/buttons/light/apt.svg" width="248" height="64" alt="Coming soon: APT repository"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/dnf.svg"><img src="docs/buttons/light/dnf.svg" width="248" height="64" alt="Coming soon: DNF repository"></picture>
+</p>
+
+<a id="linux-one-command"></a>Or install with one command. It picks the right package for your distribution:
+
+```bash
+curl -fsSL https://github.com/Lin8x/OpenDirectory/releases/latest/download/install.sh | sh
+```
+
+<sub>64-bit PCs (x86_64). A <a href="https://github.com/Lin8x/OpenDirectory/releases/latest/download/OpenDirectory-AdminCenter-linux-x86_64.tar.gz">tarball</a> runs from any folder. On Alpine, use the Flatpak (the app needs glibc).</sub>
+
+**Update:** Settings → About and updates → **Update now** (it asks for your password for .deb and .rpm, and runs `flatpak update` or your AUR helper when those installed it). **Uninstall:** your package manager, or `curl -fsSL https://github.com/Lin8x/OpenDirectory/releases/latest/download/install.sh | sh -s -- --uninstall`.
 
 <details>
-<summary><b>Repository layout</b></summary>
+<summary><b>Install with a package manager</b> (coming soon)</summary>
 
+<br>
+
+These go live as each repository is published.
+
+**Debian, Ubuntu, Linux Mint, Pop!_OS (APT)**
+
+```bash
+curl -fsSL https://lin8x.github.io/OpenDirectory/opendirectory.gpg | sudo tee /usr/share/keyrings/opendirectory.gpg >/dev/null
+echo "deb [signed-by=/usr/share/keyrings/opendirectory.gpg] https://lin8x.github.io/OpenDirectory/apt ./" | sudo tee /etc/apt/sources.list.d/opendirectory.list
+sudo apt update && sudo apt install open-directory-admin-center
 ```
-crates/od-core     shared model, Group Policy engine (RSoP), agent protocol
-crates/od-client   HTTPS client with certificate pinning
-crates/od-server   Management Server (axum + SQLite)
-crates/od-agent    Endpoint Agent
-crates/od-cli      `od`
-apps/admin-center  Admin Center (React + Tauri)
-apps/android-agent Android Endpoint Agent (Kotlin, no AndroidX)
-packaging/         installers, store manifests and install scripts
-docs/              guide, architecture, roadmap and screenshots
+
+**Fedora, RHEL, Rocky Linux, AlmaLinux (DNF)**
+
+```bash
+sudo curl -fsSL -o /etc/yum.repos.d/opendirectory.repo https://lin8x.github.io/OpenDirectory/opendirectory.repo
+sudo dnf install open-directory-admin-center
 ```
+
+**openSUSE (Zypper)**
+
+```bash
+sudo zypper addrepo --refresh https://lin8x.github.io/OpenDirectory/opendirectory.repo
+sudo zypper install open-directory-admin-center
+```
+
+**Arch, Manjaro, EndeavourOS (AUR)**
+
+```bash
+yay -S opendirectory-admin-center-bin
+```
+
+**Flathub, Snap Store and Nix**
+
+```bash
+flatpak install flathub io.github.lin8x.OpenDirectory
+sudo snap install opendirectory-admin-center
+nix profile install 'github:Lin8x/OpenDirectory?dir=packaging/nix'
+```
+
+</details>
+
+## Docker
+
+```bash
+docker run -d --name opendirectory --restart unless-stopped -p 8443:8443 \
+  -e OD_PUBLIC_HOST=<this host's name or IP> -v opendirectory-data:/var/lib/opendirectory \
+  ghcr.io/lin8x/opendirectory:latest
+```
+
+Then open `https://<host>:8443` in any browser. A small multi-arch image (amd64, arm64) with a health check, signed with cosign. [`compose.yaml`](compose.yaml), a [Portainer stack](packaging/docker/portainer-stack.yml) and templates for [Unraid](packaging/docker/unraid-opendirectory.xml), [TrueNAS](packaging/docker/truenas-compose.yaml) and [CasaOS](packaging/docker/casaos-compose.yaml) are included. See [Self-hosting](#self-hosting).
+
+**Update:** `docker compose pull && docker compose up -d`, or **Update now** in Settings when self-update is turned on. **Uninstall:** `docker compose down` (add `-v` to delete the data volume).
+
+## Android
+
+<p align="center">
+<a href="https://github.com/Lin8x/OpenDirectory/releases/latest/download/OpenDirectory.apk"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/apk.svg"><img src="docs/buttons/light/apk.svg" width="248" height="64" alt="Download the Android app"></picture></a>
+<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/Lin8x/OpenDirectory"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/obtainium.svg"><img src="docs/buttons/light/obtainium.svg" width="248" height="64" alt="Add to Obtainium"></picture></a>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/fdroid.svg"><img src="docs/buttons/light/fdroid.svg" width="248" height="64" alt="Coming soon to F-Droid"></picture>
+</p>
+
+**OpenDirectory for Android** is a read-only Admin Center: the overview, users, devices and the audit log of your Management Server, in a 50 KB app with no trackers. Make changes in the desktop Admin Center or the web console. To manage the phone itself, install the **Endpoint Agent** from **Admin Center → Enrollment → Android** ([`OpenDirectory-Agent-android.apk`](https://github.com/Lin8x/OpenDirectory/releases/latest/download/OpenDirectory-Agent-android.apk)).
+
+<p align="center"><img src="docs/screenshots/android-overview.png" width="260" alt="The Android app's overview (demo data)"> <img src="docs/screenshots/android-devices.png" width="260" alt="The Android app's device list (demo data)"></p>
+
+**Update:** About → **Update now** downloads the new APK, checks it and asks Android to install it (or opens Obtainium or F-Droid if they installed it). **Uninstall:** long-press the icon → Uninstall.
+
+## iPhone and iPad
+
+<p align="center">
+<a href="https://github.com/Lin8x/OpenDirectory/releases/latest/download/OpenDirectory-iOS.ipa"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/ipa.svg"><img src="docs/buttons/light/ipa.svg" width="248" height="64" alt="Download the .ipa"></picture></a>
+<a href="https://github.com/Lin8x/OpenDirectory/releases/latest/download/altstore-source.json"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/altstore.svg"><img src="docs/buttons/light/altstore.svg" width="248" height="64" alt="Add the source to AltStore or SideStore"></picture></a>
+<a href="https://github.com/Lin8x/OpenDirectory/releases/latest/download/OpenDirectory-iOS-Xcode.zip"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/xcode.svg"><img src="docs/buttons/light/xcode.svg" width="248" height="64" alt="Build it yourself with Xcode"></picture></a>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/testflight.svg"><img src="docs/buttons/light/testflight.svg" width="248" height="64" alt="Coming soon to TestFlight"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/appstore.svg"><img src="docs/buttons/light/appstore.svg" width="248" height="64" alt="Coming soon to the App Store"></picture>
+</p>
+
+The same read-only app for iOS and iPadOS 16+, in SwiftUI. Until it's on TestFlight and the App Store:
+
+- **AltStore or SideStore:** add the source `https://github.com/Lin8x/OpenDirectory/releases/latest/download/altstore-source.json` (in the EU, AltStore PAL works too), then install OpenDirectory. With a free Apple ID, sideloaded apps must be refreshed every 7 days, which AltStore and SideStore do for you.
+- **Xcode:** download `OpenDirectory-iOS-Xcode.zip`, open the project, pick your Team and press Run. Steps are in [BUILD-iOS.md](apps/ios/BUILD-iOS.md).
+- **No install:** open your server's web console in Safari and choose **Share → Add to Home Screen** (see [Web](#web-app)).
+
+**Update:** About → **Update** opens AltStore or SideStore on the new version (iOS doesn't let apps update themselves). **Uninstall:** long-press the icon → Remove App.
+
+## Web app
+
+<a href="#self-hosting"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/web.svg"><img src="docs/buttons/light/web.svg" width="248" height="64" alt="Use the web app"></picture></a>
+
+Every Management Server serves the Admin Center to browsers at its own address, for example `https://192.168.1.10:8443/`. Install it as an app from Chrome, Edge or Safari (**Install** / **Add to Home Screen**). It updates when the server does, and shows **Update ready, reload**.
+
+<details>
+<summary><b>Endpoint Agent, Management Server and CLI</b></summary>
+
+<br>
+
+You don't download the Endpoint Agent by hand: **Admin Center > Enrollment** shows one command that downloads it from your Management Server and enrolls the computer. To roll it out to a whole fleet, every release also has agent packages for your deployment tool:
+
+| OS | Package | Unattended install |
+| --- | --- | --- |
+| Windows | `OpenDirectory-Agent-windows-x64.msi` | `msiexec /i OpenDirectory-Agent-windows-x64.msi /qn SERVER=https://dc01.example.com:8443 TOKEN=<token> FINGERPRINT=<sha256>` (Group Policy, Intune, ConfigMgr, RMM) |
+| macOS | `OpenDirectory-Agent-macos-universal.pkg` | Stage `/Library/Application Support/OpenDirectory/enroll.conf` with `SERVER=`, `TOKEN=` and `FINGERPRINT=` lines, then install the package with your MDM |
+| Linux | `opendirectory-agent-linux-amd64.deb`, `-x86_64.rpm`, `-x86_64.pkg.tar.zst` | Stage `/etc/opendirectory/enroll.conf` the same way, then install the package (Ansible, Puppet, Salt, kickstart) |
+
+The **Management Server** and the **od CLI** are built into the Admin Center. For a dedicated server, use the [Docker image](docs/DOCKER.md), the `opendirectory-server` and `opendirectory-cli` Linux packages, or the raw binaries on the [Releases page](https://github.com/Lin8x/OpenDirectory/releases/latest). Packaging details are in [packaging/README.md](packaging/README.md).
 
 </details>
 
 <br>
 
-## Development
+# Quick start
+
+> **New to directory services?** Open **Guide** in the Admin Center's sidebar. The [Beginner's guide](apps/admin-center/guide/README.md) explains domains, OUs, users, groups, Group Policy, agents and enrollment in plain language, then walks you from installing to managing your first computer, with screenshots and a glossary of Active Directory equivalents.
+
+**1. Install the Admin Center** from [Download](#installation) and open it.
+
+**2. Create your domain.** Choose **Create a new directory**. The setup wizard creates the domain and the first Domain Admin, then applies a **security baseline**: Custom, Minimal, Home/Homelab, Small Business, Enterprise, Education or High Security. You can layer modifiers on top: security level, patch rings, device ownership, admin model, USB policy, remote access, compliance packs (HIPAA, PCI DSS, SOC 2, CMMC, GDPR, FERPA, CIPA) and rollout. A review screen shows every OU, group and GPO before anything is created. Turn on **Launch at startup** so the directory comes back after a reboot.
+
+**3. Enroll computers.** Open **Enrollment**, create a token, and run the command it shows on each computer as Administrator or root. The command downloads the Endpoint Agent from your Management Server, checks its SHA-256 and installs the background service. Prefer a file? The same page builds a ready-to-run installer (Windows .zip, macOS .command, Linux .sh) with the server and token built in. Use the fleet packages (see [Download](#installation)) to roll it out through Group Policy, Intune or an MDM.
+
+**4. Let people sign in.** Create users, add them to a security group, then add a **Sign-in accounts** setting to a GPO. The agent creates matching local accounts on each endpoint.
+
+<details>
+<summary><b>Headless server (no GUI)</b></summary>
+
+```bash
+sudo opendirectory-server install-service     # systemd, launchd or a Windows Service; starts at boot
+od init --server https://<host>:8443 --fingerprint <sha256>   # interactive wizard, or pass --baseline, --organization, ... flags
+od status
+```
+
+`od init --help` lists every flag, so setup can be fully scripted (`OD_PASSWORD` supplies the password). `od init --dry-run` prints the plan without creating anything. For Docker, see [Docker and web mode](#docker).
+
+</details>
+
+<br>
+
+# Building from source
 
 New to Rust, Cargo or Tauri? Start with [docs/GUIDE.md](docs/GUIDE.md), a plain-language tour of the whole project.
 
@@ -477,10 +493,124 @@ Prefer typing Cargo? `cargo x <task>` does the same thing as `./scripts/<task>.s
 
 `release` checks you're on an up-to-date `main` with a clean tree, runs lint and tests, bumps the version everywhere, prepends the changelog from Conventional Commits, commits `chore(release): vX.Y.Z`, tags it and pushes. Whenever `main` carries a version that has no GitHub Release yet, `.github/workflows/release.yml` builds installers for every OS and publishes the release. If `main` is protected, use `--no-push`, push the commit to a branch and merge it as a PR: the release is published when it lands.
 
-**In-app updates.** The Admin Center checks the latest GitHub Release when it opens and offers *Update now* or *Remind me later*; admins can turn checks off in Settings. Updates are signed: run `./scripts/updater-secrets.sh` once, with your signing key, to give GitHub Actions the key it signs with.
+Releases are signed in CI with keys kept only in GitHub secrets: the OpenPGP release key (`SHA256SUMS.asc`), the update key (`SHA256SUMS.sig` and the Admin Center's update bundles), the Android certificate and keyless cosign for the image.
 
 </details>
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for commit conventions and the git hooks.
+<details>
+<summary><b>Releasing</b></summary>
 
-Read the [Beginner's guide](apps/admin-center/guide/README.md) to learn how to use OpenDirectory, [docs/GUIDE.md](docs/GUIDE.md) for a tour of the code, and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the technical detail.
+<br>
+
+```bash
+./scripts/release.sh patch --dry-run   # preview the version bump and changelog
+./scripts/release.sh patch             # or minor / major / 1.4.0
+```
+
+`release` checks you're on an up-to-date `main` with a clean tree, runs lint and tests, bumps the version everywhere, prepends the changelog from Conventional Commits, commits `chore(release): vX.Y.Z`, tags it and pushes. Whenever `main` carries a version without a GitHub Release, `.github/workflows/release.yml` builds every platform (including the Android apps and, on a macOS runner, the iOS app), signs everything, writes `SHA256SUMS`, `SHA256SUMS.asc`, the update manifests and the SBOM, pushes the signed container image and updates the Homebrew tap, the AltStore source and the package manifests. A version like `0.15.0-beta.1` goes out as a pre-release on the beta channel.
+
+</details>
+
+<br>
+
+# Verifying downloads
+
+Every release is signed, so you can prove a download is the official one.
+
+| | Fingerprint |
+| --- | --- |
+| **Release key** (OpenPGP), signs `SHA256SUMS` | `4B51 2DE1 32A9 FA7A BE6B CD91 43CC 60D1 FA77 EB79` |
+| **Android certificate** (SHA-256) | `CD:18:A1:4A:11:46:0E:E6:91:A3:05:C5:42:42:BB:7C:5C:DB:B3:DE:FB:DA:DF:F3:09:CD:E9:E3:D1:58:70:5B` |
+| **Container image** | cosign, keyless, from this repository's release workflow |
+
+```bash
+./scripts/verify.sh ~/Downloads/OpenDirectory-AdminCenter-linux-amd64.deb
+```
+
+Or by hand: `gpg --verify SHA256SUMS.asc SHA256SUMS`, then `sha256sum --ignore-missing -c SHA256SUMS`. The one-line installers do both before installing anything, and the apps check every update against the official keys. Step-by-step instructions for each platform, and the key rotation policy, are in [docs/verify.md](docs/verify.md). The public key is in [`docs/release-key.asc`](docs/release-key.asc).
+
+Installers aren't code-signed by Apple or Microsoft yet: Windows SmartScreen asks you to confirm (**More info** → **Run anyway**), and on macOS you right-click the app and choose **Open** the first time.
+
+<br>
+
+# Self-hosting
+
+The Management Server runs anywhere: inside the desktop Admin Center, as a system service (`sudo opendirectory-server install-service`), or in [Docker](#docker). It serves the web console, the API, the `od` CLI and the Endpoint Agents on one HTTPS port.
+
+- **Docker, Compose, Portainer, Unraid, TrueNAS, CasaOS:** [docs/DOCKER.md](docs/DOCKER.md).
+- **Reverse proxy:** ready-made [Caddy](packaging/reverse-proxy/Caddyfile), [nginx](packaging/reverse-proxy/nginx.conf) and [Traefik](packaging/reverse-proxy/traefik-compose.yaml) configurations. Set `OD_TRUST_PROXY=1` behind one.
+- **Health and monitoring:** `/healthz`, `/readyz`, and Prometheus metrics at `/metrics` with `OD_METRICS=1`.
+- **Single sign-on:** optional OpenID Connect (Entra ID, Google, Okta, Keycloak, Authentik) under **Settings**.
+- **Settings:** command-line flags or `OD_*` environment variables (`opendirectory-server --help`); structured JSON logs with `OD_LOG_FORMAT=json`.
+- **Privacy:** no telemetry. Update checks are plain requests to GitHub with no identifiers.
+
+<br>
+
+# Documentation
+
+- [Beginner's guide](apps/admin-center/guide/README.md): domains, OUs, Group Policy and enrollment in plain language (also built into the app under **Guide**).
+- [Docker and self-hosting](docs/DOCKER.md) · [Verifying downloads](docs/verify.md) · [Packaging](packaging/README.md) · [Building for iOS](apps/ios/BUILD-iOS.md)
+- [Architecture](docs/ARCHITECTURE.md) · [Code tour](docs/GUIDE.md) · [Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md)
+
+<details>
+<summary><b>How it works</b></summary>
+
+<br>
+
+```mermaid
+flowchart LR
+    AC["Admin Center<br/>(desktop or browser)"] -- HTTPS --> MS
+    CLI["od CLI"] -- HTTPS --> MS
+    MS["Management Server<br/>directory · GPO engine · API"]
+    MS -- "replicates" --> R["Replica servers"]
+    EA["Endpoint Agents<br/>Windows · macOS · Linux"] -- "check in over pinned TLS<br/>(LAN or Internet Gateway)" --> MS
+    AA["Android agent"] -- "check in" --> MS
+```
+
+| Component | Binary | What it is |
+| --- | --- | --- |
+| Admin Center | `opendirectory-admin-center` | Native desktop app (Tauri). Hosts the Management Server in-process (a tray icon keeps it running while it does), or connects to a remote one and quits when closed. |
+| Management Server | `opendirectory-server` | Directory database (SQLite), Group Policy engine and REST API over TLS. Same code as the embedded server. |
+| Endpoint Agent | `opendirectory-agent` | Low-priority background service that applies GPOs, runs jobs and reports inventory and compliance. |
+| Android agent | `apps/android-agent` | 48 KB Android app with inventory, security status, the managed-device notice and help desk chat. |
+| Android app | `apps/android-mobile` | Read-only Admin Center for phones and tablets (about 50 KB). |
+| iOS / iPadOS app | `apps/ios` | Read-only Admin Center in SwiftUI. |
+| CLI | `od` | Everything the Admin Center does, scriptable, with `od explain <term>` for newcomers. |
+
+Agents always connect out to the Management Server and pin its certificate fingerprint, so endpoints never need inbound ports. Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the details.
+
+<details>
+<summary><b>Repository layout</b></summary>
+
+```
+crates/od-core     shared model, Group Policy engine (RSoP), agent protocol
+crates/od-client   HTTPS client with certificate pinning
+crates/od-server   Management Server (axum + SQLite)
+crates/od-agent    Endpoint Agent
+crates/od-cli      `od`
+apps/admin-center  Admin Center (React + Tauri)
+apps/android-agent Android Endpoint Agent (Kotlin, no AndroidX)
+apps/android-mobile read-only Android app
+apps/android-shared code both Android apps share (updates, About screen)
+apps/ios           read-only iOS / iPadOS app (SwiftUI)
+packaging/         installers, store manifests and install scripts
+docs/              guide, architecture, roadmap and screenshots
+```
+
+</details>
+
+</details>
+
+<br>
+
+# Contributing
+
+Bug reports, ideas and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow, commit conventions and git hooks, and the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+# Security
+
+Please report vulnerabilities privately: see [SECURITY.md](SECURITY.md).
+
+# License
+
+OpenDirectory is licensed under the [Apache License 2.0](LICENSE).

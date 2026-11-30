@@ -117,7 +117,7 @@ jobs:
           tagName: ${{ needs.plan.outputs.tag }}
           releaseName: OpenDirectory ${{ needs.plan.outputs.tag }}
           releaseBody: |
-            **Admin Center:** see [Download](https://github.com/${{ github.repository }}#download) for one-line installs, package managers and per-OS buttons. Installers below are `OpenDirectory-AdminCenter-*`: `.msi` or `-setup.exe` for Windows, `.dmg` for macOS, and `.deb`, `.rpm`, `.pkg.tar.zst` (Arch), `.AppImage`, `.snap` or `.flatpak` for Linux.
+            **Admin Center:** see [Download](https://github.com/${{ github.repository }}#installation) for one-line installs, package managers and per-OS buttons. Installers below are `OpenDirectory-AdminCenter-*`: `.msi` or `-setup.exe` for Windows, `.dmg` for macOS, and `.deb`, `.rpm`, `.pkg.tar.zst` (Arch), `.AppImage`, `.snap` or `.flatpak` for Linux.
             **Endpoint Agent** fleet packages: `OpenDirectory-Agent-windows-x64.msi` (silent install with `SERVER`, `TOKEN` and `FINGERPRINT`), `OpenDirectory-Agent-macos-universal.pkg`, and `opendirectory-agent-linux-*` `.deb`, `.rpm` and `.pkg.tar.zst`. The **Management Server** and **od CLI** come as raw binaries (`opendirectory-server-*`, `od-*`) and Linux packages (`opendirectory-server-*`, `opendirectory-cli-*`).
             Check downloads against `SHA256SUMS`, which is GPG-signed (`SHA256SUMS.asc`) by the release key `4B51 2DE1 32A9 FA7A BE6B CD91 43CC 60D1 FA77 EB79`. See [docs/verify.md](https://github.com/${{ github.repository }}/blob/main/docs/verify.md).
 
@@ -626,7 +626,7 @@ jobs:
             assets/opendirectory-*-linux-amd64.deb assets/opendirectory-*-linux-x86_64.rpm pkgs/
           packaging/repo/build-repos.sh pkgs site
           cp packaging/install/install.sh packaging/install/install.ps1 site/
-          printf '<!doctype html><meta charset="utf-8"><title>OpenDirectory packages</title><meta http-equiv="refresh" content="0; url=https://github.com/%s#download"><a href="https://github.com/%s#download">OpenDirectory downloads</a>\n' \
+          printf '<!doctype html><meta charset="utf-8"><title>OpenDirectory packages</title><meta http-equiv="refresh" content="0; url=https://github.com/%s#installation"><a href="https://github.com/%s#installation">OpenDirectory downloads</a>\n' \
             "${{ github.repository }}" "${{ github.repository }}" > site/index.html
           echo "built=true" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v3

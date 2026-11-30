@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="248" height="64" viewBox="0 0 248 64" role="img" aria-label="AltStore · SideStore Add the source">
+  <rect x="1" y="1" width="246" height="62" rx="12" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+  <g>
+    <rect x="14" y="13" width="38" height="38" rx="9" fill="#13A89E"/>
+    <g transform="translate(22 21) scale(0.9167)" fill="#ffffff"><path d="M12 1 22 6v12l-10 5-10-5V6zm0 2.2L5 6.7l7 3.5 7-3.5zM4 8.3v8.5l7 3.5v-8.5zm16 0-7 3.5v8.5l7-3.5z"/></g>
+  </g>
+  <text x="66" y="27" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" letter-spacing="0.6" fill="#57606a">ALTSTORE · SIDESTORE</text>
+  <text x="66" y="48" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="19" font-weight="700" fill="#1f2328">Add the source</text>
+</svg>
