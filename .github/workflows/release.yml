@@ -198,6 +198,29 @@ jobs:
       - name: Attach to the release
         run: gh release upload "$TAG" out/*.apk --clobber --repo "${{ github.repository }}"
 
+  ios:
+    name: iOS app (.ipa, Xcode project, AltStore source)
+    needs: [plan, admin-center]
+    runs-on: macos-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ needs.plan.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - name: Unsigned .ipa (AltStore and SideStore sign it on the device)
+        run: packaging/ios/build.sh ipa out
+      - name: Xcode project zip (built once with signing off before it's published)
+        run: packaging/ios/build.sh xcode out
+      - name: AltStore / SideStore source
+        run: python3 packaging/altstore/make-source.py "$TAG" out/OpenDirectory-iOS.ipa out/altstore-source.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: altstore-source
+          path: out/altstore-source.json
+      - name: Attach to the release
+        run: gh release upload "$TAG" out/OpenDirectory-iOS.ipa out/OpenDirectory-iOS-Xcode.zip out/altstore-source.json --clobber --repo "${{ github.repository }}"
+
   binaries:
     name: Agent, server and CLI (${{ matrix.name }})
     needs: [plan, admin-center, android]
@@ -485,7 +508,7 @@ jobs:
 
   publish:
     name: Checksums, store manifests, Homebrew and package repositories
-    needs: [plan, linux-packages, agent-msi, agent-pkg, snap, flatpak]
+    needs: [plan, linux-packages, agent-msi, agent-pkg, snap, flatpak, android, ios]
     if: ${{ always() && needs.plan.outputs.package == 'true' && needs.linux-packages.result == 'success' }}
     runs-on: ubuntu-22.04
     outputs:
@@ -556,6 +579,17 @@ jobs:
           cp store-manifests/scoop/opendirectory.json OpenDirectory-scoop.json
           gh release upload "$TAG" OpenDirectory-scoop.json --clobber --repo "${{ github.repository }}"
           gh release upload "$TAG" SHA256SUMS SHA256SUMS.asc SHA256SUMS.sig assets/OpenDirectory-sbom.spdx.json store-manifests.tar.gz docs/release-key.asc --clobber --repo "${{ github.repository }}"
+      - name: Keep the AltStore source in the repository
+        if: needs.plan.outputs.prerelease != 'true' && hashFiles('assets/altstore-source.json') != ''
+        run: |
+          cp assets/altstore-source.json packaging/altstore/source.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add packaging/altstore/source.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(altstore): source for ${TAG}"
+            git pull --rebase origin main && git push origin HEAD:main || echo "::warning::Couldn't push the AltStore source; it's still attached to the release."
+          fi
       - name: Beta channel update manifest
         # Admin Centers on the beta channel read latest.json from the rolling
         # beta-channel release, which follows both betas and stable releases.

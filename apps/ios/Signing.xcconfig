@@ -1,0 +1,9 @@
+// Your own signing settings, so a build of your own doesn't clash with the
+// official app. See BUILD-iOS.md.
+//
+// DEVELOPMENT_TEAM: your Apple Team ID (Xcode > Settings > Accounts, or
+// leave empty and pick your Team under Signing & Capabilities).
+DEVELOPMENT_TEAM =
+// BUNDLE_ID_SUFFIX: added to io.github.lin8x.OpenDirectory, for example
+// .yourname. A free Apple ID needs a bundle ID nobody else has used.
+BUNDLE_ID_SUFFIX =

@@ -1,0 +1,30 @@
+# XcodeGen spec for the OpenDirectory iOS / iPadOS app. CI runs `xcodegen`
+# to produce OpenDirectory.xcodeproj, which ships in OpenDirectory-iOS-Xcode.zip
+# so people can build the app with Xcode alone. No third-party packages.
+name: OpenDirectory
+options:
+  bundleIdPrefix: io.github.lin8x
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+configFiles:
+  Debug: Signing.xcconfig
+  Release: Signing.xcconfig
+settings:
+  base:
+    MARKETING_VERSION: "0.13.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+targets:
+  OpenDirectory:
+    type: application
+    platform: iOS
+    sources: [OpenDirectory]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "io.github.lin8x.OpenDirectory$(BUNDLE_ID_SUFFIX)"
+        INFOPLIST_FILE: OpenDirectory/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_STYLE: Automatic

@@ -122,3 +122,11 @@ jobs:
           cache: gradle
       - run: cd apps/android-mobile && ./gradlew --no-daemon -q assembleRelease
       - run: cd apps/android-agent && ./gradlew --no-daemon -q assembleRelease
+
+  ios:
+    name: iOS app (build with signing off)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: packaging/ios/build.sh xcode out
