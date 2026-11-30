@@ -35,6 +35,7 @@ import Learn from "./pages/Learn";
 import Guide from "./pages/Guide";
 import Settings from "./pages/Settings";
 import { UpdatesProvider } from "./lib/updates";
+import { WebUpdateBanner } from "./lib/pwa";
 import { BrandingProvider } from "./lib/branding";
 import { DirectoryLinksProvider } from "./lib/directory";
 
@@ -102,6 +103,7 @@ export default function App() {
           <SessionProvider>
             <BrandingProvider>
               <Gate />
+              <WebUpdateBanner />
             </BrandingProvider>
           </SessionProvider>
         </UpdatesProvider>
