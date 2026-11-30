@@ -21,7 +21,13 @@ fn state() -> AppState {
     AppState {
         db: Db::open_in_memory().unwrap(),
         sealer: Sealer::from_key([1u8; 32]),
-        info: Arc::new(ServerInfo { version: "test", endpoint_url: "http://test".into(), tls_fingerprint: None, data_dir: "mem".into() }),
+        info: Arc::new(ServerInfo {
+            version: "test",
+            endpoint_url: "http://test".into(),
+            tls_fingerprint: None,
+            data_dir: "mem".into(),
+            embedded: false,
+        }),
         login_failures: Default::default(),
         hub: Default::default(),
         services: Default::default(),
@@ -598,7 +604,13 @@ async fn webhook_integration_receives_signed_events() {
     let state = AppState {
         db: Db::open_in_memory().unwrap(),
         sealer: Sealer::from_key([1u8; 32]),
-        info: Arc::new(ServerInfo { version: "test", endpoint_url: "http://test".into(), tls_fingerprint: None, data_dir: "mem".into() }),
+        info: Arc::new(ServerInfo {
+            version: "test",
+            endpoint_url: "http://test".into(),
+            tls_fingerprint: None,
+            data_dir: "mem".into(),
+            embedded: false,
+        }),
         login_failures: Default::default(),
         hub: Default::default(),
         services: Default::default(),

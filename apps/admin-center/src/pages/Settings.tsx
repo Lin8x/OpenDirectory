@@ -57,6 +57,7 @@ export default function Settings() {
         </Card>
         <BrandingCard />
         <UpdatesCard />
+        <ServerUpdatesCard />
         <AgentUpdatesCard />
         <InternetGatewayCard />
         <StartupCard hosting={connection?.mode === "local"} />
@@ -135,6 +136,7 @@ function StartupCard({ hosting }: { hosting: boolean }) {
 
 function UpdatesCard() {
   const u = useUpdates();
+  const toast = useToast();
   if (!u.supported) return null;
   const line =
     u.status === "checking" ? "Checking…" :
@@ -142,24 +144,145 @@ function UpdatesCard() {
     u.status === "available" ? `Version ${u.available?.version} is available.` :
     u.status === "downloading" ? "Downloading the update…" :
     u.status === "error" ? friendlyUpdateError(u.error) : null;
+  const diagnostics = () => {
+    const text = [
+      `OpenDirectory Admin Center ${u.currentVersion ?? "?"}`,
+      `Installed with: ${u.install?.label ?? "?"} (${u.install?.method ?? "?"})`,
+      `Platform: ${navigator.platform}`,
+      `Update channel: ${u.channel}, checks: ${u.interval}, mode: ${u.mode}`,
+      `Last update check: ${u.lastChecked ? new Date(u.lastChecked).toISOString() : "never"}`,
+      `Update status: ${u.status}${u.error ? ` (${u.error})` : ""}`,
+      `Update key: ${u.install?.update_key_id ?? "?"}`,
+    ].join("\n");
+    void navigator.clipboard.writeText(text).then(() => toast("good", "Copied diagnostics. They leave out names, addresses and secrets."));
+  };
   return (
-    <Card title="Updates">
+    <Card title="About and updates">
       <div className="space-y-4">
         <dl className="space-y-3 text-sm">
           <Row k="Admin Center version" v={u.currentVersion} />
+          <Row k="Installed with" v={u.install?.label} />
           <Row k="Status" v={u.status === "up-to-date" ? <span className="text-good">Up to date</span> : u.status === "available" ? <span className="text-accent">Update available: {u.available?.version}</span> : u.status === "error" ? <span className="text-warn">Unknown</span> : u.status === "checking" ? "Checking…" : "Not checked yet"} />
           <Row k="Last checked" v={u.lastChecked ? ago(new Date(u.lastChecked).toISOString()) : "Never"} />
         </dl>
-        <Switch checked={u.autoCheck} onChange={u.setAutoCheck} label="Check for updates when the app opens" />
-        <div className="flex items-center gap-3">
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field label="Check for updates">
+            <Select value={u.interval} onChange={(e) => u.setInterval(e.target.value as typeof u.interval)}>
+              <option value="daily">Every day</option>
+              <option value="weekly">Every week</option>
+              <option value="manual">Only when I click Check</option>
+            </Select>
+          </Field>
+          <Field label="When an update is found">
+            <Select value={u.mode} onChange={(e) => u.setMode(e.target.value as typeof u.mode)}>
+              <option value="notify">Tell me</option>
+              <option value="download">Download it, then ask before installing</option>
+            </Select>
+          </Field>
+          <Field label="Channel">
+            <Select value={u.channel} onChange={(e) => u.setChannel(e.target.value as typeof u.channel)}>
+              <option value="stable">Stable</option>
+              <option value="beta">Beta (earlier, less tested)</option>
+            </Select>
+          </Field>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
           {u.status === "available" ? (
-            <Button variant="primary" onClick={u.openPrompt}>Install {u.available?.version}</Button>
+            <Button variant="primary" onClick={u.openPrompt}>Update now to {u.available?.version}</Button>
           ) : (
             <Button icon={<RefreshCw className="size-4" />} loading={u.status === "checking"} onClick={u.checkNow}>Check for updates</Button>
           )}
+          <Button variant="ghost" onClick={diagnostics}>Copy diagnostics</Button>
           {line && <span className="text-sm text-ink-3">{line}</span>}
         </div>
-        <p className="text-xs text-ink-3">Updates come from signed OpenDirectory releases on GitHub. The signature is verified before anything is installed.</p>
+        {u.available?.notes && (
+          <details className="text-sm"><summary className="cursor-pointer text-ink-2">Release notes for {u.available.version}</summary>
+            <div className="selectable mt-2 max-h-56 overflow-y-auto whitespace-pre-wrap rounded-lg border border-line bg-panel-2 p-3 text-xs text-ink-2">{u.available.notes}</div>
+          </details>
+        )}
+        {u.install && (
+          <div className="space-y-2 rounded-lg border border-line p-3 text-xs text-ink-3">
+            <p><b className="text-ink-2">How updates install here.</b> {u.install.how}</p>
+            {u.install.command && <CodeBlock label="Or run it yourself" code={u.install.command} />}
+          </div>
+        )}
+        <div className="space-y-1 rounded-lg border border-line p-3 text-xs">
+          <p className="font-medium text-ink-2">Verification</p>
+          <p className="text-good">Updates are installed only after their signature matches the official OpenDirectory update key ({u.install?.update_key_id}){u.lastVerified ? `; last verified ${ago(new Date(u.lastVerified).toISOString())}` : ""}.</p>
+          <p className="text-ink-3">Release key fingerprint (for checking downloads yourself): <span className="selectable font-mono">{u.install?.release_key_fingerprint}</span>. See docs/verify.md.</p>
+          {u.install && !u.install.os_code_signed && <p className="text-warn">This build isn't code-signed by Apple or Microsoft yet, so the first launch shows a security prompt. The checks above still apply.</p>}
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+interface ServerUpdates {
+  current: string;
+  latest: { version: string; notes?: string | null; date?: string | null } | null;
+  checked_at: string | null;
+  error: string | null;
+  installing: string | null;
+  deployment: { kind: string; label: string; how: string; command: string | null; can_install: boolean };
+  settings: { auto_check: boolean; channel: "stable" | "beta" };
+  update_key_id: string;
+  release_key_fingerprint: string;
+}
+
+/** Updates for the Management Server itself (Docker, package, service or binary). */
+function ServerUpdatesCard() {
+  const toast = useToast();
+  const q = useQuery<ServerUpdates>("/server/updates", { poll: 15000 });
+  const [busy, setBusy] = useState<"check" | "install" | null>(null);
+  const d = q.data;
+  if (!d || d.deployment.kind === "desktop") return null;
+  const save = async (settings: ServerUpdates["settings"]) => {
+    try { await put("/server/updates/settings", settings); q.reload(); } catch (e) { toast("bad", String(e)); }
+  };
+  const check = async () => {
+    setBusy("check");
+    try { const r = await post<ServerUpdates>("/server/updates/check", {}); q.reload(); toast("good", r.latest ? `Management Server ${r.latest.version} is available.` : `The Management Server is up to date (v${r.current}).`); }
+    catch (e) { toast("bad", String(e)); } finally { setBusy(null); }
+  };
+  const install = async () => {
+    setBusy("install");
+    try { await post("/server/updates/install", {}); toast("good", "Updating the Management Server. It restarts in a moment, and this page reconnects on its own."); q.reload(); }
+    catch (e) { toast("bad", String(e)); } finally { setBusy(null); }
+  };
+  return (
+    <Card title="Management Server updates">
+      <div className="space-y-4">
+        <dl className="space-y-3 text-sm">
+          <Row k="Server version" v={d.current} />
+          <Row k="Runs as" v={d.deployment.label} />
+          <Row k="Status" v={d.installing ? `Installing ${d.installing}…` : d.latest ? <span className="text-accent">Update available: {d.latest.version}</span> : d.checked_at ? <span className="text-good">Up to date</span> : "Not checked yet"} />
+          <Row k="Last checked" v={d.checked_at ? ago(d.checked_at) : "Never"} />
+        </dl>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Switch checked={d.settings.auto_check} onChange={(v) => save({ ...d.settings, auto_check: v })} label="Check for updates every day" />
+          <Field label="Channel">
+            <Select value={d.settings.channel} onChange={(e) => save({ ...d.settings, channel: e.target.value as "stable" | "beta" })}>
+              <option value="stable">Stable</option>
+              <option value="beta">Beta</option>
+            </Select>
+          </Field>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          {d.latest && d.deployment.can_install ? (
+            <Button variant="primary" loading={busy === "install" || !!d.installing} onClick={install}>Update now to {d.latest.version}</Button>
+          ) : (
+            <Button icon={<RefreshCw className="size-4" />} loading={busy === "check"} onClick={check}>Check for updates</Button>
+          )}
+        </div>
+        {d.latest?.notes && (
+          <details className="text-sm"><summary className="cursor-pointer text-ink-2">Release notes for {d.latest.version}</summary>
+            <div className="selectable mt-2 max-h-56 overflow-y-auto whitespace-pre-wrap rounded-lg border border-line bg-panel-2 p-3 text-xs text-ink-2">{d.latest.notes}</div>
+          </details>
+        )}
+        <p className="text-xs text-ink-3">{d.deployment.how}</p>
+        {d.deployment.command && <CodeBlock label={d.deployment.can_install ? "Or run it yourself" : "Run this to update"} code={d.deployment.command} />}
+        {d.error && <p className="text-xs text-warn">{friendlyUpdateError(d.error)}</p>}
+        <p className="text-xs text-ink-3">Downloads are installed only after their signature matches the official OpenDirectory key ({d.update_key_id}). The directory database is saved first and put back automatically if the new version can't upgrade it.</p>
       </div>
     </Card>
   );

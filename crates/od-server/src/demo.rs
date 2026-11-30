@@ -96,6 +96,7 @@ pub async fn seed_dir(data_dir: &Path) -> Result<()> {
         endpoint_url: "https://127.0.0.1:8443".into(),
         tls_fingerprint: None,
         data_dir: data_dir.display().to_string(),
+        embedded: false,
     };
     let state = crate::build_state(data_dir, info)?;
     seed(&state).await

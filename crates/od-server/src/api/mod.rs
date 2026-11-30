@@ -28,6 +28,7 @@ mod remote;
 pub mod replication;
 pub mod samba;
 mod scripts;
+pub mod server_updates;
 pub mod shell;
 
 use axum::routing::{delete, get, post, put};
@@ -40,6 +41,10 @@ use crate::AppState;
 pub fn router(state: AppState) -> Router {
     let api = Router::new()
         .route("/health", get(directory::health))
+        .route("/server/updates", get(server_updates::get))
+        .route("/server/updates/check", post(server_updates::check_now))
+        .route("/server/updates/settings", put(server_updates::put_settings))
+        .route("/server/updates/install", post(server_updates::install))
         .route("/setup", get(directory::setup_status).post(directory::setup))
         .route("/setup/directory-test", post(ad_sync::setup_test))
         .route("/branding", get(branding::get).put(branding::set))

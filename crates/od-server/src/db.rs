@@ -203,6 +203,74 @@ fn migrate(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// A consistent copy of the database file at `src` (it may be in use).
+pub fn snapshot_file(src: &Path, dest: &Path) -> Result<()> {
+    if let Some(dir) = dest.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let _ = std::fs::remove_file(dest);
+    let conn = Connection::open_with_flags(src, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    conn.execute("VACUUM INTO ?", [dest.to_string_lossy().to_string()])?;
+    crate::crypto::restrict(dest);
+    Ok(())
+}
+
+/// Opens `directory.db` in `data_dir` for server `version`. When the server
+/// was updated since the last start, the database is first copied to
+/// `pre-update/directory-<old version>.db` (the newest three are kept). If
+/// the new version's migrations then fail, that copy is put back, so the
+/// previous version still starts.
+pub fn open_with_rollback(data_dir: &Path, version: &str) -> Result<Db> {
+    let path = data_dir.join("directory.db");
+    let marker = data_dir.join("server-version");
+    let previous = std::fs::read_to_string(&marker).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+    let mut snapshot = None;
+    if path.exists() && previous.as_deref() != Some(version) {
+        let old = previous.clone().unwrap_or_else(|| "unknown".into());
+        let dest = data_dir.join("pre-update").join(format!("directory-{old}.db"));
+        match snapshot_file(&path, &dest) {
+            Ok(()) => {
+                tracing::info!("Updated from {old} to {version}; saved the previous database to {}", dest.display());
+                snapshot = Some(dest);
+                prune_snapshots(&data_dir.join("pre-update"), 3);
+            }
+            Err(e) => tracing::warn!("couldn't save a copy of the database before migrating: {e:#}"),
+        }
+    }
+    match Db::open(&path) {
+        Ok(db) => {
+            let _ = std::fs::write(&marker, version);
+            Ok(db)
+        }
+        Err(e) => {
+            if let Some(snap) = snapshot {
+                let failed = data_dir.join("pre-update").join(format!("directory-failed-{version}.db"));
+                let _ = std::fs::rename(&path, &failed);
+                std::fs::copy(&snap, &path).context("put back the database after a failed update")?;
+                anyhow::bail!(
+                    "Version {version} couldn't upgrade the directory database ({e:#}). The database from {} was put back, so reinstall that version to keep working. The half-upgraded copy is in {}.",
+                    previous.unwrap_or_else(|| "before the update".into()),
+                    failed.display()
+                );
+            }
+            Err(e)
+        }
+    }
+}
+
+fn prune_snapshots(dir: &Path, keep: usize) {
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let mut files: Vec<_> = rd
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_name().to_string_lossy().starts_with("directory-"))
+        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+        .collect();
+    files.sort_by_key(|f| std::cmp::Reverse(f.0));
+    for (_, p) in files.into_iter().skip(keep) {
+        let _ = std::fs::remove_file(p);
+    }
+}
+
 impl Db {
     pub fn open(path: &Path) -> Result<Db> {
         let conn = Connection::open(path).with_context(|| format!("open database {}", path.display()))?;
@@ -1312,5 +1380,50 @@ fn os_str(o: OsFamily) -> &'static str {
         OsFamily::Macos => "macos",
         OsFamily::Linux => "linux",
         OsFamily::Android => "android",
+    }
+}
+
+#[cfg(test)]
+mod rollback_tests {
+    use super::*;
+
+    #[test]
+    fn snapshots_on_version_change_and_keeps_three() {
+        let dir = std::env::temp_dir().join(format!("od-rollback-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for v in ["0.1.0", "0.2.0", "0.3.0", "0.4.0", "0.5.0"] {
+            let db = open_with_rollback(&dir, v).unwrap();
+            drop(db);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        // Same version again: no new snapshot.
+        drop(open_with_rollback(&dir, "0.5.0").unwrap());
+        let mut snaps: Vec<_> =
+            std::fs::read_dir(dir.join("pre-update")).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        snaps.sort();
+        assert_eq!(snaps, vec!["directory-0.2.0.db", "directory-0.3.0.db", "directory-0.4.0.db"]);
+        assert_eq!(std::fs::read_to_string(dir.join("server-version")).unwrap(), "0.5.0");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn failed_migration_puts_the_old_database_back() {
+        let dir = std::env::temp_dir().join(format!("od-rollback-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        drop(open_with_rollback(&dir, "0.1.0").unwrap());
+        let good = std::fs::read(dir.join("directory.db")).unwrap();
+        // Break the schema so the next migration fails: a view named like a table.
+        {
+            let c = Connection::open(dir.join("directory.db")).unwrap();
+            c.execute_batch("ALTER TABLE jobs RENAME TO jobs_old; CREATE VIEW jobs AS SELECT 1 AS x;").unwrap();
+        }
+        let err = open_with_rollback(&dir, "0.2.0").err().expect("migration should fail");
+        assert!(err.to_string().contains("was put back"), "{err}");
+        // The snapshot taken before migrating is what's in place now.
+        let restored = Connection::open(dir.join("directory.db")).unwrap();
+        let is_view: bool = restored.query_row("SELECT type = 'view' FROM sqlite_master WHERE name = 'jobs'", [], |r| r.get(0)).unwrap();
+        assert!(is_view, "the snapshot is the pre-update file as it was");
+        assert!(!good.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

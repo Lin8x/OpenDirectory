@@ -8,6 +8,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod recovery;
+mod updates;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -500,6 +501,8 @@ fn main() {
             app.manage(state.clone());
             app.manage(Arc::new(Shells::default()));
             app.manage(Arc::new(Tunnels::default()));
+            app.manage(Arc::new(updates::Updates::default()));
+            updates::cleanup_old_binary();
 
             // Reconnect to whatever was used last time.
             let saved = state.load();
@@ -574,7 +577,12 @@ fn main() {
             shell_send,
             recovery_accounts,
             recovery_reset,
-            factory_reset
+            factory_reset,
+            updates::update_install_info,
+            updates::update_check,
+            updates::update_download,
+            updates::update_install,
+            updates::update_restart
         ])
         .run(tauri::generate_context!())
         .expect("error while running OpenDirectory Admin Center");

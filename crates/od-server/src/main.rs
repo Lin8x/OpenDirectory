@@ -65,6 +65,15 @@ enum Cmd {
     /// Exit 0 when the server on --listen answers /readyz. For container
     /// health checks (the image has no shell or curl).
     Healthcheck,
+    /// Used by in-app updates in Docker: replace container --target with one
+    /// on --image, or roll back. Runs in a short-lived helper container.
+    #[command(hide = true)]
+    DockerReplace {
+        #[arg(long)]
+        target: String,
+        #[arg(long)]
+        image: String,
+    },
     /// Started by the Windows Service Control Manager.
     #[command(hide = true)]
     WindowsService,
@@ -136,6 +145,9 @@ fn main() -> anyhow::Result<()> {
         public_host: args.public_host.clone(),
     };
     match args.cmd.as_ref().unwrap_or(&Cmd::Run) {
+        Cmd::DockerReplace { target, image } => {
+            tokio::runtime::Runtime::new()?.block_on(od_server::docker::replace(target, image)).map_err(|e| anyhow::anyhow!(e))
+        }
         Cmd::Healthcheck => match healthcheck(args.listen, !args.insecure_http) {
             Ok(()) => Ok(()),
             Err(e) => {

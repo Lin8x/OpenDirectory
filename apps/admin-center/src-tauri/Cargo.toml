@@ -16,6 +16,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 od-server.workspace = true
 od-client.workspace = true
+od-core.workspace = true
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -28,7 +29,16 @@ tauri-plugin-process = "2"
 tauri-plugin-autostart = "2"
 tauri-plugin-opener = "2"
 base64 = "0.22"
+sha2.workspace = true
+reqwest.workspace = true
+url = "2"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+tar = "0.4"
+flate2 = "1"
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = "5"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.52", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_Registry", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }

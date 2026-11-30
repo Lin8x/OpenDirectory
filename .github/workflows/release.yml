@@ -34,6 +34,7 @@ jobs:
       tag: ${{ steps.v.outputs.tag }}
       release: ${{ steps.v.outputs.release }}
       package: ${{ steps.v.outputs.package }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v4
       - id: v
@@ -55,6 +56,8 @@ jobs:
           version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           tag="v$version"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          # 0.15.0-beta.1 and similar go out as pre-releases on the beta channel.
+          case "$version" in *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT" ;; *) echo "prerelease=false" >> "$GITHUB_OUTPUT" ;; esac
           if gh release view "$tag" --repo "${{ github.repository }}" >/dev/null 2>&1; then
             echo "release=false" >> "$GITHUB_OUTPUT"
             echo "$tag is already released; nothing to do."
@@ -123,7 +126,7 @@ jobs:
 
             See [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/${{ needs.plan.outputs.tag }}/CHANGELOG.md) for what changed.
           releaseDraft: false
-          prerelease: false
+          prerelease: ${{ needs.plan.outputs.prerelease == 'true' }}
           includeUpdaterJson: true
           args: ${{ matrix.args }} ${{ steps.updater.outputs.args }}
       - name: Portable .zip (Windows) and tarball (Linux)
@@ -137,6 +140,7 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then
             # Needs the WebView2 runtime, which Windows 10 and 11 include.
             cp target/release/opendirectory-admin-center.exe "portable/OpenDirectory Admin Center.exe"
+            : > portable/.portable   # tells the in-app updater how it was installed
             printf 'Portable OpenDirectory Admin Center.\r\nRun "OpenDirectory Admin Center.exe". Settings are kept in %%APPDATA%%\\dev.opendirectory.admincenter.\r\nIt updates itself from Settings > About and updates.\r\n' > portable/README.txt
             (cd portable && 7z a -tzip ../OpenDirectory-AdminCenter-windows-x64-portable.zip . >/dev/null)
             gh release upload "$TAG" OpenDirectory-AdminCenter-windows-x64-portable.zip --clobber --repo "${{ github.repository }}"
@@ -146,6 +150,7 @@ jobs:
             cp target/release/opendirectory-admin-center "$d/"
             cp apps/admin-center/src-tauri/icons/128x128.png "$d/opendirectory-admin-center.png"
             cp LICENSE "$d/"
+            : > "$d/.tarball"   # tells the in-app updater how it was installed
             printf '[Desktop Entry]\nType=Application\nName=OpenDirectory Admin Center\nExec=opendirectory-admin-center\nIcon=opendirectory-admin-center\nCategories=System;Network;\n' > "$d/opendirectory-admin-center.desktop"
             tar -C portable -czf OpenDirectory-AdminCenter-linux-x86_64.tar.gz opendirectory-admin-center
             gh release upload "$TAG" OpenDirectory-AdminCenter-linux-x86_64.tar.gz --clobber --repo "${{ github.repository }}"
@@ -413,7 +418,9 @@ jobs:
         run: |
           image=ghcr.io/lin8x/opendirectory
           v=${TAG#v}
-          docker buildx imagetools create -t "$image:$v" -t "$image:${v%.*}" -t "$image:latest" \
+          tags="-t $image:$v"
+          case "$v" in *-*) tags="$tags -t $image:beta" ;; *) tags="$tags -t $image:${v%.*} -t $image:latest -t $image:beta" ;; esac
+          docker buildx imagetools create $tags \
             $(cd digests && printf "$image@sha256:%s " *)
           docker buildx imagetools inspect "$image:$v"
           digest=$(docker buildx imagetools inspect "$image:$v" --format '{{json .Manifest}}' | jq -r .digest)
@@ -478,6 +485,15 @@ jobs:
           # The signature must check out against the key committed to the repo.
           gpg --batch --status-fd 1 --verify SHA256SUMS.asc SHA256SUMS | grep -q "VALIDSIG $(gpg --show-keys --with-colons docs/release-key.asc | awk -F: '/^fpr:/ {print $10; exit}') "
           rm -rf "$GNUPGHOME"
+      - name: Sign SHA256SUMS with the in-app update key (minisign)
+        # The Admin Center checks this before installing portable, tarball and
+        # Arch package updates.
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          npx --yes @tauri-apps/cli@2 signer sign SHA256SUMS
+          test -s SHA256SUMS.sig
       - name: Store and package-manager manifests
         run: |
           packaging/render-manifests.sh "$TAG" assets store-manifests
@@ -486,9 +502,22 @@ jobs:
         run: |
           cp store-manifests/scoop/opendirectory.json OpenDirectory-scoop.json
           gh release upload "$TAG" OpenDirectory-scoop.json --clobber --repo "${{ github.repository }}"
-          gh release upload "$TAG" SHA256SUMS SHA256SUMS.asc assets/OpenDirectory-sbom.spdx.json store-manifests.tar.gz docs/release-key.asc --clobber --repo "${{ github.repository }}"
+          gh release upload "$TAG" SHA256SUMS SHA256SUMS.asc SHA256SUMS.sig assets/OpenDirectory-sbom.spdx.json store-manifests.tar.gz docs/release-key.asc --clobber --repo "${{ github.repository }}"
+      - name: Beta channel update manifest
+        # Admin Centers on the beta channel read latest.json from the rolling
+        # beta-channel release, which follows both betas and stable releases.
+        run: |
+          mkdir -p chan
+          if gh release download "$TAG" --repo "${{ github.repository }}" --pattern latest.json --dir chan; then
+            gh release view beta-channel --repo "${{ github.repository }}" >/dev/null 2>&1 ||
+              gh release create beta-channel --repo "${{ github.repository }}" --prerelease --latest=false \
+                --title "Beta channel (update manifest)" --notes "Holds latest.json for Admin Centers on the beta update channel. Not a release: download from the versioned releases."
+            gh release upload beta-channel chan/latest.json --clobber --repo "${{ github.repository }}"
+          else
+            echo "::warning::This release has no latest.json, so the beta channel wasn't updated."
+          fi
       - name: Update the Homebrew tap
-        if: env.HOMEBREW_TAP_TOKEN != ''
+        if: env.HOMEBREW_TAP_TOKEN != '' && needs.plan.outputs.prerelease != 'true'
         run: |
           git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/Lin8x/homebrew-tap.git" tap
           mkdir -p tap/Casks
@@ -501,7 +530,7 @@ jobs:
           git push
       - name: Build the APT and DNF repositories
         id: repos
-        if: env.REPO_SIGNING_KEY != ''
+        if: env.REPO_SIGNING_KEY != '' && needs.plan.outputs.prerelease != 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y apt-utils createrepo-c
@@ -521,7 +550,7 @@ jobs:
   windows-stores:
     name: winget and Chocolatey
     needs: [plan, publish]
-    if: ${{ always() && needs.publish.result == 'success' }}
+    if: ${{ always() && needs.publish.result == 'success' && needs.plan.outputs.prerelease != 'true' }}
     runs-on: windows-latest
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

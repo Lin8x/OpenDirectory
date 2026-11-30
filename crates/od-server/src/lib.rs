@@ -12,6 +12,7 @@ pub mod crypto;
 pub mod db;
 pub mod demo;
 pub mod destinations;
+pub mod docker;
 pub mod error;
 pub mod gateway;
 pub mod iam;
@@ -59,6 +60,8 @@ pub struct ServerInfo {
     /// SHA-256 fingerprint of the TLS certificate, for pinning.
     pub tls_fingerprint: Option<String>,
     pub data_dir: String,
+    /// Hosted inside the desktop Admin Center (it updates with the app).
+    pub embedded: bool,
 }
 
 #[derive(Clone)]
@@ -132,7 +135,7 @@ pub fn build_state(data_dir: &std::path::Path, info: ServerInfo) -> Result<AppSt
     if let Some(kept) = backup::apply_pending(data_dir)? {
         tracing::info!("Restored from backup; the previous data is in {}", kept.display());
     }
-    let db = db::Db::open(&data_dir.join("directory.db"))?;
+    let db = db::open_with_rollback(data_dir, VERSION)?;
     recovery::record_factory_reset(&db, data_dir);
     let sealer = crypto::Sealer::load_or_create(&data_dir.join("master.key"))?;
     Ok(AppState {
@@ -267,6 +270,7 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer> {
         endpoint_url: format!("{scheme}://{host}:{}", listen_addr.port()),
         tls_fingerprint: fingerprint,
         data_dir: config.data_dir.display().to_string(),
+        embedded: config.local_listen.is_some(),
     };
     let state = build_state(&config.data_dir, info)?;
     let info = state.info.clone();
@@ -278,6 +282,7 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer> {
         demo::spawn_simulator(state.clone());
     }
     api::integrations::spawn_dispatcher(state.clone());
+    api::server_updates::spawn_checker(state.clone());
     api::ad_sync::spawn_scheduler(state.clone());
     api::replication::init(&state);
     netsvc::start_all(&state);

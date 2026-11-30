@@ -9,6 +9,7 @@ pub mod manage;
 pub mod model;
 pub mod policy;
 pub mod protocol;
+pub mod release;
 pub mod scripts;
 
 pub use model::*;
