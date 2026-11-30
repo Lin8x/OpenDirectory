@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
-import { useQuery } from "../lib/hooks";
+import { useQuery, useScrollReset } from "../lib/hooks";
 import {
   Activity, ArrowLeftRight, ArrowRight, Download, BookOpen, Boxes, DatabaseBackup, FlaskConical, FolderTree, Globe, GraduationCap, LayoutDashboard, LogOut, Monitor, Moon, Network, PlusCircle, ScrollText,
   BookMarked, FileLock2, KeyRound, LifeBuoy, PanelsTopLeft, Plug, Trash2, Search, Server, Settings as SettingsIcon, ShieldCheck, ShieldHalf, Smartphone, Sun, Terminal, Users as UsersIcon, UsersRound, CopyPlus } from "lucide-react";
@@ -79,6 +79,7 @@ export default function Shell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", h);
   }, []);
 
+  const scroller = useScrollReset<HTMLElement>();
   return (
     <div className="flex h-full">
       <aside className="material-sidebar relative z-10 flex w-[244px] shrink-0 flex-col border-r border-[var(--hairline)]">
@@ -133,7 +134,7 @@ export default function Shell({ children }: { children: ReactNode }) {
           </div>
         </div>
       </aside>
-      <main className="min-w-0 flex-1 overflow-y-auto">
+      <main ref={scroller} className="min-w-0 flex-1 overflow-y-auto">
         <DemoBanner />
         <ReplicaBanner />
         <div className="mx-auto max-w-[1280px] px-9 py-8">{children}</div>

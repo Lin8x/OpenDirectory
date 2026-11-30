@@ -10,7 +10,7 @@ import {
   ChevronDown, ChevronRight, ChevronUp, DatabaseBackup, FileText, Folder, FolderOpen, Globe, KeyRound, LayoutGrid, Monitor, Plug, RefreshCw,
   ScrollText, Settings, ShieldCheck, Terminal, User as UserIcon, UserX, UsersRound,
 } from "lucide-react";
-import { useQuery } from "../lib/hooks";
+import { useQuery, useScrollReset } from "../lib/hooks";
 import { del, patch, post, put } from "../lib/api";
 import { useLearnMode, useSession } from "../lib/session";
 import type { Endpoint, Group, OrgUnit, Policy, User } from "../lib/types";
@@ -36,6 +36,7 @@ export default function ClassicShell({ children }: { children: ReactNode }) {
   const eps = useQuery<Endpoint[]>("/endpoints");
   const gpos = useQuery<Policy[]>("/policies");
   const [sel, setSel] = useState<Node>({ kind: "domain" });
+  const scroller = useScrollReset<HTMLDivElement>(key(sel));
   const [open, setOpen] = useState<Set<string>>(new Set([key({ kind: "root" }), key({ kind: "aduc" }), key({ kind: "domain" }), key({ kind: "gpmc" }), key({ kind: "gpmc-domain" })]));
   const [picked, setPicked] = useState<string | null>(null);
   const [sortCol, setSortCol] = useState<{ key: "name" | "typeLabel" | "description"; dir: "asc" | "desc" }>({ key: "name", dir: "asc" });
@@ -204,7 +205,7 @@ export default function ClassicShell({ children }: { children: ReactNode }) {
             <T n={{ kind: "page", to: "/settings" }} depth={1} label="Settings" icon={<Settings className="size-3.5" />} />
           </>} />
         </div>
-        <div className="min-w-0 flex-1 overflow-auto bg-white dark:bg-[#1e1e1e]">
+        <div ref={scroller} className="min-w-0 flex-1 overflow-auto bg-white dark:bg-[#1e1e1e]">
           {sel.kind === "page" ? <div className="p-5 text-sm">{children}</div> : ["root", "aduc", "gpmc"].includes(sel.kind) ? (
             <div className="p-6 text-[13px] leading-relaxed text-ink-2">
               <h2 className="mb-2 text-base font-semibold text-ink">{sel.kind === "gpmc" ? "Group Policy Management" : sel.kind === "aduc" ? "Users and Computers" : "Admin Center"}</h2>

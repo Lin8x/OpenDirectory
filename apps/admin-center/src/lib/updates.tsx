@@ -13,7 +13,7 @@
 // "download automatically" fetches and verifies the update first and then
 // asks before installing.
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { Download, Sparkles } from "lucide-react";
+import { Download, RefreshCw, Sparkles } from "lucide-react";
 import { isDesktop } from "./api";
 import { useLocalStorage } from "./hooks";
 import { Button, Dialog, useToast } from "../components/ui";
@@ -301,4 +301,36 @@ export function friendlyUpdateError(e: string | null): string {
   if (/release JSON|404|Not Found/i.test(e)) return "Couldn't tell whether you're up to date: the latest release was published without update information.";
   if (/network|dns|connect|timed? ?out|offline/i.test(e)) return "Couldn't reach GitHub to check for updates. Check your internet connection.";
   return `Couldn't check for updates: ${e}`;
+}
+
+/**
+ * Compact update control for the start, connect and sign-in screens, so the
+ * app can be updated before anyone signs in (for example when a newer server
+ * refuses this version, or the password is lost). The full settings live in
+ * Settings > About and updates.
+ */
+export function UpdateStrip() {
+  const u = useUpdates();
+  if (!u.supported) return null;
+  const line =
+    u.status === "checking" ? "Checking for updates…" :
+    u.status === "up-to-date" ? "You're up to date." :
+    u.status === "error" ? friendlyUpdateError(u.error) :
+    ["downloading", "verifying", "installing", "ready"].includes(u.status) ? "Updating…" : null;
+  return (
+    <div className="mt-6 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-ink-3">
+      <span>Admin Center{u.currentVersion ? ` v${u.currentVersion}` : ""}</span>
+      <span aria-hidden>·</span>
+      {u.status === "available" ? (
+        <button className="inline-flex items-center gap-1 font-medium text-accent hover:underline" onClick={u.openPrompt}>
+          <Download className="size-3.5" />Update to {u.available?.version}
+        </button>
+      ) : (
+        <button className="inline-flex items-center gap-1 text-accent hover:underline disabled:opacity-60" disabled={u.status === "checking"} onClick={() => void u.checkNow()}>
+          <RefreshCw className={`size-3.5${u.status === "checking" ? " animate-spin" : ""}`} />Check for updates
+        </button>
+      )}
+      {line && <span className="w-full text-center">{line}</span>}
+    </div>
+  );
 }

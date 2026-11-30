@@ -5,7 +5,7 @@ import { useState, type ReactNode } from "react";
 import { Link, NavLink, Navigate, Route, Routes, useParams } from "react-router-dom";
 import { ArrowLeft, KeyRound, LifeBuoy, LogOut, Monitor, MonitorPlay, Moon, RefreshCw, RotateCw, Search, Sun, UserCog, UsersRound } from "lucide-react";
 import { BrandMark } from "../lib/branding";
-import { useQuery } from "../lib/hooks";
+import { useQuery, useScrollReset } from "../lib/hooks";
 import { post } from "../lib/api";
 import { useCan, useLearnMode, useSession } from "../lib/session";
 import type { Endpoint, User } from "../lib/types";
@@ -48,6 +48,7 @@ function OperatorShell({ children }: { children: ReactNode }) {
     ...(can("help_desk") ? [{ to: "/helpdesk", label: "Help Desk", icon: <LifeBuoy className="size-4" /> }] : []),
     { to: "/account", label: "My account", icon: <UserCog className="size-4" /> },
   ];
+  const scroller = useScrollReset<HTMLElement>();
   return (
     <div className="flex h-full">
       <aside className="material-sidebar relative z-10 flex w-[232px] shrink-0 flex-col border-r border-[var(--hairline)]">
@@ -72,7 +73,7 @@ function OperatorShell({ children }: { children: ReactNode }) {
           </div>
         </div>
       </aside>
-      <main className="min-w-0 flex-1 overflow-y-auto"><DemoBanner /><div className="mx-auto max-w-[1280px] px-9 py-8">{children}</div></main>
+      <main ref={scroller} className="min-w-0 flex-1 overflow-y-auto"><DemoBanner /><div className="mx-auto max-w-[1280px] px-9 py-8">{children}</div></main>
     </div>
   );
 }
