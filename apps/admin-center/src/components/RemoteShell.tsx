@@ -5,6 +5,8 @@ import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import { Plug, PlugZap } from "lucide-react";
 import { openShell, type ShellConn } from "../lib/shell";
+import { openDemoShell } from "../lib/demoShell";
+import { useDemo } from "./Demo";
 import type { Endpoint } from "../lib/types";
 import { Button, Callout } from "./ui";
 
@@ -14,6 +16,7 @@ export function RemoteShell({ endpoint, container, autoConnect }: { endpoint: En
   const conn = useRef<ShellConn | null>(null);
   const [state, setState] = useState<"idle" | "connecting" | "open" | "closed">("idle");
   const [err, setErr] = useState<string | null>(null);
+  const demo = useDemo();
 
   useEffect(() => () => { conn.current?.close(); term.current?.dispose(); conn.current = null; term.current = null; }, []);
   // Deferred so React's development double-mount doesn't open two sessions.
@@ -35,7 +38,10 @@ export function RemoteShell({ endpoint, container, autoConnect }: { endpoint: En
     const t = term.current;
     t.writeln(`\x1b[90mConnecting to ${container ? `container ${container.name} on ` : ""}${endpoint.hostname}${endpoint.online ? "" : " (offline: it connects when the endpoint next checks in)"}…\x1b[0m`);
     try {
-      conn.current = await openShell(endpoint.id, t.cols, t.rows, (d) => t.write(d), () => { setState("closed"); t.writeln("\r\n\x1b[90m[session ended]\x1b[0m"); }, container && { id: container.id, command: container.command });
+      const onClose = () => { setState("closed"); t.writeln("\r\n\x1b[90m[session ended]\x1b[0m"); };
+      conn.current = demo
+        ? openDemoShell(endpoint, (d) => t.write(d), onClose, container && { name: container.name })
+        : await openShell(endpoint.id, t.cols, t.rows, (d) => t.write(d), onClose, container && { id: container.id, command: container.command });
       setState("open"); t.focus();
     } catch (e) { setErr((e as Error).message); setState("closed"); }
   };

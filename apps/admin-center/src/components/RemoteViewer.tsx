@@ -17,6 +17,8 @@ import { apiBase, isDesktop, post } from "../lib/api";
 import { useQuery } from "../lib/hooks";
 import type { Endpoint } from "../lib/types";
 import { Badge, Button, Callout, Card, Field, Input, Select, Switch, cx } from "./ui";
+import { useDemo } from "./Demo";
+import { DemoDesktop } from "./DemoDesktop";
 
 type Protocol = "stream" | "rdp" | "vnc";
 interface Caps { vnc: boolean; rdp: boolean; stream: boolean; rdp_note: string | null }
@@ -71,14 +73,21 @@ export function RemoteViewer({ endpoint, canInput = true, attended = true, backg
   const [session, setSession] = useState<{ proto: Protocol; started: Started; background: boolean } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const demo = useDemo();
 
-  if (isDesktop) return null; // The desktop app uses tunnels (RemoteDesktop card).
+  // The desktop app uses tunnels, but the demo's endpoints are simulated: show the sample desktop.
+  if (isDesktop && !demo) return null;
   if (endpoint.os === "android") return null;
 
   const bg = mode === "background";
   const effProto: Protocol = bg ? (bgSupport.proto ?? "stream") : proto;
   const start = async () => {
     setErr(null); setBusy(true);
+    if (demo) {
+      // Simulated endpoints: open the sample desktop instead of a real session.
+      setTimeout(() => { setSession({ proto: effProto, started: { session_id: "demo", ticket: "", ws_path: "" }, background: bg }); setBusy(false); }, 600);
+      return;
+    }
     try {
       const p = PRESETS[preset];
       const [width, height] = res.split("x").map(Number);
@@ -202,7 +211,7 @@ export function RemoteViewer({ endpoint, canInput = true, attended = true, backg
 
 function Viewer({ endpoint, proto, started, background, viewOnly, onClose }: { endpoint: Endpoint; proto: Protocol; started: Started; background: boolean; viewOnly: boolean; onClose: (why?: string) => void }) {
   const frame = useRef<HTMLDivElement>(null);
-  const [status, setStatus] = useState("Waiting for the endpoint…");
+  const [status, setStatus] = useState(started.session_id === "demo" ? "Connected to the sample desktop (simulated)" : "Waiting for the endpoint…");
   const [info, setInfo] = useState<string | null>(null);
   const [game, setGame] = useState(false);
   const ctrlAltDel = useRef<(() => void) | null>(null);
@@ -234,9 +243,10 @@ function Viewer({ endpoint, proto, started, background, viewOnly, onClose }: { e
         </div>
       </div>
       <div className="relative h-[min(75vh,900px)] w-full [:fullscreen_&]:h-[calc(100vh-44px)]">
-        {proto === "stream" && <StreamPlayer started={started} viewOnly={viewOnly} game={game} onGameEnd={() => setGame(false)} setStatus={setStatus} setInfo={setInfo} onClose={onClose} />}
-        {proto === "vnc" && <VncPlayer started={started} viewOnly={viewOnly} setStatus={setStatus} onClose={onClose} cad={ctrlAltDel} />}
-        {proto === "rdp" && <RdpPlayer started={started} viewOnly={viewOnly} setStatus={setStatus} onClose={onClose} cad={ctrlAltDel} />}
+        {started.session_id === "demo" && <DemoDesktop endpoint={endpoint} background={background} />}
+        {started.session_id !== "demo" && proto === "stream" && <StreamPlayer started={started} viewOnly={viewOnly} game={game} onGameEnd={() => setGame(false)} setStatus={setStatus} setInfo={setInfo} onClose={onClose} />}
+        {started.session_id !== "demo" && proto === "vnc" && <VncPlayer started={started} viewOnly={viewOnly} setStatus={setStatus} onClose={onClose} cad={ctrlAltDel} />}
+        {started.session_id !== "demo" && proto === "rdp" && <RdpPlayer started={started} viewOnly={viewOnly} setStatus={setStatus} onClose={onClose} cad={ctrlAltDel} />}
       </div>
     </div>
   );

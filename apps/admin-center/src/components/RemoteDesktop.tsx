@@ -7,6 +7,7 @@ import { MonitorUp, X } from "lucide-react";
 import { getToken, isDesktop } from "../lib/api";
 import type { Endpoint } from "../lib/types";
 import { Button, Callout, Card, CopyButton } from "./ui";
+import { useDemo } from "./Demo";
 
 const SERVICES = (os: Endpoint["os"]) => [
   ...(os === "windows" ? [{ port: 3389, label: "Remote Desktop (RDP)", client: "Remote Desktop Connection (mstsc), Microsoft Remote Desktop on Mac, or Remmina on Linux" }] : []),
@@ -17,7 +18,10 @@ const SERVICES = (os: Endpoint["os"]) => [
 export function RemoteDesktop({ endpoint }: { endpoint: Endpoint }) {
   const [open, setOpen] = useState<{ port: number; local: number; label: string; client: string } | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const demo = useDemo();
   useEffect(() => () => { if (open) void invoke("tunnel_stop", { localPort: open.local }); }, [open]);
+  // Tunnels need a real endpoint; the demo shows its sample desktop in the viewer instead.
+  if (demo) return null;
   if (!isDesktop) {
     return <Card title="Remote desktop with your own client"><p className="text-sm text-ink-3">To use your own RDP or VNC app through a local tunnel, use the desktop Admin Center. In a browser, use the in-browser remote desktop above.</p></Card>;
   }
