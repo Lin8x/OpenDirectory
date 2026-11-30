@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, ArrowRightLeft, Building2, Copy, FlaskConical, Library, Trash2, Check, KeyRound, Laptop, ListChecks, Network, Server, RefreshCw, ShieldCheck, SlidersHorizontal, Sparkles, WifiOff } from "lucide-react";
 import { BaselineStep, ModifiersStep, ReviewStep, useBaselineCatalog, type BaselineId, type Modifiers } from "../components/Baselines";
-import { ApiError, desktop, isDesktop, post } from "../lib/api";
+import { ApiError, desktop, get, isDesktop, post } from "../lib/api";
+import { t } from "../lib/i18n";
 import { useSession } from "../lib/session";
 import { setAutostart } from "../lib/autostart";
 import { JoinDialog } from "./Replication";
@@ -432,6 +433,20 @@ export function LoginPage() {
     post<{ token: string }>("/auth/login", { username: demo.accounts[0].username, password: demo.password })
       .then((r) => signIn(r.token)).catch((e: Error) => setErr(e.message));
   }, [demo, signIn]);
+  // Single sign-on (web console): the server sends the browser back to
+  // #/sso?token=… or #/sso?error=… after the identity provider.
+  const [sso, setSso] = useState<{ enabled: boolean; button_label: string } | null>(null);
+  useEffect(() => {
+    if (isDesktop) return;
+    get<{ enabled: boolean; button_label: string }>("/auth/oidc").then(setSso).catch(() => {});
+    const m = location.hash.match(/^#\/sso\?(.*)$/);
+    if (!m) return;
+    const q = new URLSearchParams(m[1]);
+    history.replaceState(null, "", location.pathname);
+    const t = q.get("token");
+    if (t) void signIn(t).catch((e: Error) => setErr(e.message));
+    else if (q.get("error")) setErr(q.get("error"));
+  }, [signIn]);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true); setErr(null);
@@ -450,19 +465,25 @@ export function LoginPage() {
   return (
     <Frame>
       <form onSubmit={submit} className="rounded-2xl border border-line bg-panel p-7 shadow-xl">
-        <h1 className="text-xl font-semibold">Sign in</h1>
+        <h1 className="text-xl font-semibold">{t("signIn.title")}</h1>
         <p className="mt-1 text-sm text-ink-2">{setup?.organization ?? "Your organization"} · <span className="text-ink-3">{setup?.domain}</span></p>
         <div className="mt-5 space-y-4">
-          <Field label="Username"><Input value={u} onChange={(e) => setU(e.target.value)} autoFocus placeholder={`${setup?.domain?.split(".")[0]?.toUpperCase() ?? "DOMAIN"}\\username`} autoComplete="username" /></Field>
-          <Field label="Password"><Input type="password" value={p} onChange={(e) => { setP(e.target.value); setOtp(null); }} autoComplete="current-password" /></Field>
+          <Field label={t("signIn.username")}><Input value={u} onChange={(e) => setU(e.target.value)} autoFocus placeholder={`${setup?.domain?.split(".")[0]?.toUpperCase() ?? "DOMAIN"}\\username`} autoComplete="username" /></Field>
+          <Field label={t("signIn.password")}><Input type="password" value={p} onChange={(e) => { setP(e.target.value); setOtp(null); }} autoComplete="current-password" /></Field>
           {otp !== null && (
             <Field label="Authenticator code" hint="The 6-digit code from your authenticator app.">
               <Input value={otp} onChange={(e) => setOtp(e.target.value.replace(/[^0-9]/g, "").slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" autoFocus placeholder="123456" />
             </Field>
           )}
           {err && <Callout tone="warn">{err}</Callout>}
-          <Button variant="primary" className="w-full" loading={busy} type="submit" disabled={!u || !p || (otp !== null && otp.length !== 6)}>{otp !== null ? "Verify" : "Sign in"}</Button>
+          <Button variant="primary" className="w-full" loading={busy} type="submit" disabled={!u || !p || (otp !== null && otp.length !== 6)}>{otp !== null ? t("signIn.verify") : t("signIn.button")}</Button>
         </div>
+        {sso?.enabled && (
+          <div className="mt-4">
+            <div className="mb-3 flex items-center gap-3 text-xs text-ink-3"><span className="h-px flex-1 bg-line" />{t("signIn.or")}<span className="h-px flex-1 bg-line" /></div>
+            <Button type="button" className="w-full" onClick={() => { location.href = "/api/v1/auth/oidc/start"; }}>{sso.button_label}</Button>
+          </div>
+        )}
         <DemoSignIn onError={setErr} />
         <div className="mt-5 flex items-center justify-between border-t border-line pt-4 text-xs text-ink-3">
           <span className="flex items-center gap-1.5"><Laptop className="size-3.5" />{connection?.mode === "local" ? "Hosted on this computer" : connection?.mode === "demo" ? "Demo directory on this computer" : connection?.url ?? "Development server"}</span>

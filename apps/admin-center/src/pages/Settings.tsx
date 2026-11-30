@@ -58,6 +58,7 @@ export default function Settings() {
         <BrandingCard />
         <UpdatesCard />
         <ServerUpdatesCard />
+        <SsoCard />
         <AgentUpdatesCard />
         <InternetGatewayCard />
         <StartupCard hosting={connection?.mode === "local"} />
@@ -283,6 +284,48 @@ function ServerUpdatesCard() {
         {d.deployment.command && <CodeBlock label={d.deployment.can_install ? "Or run it yourself" : "Run this to update"} code={d.deployment.command} />}
         {d.error && <p className="text-xs text-warn">{friendlyUpdateError(d.error)}</p>}
         <p className="text-xs text-ink-3">Downloads are installed only after their signature matches the official OpenDirectory key ({d.update_key_id}). The directory database is saved first and put back automatically if the new version can't upgrade it.</p>
+      </div>
+    </Card>
+  );
+}
+
+interface SsoSettings { enabled: boolean; issuer: string; client_id: string; has_client_secret: boolean; button_label: string; username_claim: string; redirect_uri: string }
+
+/** Optional OpenID Connect single sign-on for the web console. */
+function SsoCard() {
+  const toast = useToast();
+  const q = useQuery<SsoSettings>("/sso/oidc");
+  const [form, setForm] = useState<SsoSettings | null>(null);
+  const [secret, setSecret] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (q.data) setForm(q.data); }, [q.data]);
+  if (!form) return null;
+  const set = (k: keyof SsoSettings, v: string | boolean) => setForm({ ...form, [k]: v });
+  const save = async () => {
+    setBusy(true);
+    try { await put("/sso/oidc", { ...form, client_secret: secret || null }); setSecret(""); q.reload(); toast("good", form.enabled ? "Single sign-on is on." : "Single sign-on is off."); }
+    catch (e) { toast("bad", String(e)); } finally { setBusy(false); }
+  };
+  return (
+    <Card title="Single sign-on (OpenID Connect)" subtitle="Optional. Lets admins sign in to the web console with Microsoft Entra ID, Google, Okta, Keycloak, Authentik or another OpenID Connect provider.">
+      <div className="space-y-3">
+        <Switch checked={form.enabled} onChange={(v) => set("enabled", v)} label="Offer single sign-on on the web console's sign-in page" />
+        <Field label="Issuer URL" hint="For Entra ID: https://login.microsoftonline.com/<tenant ID>/v2.0"><Input value={form.issuer} onChange={(e) => set("issuer", e.target.value)} placeholder="https://idp.example.com" /></Field>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Client ID"><Input value={form.client_id} onChange={(e) => set("client_id", e.target.value)} /></Field>
+          <Field label="Client secret" hint={form.has_client_secret ? "Saved. Leave empty to keep it." : "Leave empty for public clients."}><Input type="password" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="off" /></Field>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Button text"><Input value={form.button_label} onChange={(e) => set("button_label", e.target.value)} placeholder="Sign in with single sign-on" /></Field>
+          <Field label="Match accounts by">
+            <Select value={form.username_claim} onChange={(e) => set("username_claim", e.target.value)}>
+              <option value="preferred_username">preferred_username</option><option value="email">email</option><option value="upn">upn</option><option value="sub">sub</option>
+            </Select>
+          </Field>
+        </div>
+        <CodeBlock label="Redirect URI to register with your provider" code={form.redirect_uri} />
+        <p className="text-xs text-ink-3">Accounts aren't created from single sign-on: the name or email from the provider must match an existing OpenDirectory account. Disabled accounts, access policies and the two-factor policy still apply. Set OD_PUBLIC_URL if the console is reached through a reverse proxy, so the redirect URI uses that address.</p>
+        <Button variant="primary" loading={busy} onClick={save}>Save</Button>
       </div>
     </Card>
   );

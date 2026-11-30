@@ -21,6 +21,7 @@ pub(crate) mod manage;
 pub mod mfa;
 mod mobile;
 mod netsvc;
+mod oidc;
 pub mod passwords;
 pub(crate) mod policies;
 pub mod recycle;
@@ -52,6 +53,10 @@ pub fn router(state: AppState) -> Router {
         .route("/baselines/preview", post(directory::preview_baseline))
         .route("/auth/login", post(directory::login))
         .route("/auth/logout", post(directory::logout))
+        .route("/auth/oidc", get(oidc::info))
+        .route("/auth/oidc/start", get(oidc::start))
+        .route("/auth/oidc/callback", get(oidc::callback))
+        .route("/sso/oidc", get(oidc::get_settings).put(oidc::put_settings))
         .route("/auth/change-password", post(passwords::self_service_change))
         .route("/password-policy", get(passwords::get_domain).put(passwords::set_domain))
         .route("/password-policies", get(passwords::list_psos).post(passwords::create_pso))

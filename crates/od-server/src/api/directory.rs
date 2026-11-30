@@ -83,7 +83,7 @@ fn yes() -> bool {
 
 #[derive(Serialize)]
 pub struct SessionResponse {
-    token: String,
+    pub(crate) token: String,
     user: User,
     expires_at: chrono::DateTime<Utc>,
 }
@@ -341,6 +341,21 @@ fn new_session(s: &AppState, user_id: Uuid) -> ApiResult<SessionResponse> {
     s.db.touch_login(user_id)?;
     let user = s.db.get_user(user_id)?.ok_or_else(|| ApiError::not_found("User"))?;
     Ok(SessionResponse { token, user, expires_at })
+}
+
+/// Signs in an account verified some other way (single sign-on), with the
+/// same account checks as a password sign-in.
+pub(crate) fn session_for(s: &AppState, user: &User, how: &str) -> ApiResult<SessionResponse> {
+    if !user.enabled {
+        s.db.audit(&user.username, "auth.failed", "", "Account disabled (single sign-on)");
+        return Err(ApiError::forbidden("This account is disabled"));
+    }
+    if user.role != Role::Admin && crate::rbac::Access::resolve(s, user)?.is_empty() {
+        s.db.audit(&user.username, "auth.failed", "", "No Admin Center access (single sign-on)");
+        return Err(ApiError::forbidden("This account has no Admin Center access."));
+    }
+    s.db.audit(&user.username, "auth.login", "", how);
+    new_session(s, user.id)
 }
 
 // ---------------------------------------------------------------- auth

@@ -1,0 +1,10 @@
+{
+  "signIn.title": "Sign in",
+  "signIn.username": "Username",
+  "signIn.password": "Password",
+  "signIn.button": "Sign in",
+  "signIn.verify": "Verify",
+  "signIn.or": "or",
+  "update.ready": "A new version of the console is ready.",
+  "update.reload": "Update ready, reload"
+}

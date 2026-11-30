@@ -149,15 +149,17 @@ async fn connection_status(app: State<'_, Arc<App>>) -> Result<ConnectionState, 
 }
 
 #[tauri::command]
-async fn host_locally(app: State<'_, Arc<App>>, listen_port: u16) -> Result<ConnectionState, String> {
+async fn host_locally(handle: AppHandle, app: State<'_, Arc<App>>, listen_port: u16) -> Result<ConnectionState, String> {
     let st = start_local(&app, listen_port).await?;
+    sync_tray(&handle, st.mode.as_deref());
     app.save(&SavedConnection { mode: Some("local".into()), listen_port: Some(listen_port), ..Default::default() });
     Ok(st)
 }
 
 #[tauri::command]
-async fn host_demo(app: State<'_, Arc<App>>) -> Result<ConnectionState, String> {
+async fn host_demo(handle: AppHandle, app: State<'_, Arc<App>>) -> Result<ConnectionState, String> {
     let st = start_demo(&app).await?;
+    sync_tray(&handle, st.mode.as_deref());
     app.save(&SavedConnection { mode: Some("demo".into()), ..Default::default() });
     Ok(st)
 }
@@ -182,8 +184,9 @@ async fn reset_demo(app: State<'_, Arc<App>>) -> Result<ConnectionState, String>
 }
 
 #[tauri::command]
-async fn connect_remote(app: State<'_, Arc<App>>, url: String, fingerprint: String) -> Result<ConnectionState, String> {
+async fn connect_remote(handle: AppHandle, app: State<'_, Arc<App>>, url: String, fingerprint: String) -> Result<ConnectionState, String> {
     let st = connect(&app, &url, Some(fingerprint.clone())).await?;
+    sync_tray(&handle, st.mode.as_deref());
     if let Some(e) = &st.error {
         return Err(e.clone());
     }
@@ -192,7 +195,8 @@ async fn connect_remote(app: State<'_, Arc<App>>, url: String, fingerprint: Stri
 }
 
 #[tauri::command]
-async fn disconnect(app: State<'_, Arc<App>>) -> Result<ConnectionState, String> {
+async fn disconnect(handle: AppHandle, app: State<'_, Arc<App>>) -> Result<ConnectionState, String> {
+    sync_tray(&handle, None);
     let mut inner = app.inner.lock().await;
     if let Some(s) = inner.server.take() {
         s.shutdown();
@@ -460,6 +464,40 @@ async fn api_request(
     }
 }
 
+/// Shows the tray icon while this computer hosts the directory ("local"),
+/// and removes it otherwise.
+fn sync_tray(app: &AppHandle, mode: Option<&str>) {
+    const ID: &str = "main";
+    if mode != Some("local") {
+        let _ = app.remove_tray_by_id(ID);
+        return;
+    }
+    if app.tray_by_id(ID).is_some() {
+        return;
+    }
+    let build = || -> tauri::Result<()> {
+        let open = MenuItem::with_id(app, "open", "Open Admin Center", true, None::<&str>)?;
+        let quit = MenuItem::with_id(app, "quit", "Quit (stops the Management Server on this computer)", true, None::<&str>)?;
+        let menu = Menu::with_items(app, &[&open, &quit])?;
+        let mut tray =
+            TrayIconBuilder::with_id(ID).tooltip("OpenDirectory Management Server").menu(&menu).on_menu_event(|app, ev| {
+                match ev.id().as_ref() {
+                    "open" => show_main(app),
+                    "quit" => app.exit(0),
+                    _ => {}
+                }
+            });
+        if let Some(icon) = app.default_window_icon() {
+            tray = tray.icon(icon.clone());
+        }
+        tray.build(app)?;
+        Ok(())
+    };
+    if let Err(e) = build() {
+        tracing::warn!("couldn't create the tray icon: {e}");
+    }
+}
+
 fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
@@ -529,20 +567,11 @@ fn main() {
                 }
             });
 
-            // Tray icon: when this computer hosts the directory, closing the
-            // window keeps the Management Server running in the background.
-            let open = MenuItem::with_id(app, "open", "Open Admin Center", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Quit (stops a locally hosted server)", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open, &quit])?;
-            let mut tray = TrayIconBuilder::new().tooltip("OpenDirectory").menu(&menu).on_menu_event(|app, ev| match ev.id().as_ref() {
-                "open" => show_main(app),
-                "quit" => app.exit(0),
-                _ => {}
-            });
-            if let Some(icon) = app.default_window_icon() {
-                tray = tray.icon(icon.clone());
-            }
-            tray.build(app)?;
+            // The tray icon exists only while this computer hosts the
+            // directory, so the Management Server can keep running with the
+            // window closed. As a remote console the app quits on close.
+            let mode = tauri::async_runtime::block_on(async { state.inner.lock().await.state.mode.clone() });
+            sync_tray(app.handle(), mode.as_deref());
             Ok(())
         })
         .on_window_event(|window, event| {
