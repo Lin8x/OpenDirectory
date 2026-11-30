@@ -317,20 +317,24 @@ export function UpdateStrip() {
     u.status === "up-to-date" ? "You're up to date." :
     u.status === "error" ? friendlyUpdateError(u.error) :
     ["downloading", "verifying", "installing", "ready"].includes(u.status) ? "Updating…" : null;
+  // Pinned to the top-right corner so it is visible without scrolling,
+  // even on the tall welcome screen.
   return (
-    <div className="mt-6 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-ink-3">
-      <span>Admin Center{u.currentVersion ? ` v${u.currentVersion}` : ""}</span>
-      <span aria-hidden>·</span>
-      {u.status === "available" ? (
-        <button className="inline-flex items-center gap-1 font-medium text-accent hover:underline" onClick={u.openPrompt}>
-          <Download className="size-3.5" />Update to {u.available?.version}
-        </button>
-      ) : (
-        <button className="inline-flex items-center gap-1 text-accent hover:underline disabled:opacity-60" disabled={u.status === "checking"} onClick={() => void u.checkNow()}>
-          <RefreshCw className={`size-3.5${u.status === "checking" ? " animate-spin" : ""}`} />Check for updates
-        </button>
-      )}
-      {line && <span className="w-full text-center">{line}</span>}
+    <div className="material elev-1 fixed right-4 top-4 z-20 flex max-w-[22rem] flex-col items-end gap-0.5 rounded-[10px] px-3 py-1.5 text-xs text-ink-3">
+      <div className="flex items-center gap-2">
+        <span>Admin Center{u.currentVersion ? ` v${u.currentVersion}` : ""}</span>
+        <span aria-hidden>·</span>
+        {u.status === "available" ? (
+          <button className="inline-flex items-center gap-1 font-medium text-accent hover:underline" onClick={u.openPrompt}>
+            <Download className="size-3.5" />Update to {u.available?.version}
+          </button>
+        ) : (
+          <button className="inline-flex items-center gap-1 text-accent hover:underline disabled:opacity-60" disabled={u.status === "checking"} onClick={() => void u.checkNow()}>
+            <RefreshCw className={`size-3.5${u.status === "checking" ? " animate-spin" : ""}`} />Check for updates
+          </button>
+        )}
+      </div>
+      {line && <span className="text-right">{line}</span>}
     </div>
   );
 }
