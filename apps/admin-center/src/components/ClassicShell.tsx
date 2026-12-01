@@ -17,6 +17,7 @@ import type { Endpoint, Group, OrgUnit, Policy, User } from "../lib/types";
 import { Button, Dialog, Field, Input, Switch, Tabs, Textarea, cx, useToast } from "./ui";
 import { BrandMark } from "../lib/branding";
 import { DemoBanner } from "./Demo";
+import { VersionStatus } from "../lib/updates";
 
 type Node =
   | { kind: "root" } | { kind: "aduc" } | { kind: "domain" } | { kind: "ou"; id: string } | { kind: "users" } | { kind: "computers" }
@@ -242,7 +243,8 @@ export default function ClassicShell({ children }: { children: ReactNode }) {
         </div>
       </div>
       <div className="flex h-5 items-center border-t border-[#d9d9d9] bg-[#f0f0f0] px-2 text-[11px] text-[#555] dark:border-white/10 dark:bg-[#252525] dark:text-[#aaa]">
-        {sel.kind === "page" ? loc.pathname : `${title}: ${items.length} object${items.length === 1 ? "" : "s"}`}
+        <span className="flex-1 truncate">{sel.kind === "page" ? loc.pathname : `${title}: ${items.length} object${items.length === 1 ? "" : "s"}`}</span>
+        <span className="w-64 shrink-0 [&>*]:h-5 [&>*]:justify-end [&>*]:text-[11px]"><VersionStatus /></span>
       </div>
       {menu && <div className="fixed inset-0 z-40" onClick={() => setMenu(null)} onContextMenu={(e) => { e.preventDefault(); setMenu(null); }}><MenuList items={actions(menu.item)} x={menu.x} y={menu.y} fixed onDone={() => setMenu(null)} /></div>}
       {dialog?.kind === "user-props" && <UserProps user={dialog.user} groups={groups.data ?? []} ous={ouList} onClose={() => setDialog(null)} onSaved={reload} />}

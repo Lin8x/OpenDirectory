@@ -10,7 +10,7 @@ import { FindDomainController, WhereToFind } from "../components/DirectoryHelp";
 import { BrandMark, useBranding } from "../lib/branding";
 import { Button, Callout, Field, Input, Select, Switch, cx } from "../components/ui";
 import { DEMO_AUTOLOGIN_KEY, DemoSignIn, useDemo } from "../components/Demo";
-import { UpdateStrip } from "../lib/updates";
+import { VersionStatus } from "../lib/updates";
 
 export function Frame({ children, wide, wider }: { children: ReactNode; wide?: boolean; wider?: boolean }) {
   return (
@@ -20,7 +20,7 @@ export function Frame({ children, wide, wider }: { children: ReactNode; wide?: b
       <div className={cx("anim-pop relative w-full", wider ? "max-w-5xl" : wide ? "max-w-3xl" : "max-w-md")}>
         <div className="mb-6 flex items-center justify-center gap-3"><BrandMark className="size-10 max-w-40" /></div>
         {children}
-        <UpdateStrip />
+        <VersionStatus variant="floating" />
       </div>
     </div>
   );

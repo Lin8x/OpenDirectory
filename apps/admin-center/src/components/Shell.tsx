@@ -10,6 +10,7 @@ import type { SearchHit } from "../lib/types";
 import { Avatar, Switch, cx } from "./ui";
 import { BrandMark } from "../lib/branding";
 import { DemoBanner } from "./Demo";
+import { VersionStatus } from "../lib/updates";
 
 const NAV: { section: string; items: { to: string; label: string; icon: ReactNode }[] }[] = [
   { section: "", items: [{ to: "/", label: "Overview", icon: <LayoutDashboard className="size-4" /> }] },
@@ -114,6 +115,7 @@ export default function Shell({ children }: { children: ReactNode }) {
             <span className="flex items-center gap-2"><GraduationCap className="size-4 text-accent" />Learn mode</span>
             <Switch checked={learn} onChange={setLearn} />
           </div>
+          <VersionStatus />
           <div className="relative pt-1">
             <button onClick={() => setMenu((m) => !m)} className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition hover:bg-fill">
               <Avatar name={me?.user.display_name ?? "?"} className="size-7 text-[11px]" />

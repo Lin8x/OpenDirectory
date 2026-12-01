@@ -52,3 +52,6 @@ declare module "guacamole-common-js" {
   }
   export default Guacamole;
 }
+
+/** Admin Center version from package.json, set by vite.config.ts. */
+declare const __APP_VERSION__: string;

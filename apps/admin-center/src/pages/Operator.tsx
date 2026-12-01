@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import { Link, NavLink, Navigate, Route, Routes, useParams } from "react-router-dom";
 import { ArrowLeft, KeyRound, LifeBuoy, LogOut, Monitor, MonitorPlay, Moon, RefreshCw, RotateCw, Search, Sun, UserCog, UsersRound } from "lucide-react";
 import { BrandMark } from "../lib/branding";
+import { VersionStatus } from "../lib/updates";
 import { useQuery, useScrollReset } from "../lib/hooks";
 import { post } from "../lib/api";
 import { useCan, useLearnMode, useSession } from "../lib/session";
@@ -62,6 +63,7 @@ function OperatorShell({ children }: { children: ReactNode }) {
         </nav>
         <RoleSwitcher />
         <div className="space-y-1 border-t border-[var(--hairline)] px-2.5 py-2">
+          <VersionStatus />
           <button onClick={() => setTheme(dark ? "light" : "dark")} className="flex h-[28px] w-full items-center gap-2 rounded-md px-2 text-[13px] text-ink hover:bg-fill">{dark ? <Sun className="size-4" /> : <Moon className="size-4" />}{dark ? "Light theme" : "Dark theme"}</button>
           <div className="flex items-center gap-2.5 px-2 py-1.5">
             <Avatar name={me?.user.display_name || me?.user.username || "?"} className="size-7" />

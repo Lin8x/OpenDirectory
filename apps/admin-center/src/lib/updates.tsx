@@ -94,6 +94,9 @@ export function UpdatesProvider({ children }: { children: ReactNode }) {
   const [channel, setChannel] = useLocalStorage<Channel>("od.updates.channel", "stable");
   const [remindAfter, setRemindAfter] = useLocalStorage<number>("od.updates.remindAfter", 0);
   const [lastChecked, setLastChecked] = useLocalStorage<number>("od.updates.lastChecked", 0);
+  // Result of the last successful check, so "Up to date" / "Update
+  // available" shows right away on launch instead of waiting for a new one.
+  const [lastResult, setLastResult] = useLocalStorage<{ current: string; update: AvailableUpdate | null } | null>("od.updates.lastResult", null);
   const [lastVerified, setLastVerified] = useLocalStorage<number>("od.updates.lastVerified", 0);
   const [jitter] = useLocalStorage<number>("od.updates.jitter", Math.floor(Math.random() * JITTER_MS));
   const [currentVersion, setCurrentVersion] = useState<string | null>(null);
@@ -155,6 +158,7 @@ export function UpdatesProvider({ children }: { children: ReactNode }) {
       setLastChecked(Date.now());
       if (u) {
         setAvailable(u);
+        setLastResult({ current: u.current, update: u });
         setStatus("available");
         // "Download automatically, then ask": fetch and verify now, ask after.
         if (mode === "download" && !manual && install?.method === "bundle") {
@@ -164,6 +168,7 @@ export function UpdatesProvider({ children }: { children: ReactNode }) {
       } else {
         setAvailable(null);
         setStatus("up-to-date");
+        setLastResult({ current: await import("@tauri-apps/api/app").then((m) => m.getVersion()).catch(() => ""), update: null });
         if (manual) {
           const v = await import("@tauri-apps/api/app").then((m) => m.getVersion()).catch(() => "");
           toast("good", v ? `You're up to date (v${v}).` : "You're up to date.");
@@ -178,7 +183,7 @@ export function UpdatesProvider({ children }: { children: ReactNode }) {
     } finally {
       busyRef.current = false;
     }
-  }, [channel, mode, install, remindAfter, download, toast, setLastChecked]);
+  }, [channel, mode, install, remindAfter, download, toast, setLastChecked, setLastResult]);
 
   // Automatic checks: on open when the last one is older than the interval
   // (plus this install's fixed jitter), then on a timer while the app is open.
@@ -190,6 +195,17 @@ export function UpdatesProvider({ children }: { children: ReactNode }) {
     const t = setTimeout(() => void runCheck(false), Math.min(wait, 2 ** 31 - 1));
     return () => clearTimeout(t);
   }, [interval, lastChecked, jitter, install, runCheck]);
+
+  // Restore the last known result once the running version is known. It only
+  // counts if it was made for this version (after an update it is stale).
+  const restored = useRef(false);
+  useEffect(() => {
+    if (restored.current || !currentVersion || !lastResult) return;
+    restored.current = true;
+    if (lastResult.current !== currentVersion) return;
+    setStatus((s) => (s !== "idle" ? s : lastResult.update ? "available" : "up-to-date"));
+    if (lastResult.update) setAvailable((a) => a ?? lastResult.update);
+  }, [currentVersion, lastResult]);
 
   const installNow = useCallback(async () => {
     setError(null);
@@ -304,37 +320,52 @@ export function friendlyUpdateError(e: string | null): string {
 }
 
 /**
- * Compact update control for the start, connect and sign-in screens, so the
- * app can be updated before anyone signs in (for example when a newer server
- * refuses this version, or the password is lost). The full settings live in
- * Settings > About and updates.
+ * Always-visible version and update status: "v0.15.0 · Up to date" or
+ * "Update available: 0.16.0". `floating` pins it to the top-right corner of
+ * the start and sign-in screens; `sidebar` is a row for the app's sidebars.
+ * Clicking it checks again, or opens the update prompt when one is waiting.
  */
-export function UpdateStrip() {
+export function VersionStatus({ variant = "sidebar" }: { variant?: "floating" | "sidebar" }) {
   const u = useUpdates();
-  if (!u.supported) return null;
-  const line =
-    u.status === "checking" ? "Checking for updates…" :
-    u.status === "up-to-date" ? "You're up to date." :
-    u.status === "error" ? friendlyUpdateError(u.error) :
-    ["downloading", "verifying", "installing", "ready"].includes(u.status) ? "Updating…" : null;
-  // Pinned to the top-right corner so it is visible without scrolling,
-  // even on the tall welcome screen.
-  return (
-    <div className="material elev-1 fixed right-4 top-4 z-20 flex max-w-[22rem] flex-col items-end gap-0.5 rounded-[10px] px-3 py-1.5 text-xs text-ink-3">
-      <div className="flex items-center gap-2">
-        <span>Admin Center{u.currentVersion ? ` v${u.currentVersion}` : ""}</span>
-        <span aria-hidden>·</span>
-        {u.status === "available" ? (
-          <button className="inline-flex items-center gap-1 font-medium text-accent hover:underline" onClick={u.openPrompt}>
-            <Download className="size-3.5" />Update to {u.available?.version}
-          </button>
-        ) : (
-          <button className="inline-flex items-center gap-1 text-accent hover:underline disabled:opacity-60" disabled={u.status === "checking"} onClick={() => void u.checkNow()}>
-            <RefreshCw className={`size-3.5${u.status === "checking" ? " animate-spin" : ""}`} />Check for updates
-          </button>
-        )}
-      </div>
-      {line && <span className="text-right">{line}</span>}
-    </div>
+  const version = u.currentVersion ?? __APP_VERSION__;
+  const busy = ["downloading", "verifying", "installing", "ready"].includes(u.status);
+  let dot = "bg-ink-3/50";
+  let text: string;
+  let action: (() => void) | undefined = () => void u.checkNow();
+  let title = "Check for updates";
+  if (!u.supported) {
+    text = "Updates with the server";
+    action = undefined;
+    title = "The web console is served by the Management Server and updates with it.";
+  } else if (u.status === "available") {
+    dot = "bg-accent"; text = `Update available: ${u.available?.version}`; action = u.openPrompt; title = "See the update";
+  } else if (busy) {
+    dot = "bg-accent"; text = u.status === "downloading" && u.progress != null ? `Updating… ${u.progress}%` : "Updating…"; action = u.openPrompt; title = "Show progress";
+  } else if (u.status === "checking") {
+    text = "Checking…"; action = undefined;
+  } else if (u.status === "up-to-date" || u.status === "done") {
+    dot = "bg-good"; text = "Up to date"; title = u.lastChecked ? `Checked ${new Date(u.lastChecked).toLocaleString()}. Click to check again.` : "Click to check again.";
+  } else if (u.status === "error") {
+    dot = "bg-warn"; text = "Couldn't check"; title = `${friendlyUpdateError(u.error)} Click to try again.`;
+  } else {
+    text = "Check for updates";
+  }
+  const body = (
+    <>
+      <span className={`size-1.5 shrink-0 rounded-full ${dot}${u.status === "checking" ? " animate-pulse" : ""}`} />
+      <span className="shrink-0 tabular-nums">v{version}</span>
+      <span aria-hidden className="text-ink-3/60">·</span>
+      <span className={`truncate ${u.status === "available" || busy ? "font-medium text-accent" : u.status === "error" ? "text-warn" : ""}`}>{text}</span>
+      {u.status === "available" && <Download className="size-3 shrink-0 text-accent" />}
+      {u.status === "checking" && <RefreshCw className="size-3 shrink-0 animate-spin" />}
+    </>
+  );
+  const cls = variant === "floating"
+    ? "material elev-1 fixed right-4 top-4 z-20 flex max-w-[22rem] items-center gap-1.5 rounded-full px-3 py-1.5 text-xs text-ink-3"
+    : "flex h-[24px] w-full min-w-0 items-center gap-1.5 rounded-md px-2 text-[11px] text-ink-3";
+  return action ? (
+    <button type="button" title={title} onClick={action} className={`${cls} text-left transition hover:text-ink-2${variant === "sidebar" ? " hover:bg-fill" : ""}`}>{body}</button>
+  ) : (
+    <div title={title} className={cls}>{body}</div>
   );
 }
