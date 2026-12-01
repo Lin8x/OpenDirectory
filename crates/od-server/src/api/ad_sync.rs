@@ -1213,6 +1213,101 @@ pub async fn setup_test(State(s): State<AppState>, Json(c): Json<Connector>) -> 
     }))
 }
 
+// ------------------------------------------------------------------ discovery
+
+#[derive(Deserialize)]
+pub struct DiscoverInput {
+    /// The directory's DNS domain name, e.g. corp.contoso.com.
+    domain: String,
+}
+
+#[derive(Serialize, Default)]
+pub struct Discovered {
+    ok: bool,
+    message: String,
+    /// ldaps://dc01.corp.contoso.com or ldap://… when LDAPS isn't open.
+    url: String,
+    starttls: bool,
+    base_dn: String,
+    dc_host: String,
+}
+
+async fn port_open(ip: std::net::IpAddr, port: u16) -> bool {
+    matches!(tokio::time::timeout(Duration::from_secs(2), tokio::net::TcpStream::connect((ip, port))).await, Ok(Ok(_)))
+}
+
+/// Find a domain controller for a domain name. In Active Directory the
+/// domain's own DNS name resolves to its domain controllers, and every DC
+/// answers an anonymous rootDSE query with its name and naming context.
+pub async fn discover_domain(domain: &str) -> Discovered {
+    let domain = domain.trim().trim_end_matches('.').to_lowercase();
+    if domain.is_empty() || !domain.contains('.') {
+        return Discovered { message: "Enter the domain name, such as corp.contoso.com".into(), ..Default::default() };
+    }
+    let ips: Vec<std::net::IpAddr> =
+        match tokio::time::timeout(Duration::from_secs(5), tokio::net::lookup_host((domain.as_str(), 389))).await {
+            Ok(Ok(a)) => a.map(|a| a.ip()).collect(),
+            _ => vec![],
+        };
+    if ips.is_empty() {
+        return Discovered {
+            message: format!(
+                "{domain} doesn't resolve from this computer. Point this computer's DNS at a domain controller, or enter the domain controller's name yourself."
+            ),
+            ..Default::default()
+        };
+    }
+    for ip in ips.into_iter().take(6) {
+        let ldaps = port_open(ip, 636).await;
+        if !ldaps && !port_open(ip, 389).await {
+            continue;
+        }
+        // Anonymous rootDSE read over plain LDAP; AD allows it without signing in.
+        let (mut nc, mut host) = (String::new(), String::new());
+        if let Ok(Ok((conn, mut ldap))) = tokio::time::timeout(
+            Duration::from_secs(4),
+            LdapConnAsync::with_settings(LdapConnSettings::new().set_conn_timeout(Duration::from_secs(3)), &format!("ldap://{ip}:389")),
+        )
+        .await
+        {
+            ldap3::drive!(conn);
+            ldap.with_timeout(Duration::from_secs(3));
+            (nc, host) = root_dse(&mut ldap).await;
+            let _ = ldap.unbind().await;
+        }
+        let name = if host.is_empty() { domain.clone() } else { host.to_lowercase() };
+        let base = if nc.is_empty() { domain.split('.').map(|p| format!("DC={p}")).collect::<Vec<_>>().join(",") } else { nc };
+        return Discovered {
+            ok: true,
+            message: format!(
+                "Found {name} ({ip}){}.",
+                if ldaps { ", with LDAPS on port 636" } else { ". LDAPS (636) is closed, so StartTLS on 389 is used" }
+            ),
+            url: if ldaps { format!("ldaps://{name}") } else { format!("ldap://{name}") },
+            starttls: !ldaps,
+            base_dn: base,
+            dc_host: name,
+        };
+    }
+    Discovered {
+        message: format!("{domain} resolves, but nothing answered on LDAP (389) or LDAPS (636). Check the firewall between this computer and the domain controllers."),
+        ..Default::default()
+    }
+}
+
+/// First-run setup: find a domain controller before the directory exists.
+pub async fn setup_discover(State(s): State<AppState>, Json(inp): Json<DiscoverInput>) -> ApiResult<Json<Discovered>> {
+    if s.db.count_users()? > 0 {
+        return Err(ApiError::conflict("Setup has already been completed"));
+    }
+    Ok(Json(discover_domain(&inp.domain).await))
+}
+
+/// Find a domain controller (Integrations).
+pub async fn discover(_a: Admin, Json(inp): Json<DiscoverInput>) -> ApiResult<Json<Discovered>> {
+    Ok(Json(discover_domain(&inp.domain).await))
+}
+
 // ------------------------------------------------------------------ migration
 
 #[derive(Serialize)]
@@ -1358,6 +1453,13 @@ mod tests {
         assert!(host_matches("ws01", "other", "WS01.corp.contoso.com"));
         assert!(!host_matches("ws02", "WS01", "ws01.corp.contoso.com"));
         assert!(!host_matches("", "WS01", ""));
+    }
+
+    #[tokio::test]
+    async fn discovery_explains_failures() {
+        let d = discover_domain("nothing-here.invalid").await;
+        assert!(!d.ok && d.message.contains("doesn't resolve"), "{}", d.message);
+        assert!(!discover_domain("contoso").await.ok);
     }
 
     #[test]

@@ -153,6 +153,14 @@ If you already run Active Directory, you don't have to recreate it. There are tw
 
  Connect it at setup, or later under **Integrations > Active Directory domain**. OpenDirectory reads the domain over LDAPS with a read-only service account and never writes to it.
 
+**What you need.** Type your domain name (such as `corp.contoso.com`) and click **Find**: OpenDirectory looks up a domain controller and fills in its address and the base DN. You also need a service account, which is an ordinary domain user with no admin rights. Create one in Active Directory Users and Computers, or in PowerShell on a domain controller:
+
+```powershell
+New-ADUser svc-opendirectory -AccountPassword (Read-Host -AsSecureString) -Enabled $true -PasswordNeverExpires $true
+```
+
+Then enter it as `svc-opendirectory@corp.contoso.com`. **Where do I find this?** on the form lists the PowerShell for every other value, such as `(Get-ADDomainController -Discover).HostName` for a domain controller's name and `(Get-ADDomain).DistinguishedName` for the base DN.
+
 What comes across:
 
 - **The OU tree**, under an OU named for your domain (for example `corp.contoso.com / Contoso / Sales`).

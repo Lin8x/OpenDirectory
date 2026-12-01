@@ -6,6 +6,7 @@ import { t } from "../lib/i18n";
 import { useSession } from "../lib/session";
 import { setAutostart } from "../lib/autostart";
 import { JoinDialog } from "./Replication";
+import { FindDomainController, WhereToFind } from "../components/DirectoryHelp";
 import { BrandMark, useBranding } from "../lib/branding";
 import { Button, Callout, Field, Input, Select, Switch, cx } from "../components/ui";
 import { DEMO_AUTOLOGIN_KEY, DemoSignIn, useDemo } from "../components/Demo";
@@ -315,6 +316,8 @@ export function SetupWizard() {
                     ? "Use a read-only service account. Everything is imported and kept in sync until you complete the migration under Integrations. OpenDirectory never writes to Active Directory."
                     : "Use a read-only service account. A normal Domain User is enough; OpenDirectory never writes to Active Directory."} />
                 : <Header icon={<Library className="size-5" />} title="Connect to the primary server" body="On the primary, turn on the LDAP server in Network Services and create a user for this connection. Users, groups and OUs from the primary are read-only here and refresh every 5 minutes." />}
+              {isAd && <FindDomainController path="/setup/directory-discover" onFound={(d) => setAd((x) => ({ ...x, url: d.url, base_dn: d.base_dn, starttls: d.starttls }))} />}
+              <WhereToFind kind={isAd ? "ad" : "od"} />
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label={isAd ? "Domain controller" : "Primary server's LDAP address"} hint="ldaps:// on port 636 is recommended"><Input value={ad.url} autoFocus placeholder={isAd ? "ldaps://dc01.corp.contoso.com" : "ldaps://od01.corp.contoso.com:636"} onChange={(e) => setAdField("url", e.target.value)} /></Field>
                 <Field label="Base DN" hint="Leave empty to detect it"><Input value={ad.base_dn} placeholder="DC=corp,DC=contoso,DC=com" onChange={(e) => setAdField("base_dn", e.target.value)} /></Field>

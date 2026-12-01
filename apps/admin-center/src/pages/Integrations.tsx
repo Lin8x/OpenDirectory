@@ -8,6 +8,7 @@ import { del, post, put } from "../lib/api";
 import { ago } from "../lib/format";
 import { Badge, Button, Callout, Card, Confirm, Dialog, Explain, Field, Input, PageHeader, Select, Switch, Tabs, cx, useToast } from "../components/ui";
 import { DomainBrowser } from "../components/DomainBrowser";
+import { FindDomainController, WhereToFind } from "../components/DirectoryHelp";
 import { useDirectoryLinks } from "../lib/directory";
 
 const KEEP = "••••••••";
@@ -188,6 +189,10 @@ function ConnectDialog({ def, existing, onClose, onSaved }: { def: Def; existing
         {def.connector && def.fields && (
           <div className="space-y-3">
             <Field label="Name"><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
+            {def.id === "ad" && <>
+              <FindDomainController path="/directory/discover" onFound={(d) => setC((x) => ({ ...x, url: d.url, base_dn: d.base_dn, starttls: d.starttls }))} />
+              <WhereToFind kind="ad" />
+            </>}
             {def.fields.map(([k, label, kind, ph, options]) => {
               const v = c[k];
               if (kind === "select") return <Field key={k} label={label}><Select value={String(v ?? "")} onChange={(e) => setC({ ...c, [k]: e.target.value })}>{(options ?? []).map(([val, l]) => <option key={val} value={val}>{l}</option>)}</Select></Field>;
