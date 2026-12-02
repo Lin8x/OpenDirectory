@@ -1,4 +1,19 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FFFFFF" android:pathData="M54,30 L74,38 L74,54 C74,66 65,75 54,79 C43,75 34,66 34,54 L34,38 Z" />
-    <path android:fillColor="#2F6FED" android:pathData="M48,56 L44,52 L41,55 L48,62 L67,43 L64,40 Z" />
+<?xml version="1.0" encoding="utf-8"?>
+<!-- OpenDirectory glyph: an open ring (root) with a trunk and two entries.
+     Single colour so it also works as the themed (monochrome) icon.
+     Scaled to stay inside the 66dp adaptive-icon safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.66" android:scaleY="0.66" android:translateX="21" android:translateY="21">
+        <group android:translateX="-1" android:translateY="-2">
+            <path android:strokeColor="#FFFFFF" android:strokeWidth="7.5"
+                android:pathData="M31,16 A11,11 0 1,1 31,38 A11,11 0 1,1 31,16 Z" />
+            <path android:strokeColor="#FFFFFF" android:strokeWidth="7"
+                android:strokeLineCap="round" android:strokeLineJoin="round"
+                android:pathData="M31,42 V52 Q31,59 38,59 H46 M31,52 V73 Q31,80 38,80 H46" />
+            <path android:fillColor="#FFFFFF"
+                android:pathData="M59,51 H74 A8,8 0 0,1 74,67 H59 A8,8 0 0,1 59,51 Z M59,72 H74 A8,8 0 0,1 74,88 H59 A8,8 0 0,1 59,72 Z" />
+        </group>
+    </group>
 </vector>

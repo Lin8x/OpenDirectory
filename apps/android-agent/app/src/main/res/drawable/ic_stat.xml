@@ -1,3 +1,17 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <path android:fillColor="#FFFFFF" android:pathData="M12,2 L20,5.5 L20,11 C20,16 16.6,20.4 12,22 C7.4,20.4 4,16 4,11 L4,5.5 Z" />
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Notification icon: the OpenDirectory glyph, white on transparent. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <group android:scaleX="0.22" android:scaleY="0.22" android:translateX="1" android:translateY="1">
+        <group android:translateX="-1" android:translateY="-2">
+            <path android:strokeColor="#FFFFFF" android:strokeWidth="8"
+                android:pathData="M31,16 A11,11 0 1,1 31,38 A11,11 0 1,1 31,16 Z" />
+            <path android:strokeColor="#FFFFFF" android:strokeWidth="8"
+                android:strokeLineCap="round" android:strokeLineJoin="round"
+                android:pathData="M31,42 V52 Q31,59 38,59 H46 M31,52 V73 Q31,80 38,80 H46" />
+            <path android:fillColor="#FFFFFF"
+                android:pathData="M59,51 H74 A8,8 0 0,1 74,67 H59 A8,8 0 0,1 59,51 Z M59,72 H74 A8,8 0 0,1 74,88 H59 A8,8 0 0,1 59,72 Z" />
+        </group>
+    </group>
 </vector>
