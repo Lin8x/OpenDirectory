@@ -72,6 +72,16 @@ async fn use_an_existing_directory() {
         "bind_dn": "srcadmin@corp.test", "password": "source-admin-pass-1", "base_dn": "",
         "mode": "sync", "sync_interval_minutes": 0
     });
+    // Find: by address and port, and by name for this computer.
+    for input in [format!("127.0.0.1:{port}"), format!("localhost:{port}")] {
+        let d: Value = Client::new(&tb).unwrap().post("/setup/directory-discover", &json!({ "domain": input })).await.unwrap();
+        assert_eq!(d["ok"], true, "{input}: {d}");
+        assert_eq!(d["url"], format!("ldap://127.0.0.1:{port}"), "{d}");
+        assert_eq!(d["base_dn"], "DC=corp,DC=test", "{d}");
+    }
+    let d: Value =
+        Client::new(&tb).unwrap().post("/setup/directory-discover", &json!({ "domain": "corp.nothing-here.invalid" })).await.unwrap();
+    assert_eq!(d["ok"], false, "{d}");
     let probe: Value = Client::new(&tb).unwrap().post("/setup/directory-test", &conn).await.unwrap();
     // OpenDirectory's LDAP service may not publish a rootDSE naming context; then the base DN is required.
     let conn = if probe["ok"] == true {

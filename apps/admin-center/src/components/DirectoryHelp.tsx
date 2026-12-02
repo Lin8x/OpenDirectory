@@ -9,7 +9,7 @@ import { Button, Callout, CodeBlock, Input } from "./ui";
 export interface Discovered { ok: boolean; message: string; url: string; starttls: boolean; base_dn: string; dc_host: string }
 
 /** Type the domain name; fills in a domain controller and the base DN. */
-export function FindDomainController({ path, onFound }: { path: string; onFound: (d: Discovered) => void }) {
+export function FindDomainController({ path, onFound, primary }: { path: string; onFound: (d: Discovered) => void; primary?: boolean }) {
   const [domain, setDomain] = useState("");
   const [busy, setBusy] = useState(false);
   const [res, setRes] = useState<Discovered | null>(null);
@@ -24,11 +24,13 @@ export function FindDomainController({ path, onFound }: { path: string; onFound:
   };
   return (
     <div className="rounded-xl border border-line p-3">
-      <div className="text-[13px] font-medium">Find a domain controller</div>
-      <p className="mt-0.5 text-xs text-ink-3">Type your Active Directory domain name and OpenDirectory finds a domain controller and fills in the address and base DN.</p>
+      <div className="text-[13px] font-medium">{primary ? "Find the primary server" : "Find a domain controller"}</div>
+      <p className="mt-0.5 text-xs text-ink-3">{primary
+        ? "Type the primary's name or IP address, with :port if its LDAP server doesn't use 636 or 389. The address and base DN are filled in for you."
+        : "Type your domain name, or a domain controller's name or IP address. OpenDirectory finds it and fills in the address and base DN."}</p>
       <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); void find(); }}>
-        <Input value={domain} onChange={(e) => setDomain(e.target.value.trim())} placeholder="corp.contoso.com" />
-        <Button type="submit" icon={<Search className="size-3.5" />} loading={busy} disabled={!domain.includes(".")}>Find</Button>
+        <Input value={domain} onChange={(e) => setDomain(e.target.value.trim())} placeholder={primary ? "od01.corp.contoso.com or 192.168.1.10:1636" : "corp.contoso.com or 192.168.1.10"} />
+        <Button type="submit" icon={<Search className="size-3.5" />} loading={busy} disabled={!domain}>Find</Button>
       </form>
       {res && <div className="mt-2"><Callout tone={res.ok ? "good" : "warn"}>{res.message}</Callout></div>}
     </div>

@@ -32,11 +32,24 @@ pub struct LdapConfig {
     #[serde(default)]
     pub allow_anonymous: bool,
 }
+/// Ports below 1024 need root on Linux and macOS. When the Management
+/// Server runs as a normal user (hosted in the desktop app), default to
+/// 1389 and 1636 so turning LDAP on works.
+fn unprivileged() -> bool {
+    #[cfg(unix)]
+    {
+        unsafe { libc::geteuid() != 0 }
+    }
+    #[cfg(not(unix))]
+    {
+        false
+    }
+}
 fn ldap() -> String {
-    "0.0.0.0:389".into()
+    if unprivileged() { "0.0.0.0:1389" } else { "0.0.0.0:389" }.into()
 }
 fn ldaps() -> String {
-    "0.0.0.0:636".into()
+    if unprivileged() { "0.0.0.0:1636" } else { "0.0.0.0:636" }.into()
 }
 impl Default for LdapConfig {
     fn default() -> Self {

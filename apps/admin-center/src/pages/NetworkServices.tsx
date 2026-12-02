@@ -341,7 +341,7 @@ function Ldap() {
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
       <Card title="Connect an application" subtitle="Wikis, NAS boxes, VPNs, printers and other apps that support LDAP or Active Directory sign-in">
         <dl className="grid gap-3 text-sm sm:grid-cols-2">
-          {[["Server", "ldaps://<this server>:636"], ["Base DN", b], ["Users", `${b} (filter: (objectClass=user))`], ["Groups", `${b} (filter: (objectClass=group))`], ["Login attribute", "sAMAccountName (or uid, userPrincipalName)"], ["Bind as", `any directory user, e.g. svc-wiki@<domain>`], ["Group membership", "memberOf on users, member on groups"], ["Example user DN", `CN=Jane Smith,OU=Staff,${b}`]].map(([k, val]) => (
+          {[["Server", v.data.config.ldaps_listen ? `ldaps://<this server>:${v.data.config.ldaps_listen.split(":").pop()}` : `ldap://<this server>:${v.data.config.listen.split(":").pop()}`], ["Base DN", b], ["Users", `${b} (filter: (objectClass=user))`], ["Groups", `${b} (filter: (objectClass=group))`], ["Login attribute", "sAMAccountName (or uid, userPrincipalName)"], ["Bind as", `any directory user, e.g. svc-wiki@<domain>`], ["Group membership", "memberOf on users, member on groups"], ["Example user DN", `CN=Jane Smith,OU=Staff,${b}`]].map(([k, val]) => (
             <div key={k}><dt className="text-xs text-ink-3">{k}</dt><dd className="flex items-center gap-1 break-all font-mono text-xs">{val}<CopyButton text={val!} /></dd></div>
           ))}
         </dl>

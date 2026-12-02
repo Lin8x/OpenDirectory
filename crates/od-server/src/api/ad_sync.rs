@@ -1233,66 +1233,191 @@ pub struct Discovered {
 }
 
 async fn port_open(ip: std::net::IpAddr, port: u16) -> bool {
-    matches!(tokio::time::timeout(Duration::from_secs(2), tokio::net::TcpStream::connect((ip, port))).await, Ok(Ok(_)))
+    matches!(tokio::time::timeout(Duration::from_secs(3), tokio::net::TcpStream::connect((ip, port))).await, Ok(Ok(_)))
 }
 
-/// Find a domain controller for a domain name. In Active Directory the
-/// domain's own DNS name resolves to its domain controllers, and every DC
-/// answers an anonymous rootDSE query with its name and naming context.
-pub async fn discover_domain(domain: &str) -> Discovered {
-    let domain = domain.trim().trim_end_matches('.').to_lowercase();
-    if domain.is_empty() || !domain.contains('.') {
-        return Discovered { message: "Enter the domain name, such as corp.contoso.com".into(), ..Default::default() };
+/// Read the rootDSE anonymously: (defaultNamingContext, dnsHostName).
+async fn anon_root(url: &str) -> Option<(String, String)> {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let settings = LdapConnSettings::new().set_conn_timeout(Duration::from_secs(3)).set_no_tls_verify(true);
+    let (conn, mut ldap) = tokio::time::timeout(Duration::from_secs(5), LdapConnAsync::with_settings(settings, url)).await.ok()?.ok()?;
+    ldap3::drive!(conn);
+    ldap.with_timeout(Duration::from_secs(4));
+    let r = root_dse(&mut ldap).await;
+    let _ = ldap.unbind().await;
+    Some(r)
+}
+
+fn url_host(ip: std::net::IpAddr) -> String {
+    match ip {
+        std::net::IpAddr::V6(v6) => format!("[{v6}]"),
+        v4 => v4.to_string(),
     }
-    let ips: Vec<std::net::IpAddr> =
-        match tokio::time::timeout(Duration::from_secs(5), tokio::net::lookup_host((domain.as_str(), 389))).await {
-            Ok(Ok(a)) => a.map(|a| a.ip()).collect(),
-            _ => vec![],
-        };
-    if ips.is_empty() {
+}
+
+/// What answered at one address.
+struct Answer {
+    ip: std::net::IpAddr,
+    ldaps: Option<u16>,
+    ldap: Option<u16>,
+    nc: String,
+    host: String,
+}
+
+async fn probe_ip(ip: std::net::IpAddr, ports: &[(u16, bool)]) -> Answer {
+    let mut a = Answer { ip, ldaps: None, ldap: None, nc: String::new(), host: String::new() };
+    for &(port, tls) in ports {
+        if !port_open(ip, port).await {
+            continue;
+        }
+        let url = format!("{}://{}:{port}", if tls { "ldaps" } else { "ldap" }, url_host(ip));
+        let root = anon_root(&url).await;
+        let standard = matches!(port, 389 | 636 | 3268 | 3269);
+        // On a non-standard port, only count the protocol that actually answered.
+        if root.is_none() && !standard {
+            continue;
+        }
+        if let Some((nc, host)) = root {
+            if a.nc.is_empty() {
+                (a.nc, a.host) = (nc, host);
+            }
+        }
+        if tls {
+            a.ldaps.get_or_insert(port);
+        } else {
+            a.ldap.get_or_insert(port);
+        }
+    }
+    a
+}
+
+/// Find a domain controller from a domain name, a server name or an IP
+/// address (optionally with :port). In Active Directory the domain's own DNS
+/// name resolves to its domain controllers, and every DC answers an
+/// anonymous rootDSE query with its name and naming context. This computer
+/// itself is checked too, for when OpenDirectory runs on the domain
+/// controller.
+pub async fn discover_domain(input: &str) -> Discovered {
+    let input = input.trim().trim_end_matches('.').to_lowercase();
+    let input = input.trim_start_matches("ldaps://").trim_start_matches("ldap://").trim_end_matches('/').to_string();
+    if input.is_empty() {
         return Discovered {
-            message: format!(
-                "{domain} doesn't resolve from this computer. Point this computer's DNS at a domain controller, or enter the domain controller's name yourself."
-            ),
+            message: "Enter the domain name, such as corp.contoso.com, or a domain controller's name or IP address".into(),
             ..Default::default()
         };
     }
-    for ip in ips.into_iter().take(6) {
-        let ldaps = port_open(ip, 636).await;
-        if !ldaps && !port_open(ip, 389).await {
-            continue;
-        }
-        // Anonymous rootDSE read over plain LDAP; AD allows it without signing in.
-        let (mut nc, mut host) = (String::new(), String::new());
-        if let Ok(Ok((conn, mut ldap))) = tokio::time::timeout(
-            Duration::from_secs(4),
-            LdapConnAsync::with_settings(LdapConnSettings::new().set_conn_timeout(Duration::from_secs(3)), &format!("ldap://{ip}:389")),
-        )
-        .await
-        {
-            ldap3::drive!(conn);
-            ldap.with_timeout(Duration::from_secs(3));
-            (nc, host) = root_dse(&mut ldap).await;
-            let _ = ldap.unbind().await;
-        }
-        let name = if host.is_empty() { domain.clone() } else { host.to_lowercase() };
-        let base = if nc.is_empty() { domain.split('.').map(|p| format!("DC={p}")).collect::<Vec<_>>().join(",") } else { nc };
+    // host:port (not an IPv6 address)
+    let (host, port) = match input.rsplit_once(':') {
+        Some((h, p)) if !h.contains(':') && p.parse::<u16>().is_ok() => (h.to_string(), p.parse::<u16>().ok()),
+        _ => (input.trim_matches(['[', ']']).to_string(), None),
+    };
+    let ports: Vec<(u16, bool)> = match port {
+        Some(636) | Some(3269) => vec![(port.unwrap_or(636), true)],
+        Some(p) => vec![(p, false), (p, true)],
+        None => vec![(636, true), (389, false)],
+    };
+    let resolved: Vec<std::net::IpAddr> = match host.parse::<std::net::IpAddr>() {
+        Ok(ip) => vec![ip],
+        Err(_) => match tokio::time::timeout(Duration::from_secs(5), tokio::net::lookup_host((host.as_str(), 389))).await {
+            Ok(Ok(a)) => {
+                let mut v: Vec<_> = a.map(|a| a.ip()).collect();
+                v.dedup();
+                v
+            }
+            _ => vec![],
+        },
+    };
+    let mut candidates = resolved.clone();
+    let local: [std::net::IpAddr; 1] = [std::net::Ipv4Addr::LOCALHOST.into()];
+    if !candidates.iter().any(|ip| ip.is_loopback()) {
+        candidates.extend(local);
+    }
+    candidates.truncate(10);
+    let answers = futures_util::future::join_all(candidates.iter().map(|ip| probe_ip(*ip, &ports))).await;
+
+    let wanted = host.clone();
+    let looks_like_domain = |nc: &str| {
+        let d = domain_of(nc);
+        !d.is_empty() && (d == wanted || wanted.ends_with(&format!(".{d}")))
+    };
+    // This computer only counts when it serves the domain that was asked for (or was asked for directly).
+    let pick = answers
+        .iter()
+        .find(|a| (a.ldaps.is_some() || a.ldap.is_some()) && (!a.ip.is_loopback() || resolved.contains(&a.ip) || looks_like_domain(&a.nc)));
+    if let Some(a) = pick {
+        // Prefer the DC's own name (it matches its certificate), but only if this computer can resolve it.
+        let dc_name_ok = !a.host.is_empty()
+            && tokio::time::timeout(Duration::from_secs(3), tokio::net::lookup_host((a.host.as_str(), 389)))
+                .await
+                .ok()
+                .and_then(|r| r.ok())
+                .map(|mut it| it.next().is_some())
+                .unwrap_or(false);
+        let name = if dc_name_ok {
+            a.host.to_lowercase()
+        } else if !resolved.contains(&a.ip) || a.ip.is_loopback() || host.parse::<std::net::IpAddr>().is_ok() {
+            url_host(a.ip)
+        } else {
+            host.clone()
+        };
+        let base = if !a.nc.is_empty() {
+            a.nc.clone()
+        } else if host.contains('.') && host.parse::<std::net::IpAddr>().is_err() {
+            host.split('.').map(|p| format!("DC={p}")).collect::<Vec<_>>().join(",")
+        } else {
+            String::new()
+        };
+        let (url, starttls) = match (a.ldaps, a.ldap) {
+            (Some(636), _) => (format!("ldaps://{name}"), false),
+            (Some(p), _) => (format!("ldaps://{name}:{p}"), false),
+            (None, Some(389)) => (format!("ldap://{name}"), true),
+            (None, Some(p)) => (format!("ldap://{name}:{p}"), true),
+            (None, None) => unreachable!(),
+        };
+        let where_ = if a.ip.is_loopback() && !resolved.contains(&a.ip) {
+            " on this computer".to_string()
+        } else if name == url_host(a.ip) {
+            String::new()
+        } else {
+            format!(" at {}", a.ip)
+        };
+        let how = if a.ldaps.is_some() && (name.parse::<std::net::IpAddr>().is_ok() || name.starts_with('[')) {
+            "with LDAPS. Its certificate won't match an IP address, so turn on \"Accept a self-signed certificate\" if the test reports a certificate error".to_string()
+        } else if a.ldaps.is_some() {
+            "with LDAPS".to_string()
+        } else {
+            "LDAPS isn't open, so StartTLS on the LDAP port is used; if the test then fails, turn StartTLS off (unencrypted LDAP, lab only)"
+                .to_string()
+        };
         return Discovered {
             ok: true,
             message: format!(
-                "Found {name} ({ip}){}.",
-                if ldaps { ", with LDAPS on port 636" } else { ". LDAPS (636) is closed, so StartTLS on 389 is used" }
+                "Found {name}{where_}, {how}.{}",
+                if base.is_empty() { " It didn't report its base DN, so enter it below." } else { "" }
             ),
-            url: if ldaps { format!("ldaps://{name}") } else { format!("ldap://{name}") },
-            starttls: !ldaps,
+            url,
+            starttls,
             base_dn: base,
             dc_host: name,
         };
     }
-    Discovered {
-        message: format!("{domain} resolves, but nothing answered on LDAP (389) or LDAPS (636). Check the firewall between this computer and the domain controllers."),
-        ..Default::default()
-    }
+    let tried: Vec<String> = candidates.iter().map(|ip| url_host(*ip)).collect();
+    let ports_txt = ports.iter().map(|(p, _)| p.to_string()).collect::<Vec<_>>().join(" and ");
+    let mut message = if resolved.is_empty() && host.parse::<std::net::IpAddr>().is_err() {
+        format!(
+            "{host} doesn't resolve from this computer{}, and this computer isn't serving LDAP either. Enter a domain controller's IP address instead, or point this computer's DNS at a domain controller.",
+            if host.ends_with(".local") { " (names ending in .local often only work on the domain's own DNS server)" } else { "" }
+        )
+    } else {
+        format!(
+            "Nothing answered on port {ports_txt} at {}. Check that the domain controller is running and that its firewall allows LDAP from this computer.",
+            tried.join(", ")
+        )
+    };
+    message.push_str(
+        " If the directory is another OpenDirectory server, turn on its LDAP server in Network Services first. On Linux, ports below 1024 need the Management Server to run as a service (root); otherwise choose ports such as 1389 and 1636 there and enter host:1636 here.",
+    );
+    Discovered { message, ..Default::default() }
 }
 
 /// First-run setup: find a domain controller before the directory exists.
