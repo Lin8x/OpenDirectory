@@ -1,6 +1,6 @@
 {
   "name": "admin-center",
-  "title": "Admin Center: sign-in, security, linked devices, updates, backups and mobile app lock",
+  "title": "Admin Center: endpoint management, roles, sign-in, security, linked devices, updates, appearance, backups and mobile app lock",
   "artifact": "https://claude.ai/artifact/FUHPbLWUEyQ9nZtvxj2LX9",
   "status": "draft",
   "approved_at": null,
@@ -23,7 +23,11 @@
     "apps/ios/OpenDirectory",
     "apps/admin-center/src/index.css",
     "apps/admin-center/src/lib/session.tsx",
-    "apps/admin-center/src/lib/branding.tsx"
+    "apps/admin-center/src/lib/branding.tsx",
+    "apps/admin-center/src/pages/EndpointDetail.tsx",
+    "apps/admin-center/src/components/manage",
+    "apps/admin-center/src/pages/Delegation.tsx",
+    "crates/od-server/src/rbac.rs"
   ],
   "screens": [
     "Web console sign-in: first-run setup code, password with wrong-try backoff, two-step code, recovery code, local host without password",
@@ -32,12 +36,15 @@
     "Settings > About and updates: version, channel, automatic checks, release notes, Update now progress, verification status",
     "Backup & Restore: plan per destination with provider presets, history, integrity check, dry-run restore",
     "Mobile app: PIN or password lock with counters and backoff, link a server, certificate-changed stop, lock settings",
-    "Settings > Appearance (new): theme presets (Default light/dark/system, Graphite, Ocean, Forest, Sunset, Midnight, Slate, High contrast), fully custom colors with a WCAG contrast check, save, copy and import themes, corners, density, text size, reduce transparency"
+    "Settings > Appearance (new): theme presets (Default light/dark/system, Graphite, Ocean, Forest, Sunset, Midnight, Slate, High contrast), fully custom colors with a WCAG contrast check, save, copy and import themes, corners, density, text size, reduce transparency",
+    "Manage an endpoint (rework of EndpointDetail): actions, admin request approval, remote desktop with consent, background mode, tabs for Overview (hardware, network, compliance, LAPS, end-user experience), Policy (RSoP), Manage (software, services), Scripts, Remote shell, Help Desk, Activity",
+    "Signed in as Help Desk tech (Riley Park, Help Desk Tier 1, Staff OU): trimmed sidebar, locked actions and tabs with 'Request temporary access' or 'Hand it to an admin', My access list, Settings blocked, can approve catalog apps only"
   ],
   "notes": [
     "Built from the current Admin Center screens (Settings, Backups, Mfa) and design tokens in apps/admin-center/src/index.css.",
     "Settings is split into tabs; Linked Devices is also a sidebar entry under Administration.",
     "2026-12-08: fixed light mode. In a dark viewer the page used to mix dark colors with light controls; the theme is now set only by the app.",
-    "Dan, 2026-12-08: add preset themes and fully customizable app colors. Appearance is per admin; org Branding stays the default."
+    "Dan, 2026-12-08: add preset themes and fully customizable app colors. Appearance is per admin; org Branding stays the default.",
+    "Dan, 2026-12-08: show managing an endpoint, and an Admin Center user with basic IT permissions but not the risky ones. Uses the existing Delegation of Control permissions; temporary access uses the delegation's expires_at."
   ]
 }

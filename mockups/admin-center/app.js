@@ -6,11 +6,11 @@ const ic = (n, extra = "") => `<i data-lucide="${n}" ${extra}></i>`;
 const icons = () => { try { window.lucide && lucide.createIcons({ attrs: { class: "i" } }); } catch (e) { /* icons are optional */ } };
 
 const SCREENS = [
-  ["sign-in", "Sign-in page"], ["security", "Sign-in & security"], ["linked-devices", "Linked devices"],
+  ["sign-in", "Sign-in page"], ["endpoint", "Manage an endpoint"], ["security", "Sign-in & security"], ["linked-devices", "Linked devices"],
   ["updates", "About and updates"], ["appearance", "Appearance"], ["backups", "Backup & Restore"], ["mobile-app", "Mobile app"],
 ];
 const S = {
-  route: "sign-in", state: "normal", theme: "light",
+  route: "sign-in", state: "normal", theme: "light", role: "admin", etab: "overview", req: true, laps: false, rd: null, access: [],
   signin: { step: "password", tries: 0, wait: 0, keep: true, remember: true, setup: false, local: false },
   mfa: true, codesLeft: 8, codesShown: false,
   sessions: [
@@ -116,14 +116,16 @@ const errorBox = (what) => card(`${ic("wifi-off")}Can't reach the Management Ser
 const NAV = [
   ["", [["layout-dashboard", "Overview"]]],
   ["Directory", [["users", "Users"], ["users-round", "Security Groups"], ["folder-tree", "Organizational Units"], ["shield-half", "Delegation of Control"], ["file-lock-2", "Access Policies"], ["key-round", "Password Policies"], ["trash-2", "Recycle Bin"]]],
-  ["Endpoints", [["monitor", "Endpoints"], ["smartphone", "Mobile Devices"], ["circle-plus", "Enrollment"], ["terminal", "Script Library"], ["download", "Patch Management"], ["life-buoy", "Help Desk"]]],
+  ["Endpoints", [["monitor", "Endpoints", "endpoint"], ["smartphone", "Mobile Devices"], ["circle-plus", "Enrollment"], ["terminal", "Script Library"], ["download", "Patch Management"], ["life-buoy", "Help Desk"]]],
   ["Policy", [["shield-check", "Group Policy"]]],
   ["Monitoring", [["network", "Topology Map"], ["scroll-text", "Audit Log"], ["copy-plus", "Replication & Failover"]]],
   ["Administration", [["globe", "Network Services"], ["flask-conical", "Network Lab"], ["database-backup", "Backup & Restore", "backups"], ["link", "Linked Devices", "linked-devices", true], ["settings", "Settings", "updates"]]],
 ];
 function shell(content) {
   const settingsRoutes = ["security", "linked-devices", "updates", "appearance"];
-  const nav = NAV.map(([sec, items]) => `${sec ? `<h6>${sec}</h6>` : ""}${items.map(([i, l, r, isNew]) => {
+  const tech = S.role === "tech";
+  const TECH_OK = ["Overview", "Users", "Security Groups", "Endpoints", "Mobile Devices", "Help Desk", "Script Library", "Audit Log"];
+  const nav = NAV.map(([sec, items]) => [sec, tech ? items.filter(([, l]) => TECH_OK.includes(l)) : items]).filter(([, items]) => items.length).map(([sec, items]) => `${sec ? `<h6>${sec}</h6>` : ""}${items.map(([i, l, r, isNew]) => {
     const on = r && (r === S.route || (l === "Settings" && settingsRoutes.includes(S.route) && S.route !== "linked-devices"));
     return `<a ${r ? `href="#${r}"` : `data-act="other"`} class="${on ? "on" : ""}" tabindex="0">${ic(i)}${l}${isNew ? `<span class="new">New</span>` : ""}</a>`;
   }).join("")}`).join("");
@@ -132,7 +134,8 @@ function shell(content) {
     <nav class="nav">${nav}</nav>
     <div class="foot"><a data-act="other">${ic("book-open")}Learn</a>
       <div class="ver" data-go="updates">${S.upd.status === "available" ? `<span class="dot"></span>Update available: 0.18.0` : `${ic("circle-check")}Version 0.17.0 · up to date`}</div>
-      <div class="me"><div class="av">JS</div><div><div style="font-weight:600">Jordan Smith</div><div class="muted" style="font-size:11px">Domain Admin</div></div></div></div></aside>
+      ${tech ? `<a data-act="my-access">${ic("badge-check")}My access</a>` : ""}
+      <div class="me">${tech ? `<div class="av" style="background:linear-gradient(160deg,#ffb35c,#e8590c)">RP</div><div><div style="font-weight:600">Riley Park</div><div class="muted" style="font-size:11px">Help Desk Tier 1 · Staff OU</div></div>` : `<div class="av">JS</div><div><div style="font-weight:600">Jordan Smith</div><div class="muted" style="font-size:11px">Domain Admin</div></div>`}</div></div></aside>
     <main id="main"><div class="page">${content}</div></main>`;
 }
 function settingsTabs() {
@@ -346,6 +349,93 @@ function appearancePage() {
   </div>`;
 }
 
+/* ---------- endpoint management ---------- */
+const PERMS = [
+  ["view_endpoints", "See endpoints, inventory and compliance", true], ["remote_desktop", "Remote desktop (with the user's OK)", true], ["help_desk", "Chat with users (Help Desk)", true],
+  ["endpoint_actions", "Refresh, restart the agent, install updates, message the user", true], ["manage_software", "Install, update and remove apps", true],
+  ["view_users", "See user accounts", true], ["reset_passwords", "Reset passwords (never admins)", true], ["approve_apps", "Approve apps from the software catalog for users", true],
+  ["background_session", "Background (hidden) sessions", false], ["remote_shell", "Remote shell", false], ["run_scripts", "Run scripts", false], ["read_laps", "See the local admin password (LAPS)", false],
+  ["manage_services", "Manage services and processes", false], ["grant_admin", "Give users admin rights on the whole computer", false], ["edit_policy", "Edit GPOs and settings", false],
+];
+const can = (k) => S.role === "admin" || (PERMS.find((x) => x[0] === k) || [])[2] || S.access.includes(k);
+const permName = (k) => (PERMS.find((x) => x[0] === k) || [k, k])[1];
+const lockBtn = (k, label, icon) => `<button class="btn" data-locked="${k}" title="Needs: ${esc(permName(k))}">${ic("lock")}${label}</button>`;
+function locked(k, what) {
+  return card(`${ic("lock")}${what}`, `<div class="empty" style="padding:22px 10px"><div class="ei">${ic("lock")}</div><h4>Not included in your role</h4><p>Help Desk Tier 1 can't ${esc(permName(k).toLowerCase())} on endpoints. A Domain Admin can do it, or give you temporary access.</p>
+    <div class="row" style="justify-content:center"><button class="btn pri" data-locked="${k}">Request temporary access</button><button class="btn" data-act="escalate">Hand it to an admin</button></div></div>`);
+}
+function deniedPage() {
+  return card(`${ic("lock")}Settings`, `<div class="empty"><div class="ei">${ic("lock")}</div><h4>Only Domain Admins can open this</h4><p>You're signed in as Riley Park (Help Desk Tier 1). Server settings, backups and linked devices are managed by Domain Admins.</p><button class="btn" data-act="my-access">See my access</button></div>`);
+}
+function endpointPage() {
+  const tech = S.role === "tech";
+  if (S.state === "loading") return loading();
+  if (S.state === "error") return errorBox("LT-AVERY-01");
+  if (S.state === "empty") return `<div class="ph"><div><h1>Endpoints</h1><p>${tech ? "Endpoints in your scope: Staff OU and its child OUs." : "Every computer and server with the Endpoint Agent."}</p></div></div>` + card(`${ic("monitor")}Endpoints`, `<div class="empty"><div class="ei">${ic("monitor")}</div><h4>${tech ? "No endpoints in your scope yet" : "No endpoints yet"}</h4><p>${tech ? "A Domain Admin decides which OUs you can manage." : "Install the Endpoint Agent with an enrollment token to add one."}</p>${tech ? "" : `<button class="btn pri" data-act="other">Enroll an endpoint</button>`}</div>`);
+  const tabs = [["overview", "Overview"], ["policy", "Policy"], ["manage", "Manage"], ["scripts", "Scripts"], ["shell", "Remote shell"], ["helpdesk", "Help Desk"], ["activity", "Activity"]];
+  const lockedTab = { scripts: "run_scripts", shell: "remote_shell" };
+  const head = `<div class="muted" style="font-size:12px;margin-bottom:6px"><a class="acc" data-act="other" style="cursor:pointer">Endpoints</a> › Staff › Laptops</div>
+  <div class="ph"><div><h1 style="display:flex;align-items:center;gap:10px">LT-AVERY-01 <span class="pill good">● Online</span>${S.issue ? "" : ""}</h1>
+    <p>Windows 11 Pro 24H2 · Dell Latitude 7450 · Avery Chen signed in · Staff/Laptops · Endpoint Agent 0.17.0 (visible)</p></div></div>
+  <div class="row" style="margin:-6px 0 16px">
+    <button class="btn pri" data-act="rd-start">${ic("monitor-play")}Remote desktop</button>
+    ${can("background_session") ? `<button class="btn" data-act="bg-start">${ic("eye-off")}Background mode</button>` : lockBtn("background_session", "Background mode")}
+    <button class="btn" data-act="toast-refresh">${ic("refresh-cw")}Refresh inventory</button>
+    <button class="btn" data-act="msg-user">${ic("message-square")}Message user</button>
+    <button class="btn" data-act="toast-agent">${ic("rotate-cw")}Restart agent</button>
+    ${tech ? "" : `<button class="btn ghost dng" data-act="other">${ic("trash-2")}Retire</button>`}
+  </div>
+  ${tech ? callout("info", "", `You're working as <strong>Riley Park, Help Desk Tier 1</strong>. Locked buttons need a permission your role doesn't have. <button class="link" data-act="my-access">See my access</button>`) + `<div style="height:14px"></div>` : ""}
+  ${S.req ? requestCard() + `<div style="height:16px"></div>` : ""}
+  ${S.rd ? rdCard() + `<div style="height:16px"></div>` : ""}
+  <div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" class="${S.etab === k ? "on" : ""}" data-etab="${k}">${lockedTab[k] && !can(lockedTab[k]) ? "🔒 " : ""}${l}</button>`).join("")}</div>`;
+  let body = "";
+  const t = S.etab;
+  if (t === "overview") body = `<div class="grid2"><div class="stack">
+    ${card("Hardware", `<dl class="rows"><dt>Manufacturer</dt><dd>Dell Inc.</dd><dt>Model</dt><dd>Latitude 7450</dd><dt>Serial number</dt><dd class="mono sel">7HQX2M3</dd><dt>Processor</dt><dd>Intel Core Ultra 7 165U (14 threads)</dd><dt>Memory</dt><dd>32 GB</dd><dt>Storage</dt><dd>512 GB NVMe · 61% free</dd><dt>Uptime</dt><dd>2 days, 4 hours</dd></dl>`)}
+    ${card(`${ic("network")}Network`, `<dl class="rows"><dt>IP address</dt><dd class="mono">192.168.1.58</dd><dt>Connection</dt><dd>Wi-Fi “Contoso-Staff” · LAN</dd><dt>MAC</dt><dd class="mono">3C:22:FB:9A:41:0E</dd><dt>Last check-in</dt><dd>1 minute ago</dd></dl>`)}
+  </div><div class="stack">
+    ${card(`${ic("shield-check")}Security and compliance`, `<dl class="rows"><dt>Compliance</dt><dd><span class="good">Compliant</span> · 14 of 14 settings</dd><dt>Disk encryption</dt><dd class="good">BitLocker on (recovery key escrowed)</dd><dt>Firewall</dt><dd class="good">On</dd><dt>Updates</dt><dd>Up to date · last installed yesterday</dd><dt>Local admins</dt><dd>odadmin (LAPS)${S.elevGranted ? " · <b>Avery Chen until 11:42 (temporary)</b>" : ""}</dd></dl>`)}
+    ${card(`${ic("key-round")}Local admin password (LAPS)`, can("read_laps") ? (S.laps ? `<div class="code"><span class="mono">k7Q#vD2m!xR9pT4w</span><button class="btn sm" data-copy="k7Q#vD2m!xR9pT4w">${ic("copy")}Copy</button></div><p class="muted" style="font-size:12px;margin:8px 0 0">Account odadmin · viewed by you just now (logged). It rotates automatically 8 hours after it's viewed.</p>` : `<dl class="rows"><dt>Account</dt><dd>odadmin</dd><dt>Rotated</dt><dd>12 days ago · next in 18 days</dd></dl><div class="row" style="margin-top:12px"><button class="btn" data-act="laps-show">${ic("eye")}Show password</button><button class="btn ghost" data-act="laps-rotate">Rotate now</button></div>`)
+      : `<dl class="rows"><dt>Account</dt><dd>odadmin</dd><dt>Rotated</dt><dd>12 days ago</dd></dl><div class="row" style="margin-top:12px">${lockBtn("read_laps", "Show password")}</div>`)}
+    ${card(`${ic("user-check")}End-user experience`, `<dl class="rows"><dt>Signed in</dt><dd>Avery Chen (achen) since 08:12</dd><dt>Agent</dt><dd>Visible (tray icon)</dd><dt>Remote desktop</dt><dd>${tech ? "Always asks the user (technicians)" : "Asks the user (policy)"}</dd><dt>Temporary admin</dt><dd>IT approves</dd><dt>Notice</dt><dd>Acknowledged by achen on 2 Dec</dd></dl>`)}
+  </div></div>`;
+  if (t === "policy") body = card("Resultant Set of Policy", `<table class="t"><thead><tr><th>Setting</th><th>From GPO</th><th>Status</th></tr></thead><tbody>${[["Screen lock after 10 minutes", "Baseline Security"], ["BitLocker required (maintenance window)", "Laptop Encryption"], ["Endpoint Agent visibility: Visible", "Staff Defaults"], ["Remote session consent: Ask", "Staff Defaults"], ["Temporary admin: IT approves", "Staff Defaults"], ["Local admin password rotation (30 days)", "Baseline Security"], ["Wi-Fi “Contoso-Staff” (WPA3-Enterprise)", "Office Network"]].map(([a, b]) => `<tr><td>${a}</td><td class="muted">${b}</td><td><span class="pill good">Applied</span></td></tr>`).join("")}</tbody></table>`,
+    { flush: true, sub: tech ? "Read-only for your role. Domain Admins edit GPOs in Group Policy." : "Every setting that applies here, the GPO it comes from, and what the agent last reported", act: tech ? "" : `<button class="btn sm" data-act="other">Open Group Policy</button>` });
+  if (t === "manage") body = `<div class="stack">${card(`${ic("package")}Software`, `<table class="t"><thead><tr><th>App</th><th>Version</th><th></th></tr></thead><tbody>${[["Google Chrome", "131.0.6778.86", "Up to date"], ["Microsoft 365 Apps", "16.0.18227", "Update available"], ["Zoom Workplace", "6.2.11", "Up to date"], ["Fluke Label Printer", "—", "Requested by user"]].map(([a, v, st]) => `<tr><td>${a}</td><td class="mono">${v}</td><td class="num">${st === "Update available" ? `<button class="btn sm" data-act="toast-upd">Update</button>` : st === "Requested by user" ? `<button class="btn sm pri" data-act="toast-install">Install</button>` : `<span class="muted">${st}</span>`} <button class="btn sm ghost" data-act="toast-un">Uninstall</button></td></tr>`).join("")}</tbody></table>`, { flush: true, act: `<button class="btn sm" data-act="toast-install">${ic("plus")}Install an app</button>` })}
+    ${can("manage_services") ? card(`${ic("cpu")}Services and processes`, `<table class="t"><thead><tr><th>Service</th><th>Status</th><th></th></tr></thead><tbody>${[["Print Spooler", "Running"], ["Windows Update", "Running"], ["OpenDirectory Agent", "Running"]].map(([a, b]) => `<tr><td>${a}</td><td class="good">${b}</td><td class="num"><button class="btn sm" data-act="toast-svc">Restart</button> <button class="btn sm ghost">Stop</button></td></tr>`).join("")}</tbody></table>`, { flush: true }) : locked("manage_services", "Services and processes")}</div>`;
+  if (t === "scripts") body = can("run_scripts") ? card(`${ic("terminal")}Run a script`, `<p class="muted" style="margin-top:0">Runs as SYSTEM on LT-AVERY-01.</p><label class="f"><span>From the Script Library</span><select class="in"><option>Clear print queue</option><option>Disk usage</option><option>Reset Windows Update</option></select></label><div class="row" style="margin-top:12px"><button class="btn pri" data-act="toast-script">${ic("play")}Run</button></div>`) : locked("run_scripts", "Scripts");
+  if (t === "shell") body = can("remote_shell") ? card(`${ic("terminal")}Remote shell`, `<pre class="mono" style="margin:0;background:#1d1d1f;color:#e5e5ea;border-radius:9px;padding:12px;min-height:160px;user-select:text">PS C:\\Windows\\system32> Get-Printer | Select Name, PrinterStatus
+
+Name                     PrinterStatus
+----                     -------------
+Floor 2 - Ricoh          Normal
+Fluke Label Printer      Offline
+
+PS C:\\Windows\\system32> <span style="opacity:.6">▌</span></pre>`, { sub: "PowerShell as SYSTEM · every command is in the Audit Log" }) : locked("remote_shell", "Remote shell");
+  if (t === "helpdesk") body = card(`${ic("life-buoy")}Help Desk · Avery Chen`, `<div class="stack" style="font-size:13px">
+    <div class="spread"><span class="muted">Ticket #1042 · opened 09:58</span><span class="pill acc">Assigned to ${tech ? "you" : "Riley Park"}</span></div>
+    <div style="background:var(--panel-2);border-radius:12px;padding:8px 12px;max-width:75%">The printer on floor 2 says offline again.<div class="muted" style="font-size:11px">Avery · 09:58</div></div>
+    <div style="background:var(--accent);color:var(--accent-ink);border-radius:12px;padding:8px 12px;max-width:75%;margin-left:auto">Thanks Avery, looking at it now.<div style="font-size:11px;opacity:.75">${tech ? "You" : "Riley Park"} · 10:01</div></div>
+    <div class="row" style="flex-wrap:nowrap"><input class="in" placeholder="Reply to Avery…"><button class="btn pri" data-act="toast-reply">Send</button></div></div>`);
+  if (t === "activity") body = card("Activity on this endpoint", `<table class="t"><tbody>${[["10:43", "Avery Chen", "Asked to run Fluke Label Printer Setup as administrator"], ["10:01", "Riley Park", "Replied in Help Desk ticket #1042"], ["08:31", "System", "Applied 7 policy settings"], ["Yesterday 22:05", "System", "Installed 2 updates"], ["2 Dec", "Avery Chen", "Acknowledged the managed-device notice"]].map(([a, b, c]) => `<tr><td class="muted" style="white-space:nowrap">${a}</td><td>${b}</td><td>${c}</td></tr>`).join("")}</tbody></table>`, { flush: true });
+  return head + body;
+}
+function requestCard() {
+  const tech = S.role === "tech";
+  return card(`${ic("key-round")}Admin request from Avery Chen`, `<dl class="rows"><dt>Wants</dt><dd>Run one app as administrator</dd><dt>App</dt><dd>Fluke Label Printer Setup.exe · Fluke Corporation (signed) · SHA-256 9c1e…a07b<br><span class="good">In the approved software catalog</span></dd><dt>Reason</dt><dd>“Need the label printer for shipping”</dd><dt>Sent</dt><dd>2 minutes ago · ticket #1042</dd></dl>
+    <label class="f" style="margin-top:12px"><span>Note to Avery (optional)</span><input class="in" id="reqnote" placeholder="Approved for the label printer only"></label>
+    <div class="row" style="margin-top:12px">${sw("always", false, "Always allow this app on Staff computers")}<span style="flex:1"></span><button class="btn" data-act="req-deny">Deny</button><button class="btn pri" data-act="req-approve">Approve</button></div>
+    ${tech ? `<p class="muted" style="font-size:12px;margin:10px 0 0">You can approve apps from the software catalog. Requests for admin rights on the whole computer go to Domain Admins.</p>` : ""}`, { sub: "Waiting for IT · Avery sees your answer as a notification" });
+}
+function rdCard() {
+  const st = S.rd;
+  return card(`${ic("monitor-play")}${st === "bg" ? "Background session" : "Remote desktop"} · LT-AVERY-01`, st === "waiting"
+    ? `<div class="empty" style="padding:24px"><div class="ei"><span class="spin"></span></div><h4>Waiting for Avery to allow it</h4><p>Avery sees “${S.role === "tech" ? "Riley Park" : "Jordan Smith"} from IT wants to see your screen” with Allow and Decline. ${S.role === "tech" ? "Technicians always need the user's OK." : "Policy for Staff is Ask."}</p><button class="btn sm" data-act="rd-allowed">Mockup: Avery allows</button> <button class="btn sm ghost" data-act="rd-end">Cancel</button></div>`
+    : `<div style="aspect-ratio:16/9;max-height:320px;border-radius:9px;background:linear-gradient(160deg,#0b2a6b,#0f4bb8 55%,#6fb3ff);position:relative;overflow:hidden">${st === "bg" ? `<div style="position:absolute;inset:0;background:#0c2a5a;display:grid;place-items:center;color:#cfe0ff;font-size:12px">Separate hidden desktop as SYSTEM · Avery's screen is untouched</div>` : `<div style="position:absolute;left:18%;top:16%;width:46%;height:52%;background:#fff;border-radius:6px;box-shadow:0 10px 30px rgb(0 0 0 / .35)"><div style="height:18px;background:#f3f3f5;border-bottom:1px solid #ddd;border-radius:6px 6px 0 0;font-size:10px;padding:2px 8px;color:#333">Printers &amp; scanners</div></div><div style="position:absolute;top:6px;left:50%;transform:translateX(-50%);background:rgb(215 0 21 / .9);color:#fff;font-size:10px;padding:3px 10px;border-radius:10px">Avery sees: IT is connected</div>`}<div style="position:absolute;left:0;right:0;bottom:0;height:22px;background:rgb(32 32 36 / .8)"></div></div>
+      <div class="row" style="margin-top:10px"><span class="muted">18 ms · 1920×1200 · H.264</span><span style="flex:1"></span><button class="btn sm" data-act="toast-cad">Send Ctrl+Alt+Del</button><button class="btn sm dngf" data-act="rd-end">End session</button></div>`);
+}
+
 /* ---------- backups ---------- */
 function backupsPage() {
   const head = `<div class="ph"><div><h1>Backup &amp; Restore</h1><p>The whole configuration (directory, GPOs, scripts, keys and certificate) in one compressed, encrypted file, on a schedule, to each destination you choose.</p></div><div class="row"><button class="btn" data-act="bk-now">${ic("download")}Back up now</button><button class="btn pri" data-act="plan">${ic("plus")}New backup plan</button></div></div>`;
@@ -457,11 +547,13 @@ function mobilePage() {
 function render() {
   applyLook();
   $("#screens").innerHTML = SCREENS.map(([k, l]) => `<button class="${S.route === k ? "on" : ""}" data-go="${k}">${l}</button>`).join("");
+  $("#roles").innerHTML = [["admin", "Domain Admin"], ["tech", "Help Desk tech"]].map(([k, l]) => `<button class="${S.role === k ? "on" : ""}" data-role="${k}">${l}</button>`).join("");
   $("#states").innerHTML = ["normal", "empty", "loading", "error"].map((k) => `<button class="${S.state === k ? "on" : ""}" data-state="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join("");
   $("#themes").innerHTML = [["system", "System"], ["light", "Light"], ["dark", "Dark"]].map(([k, l]) => `<button class="${S.preset === "default" && S.theme === k ? "on" : ""}" data-theme-set="${k}">${l}</button>`).join("");
   const r = S.route;
-  const page = r === "security" ? securityPage() : r === "linked-devices" ? devicesPage() : r === "updates" ? updatesPage() : r === "appearance" ? appearancePage() : r === "backups" ? backupsPage() : r === "mobile-app" ? mobilePage() : null;
-  $("#app").innerHTML = page === null ? signinPage() : shell(page);
+  const page = r === "security" ? securityPage() : r === "linked-devices" ? devicesPage() : r === "endpoint" ? endpointPage() : r === "updates" ? updatesPage() : r === "appearance" ? appearancePage() : r === "backups" ? backupsPage() : r === "mobile-app" ? mobilePage() : null;
+  const adminOnly = ["security", "linked-devices", "updates", "appearance", "backups"].includes(r) && S.role === "tech" && r !== "appearance";
+  $("#app").innerHTML = page === null ? signinPage() : shell(adminOnly ? deniedPage() : page);
   icons();
 }
 function go(r) { if (location.hash !== "#" + r) location.hash = r; else { S.route = r; render(); } }
@@ -517,6 +609,9 @@ document.addEventListener("click", (e) => {
   const d = t.dataset;
   if ("close" in d && (t.classList.contains("scrim") ? e.target === t : true)) { if (t.classList.contains("scrim") && e.target !== t) return; closeSheet(); return; }
   if (d.go) { go(d.go); return; }
+  if (d.role) { S.role = d.role; S.rd = null; if (S.route === "sign-in" || (S.role === "tech" && ["security", "linked-devices", "updates", "backups"].includes(S.route))) go("endpoint"); else render(); return; }
+  if (d.locked) { const k = d.locked; sheet(`<header><h2>Request temporary access</h2><p>Your role, Help Desk Tier 1, doesn't include “${esc(permName(k))}”. A Domain Admin can give it to you for a while; it ends on its own.</p></header><div class="bd"><dl class="rows"><dt>Permission</dt><dd>${esc(permName(k))}</dd><dt>Endpoint</dt><dd>LT-AVERY-01</dd></dl><label class="f" style="margin-top:12px"><span>Why?</span><input class="in" value="Ticket #1042: printer driver needs reinstalling"></label><label class="f" style="margin-top:12px"><span>For</span><select class="in"><option>1 hour</option><option>Until end of day</option></select></label></div><footer><button class="btn" data-close>Cancel</button><button class="btn" data-act="perm-req-grant" data-k="${k}">Mockup: admin approves</button><button class="btn pri" data-act="perm-req-send">Send request</button></footer>`); return; }
+  if (d.etab) { S.etab = d.etab; render(); return; }
   if (d.state) { S.state = d.state; render(); return; }
   if (d.themeSet) { S.theme = d.themeSet; S.preset = "default"; saveLook(); render(); return; }
   if (d.preset) { S.preset = d.preset; saveLook(); render(); return; }
@@ -584,6 +679,25 @@ document.addEventListener("click", (e) => {
     "srv-upd": () => toast("Updating the Management Server. This page reconnects on its own."),
     "bk-now": () => sheet(`<header><h2>Back up now</h2><p>Downloads one encrypted file to this computer.</p></header><div class="bd">${sw("e2", true, "<b>Encrypt</b> (recommended)")}<div style="height:10px"></div>${pwFields("now").replace("Password", "Passphrase")}</div><footer><button class="btn" data-close>Cancel</button><button class="btn pri" data-act="bk-ok">Download backup</button></footer>`),
     "bk-ok": () => { closeSheet(); toast("Saved opendirectory-2026-12-08.odbak (48.2 MB)"); },
+    "rd-start": () => { S.rd = "waiting"; render(); $("#main").scrollTop = 0; },
+    "rd-allowed": () => { S.rd = "on"; render(); },
+    "bg-start": () => { S.rd = "bg"; render(); toast("Background session started. Avery isn't shown anything."); },
+    "rd-end": () => { S.rd = null; render(); },
+    "toast-refresh": () => toast("Inventory refresh requested"), "toast-agent": () => toast("Agent restart requested"),
+    "toast-upd": () => toast("Updating Microsoft 365 Apps with winget"), "toast-install": () => toast("Installing Fluke Label Printer from the software catalog"), "toast-un": () => toast("Uninstall queued (mockup)"),
+    "toast-svc": () => toast("Restarting Print Spooler"), "toast-script": () => toast("Clear print queue finished in 2 s (exit 0)"), "toast-reply": () => toast("Sent to Avery"), "toast-cad": () => toast("Sent Ctrl+Alt+Del"),
+    "msg-user": () => sheet(`<header><h2>Message the user at LT-AVERY-01</h2><p>Shown to Avery as a notification.</p></header><div class="bd"><label class="f"><span>Title</span><input class="in" value="Message from IT"></label><label class="f" style="margin-top:12px"><span>Message</span><textarea class="in" rows="3">Please save your work; I'll restart the print service in 5 minutes.</textarea></label></div><footer><button class="btn" data-close>Cancel</button><button class="btn pri" data-act="msg-ok">Send</button></footer>`),
+    "msg-ok": () => { closeSheet(); toast("Message sent to Avery"); },
+    "laps-show": () => { S.laps = true; render(); toast("Password shown. This view is in the Audit Log."); },
+    "laps-rotate": () => toast("odadmin's password will rotate at the next check-in"),
+    "req-approve": () => { S.req = false; render(); toast("Approved. Avery's installer is starting as administrator."); },
+    "req-deny": () => { S.req = false; render(); toast("Denied. Avery sees your note in a notification."); },
+    escalate: () => toast("Sent to Domain Admins with the ticket attached"),
+    "my-access": () => sheet(`<header><h2>My access</h2><p>Riley Park · Help Desk Tier 1, granted by Jordan Smith in Delegation of Control</p></header><div class="bd">
+      <dl class="rows" style="margin-bottom:12px"><dt>Scope</dt><dd>Staff OU and its child OUs (128 endpoints, 141 users)</dd><dt>Expires</dt><dd>Never${S.access.length ? ` · plus temporary: ${S.access.map(permName).join(", ")} until 15:00` : ""}</dd></dl>
+      <table class="t"><tbody>${PERMS.map(([k, l, ok]) => `<tr><td>${l}</td><td class="num">${ok || S.access.includes(k) ? `<span class="good">✓ Yes</span>` : `<span class="muted">✕ No</span>`}</td></tr>`).join("")}</tbody></table></div><footer><button class="btn pri" data-close>Done</button></footer>`, true),
+    "perm-req-send": () => { closeSheet(); toast("Request sent to Domain Admins. You'll get a notification."); },
+    "perm-req-grant": () => { const k = d.k; S.access.push(k); closeSheet(); render(); toast(`Mockup: Jordan approved ${permName(k)} until 15:00`); },
     plan: () => planSheet(),
     "from-current": () => { const L = activeLook(); const cs = getComputedStyle(document.documentElement); const hex = (v) => { const x = document.createElement("i"); x.style.color = cs.getPropertyValue(v); document.body.appendChild(x); const m = getComputedStyle(x).color.match(/\d+/g).slice(0, 3).map((n) => (+n).toString(16).padStart(2, "0")).join(""); x.remove(); return "#" + m; };
       S.custom = L.id === "default" ? { accent: hex("--accent"), bg: hex("--bg"), panel: hex("--panel"), sidebar: hex("--bg"), ink: hex("--ink"), dark: document.documentElement.classList.contains("dark") } : { accent: L.accent, bg: L.bg, panel: L.panel, sidebar: L.sidebar, ink: L.ink, dark: !!L.dark };

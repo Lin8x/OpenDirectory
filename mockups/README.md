@@ -6,7 +6,7 @@ Clickable HTML prototypes of new or reworked screens. Each one is approved befor
 
 | Mockup | What it covers | Status | Link |
 |---|---|---|---|
-| [admin-center](admin-center/) | Web console sign-in with two-step codes and recovery codes, Settings → Sign-in & security, Settings → Linked devices (QR code, Find nearby, Type it in), Settings → About and updates, Backup & Restore, and the mobile app's PIN or password lock and server linking | Draft | [Open](https://claude.ai/artifact/FUHPbLWUEyQ9nZtvxj2LX9) |
+| [admin-center](admin-center/) | Managing an endpoint, the Help Desk technician role with limited permissions, web console sign-in with two-step codes and recovery codes, Settings → Sign-in & security, Settings → Linked devices (QR code, Find nearby, Type it in), Settings → About and updates, Backup & Restore, and the mobile app's PIN or password lock and server linking | Draft | [Open](https://claude.ai/artifact/FUHPbLWUEyQ9nZtvxj2LX9) |
 | [endpoint-desktop](endpoint-desktop/) | What employees see on a managed Windows, macOS or Linux computer, with the Endpoint Agent visible (tray icon, status window) or hidden (no icon), including the managed-device notice, remote session consent, Help Desk chat, restart prompts and compliance alerts | Draft | [Open](https://claude.ai/artifact/7hbuHYJ5zFPurRU8Vn3UU7) |
 
 Run `./scripts/mockup-status.sh` (or `.ps1` on Windows) for the live list, including which mockups are stale.
