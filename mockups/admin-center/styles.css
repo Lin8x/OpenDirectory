@@ -359,3 +359,22 @@ aside.side { position: relative; }
 
 .app > .col, .app > .col > main { min-height: 0; }
 aside.side { z-index: 30; }
+
+/* round 7: related tickets, time edits, calendar */
+.relbar { display: flex; gap: 2px; padding: 0 10px 8px; }
+.relbar button { flex: 1; border: 1px solid var(--line); background: var(--panel); border-radius: 7px; padding: 4px 6px; font-size: 11.5px; cursor: pointer; color: var(--ink-2); }
+.relbar button:last-child { flex: 0 0 30px; } .relbar button.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.tadj { display: inline-flex; align-items: center; gap: 2px; } .tadj .btn { height: 22px; padding: 0 6px; font-size: 11px; }
+.chans { display: inline-flex; gap: 8px; align-items: center; font-size: 12px; color: var(--ink-2); } .chans label { display: inline-flex; gap: 3px; align-items: center; }
+.cal { overflow: hidden; }
+.calhead { display: grid; grid-template-columns: 50px repeat(5, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
+.calhead span { padding: 8px; font-size: 12px; font-weight: 600; color: var(--ink-2); } .calhead .today { color: var(--accent); }
+.calbody { position: relative; margin-bottom: 8px; }
+.calhours span { position: absolute; left: 6px; font-size: 10.5px; color: var(--ink-3); transform: translateY(-1px); }
+.calday { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--line); cursor: copy; }
+.calday i { position: absolute; left: 0; right: 0; border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.cev { position: absolute; left: 3px; right: 3px; border: 0; border-left: 3px solid var(--c); border-radius: 6px; background: color-mix(in srgb, var(--c) 18%, var(--panel)); color: var(--ink); text-align: left; padding: 3px 6px; overflow: hidden; cursor: pointer; display: flex; flex-direction: column; font-size: 11px; line-height: 1.25; }
+.cev b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .cev span { color: var(--ink-3); font-size: 10.5px; }
+.cev:hover { filter: brightness(.97); box-shadow: 0 0 0 1px var(--c); }
+.nowline { position: absolute; height: 2px; background: var(--bad); pointer-events: none; }
+.dotc { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; vertical-align: 0; }

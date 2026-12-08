@@ -59,7 +59,13 @@
     "My work (replaces the Overview dashboard): my tickets, SLA breached, unassigned with Take the next one, approvals, alerts with Create ticket",
     "Multiple organizations for MSPs: switch organization or All organizations; Company columns; Organizations page with contracts, SLA plans, technicians, health, templates and Add organization",
     "Ticket list: contact and company columns, statuses New, Open, In progress, Waiting on contact, Waiting on vendor, Scheduled, On hold, Closed, Closed (silent); filter chips, column chooser, bulk assign, status, priority, close or close silently",
-    "Ticket editor: editable properties panel (company, contact, Cc, type, status, impact and urgency to priority, team, assignee, category, due, asset, tags) with Update and Discard; conversation with reply, internal note and forward; tasks, time with billable entries and contract hours, related (parent problem, similar, external), history; Close or Close silently; previous and next ticket"
+    "Ticket editor: editable properties panel (company, contact, Cc, type, status, impact and urgency to priority, team, assignee, category, due, asset, tags) with Update and Discard; conversation with reply, internal note and forward; tasks, time with billable entries and contract hours, related (parent problem, similar, external), history; Close or Close silently; previous and next ticket",
+    "Ticket editor: subcategory options per category plus Other with free text; contact and company cards list the contact's and company's other and all tickets, and filter the queue; editable time entries (−5/+5, typed duration, work type, billable); Send feedback form; choose channels per reply (email, agent, SMS, Teams)",
+    "Notifications and feedback (new): channels (email via Microsoft 365, Google or SMTP; SMS via Twilio and others; agent; mobile push; Teams; Slack; voice), who gets notified per event, templates with variables and per-organization overrides, feedback survey settings, incoming mailboxes and SMS numbers per organization",
+    "Reports (new): feedback and technician ranking with a weighted score, SLA by organization, time and utilization with timesheet status, ticket volume",
+    "Calendar (new): week view with ticket time filled in automatically, meetings synced from Outlook or Google, lunch, internal work, on-site visits and scheduled tickets; add or edit time; weekly billable, non-billable and utilization; submit timesheet; sync settings",
+    "User details (new): Active Directory style tabs (General, Phones and address, Organization, Account, Member of, Devices, Tickets, Sign-ins), read-only for technicians except reset password and unlock",
+    "Billing and Knowledge base (new)"
   ],
   "notes": [
     "Built from the current Admin Center screens (Settings, Backups, Mfa) and design tokens in apps/admin-center/src/index.css.",
@@ -71,6 +77,7 @@
     "Dan, 2026-12-08: clipboard and files both ways without notifying the user; skip consent by user, job title, computer type or company but still show 'IT is connected'; search on every list; drop 'See my access'; Learn only shows what your role allows; add an industry-standard ticketing system with connectors, internal notes and automatic time tracking.",
     "Dan, 2026-12-08: every list has search and starts short (8 rows) with 'Show all N'; searching always shows every match.",
     "Dan, 2026-12-08: themes should be more expressive, and every theme follows light or dark mode. Each preset now has a light and a dark palette with a backdrop (Aurora, Sunset, Ocean, Forest, Rose, Citrus, Graphite, Neon, High contrast, plus Default); custom themes have both versions and a backdrop choice.",
-    "Dan, 2026-12-08: more function over looks, same style; contact and company in tickets; Solved and Closed become Closed and Closed (silent); more statuses and industry ticket features; multiple organizations for MSP use; the ticket editor must be functional."
+    "Dan, 2026-12-08: more function over looks, same style; contact and company in tickets; Solved and Closed become Closed and Closed (silent); more statuses and industry ticket features; multiple organizations for MSP use; the ticket editor must be functional.",
+    "Dan, 2026-12-08: subcategories need options and Other; show where and how replies are sent (email, SMS and so on) and where that's configured; feedback form on close or sent by hand; technicians ranked by feedback; see all tickets for the company or contact while working; edit time up or down; a calendar that syncs with other calendars for logging time including lunch; user details with AD-style attributes; add what an MSP would want (billing, knowledge base, reports)."
   ]
 }
