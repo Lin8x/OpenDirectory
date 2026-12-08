@@ -52,43 +52,67 @@ const S = {
   phone: { screen: "lock", entry: "", mode: "pin", tries: 0, wait: 0, linkTab: "nearby", found: false },
 };
 S.theme = "system"; S.preset = "default"; S.round = "default"; S.density = "comfortable"; S.textSize = "default"; S.solid = false;
-S.custom = { accent: "#007aff", bg: "#f5f5f7", panel: "#ffffff", sidebar: "#ececf0", ink: "#1d1d1f", dark: false };
+S.custom = { light: { accent: "#0e7c86", bg: "#eef6f7", panel: "#ffffff", sidebar: "#d6ebee", ink: "#0f2a2e", wall: "radial-gradient(900px 500px at 85% -10%, #9ee6e0, transparent 60%)" }, dark: { accent: "#3dd6c6", bg: "#0a1a1d", panel: "#11272b", sidebar: "#0d2124", ink: "#e3f4f3", wall: "radial-gradient(900px 500px at 85% -10%, #0f4f52, transparent 60%)" } };
 S.saved = [];
+// Every theme has a light and a dark palette; System, Light or Dark picks which one shows.
 const PRESETS = [
-  { id: "default", name: "Default", note: "Follows System, Light or Dark" },
-  { id: "graphite", name: "Graphite", accent: "#5f6368", bg: "#f3f3f4", panel: "#ffffff", sidebar: "#e7e7ea", ink: "#1c1c1e" },
-  { id: "ocean", name: "Ocean", accent: "#0e7c86", bg: "#edf5f6", panel: "#ffffff", sidebar: "#d9e9ec", ink: "#0f2a2e" },
-  { id: "forest", name: "Forest", accent: "#2f7d4f", bg: "#f0f4ef", panel: "#ffffff", sidebar: "#dfe8dc", ink: "#16241a" },
-  { id: "sunset", name: "Sunset", accent: "#d9480f", bg: "#faf3ee", panel: "#ffffff", sidebar: "#f0e2d8", ink: "#2b1d14" },
-  { id: "midnight", name: "Midnight", dark: true, accent: "#58a6ff", bg: "#0d1117", panel: "#161b22", sidebar: "#11161d", ink: "#e6edf3" },
-  { id: "slate", name: "Slate", dark: true, accent: "#38bdf8", bg: "#0f172a", panel: "#1e293b", sidebar: "#131c31", ink: "#e2e8f0" },
-  { id: "contrast", name: "High contrast", accent: "#0040dd", bg: "#ffffff", panel: "#ffffff", sidebar: "#ffffff", ink: "#000000", contrast: true },
+  { id: "default", name: "Default", note: "macOS system colors" },
+  { id: "aurora", name: "Aurora",
+    light: { accent: "#6d4aff", bg: "#f4f2ff", panel: "#ffffff", sidebar: "#e6e0ff", ink: "#1b1438", wall: "radial-gradient(1000px 520px at 90% -10%, #b9f3e4, transparent 60%), radial-gradient(900px 600px at 10% 110%, #d9ccff, transparent 60%)" },
+    dark: { accent: "#9d8bff", bg: "#0c0a1f", panel: "#16132e", sidebar: "#100d26", ink: "#ece9ff", wall: "radial-gradient(1000px 520px at 90% -10%, #0e5a52, transparent 60%), radial-gradient(900px 600px at 10% 110%, #3a1f8a, transparent 60%)" } },
+  { id: "sunset", name: "Sunset",
+    light: { accent: "#e5484d", bg: "#fff6f0", panel: "#ffffff", sidebar: "#ffe3d4", ink: "#2d1410", wall: "linear-gradient(160deg, #ffe0c2 0%, transparent 40%), radial-gradient(800px 500px at 100% 100%, #ffc9d6, transparent 60%)" },
+    dark: { accent: "#ff7a59", bg: "#1a0d10", panel: "#26141a", sidebar: "#1f1014", ink: "#ffece6", wall: "linear-gradient(160deg, #5a2010 0%, transparent 45%), radial-gradient(800px 500px at 100% 100%, #5a1030, transparent 60%)" } },
+  { id: "ocean", name: "Ocean",
+    light: { accent: "#0a72d8", bg: "#eef5fc", panel: "#ffffff", sidebar: "#d8e8f8", ink: "#0b2137", wall: "radial-gradient(1100px 500px at 50% -20%, #bfe3ff, transparent 65%)" },
+    dark: { accent: "#4ab3ff", bg: "#06121f", panel: "#0d1f33", sidebar: "#0a1828", ink: "#e2f0ff", wall: "radial-gradient(1100px 500px at 50% -20%, #0c3d6b, transparent 65%)" } },
+  { id: "forest", name: "Forest",
+    light: { accent: "#2f8a4f", bg: "#f1f6ef", panel: "#ffffff", sidebar: "#dcebd6", ink: "#13261a", wall: "radial-gradient(900px 500px at 0% 0%, #cfeac2, transparent 60%), radial-gradient(800px 400px at 100% 100%, #e8f3c9, transparent 60%)" },
+    dark: { accent: "#5fd38a", bg: "#08140d", panel: "#102217", sidebar: "#0b1a11", ink: "#e1f5e7", wall: "radial-gradient(900px 500px at 0% 0%, #1b4a2a, transparent 60%), radial-gradient(800px 400px at 100% 100%, #2d3f12, transparent 60%)" } },
+  { id: "rose", name: "Rose",
+    light: { accent: "#d6336c", bg: "#fff3f7", panel: "#ffffff", sidebar: "#ffdbe7", ink: "#2e0f1c", wall: "radial-gradient(1000px 500px at 80% -10%, #ffd0e0, transparent 60%)" },
+    dark: { accent: "#ff6b9d", bg: "#1a0a12", panel: "#28111d", sidebar: "#200d17", ink: "#ffe6ef", wall: "radial-gradient(1000px 500px at 80% -10%, #5c1636, transparent 60%)" } },
+  { id: "citrus", name: "Citrus",
+    light: { accent: "#c96a00", bg: "#fffbea", panel: "#ffffff", sidebar: "#fff0b8", ink: "#2b2105", wall: "radial-gradient(900px 500px at 100% 0%, #fff08a, transparent 60%), radial-gradient(700px 400px at 0% 100%, #d7f59a, transparent 60%)" },
+    dark: { accent: "#ffc53d", bg: "#151204", panel: "#211c09", sidebar: "#1a1606", ink: "#fff6d6", wall: "radial-gradient(900px 500px at 100% 0%, #5a4a00, transparent 60%), radial-gradient(700px 400px at 0% 100%, #2f4a0a, transparent 60%)" } },
+  { id: "graphite", name: "Graphite",
+    light: { accent: "#3a3a40", bg: "#f2f2f3", panel: "#ffffff", sidebar: "#e4e4e7", ink: "#141416", wall: "" },
+    dark: { accent: "#d4d4d8", bg: "#0e0e10", panel: "#18181b", sidebar: "#121214", ink: "#f4f4f5", wall: "" } },
+  { id: "neon", name: "Neon",
+    light: { accent: "#00a37a", bg: "#f3fbf8", panel: "#ffffff", sidebar: "#e2f6ef", ink: "#06231b", wall: "repeating-linear-gradient(135deg, rgb(0 163 122 / .05) 0 2px, transparent 2px 14px)" },
+    dark: { accent: "#39ffb6", bg: "#030806", panel: "#0b1510", sidebar: "#06100b", ink: "#d8ffef", wall: "radial-gradient(900px 500px at 50% -10%, #063d2a, transparent 60%), repeating-linear-gradient(135deg, rgb(57 255 182 / .05) 0 1px, transparent 1px 14px)" } },
+  { id: "contrast", name: "High contrast", contrast: true,
+    light: { accent: "#0040dd", bg: "#ffffff", panel: "#ffffff", sidebar: "#ffffff", ink: "#000000", wall: "" },
+    dark: { accent: "#7fb2ff", bg: "#000000", panel: "#000000", sidebar: "#000000", ink: "#ffffff", wall: "" } },
 ];
-try { const t = JSON.parse(localStorage.getItem("od-mock-appearance") || "null"); if (t) Object.assign(S, t); } catch (e) { /* no storage */ }
+try { const t = JSON.parse(localStorage.getItem("od-mock-appearance") || "null"); if (t) { Object.assign(S, t); if (S.custom && S.custom.accent) S.custom = { light: { ...S.custom, wall: "" }, dark: { accent: S.custom.accent, bg: "#121214", panel: "#1c1c1f", sidebar: "#161618", ink: "#f4f4f5", wall: "" } }; S.saved = (S.saved || []).filter((x) => x.light); if (!PRESETS.some((x) => x.id === S.preset) && S.preset !== "custom" && !S.saved.some((x) => x.id === S.preset)) S.preset = "default"; } } catch (e) { /* no storage */ }
 const saveLook = () => { try { localStorage.setItem("od-mock-appearance", JSON.stringify({ theme: S.theme, preset: S.preset, custom: S.custom, saved: S.saved, round: S.round, density: S.density, textSize: S.textSize, solid: S.solid })); } catch (e) { /* ignore */ } };
 const viewerDark = () => document.documentElement.getAttribute("data-theme") === "dark" || (!document.documentElement.getAttribute("data-theme") && matchMedia("(prefers-color-scheme: dark)").matches);
 function lum(hex) { const c = hex.replace("#", "").match(/../g).map((x) => { const v = parseInt(x, 16) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }
 function contrast(a, b) { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+const isDark = () => S.theme === "dark" || (S.theme === "system" && viewerDark());
 function activeLook() {
-  if (S.preset === "custom") return S.custom;
+  if (S.preset === "custom") return { id: "custom", name: "Custom", ...S.custom };
   const sv = S.saved.find((x) => x.id === S.preset); if (sv) return sv;
   return PRESETS.find((x) => x.id === S.preset) || PRESETS[0];
 }
-const VARS = ["--accent", "--bg", "--panel", "--sidebar", "--ink", "--panel-2", "--line", "--ink-2", "--ink-3", "--accent-soft", "--fill", "--material", "--hairline", "--accent-ink"];
+const VARS = ["--accent", "--bg", "--panel", "--sidebar", "--ink", "--panel-2", "--line", "--ink-2", "--ink-3", "--accent-soft", "--fill", "--material", "--hairline", "--accent-ink", "--wall", "--card-bg"];
 function applyLook() {
-  const root = document.documentElement, L = activeLook();
-  const dark = L.id === "default" ? (S.theme === "dark" || (S.theme === "system" && viewerDark())) : !!L.dark;
+  const root = document.documentElement, L = activeLook(), dark = isDark();
   root.classList.toggle("dark", dark);
   VARS.forEach((v) => root.style.removeProperty(v));
+  root.dataset.expressive = "";
   if (L.id !== "default") {
+    const P = dark ? L.dark : L.light;
     const mix = (a, b, p) => `color-mix(in srgb, ${a} ${p}%, ${b})`;
     const set = (k, v) => root.style.setProperty(k, v);
-    set("--accent", L.accent); set("--bg", L.bg); set("--panel", L.panel); set("--sidebar", L.sidebar); set("--ink", L.ink);
-    set("--panel-2", mix(L.panel, L.ink, 94)); set("--line", L.contrast ? L.ink : mix(L.panel, L.ink, 86));
-    set("--ink-2", mix(L.ink, L.panel, L.contrast ? 100 : 78)); set("--ink-3", mix(L.ink, L.panel, L.contrast ? 85 : 55));
-    set("--accent-soft", mix(L.accent, L.panel, dark ? 22 : 12)); set("--fill", mix(L.ink, L.panel, dark ? 16 : 9));
-    set("--material", mix(L.panel, "transparent", 94)); set("--hairline", L.contrast ? L.ink : mix(L.ink, "transparent", 12));
-    set("--accent-ink", contrast(L.accent, "#ffffff") >= 3 ? "#ffffff" : "#000000");
+    set("--accent", P.accent); set("--bg", P.bg); set("--panel", P.panel); set("--sidebar", mix(P.sidebar, "transparent", 88)); set("--ink", P.ink);
+    set("--panel-2", mix(P.panel, P.ink, 94)); set("--line", L.contrast ? P.ink : mix(P.panel, P.ink, 86));
+    set("--ink-2", mix(P.ink, P.panel, L.contrast ? 100 : 78)); set("--ink-3", mix(P.ink, P.panel, L.contrast ? 85 : 55));
+    set("--accent-soft", mix(P.accent, P.panel, dark ? 22 : 13)); set("--fill", mix(P.ink, P.panel, dark ? 14 : 8));
+    set("--material", mix(P.panel, "transparent", 92)); set("--hairline", L.contrast ? P.ink : mix(P.ink, "transparent", 12));
+    set("--accent-ink", contrast(P.accent, "#ffffff") >= 3 ? "#ffffff" : "#000000");
+    if (P.wall) { set("--wall", P.wall); set("--card-bg", mix(P.panel, "transparent", dark ? 86 : 90)); root.dataset.expressive = "1"; }
   }
   root.dataset.round = S.round; root.dataset.density = S.density; root.dataset.text = S.textSize; root.dataset.solid = S.solid ? "1" : "";
 }
@@ -327,36 +351,50 @@ function updatesPage() {
 }
 
 /* ---------- appearance ---------- */
+function miniUI(P) {
+  return `<span style="display:grid;grid-template-columns:28% 1fr;height:100%;background:${P.bg};${P.wall ? `background-image:${P.wall};` : ""}"><span style="background:${P.sidebar}"></span><span style="padding:7px"><span style="display:block;height:20px;border-radius:5px;background:${P.panel};box-shadow:0 0 0 .5px rgb(0 0 0 / .14)"></span><span style="display:block;width:46%;height:7px;border-radius:4px;background:${P.accent};margin-top:6px"></span><span style="display:block;width:70%;height:4px;border-radius:3px;background:${P.ink};opacity:.55;margin-top:5px"></span></span></span>`;
+}
 function swatch(L) {
-  if (L.id === "default") return `<span style="display:flex;height:100%"><span style="flex:1;background:#f5f5f7"></span><span style="flex:1;background:#161618"></span></span>`;
-  return `<span style="display:grid;grid-template-columns:30% 1fr;height:100%;background:${L.bg}"><span style="background:${L.sidebar};border-right:1px solid rgb(0 0 0 / .08)"></span><span style="padding:8px"><span style="display:block;height:22px;border-radius:5px;background:${L.panel};box-shadow:0 0 0 .5px rgb(0 0 0 / .12)"></span><span style="display:block;width:46%;height:8px;border-radius:4px;background:${L.accent};margin-top:7px"></span><span style="display:block;width:70%;height:5px;border-radius:3px;background:${L.ink};opacity:.5;margin-top:6px"></span></span></span>`;
+  const lp = L.id === "default" ? { bg: "#f5f5f7", panel: "#ffffff", sidebar: "#ececf0", accent: "#007aff", ink: "#1d1d1f" } : L.light;
+  const dp = L.id === "default" ? { bg: "#161618", panel: "#1f1f22", sidebar: "#28282c", accent: "#0a84ff", ink: "#f5f5f7" } : L.dark;
+  return `<span class="halves"><span>${miniUI(lp)}</span><span>${miniUI(dp)}</span></span>`;
 }
 function appearancePage() {
   if (S.state === "loading") return settingsTabs() + loading();
   if (S.state === "error") return settingsTabs() + errorBox("appearance");
   const all = [...PRESETS, ...(S.state === "empty" ? [] : S.saved)];
-  const tiles = all.map((L) => `<button class="theme-tile ${S.preset === L.id ? "on" : ""}" data-preset="${L.id}" aria-pressed="${S.preset === L.id}"><span class="sw-prev">${swatch(L)}</span><span class="tn">${esc(L.name)}</span><span class="muted" style="font-size:11px">${L.id === "default" ? "Light and dark" : L.dark ? "Dark" : L.contrast ? "Light · WCAG AAA text" : L.saved ? "Your theme" : "Light"}</span></button>`).join("")
-    + `<button class="theme-tile ${S.preset === "custom" ? "on" : ""}" data-preset="custom"><span class="sw-prev">${swatch({ ...S.custom, id: "c" })}</span><span class="tn">Custom</span><span class="muted" style="font-size:11px">Edit below</span></button>`;
-  const c = S.custom;
+  const dark = isDark(), mode = dark ? "dark" : "light";
+  const tiles = all.map((L) => `<button class="theme-tile ${S.preset === L.id ? "on" : ""}" data-preset="${L.id}" aria-pressed="${S.preset === L.id}"><span class="sw-prev">${swatch(L)}</span><span class="tn">${esc(L.name)}</span><span class="muted" style="font-size:11px">${L.id === "default" ? L.note : L.contrast ? "WCAG AAA text" : L.saved ? "Your theme" : "Light and dark"}</span></button>`).join("")
+    + `<button class="theme-tile ${S.preset === "custom" ? "on" : ""}" data-preset="custom"><span class="sw-prev">${swatch({ id: "c", ...S.custom })}</span><span class="tn">Custom</span><span class="muted" style="font-size:11px">Edit below</span></button>`;
+  const cm = S.cmode || mode, c = S.custom[cm];
   const field = (k, l) => `<label class="f"><span>${l}</span><span class="row" style="flex-wrap:nowrap"><input type="color" value="${c[k]}" data-cc="${k}" aria-label="${l}" style="width:40px;height:30px;border:1px solid var(--line);border-radius:7px;background:none;padding:2px;cursor:pointer"><input class="in mono" value="${c[k]}" data-ch="${k}" maxlength="7" aria-label="${l} hex"></span></label>`;
   const ratio = contrast(c.ink, c.bg), aratio = contrast(c.accent, c.panel);
   const seg = (key, opts) => `<div class="tabs" style="margin:0">${opts.map(([v, l]) => `<button class="${String(S[key]) === v ? "on" : ""}" data-look="${key}" data-val="${v}">${l}</button>`).join("")}</div>`;
+  const WALLS = [["", "None"], ["glow", "Soft glow"], ["two", "Two-tone"], ["stripes", "Fine stripes"]];
   return settingsTabs() + `<div class="stack">
-  ${card(`${ic("palette")}Theme`, `<div class="themes">${tiles}</div>
-    <div class="row" style="margin-top:14px"><span class="muted">Mode for Default:</span>${seg("theme", [["system", "System"], ["light", "Light"], ["dark", "Dark"]])}</div>`,
+  ${card(`${ic("palette")}Theme`, `<div class="row" style="margin-bottom:14px"><span class="muted">Appearance</span>${seg("theme", [["system", "System"], ["light", "Light"], ["dark", "Dark"]])}<span class="muted" style="font-size:12px">Every theme has a light and a dark version. You're seeing ${mode}.</span></div>
+    <div class="themes">${tiles}</div>`,
     { sub: "Only changes how the Admin Center looks for you. Your organization's logo and accent from Branding stay the default for everyone else." })}
-  ${card(`${ic("pipette")}Custom colors`, `<div class="grid3" style="grid-template-columns:repeat(5,minmax(0,1fr));gap:12px">${field("accent", "Accent")}${field("bg", "Background")}${field("panel", "Cards and panels")}${field("sidebar", "Sidebar")}${field("ink", "Text")}</div>
-    <div style="margin-top:12px">${sw("cdark", c.dark, "This is a dark theme (dark scroll bars, form controls and charts)")}</div>
-    <div style="margin-top:12px">${ratio < 4.5 ? callout("warn", `Text contrast is ${ratio.toFixed(1)}:1`, "Below the 4.5:1 that WCAG AA asks for, so text may be hard to read. Darken the text or lighten the background.") : callout("good", `Text contrast ${ratio.toFixed(1)}:1 · accent ${aratio.toFixed(1)}:1`, ratio >= 7 ? "Passes WCAG AAA." : "Passes WCAG AA.")}</div>
+  ${card(`${ic("pipette")}Custom theme`, `<div class="row" style="margin-bottom:12px"><span class="muted">Editing the</span><div class="tabs" style="margin:0">${["light", "dark"].map((m) => `<button class="${cm === m ? "on" : ""}" data-cmode="${m}">${m === "light" ? "Light" : "Dark"} version</button>`).join("")}</div></div>
+    <div class="grid3" style="grid-template-columns:repeat(5,minmax(0,1fr));gap:12px">${field("accent", "Accent")}${field("bg", "Background")}${field("panel", "Cards and panels")}${field("sidebar", "Sidebar")}${field("ink", "Text")}</div>
+    <label class="f" style="margin-top:12px"><span>Backdrop</span><div class="tabs" style="margin:0">${WALLS.map(([k, l]) => `<button class="${(c.wallKind || (c.wall ? "glow" : "")) === k ? "on" : ""}" data-wall="${k}">${l}</button>`).join("")}</div><small>Drawn behind the cards using your accent; cards get a light frosted look.</small></label>
+    <div style="margin-top:12px">${ratio < 4.5 ? callout("warn", `Text contrast is ${ratio.toFixed(1)}:1`, "Below the 4.5:1 that WCAG AA asks for, so text may be hard to read. Adjust the text or background.") : callout("good", `Text contrast ${ratio.toFixed(1)}:1 · accent ${aratio.toFixed(1)}:1`, ratio >= 7 ? "Passes WCAG AAA." : "Passes WCAG AA.")}</div>
     <div class="row" style="margin-top:12px"><button class="btn" data-act="from-current">Start from the current theme</button><button class="btn" data-act="save-theme">${ic("save")}Save as a theme</button><button class="btn" data-act="export-theme">${ic("copy")}Copy as JSON</button><button class="btn" data-act="import-theme">${ic("upload")}Import</button></div>`,
-    { sub: "Pick any color. Lines, muted text and tints are worked out from these, so everything stays readable." })}
+    { sub: "Pick colors for the light and the dark version. Lines, muted text and tints are worked out from these." })}
   ${card(`${ic("sliders-horizontal")}Layout and text`, `<div class="grid2" style="gap:14px">
     <label class="f"><span>Corners</span>${seg("round", [["square", "Square"], ["default", "Rounded"], ["round", "Extra round"]])}</label>
     <label class="f"><span>Density</span>${seg("density", [["compact", "Compact"], ["comfortable", "Comfortable"]])}<small>Compact fits more rows in tables and lists.</small></label>
     <label class="f"><span>Text size</span>${seg("textSize", [["small", "Small"], ["default", "Default"], ["large", "Large"]])}</label>
-    <div>${sw("solid", S.solid, "Reduce transparency (solid sidebar and menus)")}<p class="muted" style="font-size:12px;margin:6px 0 0">Also follows the OS setting when that's on.</p></div></div>
+    <div>${sw("solid", S.solid, "Reduce transparency (solid sidebar, cards and menus)")}<p class="muted" style="font-size:12px;margin:6px 0 0">Also follows the OS setting when that's on.</p></div></div>
     <div class="row" style="margin-top:14px"><button class="btn dng" data-act="reset-look">Reset appearance</button></div>`)}
   </div>`;
+}
+function wallFor(kind, P, dark) {
+  const a = P.accent;
+  if (kind === "glow") return `radial-gradient(1000px 520px at 85% -10%, color-mix(in srgb, ${a} ${dark ? 40 : 28}%, transparent), transparent 60%)`;
+  if (kind === "two") return `radial-gradient(900px 500px at 0% 0%, color-mix(in srgb, ${a} ${dark ? 35 : 22}%, transparent), transparent 60%), radial-gradient(900px 500px at 100% 100%, color-mix(in srgb, ${a} ${dark ? 25 : 14}%, transparent), transparent 60%)`;
+  if (kind === "stripes") return `repeating-linear-gradient(135deg, color-mix(in srgb, ${a} 7%, transparent) 0 2px, transparent 2px 14px)`;
+  return "";
 }
 
 /* ---------- endpoint management ---------- */
@@ -1051,7 +1089,7 @@ function render() {
   $("#screens").innerHTML = SCREENS.map(([k, l]) => `<button class="${S.route === k ? "on" : ""}" data-go="${k}">${l}</button>`).join("");
   $("#roles").innerHTML = [["admin", "Domain Admin"], ["tech", "Help Desk tech"]].map(([k, l]) => `<button class="${S.role === k ? "on" : ""}" data-role="${k}">${l}</button>`).join("");
   $("#states").innerHTML = ["normal", "empty", "loading", "error"].map((k) => `<button class="${S.state === k ? "on" : ""}" data-state="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join("");
-  $("#themes").innerHTML = [["system", "System"], ["light", "Light"], ["dark", "Dark"]].map(([k, l]) => `<button class="${S.preset === "default" && S.theme === k ? "on" : ""}" data-theme-set="${k}">${l}</button>`).join("");
+  $("#themes").innerHTML = [["system", "System"], ["light", "Light"], ["dark", "Dark"]].map(([k, l]) => `<button class="${S.theme === k ? "on" : ""}" data-theme-set="${k}">${l}</button>`).join("");
   const r = S.route;
   const page = r === "security" ? securityPage() : r === "linked-devices" ? devicesPage() : r === "endpoint" ? endpointPage() : r === "endpoints" ? endpointsPage() : r === "overview" ? overviewPage() : r === "users" ? usersPage() : r === "helpdesk" ? helpdeskPage() : r === "audit" ? auditPage() : r === "profile" ? profilePage() : r === "tickets" ? ticketsPage() : r === "remote-rules" ? rulesPage() : r === "learn" ? learnPage() : PAGES[r] ? PAGES[r]() : r === "updates" ? updatesPage() : r === "appearance" ? appearancePage() : r === "backups" ? backupsPage() : r === "mobile-app" ? mobilePage() : null;
   const adminOnly = ["security", "linked-devices", "updates", "backups", "remote-rules", "gpos", "ous", "delegation", "patches", "enroll", "recycle", "password-policies"].includes(r) && S.role === "tech";
@@ -1076,7 +1114,7 @@ document.addEventListener("input", (e) => {
   const t = e.target;
   if ("tsearch" in t.dataset) { tfilter(t); return; }
   if (t.id === "mq") { S.q = t.value; S.msel = []; $("#mbody").innerHTML = manageRows(); collapseLists($("#mbody").closest("section")); const { rows, total } = mData(); $("#mcount").textContent = rows.length === total ? `${total} ${S.mtab}` : `${rows.length} of ${total}`; return; }
-  if (t.dataset.cc || (t.dataset.ch && /^#[0-9a-f]{6}$/i.test(t.value))) { const k = t.dataset.cc || t.dataset.ch; S.custom[k] = t.value.toLowerCase(); S.preset = "custom"; saveLook(); applyLook(); clearTimeout(S._ct); S._ct = setTimeout(() => { const f = document.activeElement && document.activeElement.dataset.ch; render(); if (f) { const el = $(`[data-ch="${f}"]`); if (el) { el.focus(); el.setSelectionRange(9, 9); } } }, t.dataset.cc ? 250 : 600); return; }
+  if (t.dataset.cc || (t.dataset.ch && /^#[0-9a-f]{6}$/i.test(t.value))) { const k = t.dataset.cc || t.dataset.ch; const cm = S.cmode || (isDark() ? "dark" : "light"); const P = S.custom[cm]; P[k] = t.value.toLowerCase(); if (P.wallKind) P.wall = wallFor(P.wallKind, P, cm === "dark"); S.preset = "custom"; if (S.theme === "system" || S.theme !== cm) S.theme = cm; saveLook(); applyLook(); clearTimeout(S._ct); S._ct = setTimeout(() => { const f = document.activeElement && document.activeElement.dataset.ch; render(); if (f) { const el = $(`[data-ch="${f}"]`); if (el) { el.focus(); el.setSelectionRange(9, 9); } } }, t.dataset.cc ? 250 : 600); return; }
   if (t.dataset.pw) pwCheck(t);
   if (t.dataset.pw2) { const a = $(`[data-pw="${t.dataset.pw2}"]`), x = $("#pwx-" + t.dataset.pw2); if (x) x.innerHTML = !t.value ? "" : t.value === a.value ? `<span class="good">Matches</span>` : `<span class="bad">Doesn't match yet</span>`; }
   if (t.dataset.otp !== undefined && t.value) { t.value = t.value.replace(/\D/g, ""); const nx = t.nextElementSibling; if (t.value && nx) nx.focus(); }
@@ -1136,15 +1174,16 @@ document.addEventListener("click", (e) => {
   if (d.hd !== undefined) { S.hdSel = +d.hd; render(); return; }
   if (d.etab) { S.etab = d.etab; render(); return; }
   if (d.state) { S.state = d.state; render(); return; }
-  if (d.themeSet) { S.theme = d.themeSet; S.preset = "default"; saveLook(); render(); return; }
+  if (d.themeSet) { S.theme = d.themeSet; S.cmode = null; saveLook(); render(); return; }
+  if (d.cmode) { S.cmode = d.cmode; S.theme = d.cmode; S.preset = "custom"; saveLook(); render(); return; }
+  if (d.wall !== undefined) { const cm = S.cmode || (isDark() ? "dark" : "light"); const P = S.custom[cm]; P.wallKind = d.wall; P.wall = wallFor(d.wall, P, cm === "dark"); S.preset = "custom"; saveLook(); render(); return; }
   if (d.preset) { S.preset = d.preset; saveLook(); render(); return; }
-  if (d.look) { if (d.look === "theme") S.preset = "default"; S[d.look] = d.val === "true" ? true : d.val === "false" ? false : d.val; saveLook(); render(); return; }
+  if (d.look) { if (d.look === "theme") S.cmode = null; S[d.look] = d.val === "true" ? true : d.val === "false" ? false : d.val; saveLook(); render(); return; }
   if (d.copy !== undefined) { navigator.clipboard && navigator.clipboard.writeText(d.copy).catch(() => {}); toast("Copied"); return; }
   if (d.sw) {
     const on = !t.classList.contains("on"); t.classList.toggle("on", on); t.setAttribute("aria-checked", on);
     if (d.sw === "keep") S.signin.keep = on; if (d.sw === "remember") S.signin.remember = on; if (d.sw === "disc") S.discovery = on; if (d.sw === "auto") { S.upd.auto = on; render(); }
     if (d.sw === "local") { S.signin.local = on; render(); }
-    if (d.sw === "cdark") { S.custom.dark = on; S.preset = "custom"; saveLook(); render(); }
     if (d.sw === "live") { S.live = on; return; }
     if (d.sw === "clipsync") { S.clipSync = on; return; }
     if (d.sw.startsWith("rule-")) { const r = S.rules.find((x) => "rule-" + x.id === d.sw); r.on = on; render(); toast(`${r.name} ${on ? "on" : "off"}`); return; }
@@ -1256,14 +1295,12 @@ document.addEventListener("click", (e) => {
     "tk-link": () => toast("Pick a system: ServiceNow, Jira, Zendesk… (mockup)"), "tk-merge": () => toast("Pick the ticket to merge into (mockup)"),
     "toast-mock": () => toast("Not part of this mockup yet; it works like the real app today."),
     plan: () => planSheet(),
-    "from-current": () => { const L = activeLook(); const cs = getComputedStyle(document.documentElement); const hex = (v) => { const x = document.createElement("i"); x.style.color = cs.getPropertyValue(v); document.body.appendChild(x); const m = getComputedStyle(x).color.match(/\d+/g).slice(0, 3).map((n) => (+n).toString(16).padStart(2, "0")).join(""); x.remove(); return "#" + m; };
-      S.custom = L.id === "default" ? { accent: hex("--accent"), bg: hex("--bg"), panel: hex("--panel"), sidebar: hex("--bg"), ink: hex("--ink"), dark: document.documentElement.classList.contains("dark") } : { accent: L.accent, bg: L.bg, panel: L.panel, sidebar: L.sidebar, ink: L.ink, dark: !!L.dark };
-      S.preset = "custom"; saveLook(); render(); },
+    "from-current": () => { const L = activeLook(); if (L.id === "default") { S.custom = { light: { accent: "#007aff", bg: "#f5f5f7", panel: "#ffffff", sidebar: "#ececf0", ink: "#1d1d1f", wall: "" }, dark: { accent: "#0a84ff", bg: "#161618", panel: "#1f1f22", sidebar: "#28282c", ink: "#f5f5f7", wall: "" } }; } else S.custom = JSON.parse(JSON.stringify({ light: L.light, dark: L.dark })); S.preset = "custom"; saveLook(); render(); },
     "save-theme": () => sheet(`<header><h2>Save as a theme</h2><p>It appears with the presets, for you only.</p></header><div class="bd"><label class="f"><span>Name</span><input class="in" id="tname" value="My theme"></label></div><footer><button class="btn" data-close>Cancel</button><button class="btn pri" data-act="save-theme-ok">Save</button></footer>`),
-    "save-theme-ok": () => { const n = ($("#tname").value || "My theme").slice(0, 32); const id = "saved-" + Date.now(); S.saved.push({ ...S.custom, id, name: n, saved: true }); S.preset = id; closeSheet(); saveLook(); render(); toast(`Saved “${n}”`); },
+    "save-theme-ok": () => { const n = ($("#tname").value || "My theme").slice(0, 32); const id = "saved-" + Date.now(); S.saved.push({ ...JSON.parse(JSON.stringify(S.custom)), id, name: n, saved: true }); S.preset = id; closeSheet(); saveLook(); render(); toast(`Saved “${n}”`); },
     "export-theme": () => { const j = JSON.stringify({ name: "My OpenDirectory theme", ...S.custom }, null, 2); navigator.clipboard && navigator.clipboard.writeText(j).catch(() => {}); toast("Copied the theme as JSON. Share it with other admins."); },
-    "import-theme": () => sheet(`<header><h2>Import a theme</h2><p>Paste a theme someone copied as JSON.</p></header><div class="bd"><textarea class="in mono" id="tjson" rows="8" placeholder='{"accent":"#0e7c86","bg":"#edf5f6",…}'></textarea><p id="terr" class="bad" style="font-size:12px"></p></div><footer><button class="btn" data-close>Cancel</button><button class="btn pri" data-act="import-ok">Import</button></footer>`),
-    "import-ok": () => { try { const j = JSON.parse($("#tjson").value); const ok = ["accent", "bg", "panel", "sidebar", "ink"].every((k) => /^#[0-9a-f]{6}$/i.test(j[k] || "")); if (!ok) throw new Error("It needs accent, bg, panel, sidebar and ink as #rrggbb colors."); S.custom = { accent: j.accent, bg: j.bg, panel: j.panel, sidebar: j.sidebar, ink: j.ink, dark: !!j.dark }; S.preset = "custom"; closeSheet(); saveLook(); render(); toast("Theme imported"); } catch (x) { $("#terr").textContent = x.message.startsWith("It needs") ? x.message : "That isn't valid theme JSON."; } },
+    "import-theme": () => sheet(`<header><h2>Import a theme</h2><p>Paste a theme someone copied as JSON.</p></header><div class="bd"><textarea class="in mono" id="tjson" rows="8" placeholder='{"light":{"accent":"#0e7c86",…},"dark":{…}}'></textarea><p id="terr" class="bad" style="font-size:12px"></p></div><footer><button class="btn" data-close>Cancel</button><button class="btn pri" data-act="import-ok">Import</button></footer>`),
+    "import-ok": () => { try { const j = JSON.parse($("#tjson").value); const okP = (P) => P && ["accent", "bg", "panel", "sidebar", "ink"].every((k) => /^#[0-9a-f]{6}$/i.test(P[k] || "")); if (!okP(j.light) || !okP(j.dark)) throw new Error("It needs light and dark sets, each with accent, bg, panel, sidebar and ink as #rrggbb colors."); S.custom = { light: { wall: "", ...j.light }, dark: { wall: "", ...j.dark } }; S.preset = "custom"; closeSheet(); saveLook(); render(); toast("Theme imported"); } catch (x) { $("#terr").textContent = x.message.startsWith("It needs") ? x.message : "That isn't valid theme JSON."; } },
     "reset-look": () => { S.theme = "system"; S.preset = "default"; S.round = "default"; S.density = "comfortable"; S.textSize = "default"; S.solid = false; saveLook(); render(); toast("Appearance reset"); },
     ptest: () => { const r = $("#ptres"); r.innerHTML = `<span class="spin" style="display:inline-block;vertical-align:middle"></span> Connecting…`; setTimeout(() => { r.innerHTML = `<span class="good">✓ Connected. Wrote, read and deleted a test file (240 ms).</span>`; }, 900); },
     "plan-save": () => { closeSheet(); if (S.state === "empty") S.state = "normal"; render(); toast("Backup plan saved. First backup runs in 6 hours."); },

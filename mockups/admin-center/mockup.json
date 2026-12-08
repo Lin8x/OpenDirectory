@@ -64,6 +64,7 @@
     "Dan, 2026-12-08: show managing an endpoint, and an Admin Center user with basic IT permissions but not the risky ones. Uses the existing Delegation of Control permissions; temporary access uses the delegation's expires_at.",
     "Dan, 2026-12-08: remote sessions must be visible in the mockup; Remote desktop offers Live or Background; Remote shell sits next to it with a shell choice and run as user or admin; app and process lists must be searchable full lists; Overview needs performance bars; add a profile page and the other main pages.",
     "Dan, 2026-12-08: clipboard and files both ways without notifying the user; skip consent by user, job title, computer type or company but still show 'IT is connected'; search on every list; drop 'See my access'; Learn only shows what your role allows; add an industry-standard ticketing system with connectors, internal notes and automatic time tracking.",
-    "Dan, 2026-12-08: every list has search and starts short (8 rows) with 'Show all N'; searching always shows every match."
+    "Dan, 2026-12-08: every list has search and starts short (8 rows) with 'Show all N'; searching always shows every match.",
+    "Dan, 2026-12-08: themes should be more expressive, and every theme follows light or dark mode. Each preset now has a light and a dark palette with a backdrop (Aurora, Sunset, Ocean, Forest, Rose, Citrus, Graphite, Neon, High contrast, plus Default); custom themes have both versions and a backdrop choice."
   ]
 }

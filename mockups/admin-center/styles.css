@@ -293,3 +293,11 @@ tr.click { cursor: pointer; } tr.click:hover td { background: var(--fill); }
 
 .morebar { display: flex; align-items: center; gap: 10px; padding: 8px 18px 12px; border-top: 1px solid var(--line); }
 .drawer .morebar, .flist + .morebar { padding: 6px 4px; }
+
+/* expressive themes */
+main { background-color: var(--bg); background-image: var(--wall, none); background-attachment: fixed; }
+:root[data-expressive="1"] .card { background: var(--card-bg, var(--panel)); backdrop-filter: blur(18px) saturate(1.2); }
+:root[data-expressive="1"][data-solid="1"] .card { background: var(--panel); backdrop-filter: none; }
+.theme-tile .sw-prev { height: 70px; }
+.halves { display: grid; grid-template-columns: 1fr 1fr; height: 100%; } .halves > span { display: block; height: 100%; overflow: hidden; }
+.halves > span + span { border-left: 1px solid rgb(0 0 0 / .15); }
