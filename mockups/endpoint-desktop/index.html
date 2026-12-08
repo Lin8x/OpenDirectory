@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenDirectory endpoint desktop mockup</title>
+<meta name="claude:search" content="A clickable mockup of what an employee sees on a computer managed by the OpenDirectory Endpoint Agent, on Windows, macOS and Linux desktops drawn in HTML. Switch the agent between visible mode, with a tray or menu bar icon and a status window, and hidden mode, with no icon, then simulate IT actions such as remote desktop consent prompts, background sessions, help desk messages, restart requests and the managed-device notice. Made-up people and data only.">
+<link rel="stylesheet" href="desktop.css">
+</head>
+<body>
+<div class="strip" role="toolbar" aria-label="Mockup controls">
+  <b>Mockup</b>
+  <span>Desktop</span><span class="seg" id="oses"></span>
+  <span>Endpoint Agent</span><span class="seg" id="modes"></span>
+  <span>Remote session consent</span><span class="seg" id="consents"></span>
+  <span class="sp"></span><span style="opacity:.7">Made-up data. Nothing connects anywhere.</span>
+</div>
+<div class="wrap">
+  <div class="screen" id="screen" aria-label="Simulated desktop"><p style="padding:40px;color:#fff">Loading the mockup…</p></div>
+  <aside class="panel" id="panel"></aside>
+</div>
+<script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

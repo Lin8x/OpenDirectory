@@ -1,0 +1,48 @@
+# UI mockups
+
+Clickable HTML prototypes of new or reworked screens. Each one is approved before the real screens are built, then kept here as a reference. Mockups are never shipped and aren't app code: the real apps stay native (React + Tauri for the Admin Center, Kotlin for Android, SwiftUI for iOS, Rust for the Endpoint Agent).
+
+## Mockups
+
+| Mockup | What it covers | Status | Link |
+|---|---|---|---|
+| [admin-center](admin-center/) | Web console sign-in with two-step codes and recovery codes, Settings → Sign-in & security, Settings → Linked devices (QR code, Find nearby, Type it in), Settings → About and updates, Backup & Restore, and the mobile app's PIN or password lock and server linking | Draft | [Open](https://claude.ai/artifact/FUHPbLWUEyQ9nZtvxj2LX9) |
+| [endpoint-desktop](endpoint-desktop/) | What employees see on a managed Windows, macOS or Linux computer, with the Endpoint Agent visible (tray icon, status window) or hidden (no icon), including the managed-device notice, remote session consent, Help Desk chat, restart prompts and compliance alerts | Draft | [Open](https://claude.ai/artifact/7hbuHYJ5zFPurRU8Vn3UU7) |
+
+Run `./scripts/mockup-status.sh` (or `.ps1` on Windows) for the live list, including which mockups are stale.
+
+## How it works
+
+1. **Mock it first.** Before building a new or reworked screen, flow or layout, make a mockup in `mockups/<name>/` from the current real screens, so changes start from what exists. A mockup is a plain web page with no framework: `index.html`, one stylesheet and `app.js`. It simulates the screens, navigation, states (empty, loading, error) and key interactions, with made-up people and data only.
+2. **Publish it** as a Claude Artifact and put the link in `mockup.json`.
+3. **Review it.** The maintainer clicks through it and gives feedback; the mockup is changed and republished to the same link until it's approved.
+4. **Record the approval** in `mockup.json`: set `status` to `approved`, and fill in `approved_at` (date), `approved_version` and `approved_commit`, plus any decisions in `notes`.
+5. **Build the real screens** to match, and list their files in `sources`.
+6. **Keep it current.** If the real UI changes later, update the mockup and republish it, or set `status` to `superseded` with `superseded_by` naming the replacement.
+
+## mockup.json
+
+| Field | Meaning |
+|---|---|
+| `name`, `title` | Folder name and a one-line description |
+| `artifact` | The published link |
+| `status` | `draft`, `approved` or `superseded` |
+| `approved_at`, `approved_version`, `approved_commit` | When it was approved, and the app version and commit at that time |
+| `sources` | The real files or folders this mockup stands for. Used to detect staleness |
+| `screens` | The screens and flows it covers |
+| `notes` | Decisions made during review |
+| `superseded_by` | The replacement mockup, when superseded |
+
+## When a mockup is stale
+
+`./scripts/mockup-status.sh` marks an approved mockup **stale** when any of its `sources` changed since `approved_commit` (and lists those commits), or when it's more than 3 minor releases or 90 days old (`MOCKUP_MAX_RELEASES`, `MOCKUP_MAX_DAYS`). It exits with 1 if any approved mockup is stale, so CI can warn. Before using a stale mockup as a reference, check the real app and update the mockup. Also refresh any mockup that looks dated next to current platform conventions (Apple HIG, Material 3, Fluent).
+
+## Viewing locally
+
+The pages load their icons from unpkg.com, so they need a network connection. From the repo root:
+
+```bash
+python3 -m http.server 8000 --directory mockups
+```
+
+Then open http://localhost:8000/admin-center/ or http://localhost:8000/endpoint-desktop/.

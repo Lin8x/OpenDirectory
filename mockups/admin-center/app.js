@@ -1,0 +1,528 @@
+// OpenDirectory Admin Center mockup. Plain JS, made-up data, nothing connects anywhere.
+{
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const ic = (n, extra = "") => `<i data-lucide="${n}" ${extra}></i>`;
+const icons = () => { try { window.lucide && lucide.createIcons({ attrs: { class: "i" } }); } catch (e) { /* icons are optional */ } };
+
+const SCREENS = [
+  ["sign-in", "Sign-in page"], ["security", "Sign-in & security"], ["linked-devices", "Linked devices"],
+  ["updates", "About and updates"], ["backups", "Backup & Restore"], ["mobile-app", "Mobile app"],
+];
+const S = {
+  route: "sign-in", state: "normal", theme: "light",
+  signin: { step: "password", tries: 0, wait: 0, keep: true, remember: true, setup: false, local: false },
+  mfa: true, codesLeft: 8, codesShown: false,
+  sessions: [
+    { id: 1, what: "Firefox on Kubuntu", where: "192.168.1.42 · this browser", seen: "Now", remembered: true, current: true },
+    { id: 2, what: "Safari on iPhone", where: "100.101.5.30 (Tailscale)", seen: "2 hours ago", remembered: true },
+    { id: 3, what: "Edge on Windows 11", where: "192.168.1.77", seen: "Yesterday at 16:05", remembered: false },
+  ],
+  discovery: true,
+  devices: [
+    { id: 1, name: "Jordan's Pixel 9", type: "Android app", icon: "smartphone", conn: "LAN", seen: "Just now", status: "online" },
+    { id: 2, name: "Jordan's iPad Air", type: "iPadOS app", icon: "tablet", conn: "VPN (Tailscale)", seen: "12 minutes ago", status: "online" },
+    { id: 3, name: "HELPDESK-02", type: "Admin Center (Windows)", icon: "monitor", conn: "LAN", seen: "Yesterday at 17:40", status: "offline" },
+    { id: 4, name: "ops-laptop", type: "od CLI (Linux)", icon: "terminal", conn: "Internet (od.contoso.example)", seen: "3 days ago", status: "offline" },
+  ],
+  upd: { status: "available", progress: 0, step: -1, fail: false, auto: true, interval: "daily", mode: "notify", channel: "stable" },
+  plans: [
+    { id: 1, name: "Nightly to the NAS", dest: "SMB share", host: "\\\\nas01.corp.contoso.example\\backups\\od", icon: "hard-drive", sched: "Every day at 02:00", keep: "7 daily, 4 weekly, 6 monthly", last: "Today at 02:00", lastOk: true, next: "Tonight at 02:00", size: "48.2 MB" },
+    { id: 2, name: "Offsite to Backblaze B2", dest: "S3-compatible (Backblaze B2)", host: "s3.us-west-004.backblazeb2.com / contoso-od", icon: "cloud", sched: "Every 6 hours", keep: "Last 28", last: "Today at 06:00", lastOk: false, retry: "Retrying in 4 min (attempt 2 of 5)", next: "Today at 12:00", size: "48.1 MB" },
+    { id: 3, name: "Weekly to Nextcloud", dest: "WebDAV (Nextcloud)", host: "https://cloud.contoso.example/remote.php/dav/files/od", icon: "folder", sched: "Sundays at 03:30", keep: "Last 12", last: "Sunday at 03:30", lastOk: true, next: "Sunday at 03:30", size: "47.9 MB" },
+  ],
+  history: [
+    ["Today 06:00", "Offsite to Backblaze B2", "bad", "Failed: connection timed out after 30 s", "", ""],
+    ["Today 02:00", "Nightly to the NAS", "good", "Succeeded", "48.2 MB", "11 s"],
+    ["Today 00:00", "Offsite to Backblaze B2", "good", "Succeeded", "48.1 MB", "19 s"],
+    ["Yesterday 18:00", "Offsite to Backblaze B2", "muted", "Skipped: nothing changed", "", ""],
+    ["Yesterday 02:00", "Nightly to the NAS", "good", "Succeeded", "48.0 MB", "10 s"],
+    ["Sunday 03:30", "Weekly to Nextcloud", "good", "Succeeded", "47.9 MB", "24 s"],
+  ],
+  phone: { screen: "lock", entry: "", mode: "pin", tries: 0, wait: 0, linkTab: "nearby", found: false },
+};
+try { const t = localStorage.getItem("od-mock-theme"); if (t) S.theme = t; } catch (e) { /* no storage */ }
+
+/* ---------- helpers ---------- */
+function qr(seed = 7, n = 29, px = 5) {
+  let x = seed * 9301 + 49297, cells = "";
+  const rnd = () => (x = (x * 9301 + 49297) % 233280) / 233280;
+  const finder = (r, c) => [[0, 0], [0, n - 7], [n - 7, 0]].some(([a, b]) => r >= a && r < a + 7 && c >= b && c < b + 7);
+  const fill = (r, c) => { for (const [a, b] of [[0, 0], [0, n - 7], [n - 7, 0]]) { if (r >= a && r < a + 7 && c >= b && c < b + 7) { const i = r - a, j = c - b; return i === 0 || i === 6 || j === 0 || j === 6 || (i > 1 && i < 5 && j > 1 && j < 5); } } return false; };
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+    const on = finder(r, c) ? fill(r, c) : (r === 6 || c === 6) ? (r + c) % 2 === 0 : rnd() > .52;
+    if (on) cells += `M${c * px} ${r * px}h${px}v${px}h-${px}z`;
+  }
+  return `<span class="qr"><svg width="${n * px}" height="${n * px}" viewBox="0 0 ${n * px} ${n * px}" role="img" aria-label="QR code"><path d="${cells}" fill="#111"/></svg></span>`;
+}
+const sw = (id, on, label) => `<label class="sw ${on ? "on" : ""}" data-sw="${id}" tabindex="0" role="switch" aria-checked="${on}"><i></i><span>${label}</span></label>`;
+const code = (label, v) => `${label ? `<p class="codelbl">${label}</p>` : ""}<div class="code"><span class="mono">${esc(v)}</span><button class="btn sm" data-copy="${esc(v)}">${ic("copy")}Copy</button></div>`;
+const callout = (tone, title, body, icon) => `<div class="callout ${tone}">${ic(icon || { good: "circle-check", warn: "triangle-alert", bad: "octagon-alert", info: "info" }[tone])}<div>${title ? `<b>${title}</b>` : ""}${body}</div></div>`;
+const card = (title, body, opts = {}) => `<section class="card"><header><div><h3>${title}</h3>${opts.sub ? `<p>${opts.sub}</p>` : ""}</div>${opts.act || ""}</header><div class="bd ${opts.flush ? "flush" : ""}">${body}</div></section>`;
+function toast(msg) {
+  const t = document.createElement("div"); t.className = "toast"; t.innerHTML = `${ic("circle-check")}<span>${esc(msg)}</span>`;
+  document.body.appendChild(t); icons(); setTimeout(() => t.remove(), 3200);
+}
+function sheet(html, wide) {
+  $("#layer").innerHTML = `<div class="scrim" data-close><div class="sheet ${wide ? "wide" : ""}" role="dialog" aria-modal="true">${html}</div></div>`;
+  icons(); const f = $("#layer input, #layer button.pri"); f && f.focus();
+}
+const closeSheet = () => { $("#layer").innerHTML = ""; clearInterval(S._timer); };
+const loading = () => `<div class="grid2">${[1, 2, 3, 4].map(() => card(`<span class="skel" style="width:140px;margin:0"></span>`, `<div class="skel" style="width:80%"></div><div class="skel" style="width:60%"></div><div class="skel" style="width:70%"></div>`)).join("")}</div>`;
+const errorBox = (what) => card(`${ic("wifi-off")}Can't reach the Management Server`, `${callout("bad", "Couldn't load " + what, "The Management Server at 192.168.1.20:8443 didn't answer within 10 seconds. It reconnects on its own; nothing you change here is lost.")}<div class="row" style="margin-top:12px"><button class="btn" data-act="retry">${ic("refresh-cw")}Try again</button><button class="btn ghost" data-act="diag">Copy diagnostics</button></div>`);
+
+/* ---------- shell ---------- */
+const NAV = [
+  ["", [["layout-dashboard", "Overview"]]],
+  ["Directory", [["users", "Users"], ["users-round", "Security Groups"], ["folder-tree", "Organizational Units"], ["shield-half", "Delegation of Control"], ["file-lock-2", "Access Policies"], ["key-round", "Password Policies"], ["trash-2", "Recycle Bin"]]],
+  ["Endpoints", [["monitor", "Endpoints"], ["smartphone", "Mobile Devices"], ["circle-plus", "Enrollment"], ["terminal", "Script Library"], ["download", "Patch Management"], ["life-buoy", "Help Desk"]]],
+  ["Policy", [["shield-check", "Group Policy"]]],
+  ["Monitoring", [["network", "Topology Map"], ["scroll-text", "Audit Log"], ["copy-plus", "Replication & Failover"]]],
+  ["Administration", [["globe", "Network Services"], ["flask-conical", "Network Lab"], ["database-backup", "Backup & Restore", "backups"], ["link", "Linked Devices", "linked-devices", true], ["settings", "Settings", "updates"]]],
+];
+function shell(content) {
+  const settingsRoutes = ["security", "linked-devices", "updates"];
+  const nav = NAV.map(([sec, items]) => `${sec ? `<h6>${sec}</h6>` : ""}${items.map(([i, l, r, isNew]) => {
+    const on = r && (r === S.route || (l === "Settings" && settingsRoutes.includes(S.route) && S.route !== "linked-devices"));
+    return `<a ${r ? `href="#${r}"` : `data-act="other"`} class="${on ? "on" : ""}" tabindex="0">${ic(i)}${l}${isNew ? `<span class="new">New</span>` : ""}</a>`;
+  }).join("")}`).join("");
+  return `<aside class="side"><div class="brand"><div class="logo">${ic("network")}</div><div><div class="n">OpenDirectory</div><div class="d">corp.contoso.example</div></div></div>
+    <div class="search">${ic("search")}<span>Search</span><kbd>Ctrl K</kbd></div>
+    <nav class="nav">${nav}</nav>
+    <div class="foot"><a data-act="other">${ic("book-open")}Learn</a>
+      <div class="ver" data-go="updates">${S.upd.status === "available" ? `<span class="dot"></span>Update available: 0.18.0` : `${ic("circle-check")}Version 0.17.0 · up to date`}</div>
+      <div class="me"><div class="av">JS</div><div><div style="font-weight:600">Jordan Smith</div><div class="muted" style="font-size:11px">Domain Admin</div></div></div></div></aside>
+    <main id="main"><div class="page">${content}</div></main>`;
+}
+function settingsTabs() {
+  const t = [["server", "Server & connection"], ["security", "Sign-in & security"], ["linked-devices", "Linked devices"], ["updates", "About and updates"]];
+  return `<div class="ph"><div><h1>Settings</h1><p>How this Management Server is reached, who can sign in, which devices are linked, and how OpenDirectory stays up to date.</p></div></div>
+  <div class="tabs" role="tablist">${t.map(([k, l]) => `<button role="tab" class="${S.route === k ? "on" : ""}" ${k === "server" ? `data-act="other"` : `data-go="${k}"`}>${l}</button>`).join("")}</div>`;
+}
+
+/* ---------- sign-in page ---------- */
+function signinPage() {
+  const s = S.signin;
+  const brand = `<div style="display:flex;justify-content:center"><div class="logo" style="width:52px;height:52px;border-radius:13px">${ic("network", 'style="width:28px;height:28px"')}</div></div>`;
+  let body;
+  if (S.state === "loading") body = `<h1>Contoso IT</h1><p class="sub">Connecting to the Management Server…</p><div class="skel"></div><div class="skel"></div><div class="skel" style="width:60%"></div>`;
+  else if (S.state === "error") body = `<h1>Contoso IT</h1><p class="sub">OpenDirectory Admin Center</p>${callout("bad", "Too many sign-in attempts from this address", "Sign-in is paused for this address for <b>4:12</b>. Endpoints and linked devices aren't affected. If this wasn't you, check the Audit Log after signing in.")}`;
+  else if (S.state === "empty" || s.setup) body = setupStep();
+  else if (s.local) body = `<h1>Welcome back, Jordan</h1><p class="sub">You opened the Admin Center on the server itself</p>${callout("good", "No password needed here", "This window runs on the Management Server host (local socket), so it opens without signing in. Other computers and phones still need a password and two-step code.", "shield-check")}<div style="margin-top:14px"><button class="btn pri" data-act="enter">Open the Admin Center</button></div>`;
+  else if (s.step === "password") body = `<h1>Contoso IT</h1><p class="sub">Sign in to OpenDirectory Admin Center</p>
+    <form data-form="pw"><label class="f"><span>User name</span><input class="in" value="jsmith" autocomplete="username"></label>
+    <label class="f"><span>Password</span><input class="in" type="password" id="pw" autocomplete="current-password" placeholder="Any password works; try “wrong” to see errors"></label>
+    ${s.wait ? callout("warn", "Wait " + s.wait + " seconds", "5 wrong passwords in a row. The wait doubles after each further miss, up to 15 minutes.") : s.tries ? callout("warn", "That password isn't right", `${5 - s.tries} ${5 - s.tries === 1 ? "try" : "tries"} left before a 30-second wait.`) : ""}
+    ${sw("keep", s.keep, "Keep me signed in for 30 days")}
+    <button class="btn pri" ${s.wait ? "disabled" : ""}>Sign in</button></form>
+    <div class="row" style="justify-content:center;margin-top:12px"><button class="link" data-act="sso">Sign in with Microsoft Entra ID</button></div>`;
+  else if (s.step === "totp") body = `<h1>Two-step sign-in</h1><p class="sub">Enter the 6-digit code from your authenticator app</p>
+    <form data-form="totp"><div class="otp">${[0, 1, 2, 3, 4, 5].map((i) => `<input inputmode="numeric" maxlength="1" aria-label="Digit ${i + 1}" data-otp="${i}">`).join("")}</div>
+    ${s.bad ? callout("warn", "That code didn't work", "Codes change every 30 seconds and each one works once. Check your phone's clock if this keeps happening.") : ""}
+    ${sw("remember", s.remember, "Remember this browser for 30 days")}
+    <button class="btn pri">Verify</button></form>
+    <div class="row" style="justify-content:space-between;margin-top:12px"><button class="link" data-act="back">Back</button><button class="link" data-act="use-recovery">Use a recovery code instead</button></div>
+    <p class="fine">Try 123456. Any other code shows the error.</p>`;
+  else body = `<h1>Use a recovery code</h1><p class="sub">One of the 10 codes you saved when you turned on two-step sign-in</p>
+    <form data-form="rec"><label class="f"><span>Recovery code</span><input class="in mono" placeholder="xxxx-xxxx-xx" autocomplete="one-time-code"></label>
+    <p class="muted" style="font-size:12px">Each code works once. After signing in you can make a new set in Settings → Sign-in &amp; security.</p>
+    <button class="btn pri">Sign in</button></form>
+    <div class="row" style="margin-top:12px"><button class="link" data-act="back-totp">Use my authenticator app</button></div>`;
+  return `<div class="signin" style="flex:1"><div class="box"><div class="card">${brand}${body}</div>
+    <p class="fine">Need help? it-help@contoso.example · ext. 4100</p>
+    <div class="row" style="justify-content:center;margin-top:8px">${sw("local", s.local, "<span class='muted' style='font-size:11px'>Mockup: opened on the server host</span>")}</div></div></div>`;
+}
+function setupStep() {
+  return `<h1>Set up OpenDirectory</h1><p class="sub">First sign-in on this Management Server</p>
+  <form data-form="setup"><label class="f"><span>One-time setup code</span><input class="in mono" placeholder="7HQK-2M9P" value="7HQK-2M9P"><small>Shown once in the server's log and on its console. Run <span class="mono">sudo opendirectory-server setup-code</span> on the host to see it again. It works once and expires in 24 hours.</small></label>
+  <label class="f"><span>Your user name</span><input class="in" value="jsmith"></label>
+  ${pwFields("setup")}
+  <button class="btn pri">Create admin account</button></form>`;
+}
+function pwFields(k) {
+  return `<label class="f"><span>Password</span><input class="in" type="password" data-pw="${k}" autocomplete="new-password"><small id="pwc-${k}">0 / 64 characters · 12 more needed</small></label>
+  <div class="meter" style="margin-top:6px"><i id="pwm-${k}" style="width:0"></i></div>
+  <label class="f"><span>Type it again</span><input class="in" type="password" data-pw2="${k}" autocomplete="new-password"><small id="pwx-${k}"></small></label>`;
+}
+
+/* ---------- security ---------- */
+function securityPage() {
+  if (S.state === "loading") return settingsTabs() + loading();
+  if (S.state === "error") return settingsTabs() + errorBox("sign-in settings");
+  const mfa = S.state === "empty" ? false : S.mfa;
+  const sess = S.sessions.map((x) => `<tr><td><div style="font-weight:500">${esc(x.what)} ${x.current ? `<span class="pill acc">This browser</span>` : ""}</div><div class="muted" style="font-size:12px">${esc(x.where)} · ${x.seen}</div><div style="margin-top:3px">${x.remembered ? `<span class="pill">Remembered for 30 days</span>` : `<span class="muted" style="font-size:12px">Ends after 12 hours idle</span>`}</div></td><td class="num">${x.current ? "" : `<button class="btn sm" data-signout="${x.id}">Sign out</button>`}</td></tr>`).join("");
+  return settingsTabs() + `<div class="grid2">
+    <div class="stack">
+    ${card(`${ic("key-round")}Your password`, `<dl class="rows"><dt>Last changed</dt><dd>14 October 2026</dd><dt>Rules</dt><dd>12 to 64 characters, not on the common-password list</dd></dl>
+      <div class="row" style="margin-top:14px"><button class="btn" data-act="chpw">Change password</button></div>
+      <p class="muted" style="font-size:12px;margin:10px 0 0">Changing it signs out every other browser and the od CLI. Linked devices keep working: they use their own device keys.</p>`)}
+    ${card(`${ic("smartphone")}Two-step sign-in`, mfa ? `
+      <div class="spread"><span class="pill good">${ic("shield-check")}On · authenticator app</span><span class="muted">Set up 2 September 2026</span></div>
+      <dl class="rows" style="margin-top:14px"><dt>Recovery codes</dt><dd><b>${S.codesLeft} of 10</b> left ${S.codesLeft < 4 ? `<span class="warn">· make a new set soon</span>` : ""}</dd><dt>Remembered browsers</dt><dd>${S.sessions.filter((x) => x.remembered).length}</dd></dl>
+      <div class="row" style="margin-top:14px"><button class="btn" data-act="codes">Show new recovery codes</button><button class="btn" data-act="forget">Forget remembered browsers</button><button class="btn dng" data-act="mfa-off">Turn off</button></div>`
+      : `${callout("warn", "Two-step sign-in is off", "Anyone who learns your password can sign in from another computer. It takes a minute to set up with any authenticator app (Aegis, 2FAS, Google Authenticator, 1Password, Bitwarden).")}<div class="row" style="margin-top:12px"><button class="btn pri" data-act="mfa-on">Set up two-step sign-in</button></div>`,
+      { sub: "A 6-digit code from an authenticator app, in addition to your password" })}
+    ${card(`${ic("shield-check")}Sign-in policy`, `<label class="f"><span>Require two-step sign-in for</span><select class="in"><option>Domain Admins</option><option>Every admin role</option><option>Nobody (not recommended)</option></select><small>Admins without it are asked to set it up at their next sign-in.</small></label>
+      <div style="margin-top:12px">${sw("slow", true, "Pause sign-in briefly for everyone during a broad password-spraying attack")}</div>
+      <p class="muted" style="font-size:12px;margin:10px 0 0">Wrong passwords are limited per address (5, then a 30 s wait that doubles up to 15 minutes). Wrong device tokens have their own limit, so an attack can't lock out linked devices or endpoints.</p>`)}
+    </div><div class="stack">
+    ${card(`${ic("monitor")}Signed-in browsers`, `<table class="t"><thead><tr><th>Browser</th><th></th></tr></thead><tbody>${sess}</tbody></table>`,
+      { flush: true, act: `<button class="btn sm" data-act="signout-all">Sign out other browsers</button>` })}
+    ${card(`${ic("life-buoy")}Locked out?`, `<p class="ink2" style="margin:0 0 10px">On the Management Server host, an administrator can reset two-step sign-in for an account. The command is logged in the Audit Log.</p>${code("Linux or macOS host", "sudo opendirectory-server reset-2fa --user jsmith")}<div style="height:8px"></div>${code("Docker", "docker exec -it opendirectory opendirectory-server reset-2fa --user jsmith")}<p class="muted" style="font-size:12px;margin:10px 0 0">Steps for every platform are in docs/self-hosting.md.</p>`)}
+    </div></div>`;
+}
+function mfaSetupSheet(step = 1) {
+  if (step === 1) return sheet(`<header><h2>Set up two-step sign-in</h2><p>Step 1 of 3 · Scan this with your authenticator app</p></header>
+    <div class="bd"><div class="row" style="gap:20px;align-items:flex-start;flex-wrap:wrap">${qr(11, 29, 5)}
+    <div style="flex:1;min-width:200px"><p class="ink2" style="margin-top:0">Can't scan it? Type this key into the app instead:</p>${code("", "JBSW Y3DP EHPK 3PXP 4KQR 7ZTA")}
+    <p class="muted" style="font-size:12px">Account: jsmith@corp.contoso.example<br>Type: time-based (TOTP), 6 digits, every 30 seconds</p></div></div></div>
+    <footer><button class="btn" data-close>Cancel</button><button class="btn pri" data-act="mfa-2">Next</button></footer>`);
+  if (step === 2) return sheet(`<header><h2>Set up two-step sign-in</h2><p>Step 2 of 3 · Enter the code your app shows now</p></header>
+    <div class="bd"><div class="otp">${[0, 1, 2, 3, 4, 5].map((i) => `<input inputmode="numeric" maxlength="1" aria-label="Digit ${i + 1}" data-otp="${i}">`).join("")}</div><p class="cap" style="margin-top:10px">Any 6 digits work in the mockup.</p></div>
+    <footer><button class="btn" data-act="mfa-on">Back</button><button class="btn pri" data-act="mfa-3">Verify</button></footer>`);
+  return codesSheet(true);
+}
+function codesSheet(fresh) {
+  const codes = ["k7dq-29fm-xa", "p3vn-84re-2c", "w9tj-17hs-mb", "c2lx-63ug-9e", "r8bz-40kd-yq", "f5ns-92wa-3p", "h1ym-58ct-vk", "t6ge-31pz-8n", "q4ad-75jw-xr", "m0us-26fh-4d"];
+  return sheet(`<header><h2>${fresh ? "Save your recovery codes" : "New recovery codes"}</h2><p>${fresh ? "Step 3 of 3 · " : ""}If you lose your phone, each code signs you in once. Keep them somewhere safe, like a password manager.</p></header>
+  <div class="bd"><div class="codes">${codes.map((c) => `<span>${c}</span>`).join("")}</div>
+  ${fresh ? "" : callout("warn", "Your old codes stopped working", "Only the 10 codes above work now.")}
+  <div class="row" style="margin-top:12px"><button class="btn" data-copy="${codes.join("\n")}">${ic("copy")}Copy all</button></div></div>
+  <footer><button class="btn pri" data-act="codes-done">I saved them</button></footer>`);
+}
+
+/* ---------- linked devices ---------- */
+function devicesPage() {
+  if (S.state === "loading") return settingsTabs() + loading();
+  if (S.state === "error") return settingsTabs() + errorBox("linked devices");
+  const list = S.state === "empty" ? [] : S.devices;
+  const rows = list.map((d) => `<tr><td><div class="row" style="flex-wrap:nowrap">${ic(d.icon)}<div><div style="font-weight:500">${esc(d.name)}</div><div class="muted" style="font-size:12px">${esc(d.type)}</div></div></div></td>
+    <td>${esc(d.conn)}</td><td class="num muted">${d.seen}</td><td>${d.status === "online" ? `<span class="pill good">Online</span>` : `<span class="pill">Offline</span>`}</td>
+    <td class="num"><div class="row end" style="flex-wrap:nowrap"><button class="btn sm" data-test="${d.id}">Test connection</button><button class="btn sm" data-rename="${d.id}" aria-label="Rename">${ic("pencil")}</button><button class="btn sm dng" data-revoke="${d.id}">Revoke</button></div></td></tr>`).join("");
+  return settingsTabs() + `<div class="stack">
+  ${card(`${ic("link")}Linked devices`, list.length ? `<table class="t"><thead><tr><th>Device</th><th>Connection</th><th class="num">Last seen</th><th>Status</th><th></th></tr></thead><tbody>${rows}</tbody></table>`
+    : `<div class="empty"><div class="ei">${ic("smartphone")}</div><h4>No linked devices yet</h4><p>Link the OpenDirectory app on your phone or tablet, another Admin Center, or the od CLI.<br>Each device gets its own key, so you can revoke one without touching the others.</p><button class="btn pri" data-act="link">${ic("plus")}Link a device</button></div>`,
+    { flush: true, sub: "Phones, tablets, other Admin Centers and od CLI installs that talk to this Management Server with their own device key", act: `<div class="row">${list.length ? `<button class="btn sm dng" data-act="revoke-all">Revoke all</button>` : ""}<button class="btn sm pri" data-act="link">${ic("plus")}Link a device</button></div>` })}
+  <div class="grid2">
+  ${card(`${ic("radar")}Find nearby`, `${sw("disc", S.discovery, "Announce this server on the local network so the app can find it")}
+    <p class="muted" style="font-size:12px;margin:10px 0 0">Uses mDNS/DNS-SD (Bonjour) as <span class="mono">_opendirectory._tcp.local</span>. The announcement carries the version, friendly name, private addresses and certificate fingerprint, never a secret. Firewall: allow UDP 5353 and TCP 8443 on the LAN.</p>`)}
+  ${card(`${ic("list-checks")}How to link`, `<ol class="ink2" style="margin:0;padding-left:18px;line-height:1.8"><li>Open the OpenDirectory app → Settings → Link a server</li><li>Choose Find nearby, Scan QR code or Type it in</li><li>Check the 6-digit match code is the same on both screens</li><li>Tap Test connection, and you're done</li></ol>`)}
+  </div></div>`;
+}
+function linkSheet(tab = "qr") {
+  S._linkTab = tab;
+  const tabs = [["qr", "Scan QR code", "qr-code"], ["nearby", "Find nearby", "radar"], ["type", "Type it in", "keyboard"]];
+  let b = "";
+  if (tab === "qr") b = S._noAddr ? callout("warn", "Can't show a QR code", "No secure address is reachable: this server only listens on 127.0.0.1. Turn on LAN access in Server &amp; connection, or set up a domain with a reverse proxy.") + `<div class="row" style="margin-top:10px"><button class="btn sm" data-act="addr-fix">Mockup: fix it</button></div>`
+    : `<div class="row" style="gap:22px;align-items:flex-start">${qr(23, 33, 5)}<div style="flex:1;min-width:200px">
+      <p class="ink2" style="margin-top:0">In the OpenDirectory app, tap <b>Link a server → Scan QR code</b>.</p>
+      <dl class="rows" style="font-size:12px"><dt>Pairing code</dt><dd>Works once · expires in <b id="cd">9:42</b></dd><dt>Addresses</dt><dd>192.168.1.20:8443 (LAN)<br>100.101.5.12:8443 (Tailscale)<br>od.contoso.example (domain)</dd><dt>Certificate</dt><dd class="mono" style="font-size:11px">SHA-256 4F:9A:…:C1:07</dd></dl>
+      <button class="btn sm" data-act="addr-err" style="margin-top:8px">Mockup: no secure address</button></div></div>`;
+  if (tab === "nearby") b = S._req ? `<p class="ink2" style="margin-top:0"><b>Avery's Pixel 9</b> (Android app, 192.168.1.58) wants to link to this server.</p>
+      <p class="muted" style="font-size:12px">Check that the phone shows the same match code. A different code means something is in the middle: choose Not this one.</p>
+      <div class="match">482 913</div><p class="cap">Request expires in 4:51</p>`
+    : `<div class="empty" style="padding:22px 10px"><div class="ei"><span class="spin"></span></div><h4>Waiting for a device…</h4><p>On the phone, tap <b>Link a server → Find nearby</b> and pick <b>DC01 · corp.contoso.example</b>.</p><button class="btn sm" data-act="req">Mockup: a phone asks to link</button></div>`;
+  if (tab === "type") b = `<p class="ink2" style="margin-top:0">In the app, tap <b>Link a server → Type it in</b> and enter these. Spaces and colons in the fingerprint are optional.</p>
+      ${code("Address (any host and port)", "https://192.168.1.20:8443")}<div style="height:8px"></div>${code("Pairing code (works once, 10 minutes)", "QX7-4MD-92K")}<div style="height:8px"></div>${code("Certificate fingerprint (optional)", "4F9A 61D2 0B7E 33C8 A51F 9E04 77B2 D6C1 0E58 2A93 F1C4 8B60 5D17 E2A9 3C6F C107")}`;
+  sheet(`<header><h2>Link a device</h2><p>Every way ends in the same pinned, encrypted connection (TLS 1.3, X25519MLKEM768).</p></header>
+  <div class="bd"><div class="tabs">${tabs.map(([k, l, i]) => `<button class="${tab === k ? "on" : ""}" data-ltab="${k}">${l}</button>`).join("")}</div>${b}</div>
+  <footer>${tab === "nearby" && S._req ? `<button class="btn" data-act="req-no">Not this one</button><button class="btn pri" data-act="req-yes">Connect</button>` : `<button class="btn" data-close>Done</button>`}</footer>`, true);
+  if (tab === "qr" && !S._noAddr) { let s = 582; clearInterval(S._timer); S._timer = setInterval(() => { s--; const e = $("#cd"); if (!e) return clearInterval(S._timer); e.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }, 1000); }
+}
+function testSheet(d) {
+  const steps = [["Address answers", `${d.conn === "LAN" ? "192.168.1.58" : "100.101.5.30"} reachable in 4 ms`], ["TLS 1.3 handshake", "X25519MLKEM768 hybrid key exchange"], ["Certificate matches the pinned fingerprint", "SHA-256 4F:9A:…:C1:07"], ["Device key accepted", "Key #" + (1040 + d.id) + ", linked 2 September 2026"], ["Round trip", "18 ms · push channel open"]];
+  const fail = d.status === "offline";
+  sheet(`<header><h2>Test connection: ${esc(d.name)}</h2><p>Checks each step from this server to the device.</p></header><div class="bd"><ul class="steps" id="tsteps">${steps.map(([a]) => `<li><span class="ic"></span><div><div>${a}</div><div class="muted" style="font-size:12px"></div></div></li>`).join("")}</ul><div id="tres"></div></div><footer><button class="btn" data-close>Close</button></footer>`);
+  let i = 0; clearInterval(S._timer);
+  const lis = [...document.querySelectorAll("#tsteps li")];
+  const tick = () => {
+    if (i > 0) { const li = lis[i - 1]; const bad = fail && i === 1; li.className = bad ? "fail" : "ok"; li.querySelector(".ic").innerHTML = bad ? "✕" : "✓"; li.querySelector(".muted").textContent = bad ? "No answer from the device's last address after 10 s" : steps[i - 1][1];
+      if (bad) { clearInterval(S._timer); $("#tres").innerHTML = callout("warn", "The device isn't reachable right now", "It was last seen " + d.seen.toLowerCase() + ". It's probably off or away from the network. It reconnects by itself, and anything queued is sent then."); icons(); return; } }
+    if (i < lis.length) { lis[i].className = "run"; lis[i].querySelector(".ic").innerHTML = `<span class="spin"></span>`; i++; }
+    else { clearInterval(S._timer); $("#tres").innerHTML = callout("good", "Everything works", ""); icons(); }
+  };
+  tick(); S._timer = setInterval(tick, 550);
+}
+
+/* ---------- about and updates ---------- */
+function updatesPage() {
+  if (S.state === "loading") return settingsTabs() + loading();
+  if (S.state === "error") return settingsTabs() + card(`${ic("refresh-cw")}About and updates`, `${callout("warn", "Couldn't check for updates", "GitHub didn't answer (connection timed out). OpenDirectory tries again in about an hour. Your version keeps working.")}<div class="row" style="margin-top:12px"><button class="btn" data-act="retry">Check again</button></div>`);
+  const u = S.upd, avail = S.state !== "empty" && u.status === "available";
+  const steps = ["Downloading 0.18.0 (31.4 MB)", "Checking the signature against the official key", "Backing up the directory", "Installing", "Restarting the Admin Center"];
+  const prog = u.step >= 0 ? `<ul class="steps">${steps.map((s, i) => { const st = u.fail && i === 1 ? "fail" : i < u.step ? "ok" : i === u.step ? "run" : ""; return `<li class="${st}"><span class="ic">${st === "ok" ? "✓" : st === "fail" ? "✕" : st === "run" ? `<span class="spin"></span>` : ""}</span><div>${s}${i === 0 && u.step === 0 ? `<div class="meter" style="width:220px;margin-top:5px"><i style="width:${u.progress}%"></i></div>` : ""}</div></li>`; }).join("")}</ul>
+    ${u.fail ? callout("bad", "The update wasn't installed", "The download's signature didn't match the official OpenDirectory key, so it was deleted. Nothing changed. This can mean a damaged download or a tampered file; try again later, or download it yourself and check it with docs/verify.md.") + `<div class="row" style="margin-top:10px"><button class="btn" data-act="upd-reset">OK</button></div>` : ""}` : "";
+  return settingsTabs() + `<div class="grid2"><div class="stack">
+  ${card(`${ic("info")}OpenDirectory Admin Center`, `<dl class="rows"><dt>Version</dt><dd>0.17.0 (a0d8448) · stable</dd><dt>Installed with</dt><dd>.deb package from the OpenDirectory APT repository</dd><dt>Status</dt><dd>${avail ? `<span class="acc">Update available: 0.18.0</span>` : `<span class="good">Up to date</span>`}</dd><dt>Last checked</dt><dd>Today at 09:14 · next check tomorrow around 09:30</dd></dl>
+    <div class="row" style="margin-top:14px">${avail && u.step < 0 ? `<button class="btn pri" data-act="upd-now">${ic("download")}Update now to 0.18.0</button><button class="btn" data-act="upd-fail">Mockup: bad signature</button>` : u.step < 0 ? `<button class="btn" data-act="check">${ic("refresh-cw")}Check for updates</button>` : ""}<button class="btn ghost" data-act="diag">Copy diagnostics</button></div>
+    ${prog ? `<div style="margin-top:14px">${prog}</div>` : ""}
+    <p class="muted" style="font-size:12px;margin:12px 0 0">The update goes through APT, so your system asks for your password (PolicyKit). A backup is taken first, and a failed install rolls back.</p>`)}
+  ${avail ? card(`${ic("file-text")}What's new in 0.18.0`, `<div class="notes"><h5>New</h5><ul><li>Link phones and other Admin Centers by QR code, Find nearby or typed address</li><li>Recovery codes for two-step sign-in</li><li>Backup history with dry-run restores</li></ul><h5>Fixed</h5><ul><li>LDAP servers can be found by name, IP or host:port</li><li>Android launcher icon shows the real logo</li></ul></div><p class="muted" style="font-size:12px;margin:8px 0 0">Released 5 December 2026 · <a class="acc" href="https://github.com/Lin8x/OpenDirectory/releases">Full release notes on GitHub</a></p>`) : ""}
+  ${card(`${ic("calendar-clock")}Automatic updates`, `${sw("auto", u.auto, "Check for updates automatically")}
+    <div class="grid3" style="margin-top:14px;grid-template-columns:repeat(3,minmax(0,1fr))"><label class="f"><span>How often</span><select class="in" ${u.auto ? "" : "disabled"}><option>Every day</option><option>Every week</option><option>Only when I click Check</option></select></label>
+    <label class="f"><span>When one is found</span><select class="in"><option>Tell me</option><option>Download it, then ask before installing</option></select></label>
+    <label class="f"><span>Channel</span><select class="in"><option>Stable</option><option>Beta (pre-releases)</option></select></label></div>
+    <p class="muted" style="font-size:12px;margin:10px 0 0">Checks happen once a day at a random minute, and when the app opens if the last check was over a day ago.</p>`)}
+  </div><div class="stack">
+  ${card(`${ic("badge-check")}Verification`, `${callout("good", "Matches the official OpenDirectory key", "This copy's package signature and the update channel both check out.", "shield-check")}
+    <dl class="rows" style="margin-top:14px;font-size:12px"><dt>Release key</dt><dd>OpenDirectory Releases (Ed25519)</dd><dt>Fingerprint</dt><dd class="mono sel" style="font-size:11px">7C2E 91A4 D03F 5B88 E6C1<br>4A70 B92D 1F35 C8E0 6A4B</dd><dt>Update key</dt><dd class="mono" style="font-size:11px">minisign RWS3…kQ9 (Tauri updater)</dd><dt>Last verified</dt><dd>Today at 09:14 (SHA256SUMS.asc)</dd><dt>OS signing</dt><dd><span class="warn">Not code-signed by Apple or Microsoft yet</span></dd></dl>
+    <p class="muted" style="font-size:12px;margin:10px 0 0">Check a download yourself: <span class="mono">gpg --verify SHA256SUMS.asc &amp;&amp; sha256sum -c SHA256SUMS</span>. Steps for every platform are in docs/verify.md.</p>`)}
+  ${card(`${ic("server")}Management Server`, `<dl class="rows"><dt>Version</dt><dd>0.17.0</dd><dt>Runs as</dt><dd>Docker container (ghcr.io/lin8x/opendirectory)</dd><dt>Status</dt><dd><span class="acc">0.18.0 available</span></dd></dl><div class="row" style="margin-top:12px"><button class="btn" data-act="srv-upd">Update the server</button></div><p class="muted" style="font-size:12px;margin:10px 0 0">Pulls the signed image (cosign), backs up the data volume, restarts, and rolls back if the health check fails.</p>`)}
+  ${card(`${ic("monitor")}Endpoint Agent updates`, `<dl class="rows"><dt>Rollout ring</dt><dd>Pilot OUs first (IT, Lab), then all endpoints after 3 days</dd><dt>On 0.17.0</dt><dd>212 of 214 endpoints</dd></dl>`)}
+  </div></div>`;
+}
+
+/* ---------- backups ---------- */
+function backupsPage() {
+  const head = `<div class="ph"><div><h1>Backup &amp; Restore</h1><p>The whole configuration (directory, GPOs, scripts, keys and certificate) in one compressed, encrypted file, on a schedule, to each destination you choose.</p></div><div class="row"><button class="btn" data-act="bk-now">${ic("download")}Back up now</button><button class="btn pri" data-act="plan">${ic("plus")}New backup plan</button></div></div>`;
+  if (S.state === "loading") return head + loading();
+  if (S.state === "error") return head + errorBox("backup plans");
+  if (S.state === "empty") return head + card(`${ic("database-backup")}Backup plans`, `<div class="empty"><div class="ei">${ic("database-backup")}</div><h4>No backup plans yet</h4><p>A plan backs up on a schedule to a folder, another Management Server, S3 or S3-compatible storage, Google Drive, OneDrive, Dropbox, WebDAV, SFTP, FTPS, SMB, NFS or any HTTPS endpoint, and removes old backups for you.</p><button class="btn pri" data-act="plan">${ic("plus")}New backup plan</button></div>`);
+  const plans = S.plans.map((p) => card(`${ic(p.icon)}${esc(p.name)}`, `<dl class="rows" style="font-size:12px"><dt>Destination</dt><dd>${esc(p.dest)}<div class="muted mono" style="font-size:11px;overflow-wrap:anywhere">${esc(p.host)}</div></dd><dt>Schedule</dt><dd>${p.sched} · skips if nothing changed</dd><dt>Keep</dt><dd>${p.keep}</dd>
+    <dt>Last backup</dt><dd>${p.lastOk ? `<span class="good">✓ ${p.last}</span> · ${p.size}` : `<span class="bad">✕ ${p.last} failed</span><div class="warn">${p.retry}</div>`}</dd><dt>Next</dt><dd>${p.next}</dd></dl>
+    <div class="row" style="margin-top:12px"><button class="btn sm" data-run="${p.id}">${ic("play")}Run now</button><button class="btn sm" data-ptest="${p.id}">Test connection</button><button class="btn sm" data-restore="${p.id}">${ic("rotate-ccw")}Restore</button></div>`,
+    { act: `<button class="btn sm ghost" data-act="plan">Edit</button>` })).join("");
+  const hist = S.history.map(([w, p, t, r, s, d]) => `<tr><td class="muted" style="white-space:nowrap">${w}</td><td>${p}</td><td class="${t}">${r}</td><td class="num">${s}</td><td class="num muted">${d}</td></tr>`).join("");
+  return head + `<div class="grid3" style="margin-bottom:18px">
+    <div class="card stat"><div class="k">Last successful backup</div><div class="v">3 h ago</div><div class="s">Nightly to the NAS · 48.2 MB</div></div>
+    <div class="card stat"><div class="k">Next backup</div><div class="v">12:00</div><div class="s">Offsite to Backblaze B2</div></div>
+    <div class="card stat"><div class="k">Needs attention</div><div class="v warn">1</div><div class="s">B2 failed at 06:00, retrying</div></div></div>
+    <div class="grid3">${plans}</div>
+    <div style="height:18px"></div>
+    ${card(`${ic("history")}History`, `<table class="t"><thead><tr><th>When</th><th>Plan</th><th>Result</th><th class="num">Size</th><th class="num">Took</th></tr></thead><tbody>${hist}</tbody></table>`, { flush: true, act: `<button class="btn sm" data-restore="0">${ic("upload")}Restore from a file</button>` })}`;
+}
+function planSheet() {
+  const P = [["folder", "Local folder"], ["server", "Another Management Server"], ["cloud", "Amazon S3"], ["cloud", "Backblaze B2"], ["cloud", "Cloudflare R2"], ["cloud", "MinIO"], ["cloud", "Wasabi"], ["hard-drive", "Google Drive"], ["hard-drive", "OneDrive"], ["hard-drive", "Dropbox"], ["globe", "WebDAV / Nextcloud"], ["terminal", "SFTP"], ["terminal", "FTPS"], ["network", "SMB share"], ["network", "NFS export"], ["send", "HTTPS PUT or POST"], ["plug", "Custom host and port"]];
+  sheet(`<header><h2>New backup plan</h2><p>One schedule per destination. Pick a preset, then test it.</p></header><div class="bd">
+  <div class="preset">${P.map(([i, l], k) => `<button class="${k === 3 ? "on" : ""}" data-preset>${ic(i)}${l}</button>`).join("")}</div>
+  <div class="grid2" style="margin-top:16px;gap:12px">
+    <label class="f"><span>Name</span><input class="in" value="Offsite to Backblaze B2"></label>
+    <label class="f"><span>Endpoint</span><input class="in mono" value="https://s3.us-west-004.backblazeb2.com"></label>
+    <label class="f"><span>Bucket and folder</span><input class="in mono" value="contoso-od/backups"></label>
+    <label class="f"><span>Region</span><input class="in mono" value="us-west-004"></label>
+    <label class="f"><span>Key ID</span><input class="in mono" value="004a1f…e2" ></label>
+    <label class="f"><span>Application key</span><input class="in" type="password" value="xxxxxxxxxxxx"><small>Stored encrypted on the Management Server.</small></label>
+  </div>
+  <div class="row" style="margin-top:10px"><button class="btn sm" data-act="ptest">Test connection</button><span id="ptres" class="muted"></span></div>
+  <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
+  <div class="grid2" style="gap:12px">
+    <label class="f"><span>Schedule</span><select class="in"><option>Every N minutes, hours or days</option><option>Every day at a time</option><option>Every week on a day</option><option>Every month on a day</option><option>Cron expression (advanced)</option><option>Whenever the directory changes</option></select></label>
+    <div class="row" style="align-items:flex-end;flex-wrap:nowrap"><label class="f" style="flex:1"><span>Every</span><input class="in" type="number" value="6"></label><label class="f" style="flex:1"><span>Unit</span><select class="in"><option>Hours</option><option>Minutes</option><option>Days</option><option>Weeks</option><option>Months</option></select></label></div>
+    <label class="f"><span>Keep</span><select class="in"><option>Daily, weekly and monthly copies</option><option>The newest N backups</option></select></label>
+    <div class="row" style="flex-wrap:nowrap"><label class="f"><span>Daily</span><input class="in" type="number" value="7"></label><label class="f"><span>Weekly</span><input class="in" type="number" value="4"></label><label class="f"><span>Monthly</span><input class="in" type="number" value="6"></label></div>
+  </div>
+  <div style="margin-top:12px">${sw("skip", true, "Skip the backup if nothing changed since the last one")}</div>
+  <div style="margin-top:8px">${sw("enc", true, "<b>Encrypt backups</b> (recommended) · XChaCha20-Poly1305, key from your passphrase with Argon2id")}</div>
+  <div class="grid2" style="margin-top:12px;gap:12px">${pwFields("bk").replace("Password", "Passphrase")}</div>
+  <p class="muted" style="font-size:12px">Compressed with zstd. Caches and anything the server can rebuild are left out. Failed runs retry with backoff, and you get an alert if one keeps failing.</p>
+  </div><footer><button class="btn" data-close>Cancel</button><button class="btn pri" data-act="plan-save">Save plan</button></footer>`, true);
+}
+function restoreSheet(step = 1) {
+  if (step === 1) return sheet(`<header><h2>Restore</h2><p>Pick a backup. It's checked before anything changes.</p></header><div class="bd">
+    <label class="f"><span>Backup</span><select class="in"><option>Nightly to the NAS · today 02:00 · 48.2 MB</option><option>Nightly to the NAS · yesterday 02:00 · 48.0 MB</option><option>Weekly to Nextcloud · Sunday 03:30 · 47.9 MB</option></select></label>
+    <label class="f" style="margin-top:12px"><span>Passphrase</span><input class="in" type="password" placeholder="Leave blank to use the plan's passphrase"></label></div>
+    <footer><button class="btn" data-close>Cancel</button><button class="btn pri" data-act="rs-2">Check backup</button></footer>`, true);
+  if (step === 2) return sheet(`<header><h2>Restore</h2><p>Nightly to the NAS · today 02:00</p></header><div class="bd">
+    ${callout("good", "This backup is intact", "Checksum matches, and it decrypts with the passphrase.")}
+    <dl class="rows" style="margin-top:12px;font-size:12px"><dt>Format</dt><dd>OpenDirectory backup v3 (reads v1 and v2 too)</dd><dt>Encryption</dt><dd>XChaCha20-Poly1305 · key ID 9f3c-21ab</dd><dt>Made by</dt><dd>Management Server 0.17.0 on DC01</dd><dt>Contents</dt><dd>214 users, 37 security groups, 12 OUs, 18 GPOs, 52 scripts, certificate and keys</dd></dl>
+    <div class="row" style="margin-top:12px"><button class="btn" data-act="rs-3">${ic("flask-conical")}Dry run</button><span class="muted" style="font-size:12px">Shows what would change, and changes nothing.</span></div></div>
+    <footer><button class="btn" data-close>Cancel</button><button class="btn dngf" data-act="rs-go">Restore…</button></footer>`, true);
+  if (step === 3) return sheet(`<header><h2>Dry run result</h2><p>Nothing was changed. This is what restoring would do.</p></header><div class="bd">
+    <table class="t"><tbody><tr><td>Users</td><td class="num">3 changed · 1 added back · 2 removed</td></tr><tr><td>Security groups</td><td class="num">1 membership change</td></tr><tr><td>GPOs</td><td class="num">“Screen lock 10 min” goes back to version 4</td></tr><tr><td>Scripts</td><td class="num">No change</td></tr><tr><td>Enrolled endpoints</td><td class="num">Kept; 2 enrolled since then must re-enroll</td></tr></tbody></table>
+    ${callout("info", "", "A safety backup of the current state is taken first, so you can undo the restore.")}</div>
+    <footer><button class="btn" data-close>Close</button><button class="btn dngf" data-act="rs-go">Restore…</button></footer>`, true);
+  return sheet(`<header><h2>Replace the current directory?</h2><p>Everything changed since today at 02:00 is replaced by the backup. A safety backup is taken first.</p></header><div class="bd"><label class="f"><span>Type corp.contoso.example to confirm</span><input class="in" placeholder="corp.contoso.example"></label></div><footer><button class="btn" data-close>Cancel</button><button class="btn dngf" data-act="rs-done">Restore</button></footer>`);
+}
+
+/* ---------- mobile app ---------- */
+function phoneLock() {
+  const p = S.phone, max = p.mode === "pin" ? 12 : 64, n = p.entry.length;
+  const status = p.wait ? `<p class="cap warn">5 wrong tries. Try again in ${p.wait} s</p>` : p.tries ? `<p class="cap warn">Wrong ${p.mode === "pin" ? "PIN" : "password"}. ${p.tries >= 7 ? `${10 - p.tries} tries before OpenDirectory erases its data on this phone` : `${5 - p.tries} tries left before a 30-second wait`}</p>` : `<p class="cap">${n} / ${max} ${p.mode === "pin" ? "digits" : "characters"}${n < (p.mode === "pin" ? 4 : 12) ? ` · ${(p.mode === "pin" ? 4 : 12) - n} more` : ""}</p>`;
+  return `<div class="body" style="padding-top:30px;text-align:center"><div class="logo" style="margin:0 auto;width:48px;height:48px;border-radius:12px">${ic("network")}</div>
+    <div style="font-size:17px;font-weight:600;margin-top:10px">Enter your ${p.mode === "pin" ? "PIN" : "password"}</div><div class="cap">OpenDirectory is locked</div>
+    ${p.mode === "pin" ? `<div class="dots">${Array.from({ length: Math.max(6, n) }, (_, i) => `<i class="${i < n ? "f" : ""}"></i>`).join("")}</div>${status}
+      <div class="pad">${["1", "2", "3", "4", "5", "6", "7", "8", "9", "bio", "0", "del"].map((k) => k === "bio" ? `<button class="blank" data-pk="bio" aria-label="Fingerprint">${ic("fingerprint", 'style="width:26px;height:26px"')}</button>` : k === "del" ? `<button class="blank" data-pk="del" aria-label="Delete">${ic("delete", 'style="width:24px;height:24px"')}</button>` : `<button data-pk="${k}" ${p.wait ? "disabled" : ""}>${k}</button>`).join("")}</div>`
+      : `<div style="margin:18px 6px 6px"><input class="in" type="password" id="ppw" style="height:40px;font-size:16px" placeholder="Password"></div>${status}<button class="btn pri" style="width:90%;justify-content:center;height:36px;margin-top:8px" data-pk="ok">Unlock</button>`}
+    <div style="margin-top:12px"><button class="link" data-pmode>${p.mode === "pin" ? "Unlock with password" : "Unlock with PIN"}</button></div>
+    <p class="cap" style="margin-top:6px">Mockup: 2580 unlocks. Other PINs count as wrong.</p></div>`;
+}
+function phoneLink() {
+  const p = S.phone, t = p.linkTab;
+  let b = "";
+  if (t === "nearby") b = p.found === "match" ? `<p style="font-size:13px">Linking to <b>DC01 · corp.contoso.example</b>. Make sure the Admin Center shows the same code:</p><div class="match" style="font-size:26px">482 913</div><p class="cap">Waiting for an admin to choose Connect…</p><button class="btn" style="width:100%;justify-content:center;margin-top:10px" data-ph="linked">Mockup: admin approved</button>`
+    : `<p class="cap" style="text-align:left">Servers on this network</p><div class="lst">${[["DC01 · corp.contoso.example", "192.168.1.20 · v0.17.0"], ["LAB-DC · lab.contoso.example", "192.168.1.31 · v0.16.0"]].map(([a, b2]) => `<div data-ph="match">${ic("server")}<div style="flex:1"><div style="font-weight:500">${a}</div><div class="cap" style="text-align:left">${b2}</div></div>${ic("chevron-right")}</div>`).join("")}</div><p class="cap" style="margin-top:10px">Only private-network addresses are listed.</p>`;
+  if (t === "qr") b = `<div style="aspect-ratio:1;border-radius:14px;background:#000;display:grid;place-items:center;color:#fff;position:relative">${ic("scan-line", 'style="width:70px;height:70px;opacity:.6"')}<span style="position:absolute;bottom:10px;font-size:11px;opacity:.8">Point at the QR code in the Admin Center</span></div><p class="cap" style="margin-top:8px">Camera permission is asked only now.</p>`;
+  if (t === "type") b = `<label class="f"><span>Address</span><input class="in" placeholder="https://192.168.1.20:8443" style="height:38px"></label><label class="f" style="margin-top:8px"><span>Pairing code</span><input class="in mono" placeholder="QX7-4MD-92K" style="height:38px"></label><label class="f" style="margin-top:8px"><span>Certificate fingerprint (optional)</span><input class="in mono" placeholder="4F9A 61D2 …" style="height:38px"></label><button class="btn pri" style="width:100%;justify-content:center;height:36px;margin-top:12px" data-ph="linked">Link</button>`;
+  return `<div class="ttl">Link a server</div><div class="body"><div class="tabs" style="display:flex">${[["nearby", "Find nearby"], ["qr", "Scan QR"], ["type", "Type it in"]].map(([k, l]) => `<button style="flex:1" class="${t === k ? "on" : ""}" data-ptab="${k}">${l}</button>`).join("")}</div>${b}</div>`;
+}
+function phoneServers() {
+  return `<div class="ttl">Servers</div><div class="body"><div class="lst">
+    <div>${ic("server")}<div style="flex:1"><div style="font-weight:500">DC01 · corp.contoso.example</div><div class="cap" style="text-align:left">LAN · last synced just now</div></div><span class="pill good">Online</span></div>
+    <div>${ic("server")}<div style="flex:1"><div style="font-weight:500">LAB-DC · lab.contoso.example</div><div class="cap" style="text-align:left">Tailscale · 2 queued changes</div></div><span class="pill warn">Queued</span></div></div>
+    <p class="cap" style="text-align:left;margin:8px 4px">Queued · sends when you're back online</p>
+    <div class="lst" style="margin-top:14px"><div data-ph="cert">${ic("triangle-alert")}<div style="flex:1">Mockup: certificate changed</div></div><div data-ph="link">${ic("plus")}<div style="flex:1" class="acc">Link a server</div></div></div>
+    <p class="cap" style="text-align:left;margin:16px 4px 6px">App lock</p><div class="lst"><div>${ic("lock")}<div style="flex:1">Unlock with</div><span class="muted">PIN</span></div><div>${ic("fingerprint")}<div style="flex:1">Fingerprint unlock</div>${sw("x1", true, "")}</div><div>${ic("timer")}<div style="flex:1">Lock after</div><span class="muted">1 minute in background</span></div><div>${ic("trash-2")}<div style="flex:1">Erase app data after 10 wrong tries</div>${sw("x2", false, "")}</div></div></div>`;
+}
+function phoneCert() {
+  return `<div class="ttl">Can't connect</div><div class="body">${callout("bad", "DC01's certificate changed", "The server now presents a different certificate than the one this phone linked with. This can happen after a reinstall, or it can mean someone is intercepting the connection. OpenDirectory stopped and sent nothing.")}
+    <dl class="rows" style="font-size:11px;margin:12px 2px"><dt>Linked</dt><dd class="mono">4F:9A:…:C1:07</dd><dt>Now</dt><dd class="mono bad">B2:10:…:9E:44</dd></dl>
+    <button class="btn pri" style="width:100%;justify-content:center;height:36px" data-ph="link">Re-link this server</button><button class="btn" style="width:100%;justify-content:center;height:36px;margin-top:8px" data-ph="servers">Not now</button></div>`;
+}
+function mobilePage() {
+  const p = S.phone;
+  const scr = p.screen === "lock" ? phoneLock() : p.screen === "link" ? phoneLink() : p.screen === "cert" ? phoneCert() : phoneServers();
+  const nav = p.screen === "lock" ? "" : `<div style="display:flex;justify-content:space-around;padding:8px 0 14px;border-top:1px solid var(--line);background:var(--panel);font-size:10px" class="muted">${[["layout-dashboard", "Overview"], ["monitor", "Endpoints"], ["bell", "Alerts"], ["settings", "Settings", "servers"]].map(([i, l, r]) => `<span style="display:grid;justify-items:center;gap:2px;${r ? "color:var(--accent)" : ""}" ${r ? `data-ph="${r}"` : ""}>${ic(i)}${l}</span>`).join("")}</div>`;
+  return `<div class="ph"><div><h1>Mobile app (Android and iOS)</h1><p>The OpenDirectory phone app: app lock with PIN or password, linking to a Management Server, and what happens when a server's certificate changes. Native Material 3 and SwiftUI in the real app; drawn generically here.</p></div></div>
+  <div class="phones"><div><div class="phone"><div class="scr"><div class="bar"><span>9:41</span><span>${ic("wifi", 'style="width:13px;height:13px"')}</span></div>${scr}${nav}</div></div>
+  <div class="phone-caption">${{ lock: "App lock", link: "Link a server", servers: "Settings → Servers", cert: "Certificate changed" }[p.screen]}</div></div>
+  <div style="flex:1;min-width:260px;max-width:420px" class="stack">${card("Try these", `<ol class="ink2" style="margin:0;padding-left:18px;line-height:1.9"><li>Type a wrong PIN 5 times to see the countdown, then 2580</li><li>Switch to <b>Unlock with password</b> and watch the character counter</li><li>In Settings → Servers, tap <b>Link a server → Find nearby</b>, pick DC01 and compare the match code with <a class="acc" href="#linked-devices">Linked devices</a></li><li>Tap <b>Mockup: certificate changed</b> to see the pinned-certificate stop</li></ol>`)}
+  ${card("Jump to", `<div class="row">${[["lock", "App lock"], ["servers", "Servers"], ["link", "Link a server"], ["cert", "Certificate changed"]].map(([k, l]) => `<button class="btn sm" data-ph="${k}">${l}</button>`).join("")}</div>`)}</div></div>`;
+}
+
+/* ---------- render ---------- */
+function render() {
+  document.documentElement.classList.toggle("dark", S.theme === "dark");
+  $("#screens").innerHTML = SCREENS.map(([k, l]) => `<button class="${S.route === k ? "on" : ""}" data-go="${k}">${l}</button>`).join("");
+  $("#states").innerHTML = ["normal", "empty", "loading", "error"].map((k) => `<button class="${S.state === k ? "on" : ""}" data-state="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join("");
+  $("#themes").innerHTML = ["light", "dark"].map((k) => `<button class="${S.theme === k ? "on" : ""}" data-theme-set="${k}">${k === "light" ? "Light" : "Dark"}</button>`).join("");
+  const r = S.route;
+  const page = r === "security" ? securityPage() : r === "linked-devices" ? devicesPage() : r === "updates" ? updatesPage() : r === "backups" ? backupsPage() : r === "mobile-app" ? mobilePage() : null;
+  $("#app").innerHTML = page === null ? signinPage() : shell(page);
+  icons();
+}
+function go(r) { if (location.hash !== "#" + r) location.hash = r; else { S.route = r; render(); } }
+function fromHash() { const h = location.hash.slice(1); S.route = SCREENS.some(([k]) => k === h) ? h : "sign-in"; closeSheet(); render(); const m = $("#main"); m && (m.scrollTop = 0); }
+window.addEventListener("hashchange", fromHash);
+
+/* ---------- events ---------- */
+function pwCheck(el) {
+  const k = el.dataset.pw, v = el.value, n = v.length;
+  const common = ["password1234", "123456789012", "qwertyuiopas", "letmein12345"].includes(v.toLowerCase());
+  const score = Math.min(100, n * 5 + (/[A-Z]/.test(v) ? 10 : 0) + (/[0-9]/.test(v) ? 10 : 0) + (/[^A-Za-z0-9]/.test(v) ? 15 : 0));
+  const c = $("#pwc-" + k), m = $("#pwm-" + k);
+  if (c) c.innerHTML = common ? `<span class="bad">That's a common password. Pick another.</span>` : n > 64 ? `<span class="bad">${n} / 64 characters · ${n - 64} too many</span>` : n < 12 ? `${n} / 64 characters · ${12 - n} more needed` : `${n} / 64 characters · <span class="${score > 70 ? "good" : "warn"}">${score > 70 ? "Strong" : "OK, but longer is stronger"}</span>`;
+  if (m) { m.style.width = (common ? 8 : score) + "%"; m.style.background = common || n < 12 ? "var(--bad)" : score > 70 ? "var(--good)" : "var(--warn)"; }
+}
+document.addEventListener("input", (e) => {
+  const t = e.target;
+  if (t.dataset.pw) pwCheck(t);
+  if (t.dataset.pw2) { const a = $(`[data-pw="${t.dataset.pw2}"]`), x = $("#pwx-" + t.dataset.pw2); if (x) x.innerHTML = !t.value ? "" : t.value === a.value ? `<span class="good">Matches</span>` : `<span class="bad">Doesn't match yet</span>`; }
+  if (t.dataset.otp !== undefined && t.value) { t.value = t.value.replace(/\D/g, ""); const nx = t.nextElementSibling; if (t.value && nx) nx.focus(); }
+  if (t.id === "ppw") { const n = t.value.length; S.phone.entry = "x".repeat(n); const c = t.closest(".body").querySelector(".cap"); if (c && !S.phone.tries) c.textContent = `${n} / 64 characters${n < 12 ? ` · ${12 - n} more` : ""}`; }
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeSheet();
+  if (e.key === "Backspace" && e.target.dataset && e.target.dataset.otp !== undefined && !e.target.value) { const pv = e.target.previousElementSibling; pv && pv.focus(); }
+  if ((e.key === "Enter" || e.key === " ") && e.target.dataset && e.target.dataset.sw) { e.preventDefault(); e.target.click(); }
+  if (S.route === "mobile-app" && S.phone.screen === "lock" && S.phone.mode === "pin" && !e.target.closest("input")) { if (/^\d$/.test(e.key)) press(e.key); if (e.key === "Backspace") press("del"); }
+});
+function press(k) {
+  const p = S.phone; if (p.wait) return;
+  if (k === "del") p.entry = p.entry.slice(0, -1);
+  else if (k === "bio") { p.screen = "servers"; p.entry = ""; p.tries = 0; toast("Unlocked with fingerprint"); }
+  else if (k === "ok") { const v = ($("#ppw") || {}).value || ""; if (v === "correct horse battery") { p.screen = "servers"; p.tries = 0; } else wrong(); }
+  else if (p.entry.length < 12) { p.entry += k; if (p.entry.length >= 4 && p.entry === "2580") { p.screen = "servers"; p.entry = ""; p.tries = 0; toast("Unlocked. The wrong-try counter is reset."); } else if (p.entry.length === 6) wrong(); }
+  render();
+}
+function wrong() {
+  const p = S.phone; p.tries++; p.entry = "";
+  if (p.tries === 5) { p.wait = 30; const t = setInterval(() => { p.wait--; if (p.wait <= 0) { p.wait = 0; clearInterval(t); } if (S.route === "mobile-app") render(); }, 1000); }
+}
+document.addEventListener("submit", (e) => {
+  e.preventDefault(); const f = e.target.dataset.form, s = S.signin;
+  if (f === "pw") { const v = $("#pw").value; if (v.toLowerCase() === "wrong") { s.tries++; if (s.tries >= 5) { s.wait = 30; s.tries = 0; const t = setInterval(() => { s.wait--; if (s.wait <= 0) { s.wait = 0; clearInterval(t); } if (S.route === "sign-in") render(); }, 1000); } } else { s.tries = 0; s.step = "totp"; s.bad = false; } }
+  if (f === "totp") { const v = [...document.querySelectorAll("[data-otp]")].map((i) => i.value).join(""); if (v === "123456") { s.step = "password"; toast("Signed in. This browser is remembered for 30 days."); go("security"); return; } s.bad = true; }
+  if (f === "rec") { s.step = "password"; S.codesLeft--; toast(`Signed in with a recovery code. ${S.codesLeft} left.`); go("security"); return; }
+  if (f === "setup") { s.setup = false; if (S.state === "empty") S.state = "normal"; toast("Admin account created"); mfaSetupSheet(1); return; }
+  render();
+});
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("button, a, [data-sw], [data-ph], [data-close]");
+  if (!t) return;
+  const d = t.dataset;
+  if ("close" in d && (t.classList.contains("scrim") ? e.target === t : true)) { if (t.classList.contains("scrim") && e.target !== t) return; closeSheet(); return; }
+  if (d.go) { go(d.go); return; }
+  if (d.state) { S.state = d.state; render(); return; }
+  if (d.themeSet) { S.theme = d.themeSet; try { localStorage.setItem("od-mock-theme", S.theme); } catch (x) { /* ignore */ } render(); return; }
+  if (d.copy !== undefined) { navigator.clipboard && navigator.clipboard.writeText(d.copy).catch(() => {}); toast("Copied"); return; }
+  if (d.sw) {
+    const on = !t.classList.contains("on"); t.classList.toggle("on", on); t.setAttribute("aria-checked", on);
+    if (d.sw === "keep") S.signin.keep = on; if (d.sw === "remember") S.signin.remember = on; if (d.sw === "disc") S.discovery = on; if (d.sw === "auto") { S.upd.auto = on; render(); }
+    if (d.sw === "local") { S.signin.local = on; render(); }
+    return;
+  }
+  if (d.ltab) { linkSheet(d.ltab); return; }
+  if (d.test) { testSheet(S.devices.find((x) => x.id == d.test)); return; }
+  if (d.rename) { const dv = S.devices.find((x) => x.id == d.rename); sheet(`<header><h2>Rename device</h2></header><div class="bd"><label class="f"><span>Name</span><input class="in" id="rn" value="${esc(dv.name)}"></label></div><footer><button class="btn" data-close>Cancel</button><button class="btn pri" data-act="rn" data-id="${dv.id}">Save</button></footer>`); return; }
+  if (d.revoke) { const dv = S.devices.find((x) => x.id == d.revoke); sheet(`<header><h2>Revoke ${esc(dv.name)}?</h2><p>Its device key stops working immediately and the server's keys rotate. To use it again, link it again.</p></header><footer><button class="btn" data-close>Cancel</button><button class="btn dngf" data-act="rv" data-id="${dv.id}">Revoke</button></footer>`); return; }
+  if (d.signout) { S.sessions = S.sessions.filter((x) => x.id != d.signout); render(); toast("Signed out that browser"); return; }
+  if (d.run) { toast("Backup started. It runs at low priority and streams to the destination."); return; }
+  if (d.ptest) { const p = S.plans.find((x) => x.id == d.ptest); toast(p.lastOk ? `${p.name}: connected, can write and delete a test file (210 ms)` : `${p.name}: still timing out after 30 s. Check the endpoint and firewall.`); return; }
+  if (d.restore !== undefined) { restoreSheet(1); return; }
+  if ("preset" in d) { document.querySelectorAll("[data-preset]").forEach((b) => b.classList.toggle("on", b === t)); return; }
+  if (d.ptab) { S.phone.linkTab = d.ptab; S.phone.found = false; render(); return; }
+  if ("pmode" in d) { S.phone.mode = S.phone.mode === "pin" ? "password" : "pin"; S.phone.entry = ""; render(); return; }
+  if (d.pk) { press(d.pk); return; }
+  if (d.ph) {
+    const p = S.phone;
+    if (d.ph === "match") p.found = "match";
+    else if (d.ph === "linked") { p.screen = "servers"; p.found = false; toast("Linked to DC01. Test connection passed."); }
+    else { p.screen = d.ph; if (d.ph === "lock") { p.entry = ""; } if (d.ph === "link") { p.linkTab = "nearby"; p.found = false; } }
+    render(); return;
+  }
+  const a = d.act; if (!a) return;
+  const acts = {
+    other: () => toast("That screen isn't part of this mockup; it stays as it is today."),
+    enter: () => go("security"),
+    sso: () => toast("Hands off to your OpenID Connect provider (not in this mockup)."),
+    back: () => { S.signin.step = "password"; render(); },
+    "use-recovery": () => { S.signin.step = "recovery"; render(); },
+    "back-totp": () => { S.signin.step = "totp"; render(); },
+    retry: () => { S.state = "normal"; render(); },
+    diag: () => toast("Copied diagnostics. They leave out names, addresses and secrets."),
+    chpw: () => sheet(`<header><h2>Change password</h2><p>Every other browser and the od CLI are signed out. Linked devices keep working.</p></header><div class="bd"><label class="f"><span>Current password</span><input class="in" type="password"></label><div style="height:12px"></div>${pwFields("ch")}</div><footer><button class="btn" data-close>Cancel</button><button class="btn pri" data-act="chpw-ok">Change password</button></footer>`),
+    "chpw-ok": () => { closeSheet(); S.sessions = S.sessions.filter((x) => x.current); render(); toast("Password changed. 2 other browsers were signed out."); },
+    codes: () => sheet(`<header><h2>Make new recovery codes?</h2><p>Your ${S.codesLeft} remaining codes stop working.</p></header><div class="bd"><label class="f"><span>Your password</span><input class="in" type="password"></label></div><footer><button class="btn" data-close>Cancel</button><button class="btn pri" data-act="codes-new">Make new codes</button></footer>`),
+    "codes-new": () => codesSheet(false),
+    "codes-done": () => { closeSheet(); S.mfa = true; S.codesLeft = 10; if (S.state === "empty") S.state = "normal"; render(); toast("Two-step sign-in is on"); },
+    forget: () => { S.sessions.forEach((x) => { if (!x.current) x.remembered = false; }); render(); toast("Other browsers will be asked for a code next time"); },
+    "mfa-off": () => sheet(`<header><h2>Turn off two-step sign-in</h2><p>Needs your password and a current code (or run the reset command on the server host).</p></header><div class="bd"><label class="f"><span>Password</span><input class="in" type="password"></label><label class="f" style="margin-top:12px"><span>Code from your app</span><input class="in mono" inputmode="numeric" maxlength="6"></label></div><footer><button class="btn" data-close>Cancel</button><button class="btn dngf" data-act="mfa-off-ok">Turn off</button></footer>`),
+    "mfa-off-ok": () => { closeSheet(); S.mfa = false; render(); },
+    "mfa-on": () => mfaSetupSheet(1), "mfa-2": () => mfaSetupSheet(2), "mfa-3": () => mfaSetupSheet(3),
+    "signout-all": () => { S.sessions = S.sessions.filter((x) => x.current); render(); toast("Signed out every other browser"); },
+    link: () => { S._req = false; S._noAddr = false; linkSheet("qr"); },
+    req: () => { S._req = true; linkSheet("nearby"); },
+    "req-no": () => { S._req = false; closeSheet(); toast("Request declined. The phone was told no."); },
+    "req-yes": () => { S._req = false; closeSheet(); S.devices.unshift({ id: Date.now(), name: "Avery's Pixel 9", type: "Android app", icon: "smartphone", conn: "LAN", seen: "Just now", status: "online" }); if (S.state === "empty") S.state = "normal"; render(); toast("Linked Avery's Pixel 9 with its own device key"); },
+    "addr-err": () => { S._noAddr = true; linkSheet("qr"); }, "addr-fix": () => { S._noAddr = false; linkSheet("qr"); },
+    rn: () => { const dv = S.devices.find((x) => x.id == d.id); dv.name = $("#rn").value || dv.name; closeSheet(); render(); },
+    rv: () => { const dv = S.devices.find((x) => x.id == d.id); S.devices = S.devices.filter((x) => x !== dv); closeSheet(); render(); toast(`Revoked ${dv.name}. It was disconnected immediately.`); },
+    "revoke-all": () => sheet(`<header><h2>Revoke every linked device?</h2><p>All ${S.devices.length} devices are disconnected now and must be linked again. Endpoints enrolled with the Endpoint Agent aren't affected.</p></header><footer><button class="btn" data-close>Cancel</button><button class="btn dngf" data-act="rv-all">Revoke all</button></footer>`),
+    "rv-all": () => { S.devices = []; closeSheet(); render(); toast("Revoked every linked device"); },
+    check: () => { S.upd.status = "available"; render(); toast("OpenDirectory 0.18.0 is available"); },
+    "upd-now": () => runUpdate(false), "upd-fail": () => runUpdate(true),
+    "upd-reset": () => { S.upd.step = -1; S.upd.fail = false; render(); },
+    "srv-upd": () => toast("Updating the Management Server. This page reconnects on its own."),
+    "bk-now": () => sheet(`<header><h2>Back up now</h2><p>Downloads one encrypted file to this computer.</p></header><div class="bd">${sw("e2", true, "<b>Encrypt</b> (recommended)")}<div style="height:10px"></div>${pwFields("now").replace("Password", "Passphrase")}</div><footer><button class="btn" data-close>Cancel</button><button class="btn pri" data-act="bk-ok">Download backup</button></footer>`),
+    "bk-ok": () => { closeSheet(); toast("Saved opendirectory-2026-12-08.odbak (48.2 MB)"); },
+    plan: () => planSheet(),
+    ptest: () => { const r = $("#ptres"); r.innerHTML = `<span class="spin" style="display:inline-block;vertical-align:middle"></span> Connecting…`; setTimeout(() => { r.innerHTML = `<span class="good">✓ Connected. Wrote, read and deleted a test file (240 ms).</span>`; }, 900); },
+    "plan-save": () => { closeSheet(); if (S.state === "empty") S.state = "normal"; render(); toast("Backup plan saved. First backup runs in 6 hours."); },
+    "rs-2": () => restoreSheet(2), "rs-3": () => restoreSheet(3), "rs-go": () => restoreSheet(4),
+    "rs-done": () => { closeSheet(); toast("Safety backup taken. Restore staged; the server restarts in a moment."); },
+  };
+  acts[a] && acts[a]();
+});
+function runUpdate(fail) {
+  const u = S.upd; u.step = 0; u.progress = 0; u.fail = false; render();
+  const t = setInterval(() => {
+    if (u.step === 0) { u.progress += 20; if (u.progress >= 100) u.step = 1; }
+    else if (u.step === 1 && fail) { u.fail = true; clearInterval(t); }
+    else if (u.step < 4) u.step++;
+    else { clearInterval(t); u.step = -1; u.status = "current"; toast("Updated to 0.18.0 and restarted"); }
+    if (S.route === "updates") render();
+  }, 600);
+}
+
+fromHash();
+}
