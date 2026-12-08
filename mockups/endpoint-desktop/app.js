@@ -9,7 +9,12 @@ const icons = () => { try { window.lucide && lucide.createIcons({ attrs: { class
 const S = {
   os: "windows", mode: "visible", consent: "ask",
   menu: null, win: { agent: false, chat: false }, tab: "status", dlg: null, toasts: [], session: false, ghost: null,
-  issue: false, version: "0.17.0", elev: null, elevPolicy: "approve", enforce: "window",
+  issue: false, version: "0.17.0", ctab: "chat", utk: null,
+  utickets: [
+    { id: 1042, subj: "Floor 2 printer offline again", status: "Open", upd: "10:43", who: "Riley Park", thread: [["You", "The printer on floor 2 says offline again. I need to print shipping labels before the 11:00 pickup.", "09:58", "printer-error.png"], ["Riley Park (IT)", "Thanks Avery, looking at it now. I can see the label printer driver is missing on your laptop.", "10:01"], ["You", "I tried installing the driver but it asks for an admin password.", "10:43"]] },
+    { id: 1022, subj: "Outlook keeps asking for password", status: "Solved", upd: "Yesterday", who: "Riley Park", thread: [["You", "Outlook keeps asking for my password every few minutes.", "Mon 14:02"], ["Riley Park (IT)", "I've reset your Outlook profile. It should stop asking now. Reply here if it comes back.", "Mon 14:40"]] },
+    { id: 998, subj: "Label printer error 0x0000011b", status: "Closed", upd: "12 Nov", who: "Jordan Smith", thread: [["You", "Getting error 0x0000011b when printing labels.", "12 Nov 09:10"], ["Jordan Smith (IT)", "Fixed by reinstalling the driver.", "12 Nov 09:45"]] },
+  ], elev: null, elevPolicy: "approve", enforce: "window",
   chat: [{ it: false, who: "You", text: "The printer on floor 2 says offline again.", at: "09:58" }, { it: true, who: "Jordan Smith (IT)", text: "Thanks Avery, looking at it now.", at: "10:01" }],
   activity: [
     ["refresh-cw", "Policies applied", "Screen lock after 10 minutes, Wi-Fi “Contoso-Staff”, firewall on", "Today 08:31"],
@@ -48,7 +53,9 @@ function trayMenu() {
     <div class="hd"><div class="logo">${ic("network")}</div><div style="flex:1"><b>Managed by Contoso IT</b><div style="font-size:11.5px;color:var(--ink-3)"><span class="dot" style="background:${S.issue ? "var(--warn)" : "var(--good)"}"></span> ${S.issue ? "1 thing needs your attention" : "Connected to DC01 · checked in 2 min ago"}</div></div></div>
     ${S.session ? `<button class="mi" data-act="end" role="menuitem">${ic("monitor-off")}End IT's remote session<small>Active</small></button><hr>` : ""}
     ${S.elev && S.elev !== "pending" ? `<button class="mi" data-act="elev-end" role="menuitem">${ic("key-round")}You're an administrator<small>until ${S.elev.until} · End now</small></button><hr>` : ""}
-    <button class="mi" data-act="chat" role="menuitem">${ic("life-buoy")}Contact IT…</button>
+    <button class="mi" data-act="chat" role="menuitem">${ic("life-buoy")}Chat with IT…</button>
+    <button class="mi" data-act="newtk" role="menuitem">${ic("ticket")}New ticket…</button>
+    <button class="mi" data-act="mytk" role="menuitem">${ic("inbox")}My tickets<small>${S.utickets.filter((t) => !["Solved", "Closed"].includes(t.status)).length} open</small></button>
     ${S.elevPolicy !== "off" && !S.elev ? `<button class="mi" data-act="elev-ask" role="menuitem">${ic("key-round")}Request admin access…</button>` : S.elev === "pending" ? `<button class="mi" role="menuitem">${ic("key-round")}Admin access requested<small>Waiting for IT</small></button>` : ""}
     <button class="mi" data-act="agent" data-tab="status" role="menuitem">${ic("shield-check")}Device status<small>${S.issue ? "1 issue" : "All good"}</small></button>
     <button class="mi" data-act="agent" data-tab="activity" role="menuitem">${ic("history")}What IT did recently</button>
@@ -80,8 +87,10 @@ function agentWin() {
 }
 function chatWin() {
   const msgs = S.chat.map((m) => `<div class="m ${m.it ? "" : "me"}">${esc(m.text)}<div class="meta">${esc(m.who)} · ${m.at}</div></div>`).join("");
-  return winFrame("chat", "Contact IT", "right:4%;top:7%;width:min(380px,90%);height:min(480px,80%)",
-    `<div class="chat"><header><h1>Contact IT</h1><p>IT can see your messages and this device's name.</p></header>
+  const tabs = S.mode === "visible" ? `<div class="ctabs">${[["chat", "Chat"], ["tickets", "My tickets"]].map(([k, l]) => `<button class="${S.ctab === k ? "on" : ""}" data-ctab="${k}">${l}${k === "tickets" ? ` <span class="cnt">${S.utickets.filter((t) => !["Solved", "Closed"].includes(t.status)).length}</span>` : ""}</button>`).join("")}</div>` : "";
+  if (S.mode === "visible" && S.ctab === "tickets") return winFrame("chat", "Contact IT", "right:4%;top:6%;width:min(420px,90%);height:min(560px,84%)", `<div class="chat"><header><h1>Contact IT</h1>${tabs}</header>${ticketsBody()}</div>`);
+  return winFrame("chat", "Contact IT", "right:4%;top:6%;width:min(420px,90%);height:min(560px,84%)",
+    `<div class="chat"><header><h1>Contact IT</h1>${tabs}<p>IT can see your messages and this device's name.</p></header>
     ${S.chat.some((m) => m.it) ? `<div style="display:flex;gap:10px;align-items:center;padding:10px 14px;border-bottom:.5px solid var(--line);background:#f6f6f8">
       <div style="width:38px;height:38px;border-radius:50%;background:linear-gradient(160deg,#7ed957,#3aa64a);color:#fff;display:grid;place-items:center;font-weight:600;flex:none">JS</div>
       <div style="flex:1;font-size:12px;line-height:1.35"><div><b>Jordan Smith</b> is helping you <span style="color:var(--good)">● Online</span></div><div style="color:var(--ink-3)">IT Support Technician · Contoso IT</div>
@@ -89,6 +98,27 @@ function chatWin() {
       <button class="btn sm" data-copy-contact title="Copy Jordan's contact details">${ic("copy")}</button></div>`
     : `<div style="padding:10px 14px;border-bottom:.5px solid var(--line);background:#f6f6f8;font-size:12px;color:var(--ink-2)"><b style="color:var(--ink)">Waiting for someone from IT</b><br>You'll see who's helping you here once they pick it up. Urgent? it-help@contoso.example · ext. 4100</div>`}
     <main id="msgs">${msgs}</main><form data-form="chat"><textarea id="ct" placeholder="Describe the problem…" aria-label="Message"></textarea><button>Send</button></form></div>`);
+}
+function ticketsBody() {
+  const st = (x) => `<span class="tpill ${x === "Open" || x === "New" ? "o" : x === "Pending" ? "p" : "d"}">${x === "Pending" ? "Waiting for you" : x}</span>`;
+  if (S.utk === "new") return `<main style="padding:14px;background:#fff"><form data-form="utk-new" class="tform">
+    <label>What's the problem?<input id="un-subj" class="btn" placeholder="e.g. Second monitor not working" required></label>
+    <label>What's it about?<select class="btn"><option>Something isn't working</option><option>I need software installed</option><option>Access to a share or app</option><option>New equipment</option><option>Account or password</option><option>Something else</option></select></label>
+    <label>How much is this affecting you?<select class="btn"><option>I can still work</option><option>It's slowing me down</option><option>I can't work</option></select></label>
+    <label>Details<textarea id="un-body" class="btn" rows="4" placeholder="What happened, and what were you trying to do?"></textarea></label>
+    <label class="ck"><input type="checkbox" checked> Attach a screenshot of my screen</label>
+    <label class="ck"><input type="checkbox" checked> Include this computer's details (name, OS, recent errors)</label>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px"><button type="button" class="btn" data-utk="">Cancel</button><button class="btn pri">Send to IT</button></div></form></main>`;
+  if (S.utk) {
+    const t = S.utickets.find((x) => x.id === S.utk); const done = ["Solved", "Closed"].includes(t.status);
+    return `<div style="padding:8px 14px;border-bottom:.5px solid var(--line);background:#f6f6f8;font-size:12px"><button class="linkb" data-utk="">‹ My tickets</button><div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px"><b style="font-size:13px">#${t.id} ${esc(t.subj)}</b>${st(t.status)}</div><div style="color:var(--ink-3)">${t.who} is helping you · ext. 4105</div></div>
+      <main id="msgs">${t.thread.map(([w, x, at, att]) => `<div class="m ${w === "You" ? "me" : ""}">${esc(x)}${att ? `<div class="meta">📎 ${att}</div>` : ""}<div class="meta">${esc(w)} · ${at}</div></div>`).join("")}${done ? `<div class="sep2">Marked ${t.status.toLowerCase()} · reply to reopen it</div>` : ""}</main>
+      ${t.status === "Solved" ? `<div style="display:flex;gap:6px;justify-content:center;padding:8px;background:#f6f6f8;border-top:.5px solid var(--line);font-size:12px">Did this fix it? <button class="btn sm" data-act="utk-ok">Yes, thanks</button><button class="btn sm" data-act="utk-reopen">No, still a problem</button></div>` : ""}
+      ${t.status === "Closed" ? "" : `<form data-form="utk-reply"><textarea id="ur" placeholder="Reply to IT…" aria-label="Reply"></textarea><button>Send</button></form>`}`;
+  }
+  return `<main style="padding:10px 12px;background:#fff;gap:8px"><button class="btn pri" data-utk="new" style="align-self:stretch">${ic("plus")}New ticket</button>
+    ${S.utickets.map((t) => `<button class="utk" data-utk="${t.id}"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(t.subj)}</b>${st(t.status)}</div><div style="color:var(--ink-3);font-size:11.5px">#${t.id} · ${t.who} · updated ${t.upd}</div></button>`).join("")}
+    <p style="font-size:11px;color:var(--ink-3);text-align:center;margin:4px 0 0">Replies also arrive by email at avery.chen@contoso.example</p></main>`;
 }
 function dialog() {
   const d = S.dlg; if (!d) return "";
@@ -117,6 +147,8 @@ const SIMS = [
   ["remote", "monitor", "IT opens Remote Desktop", "Follows the Remote session consent policy"],
   ["background", "ghost", "IT starts a background session", "Hidden desktop for maintenance"],
   ["newchat", "message-square-plus", "Avery starts a new chat", "Before anyone from IT has picked it up"],
+  ["ticket", "ticket", "Avery opens a ticket", "From the tray: New ticket (visible agent only)"],
+  ["itreply", "reply", "IT replies to Avery's ticket", "Appears in the ticket thread and as a notification"],
   ["message", "message-circle", "IT replies in Help Desk", "Notification, then the Contact IT chat"],
   ["restart", "rotate-ccw", "A patch needs a restart", "Restart prompt with a deadline (new)"],
   ["compliance", "shield-alert", "Disk encryption isn't on", "The agent enforces it; no admin rights needed"],
@@ -143,6 +175,7 @@ function panel() {
   <h3>Visible vs hidden</h3><table class="compare"><thead><tr><th></th><th>Visible</th><th>Hidden</th></tr></thead><tbody>
   <tr><td>Tray / menu bar icon</td><td>Yes, with status dot</td><td>No</td></tr>
   <tr><td>Status window</td><td>Status, Activity, Privacy, About</td><td>No</td></tr>
+  <tr><td>Tickets</td><td>Create, follow and reply from the tray</td><td>No (email replies only)</td></tr>
   <tr><td>Contact IT</td><td>Tray menu and shortcut</td><td>Shortcut (policy can hide it)</td></tr>
   <tr><td>Managed-device notice</td><td colspan="2">Shown in both, if the policy is set</td></tr>
   <tr><td>Remote desktop</td><td>Consent policy + red “IT is connected” bar</td><td>Consent policy only</td></tr>
@@ -187,6 +220,8 @@ function sim(k) {
     else { startSession(); if (!vis) ghost("Nothing appears. Policy is No prompt and the agent is hidden: IT sees the screen without the user being told."); explain("No prompt", vis ? "Policy is No prompt, but a visible agent still shows the red “IT is connected” bar so the user knows. (Proposal: this bar is new.)" : "Policy is No prompt and the agent is hidden: nothing on screen. The session is still recorded in the Audit Log.", vis ? "New" : ""); }
   }
   if (k === "background") { ghost("Nothing changes on this screen. IT is working in a separate, hidden desktop session; the user keeps working undisturbed."); if (vis) log("ghost", "Background maintenance session", "Jordan Smith from IT, 6 minutes"); explain("Background session", vis ? "Nothing on screen while it runs. Afterwards it's listed in the agent's Activity tab, so the user can see IT was there. (Proposal: listing it is new.)" : "Nothing on screen and nothing listed. Needs Remote desktop and Background sessions allowed by policy; always in the Audit Log.", vis ? "New" : ""); }
+  if (k === "ticket") { if (!vis) { explain("Tickets need the visible agent", "In hidden mode there's no tray menu or ticket list. Avery can still chat through the Contact IT shortcut, and IT can turn a chat into a ticket."); } else { S.win.chat = true; S.ctab = "tickets"; S.utk = "new"; explain("New ticket", "A short form: what's wrong, how much it's affecting them, details, and optionally a screenshot and the computer's details. It lands in the Tickets queue in the Admin Center (and syncs to ServiceNow or Jira if connected).", "New"); } }
+  if (k === "itreply") { const t = S.utickets[0]; t.thread.push(["Riley Park (IT)", "I've approved the label printer installer for you. Try installing it again now; it'll run as administrator just this once.", "10:47"]); t.upd = "10:47"; toast({ title: "Riley Park replied to #1042", text: "I've approved the label printer installer for you…", icon: "ticket", open: "ticket" }); explain("Ticket reply", vis ? "A notification, and the reply in My tickets. Avery replies in the same thread, like a long conversation. Internal notes from IT never show here." : "Hidden mode: Avery gets the reply by email only."); }
   if (k === "newchat") { S.chat = [{ it: false, who: "You", text: "My second monitor stopped working after the update.", at: "10:42" }]; S.win.chat = true; explain("Waiting for IT", "Until a technician picks it up, the chat shows the team's general contacts. Once someone replies, their name, title, email, extension and hours appear at the top, from their profile in the Admin Center.", "New"); }
   if (k === "message") { const rt = S.chat[0] && S.chat[0].text.includes("monitor") ? "Hi Avery, I'm Jordan. I've rolled back the display driver from this morning's update. Can you unplug the monitor and plug it back in?" : rt; S.chat.push({ it: true, who: "Jordan Smith (IT)", text: rt, at: "10:42" }); toast({ title: "Jordan Smith from IT", text: rt, icon: "message-circle", open: "chat" }); explain("Help Desk reply", "A notification in both modes. Clicking it opens the Contact IT chat (the same window the agent opens today). Hidden mode still allows chat; only the tray icon is gone."); }
   if (k === "restart") { S.dlg = "restart"; explain("Restart prompt", "Shown in both modes, with snoozes and a deadline set in Patch Management. Alternative per policy: restart quietly outside working hours instead of asking.", "New"); }
@@ -214,7 +249,11 @@ function startCountdown() { let n = 60; clearInterval(S._cd); S._cd = setInterva
 window.addEventListener("hashchange", () => { const h = location.hash.slice(1).split("-"); if (["windows", "macos", "linux"].includes(h[0])) S.os = h[0]; if (["visible", "hidden"].includes(h[1])) S.mode = h[1]; render(); });
 const setHash = () => { try { history.replaceState(null, "", `#${S.os}-${S.mode}`); } catch (e) { /* ignore */ } };
 document.addEventListener("submit", (e) => {
-  e.preventDefault(); const t = $("#ct"); if (!t || !t.value.trim()) return;
+  e.preventDefault();
+  const f = e.target.dataset.form;
+  if (f === "utk-new") { const subj = ($("#un-subj").value || "Second monitor not working").trim(); const body = ($("#un-body").value || subj).trim(); S.utickets.unshift({ id: 1051, subj, status: "New", upd: "Just now", who: "Service Desk", thread: [["You", body, "10:48", "screenshot.png"]] }); S.utk = 1051; toast({ title: "Ticket #1051 sent to IT", text: "You'll get a notification when someone replies.", icon: "ticket" }); render(); return; }
+  if (f === "utk-reply") { const v = ($("#ur").value || "").trim(); if (!v) return; const t = S.utickets.find((x) => x.id === S.utk); t.thread.push(["You", v, "10:49"]); if (t.status === "Solved") t.status = "Open"; render(); return; }
+  const t = $("#ct"); if (!t || !t.value.trim()) return;
   S.chat.push({ it: false, who: "You", text: t.value.trim(), at: "10:43" }); render();
   setTimeout(() => { S.chat.push({ it: true, who: "Jordan Smith (IT)", text: "Got it, thanks. I'll take a look in a few minutes.", at: "10:44" }); if (S.win.chat) render(); }, 1500);
 });
@@ -227,6 +266,8 @@ document.addEventListener("click", (e) => {
   if (!t) { if (S.menu && !e.target.closest(".menu")) { S.menu = null; render(); } return; }
   const d = t.dataset;
   if ("copyContact" in d) { try { navigator.clipboard.writeText("Jordan Smith, IT Support Technician, jordan.smith@contoso.example, ext. 4102").catch(() => {}); } catch (x) { /* ignore */ } toast({ title: "Copied", text: "Jordan Smith's contact details", icon: "copy" }); render(); return; }
+  if (d.ctab) { S.ctab = d.ctab; S.utk = null; render(); return; }
+  if (d.utk !== undefined) { S.utk = d.utk === "" ? null : d.utk === "new" ? "new" : +d.utk; render(); return; }
   if (d.os) { S.os = d.os; setHash(); render(); return; }
   if (d.mode) { S.mode = d.mode; S.menu = null; S.explain = null; setHash(); render(); return; }
   if (d.consent) { S.consent = d.consent; render(); return; }
@@ -235,10 +276,14 @@ document.addEventListener("click", (e) => {
   if (d.sim) { sim(d.sim); return; }
   if (d.close) { S.win[d.close] = false; render(); return; }
   if (d.tabset) { S.tab = d.tabset; render(); return; }
-  if (d.toast !== undefined) { const ts = S.toasts[+d.toast]; S.toasts.splice(+d.toast, 1); if (ts && ts.open === "chat") S.win.chat = true; if (ts && ts.open === "agent" && S.mode === "visible") { S.win.agent = true; S.tab = "status"; } render(); return; }
+  if (d.toast !== undefined) { const ts = S.toasts[+d.toast]; S.toasts.splice(+d.toast, 1); if (ts && ts.open === "chat") S.win.chat = true; if (ts && ts.open === "ticket") { S.win.chat = true; S.ctab = "tickets"; S.utk = 1042; } if (ts && ts.open === "agent" && S.mode === "visible") { S.win.agent = true; S.tab = "status"; } render(); return; }
   const a = d.act; if (!a) return;
   const acts = {
     noop: () => {},
+    newtk: () => { S.menu = null; S.win.chat = true; S.ctab = "tickets"; S.utk = "new"; },
+    mytk: () => { S.menu = null; S.win.chat = true; S.ctab = "tickets"; S.utk = null; },
+    "utk-ok": () => { const t = S.utickets.find((x) => x.id === S.utk); t.status = "Closed"; toast({ title: "Thanks!", text: "Ticket closed.", icon: "ticket" }); },
+    "utk-reopen": () => { const t = S.utickets.find((x) => x.id === S.utk); t.status = "Open"; },
     tray: () => { S.menu = S.menu === "tray" ? null : "tray"; },
     chat: () => { S.win.chat = true; S.menu = null; },
     agent: () => { S.win.agent = true; S.tab = d.tab || S.tab; S.menu = null; },

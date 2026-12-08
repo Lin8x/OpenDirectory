@@ -166,3 +166,18 @@ dl.rows dt { color: var(--ink-3); } dl.rows dd { margin: 0; }
   .can { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+
+/* Contact IT tabs and tickets */
+.ctabs { display: inline-flex; gap: 2px; background: var(--fill); border-radius: 8px; padding: 2px; margin-top: 8px; }
+.ctabs button { border: 0; background: none; padding: 4px 12px; border-radius: 6px; cursor: pointer; font-size: 12px; }
+.ctabs button.on { background: #fff; box-shadow: 0 0 0 .5px rgb(0 0 0 / .12), 0 1px 2px rgb(0 0 0 / .06); font-weight: 500; }
+.cnt { display: inline-block; min-width: 16px; padding: 0 4px; border-radius: 8px; background: var(--accent); color: #fff; font-size: 10px; }
+.utk { text-align: left; border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 9px 11px; cursor: pointer; font-size: 13px; }
+.utk:hover { border-color: var(--accent); }
+.tpill { font-size: 10.5px; font-weight: 600; padding: 1px 7px; border-radius: 8px; white-space: nowrap; }
+.tpill.o { background: #e6f0ff; color: var(--accent); } .tpill.p { background: var(--warn-soft); color: var(--warn); } .tpill.d { background: var(--good-soft); color: var(--good); }
+.tform { display: grid; gap: 10px; font-size: 12px; font-weight: 500; }
+.tform label { display: grid; gap: 4px; } .tform .btn { width: 100%; text-align: left; justify-content: flex-start; font-weight: 400; }
+.tform textarea.btn { height: auto; padding: 8px 10px; } .tform .ck { display: flex; gap: 6px; align-items: center; font-weight: 400; }
+.linkb { border: 0; background: none; color: var(--accent); padding: 0; cursor: pointer; font: inherit; }
+.sep2 { align-self: center; color: var(--ink-3); font-size: 11px; margin: 6px 0; }
