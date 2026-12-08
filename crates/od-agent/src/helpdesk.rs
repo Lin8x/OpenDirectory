@@ -310,7 +310,7 @@ button{height:36px;padding:0 16px;border:0;border-radius:18px;background:var(--m
 .sep{align-self:center;color:var(--mute);font-size:11px;margin:8px 0 10px}
 #err{color:var(--bad);font-size:12px;padding:0 20px 6px;background:var(--bar)}#err:empty{display:none}
 </style></head><body>
-<header><h1>Contact IT</h1><button id="end" type="button" hidden title="Tell IT your problem is solved. Your next message starts a new conversation.">End chat</button><p>Messages go to your organization's IT team. They can see this device's name, not your files.<span id="contact"></span></p></header>
+<header><h1>Contact IT</h1><button id="end" type="button" hidden title="Tell IT your problem is solved. Your next message starts a new conversation.">End chat</button><p>Messages go to your organization's IT team, along with this device's name.<span id="contact"></span></p></header>
 <main id="list"><div class="empty">No messages yet. Describe your problem below and IT will reply here.</div></main>
 <div id="err"></div>
 <form id="f"><textarea id="t" placeholder="Describe the problem…" maxlength="4000"></textarea><button id="b">Send</button></form>
