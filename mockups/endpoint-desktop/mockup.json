@@ -33,7 +33,8 @@
     "Disk encryption enforced by the agent, not the user (BitLocker silently, FileVault at next sign-out, Linux needs a reinstall)",
     "When required changes run (new policy): maintenance window (default), right away, or user picks, with a grace-period deadline",
     "Per-app elevation (new): the agent catches an OS admin prompt and offers to run just that app as administrator (IT approves or automatic); with the policy Off, the OS prompt points to Contact IT",
-    "Contact IT shows who's helping (name, title, email, extension, hours, online status), or 'Waiting for someone from IT' with the team's contacts until a technician picks it up (new)"
+    "Contact IT shows who's helping (name, title, email, extension, hours, online status), or 'Waiting for someone from IT' with the team's contacts until a technician picks it up (new)",
+    "IT's approval prompt (Admin Center): request with device, app or full admin, reason and ticket; note to the user, duration, always allow this app by hash; Approve or Deny"
   ],
   "notes": [
     "Today the agent is headless (service.rs): hidden mode matches current behavior; visible mode is the proposal.",
@@ -41,6 +42,7 @@
     "Dan, 2026-12-08: users shouldn't fix things that need admin rights (like BitLocker) themselves. Now the agent enforces it, and admin rights come from temporary admin access or the managed local admin account (LAPS, odadmin).",
     "Dan, 2026-12-08: the privacy text must be honest. IT has full administrator access, so the mockup says so.",
     "Dan, 2026-12-08: a new policy must not disrupt someone who's working. Required changes get a grace period and run in the maintenance window by default.",
-    "Dan, 2026-12-08: Contact IT must show the name and contact details of the IT person helping. This needs a Help Desk assignee and technician contact fields in the Admin Center."
+    "Dan, 2026-12-08: Contact IT must show the name and contact details of the IT person helping. This needs a Help Desk assignee and technician contact fields in the Admin Center.",
+    "Dan, 2026-12-08: the managed-device notice should be short and calm but still legally clear. It's now a brief acceptable-use acknowledgement, with the details one click away ('What IT can see and do'). Have counsel review the final wording."
   ]
 }
