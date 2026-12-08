@@ -8,23 +8,33 @@
   "approved_commit": null,
   "drafted_at": "2026-12-08",
   "drafted_version": "0.17.0",
-  "files": ["index.html", "desktop.css", "app.js"],
+  "files": [
+    "index.html",
+    "desktop.css",
+    "app.js"
+  ],
   "sources": [
     "crates/od-agent/src/enduser.rs",
     "crates/od-agent/src/helpdesk.rs",
     "crates/od-agent/src/desktop.rs",
     "crates/od-agent/src/service.rs",
-    "crates/od-core/src/policy.rs"
+    "crates/od-core/src/policy.rs",
+    "crates/od-agent/src/laps.rs",
+    "crates/od-agent/src/accounts.rs"
   ],
   "screens": [
     "Windows 11, macOS and KDE Plasma desktops, drawn generically",
     "Visible mode (new): tray or menu bar icon with status dot, tray menu, agent window with Status, Activity, Privacy and About, red 'IT is connected' bar",
     "Hidden mode (today's behavior): no icon or window; only the Contact IT shortcut and what policy requires",
     "Managed-device notice with acknowledgement, remote session consent (No prompt, Notify, Ask), Help Desk notification and Contact IT chat",
-    "Restart prompt with snoozes and deadline (new), compliance notification with fix steps (new, visible mode)"
+    "Restart prompt with snoozes and deadline (new), compliance notification with fix steps (new, visible mode)",
+    "Temporary admin access (new): request from the tray, IT approves (or automatic), auto-removed on time; policy Off / IT approves / Automatic",
+    "Disk encryption enforced by the agent, not the user (BitLocker silently, FileVault at next sign-out, Linux needs a reinstall)"
   ],
   "notes": [
     "Today the agent is headless (service.rs): hidden mode matches current behavior; visible mode is the proposal.",
-    "Visibility would be a new Group Policy setting: Endpoint Agent > Visibility (Visible or Hidden)."
+    "Visibility would be a new Group Policy setting: Endpoint Agent > Visibility (Visible or Hidden).",
+    "Dan, 2026-12-08: users shouldn't fix things that need admin rights (like BitLocker) themselves. Now the agent enforces it, and admin rights come from temporary admin access or the managed local admin account (LAPS, odadmin).",
+    "Dan, 2026-12-08: the privacy text must be honest. IT has full administrator access, so the mockup says so."
   ]
 }
