@@ -54,7 +54,12 @@
     "Remote Access Rules (new): connect to live sessions without asking by user, job title, department, group, OU, computer type, company or time; the 'IT is connected' bar always shows; rule tester",
     "Tickets (new): queue with saved views, SLAs, search and filters; ticket thread with public replies, internal notes, macros, status changes; automatic time tracking that pauses when you leave the tab or go idle; requester, device, linked records and tags",
     "Ticketing connections (new): ServiceNow, Jira Service Management, Zendesk, Freshservice, Freshdesk, HaloITSM, ConnectWise PSA, Autotask, ManageEngine, SysAid, TOPdesk, Ivanti, BMC Helix, Zammad, osTicket, GLPI, Spiceworks, Teams, Slack, email, webhooks, REST API; two-way sync with field and status mapping",
-    "Learn filtered to the signed-in person's permissions; search on every list; Security Groups, OUs, Group Policy, Delegation, Script Library, Patch Management, Enrollment, Mobile Devices, Recycle Bin, Password Policies pages"
+    "Learn filtered to the signed-in person's permissions; search on every list; Security Groups, OUs, Group Policy, Delegation, Script Library, Patch Management, Enrollment, Mobile Devices, Recycle Bin, Password Policies pages",
+    "Layout rework: organization switcher at the top of the sidebar, top bar with global search (Ctrl K), New menu, running ticket timer, notifications; denser tables by default",
+    "My work (replaces the Overview dashboard): my tickets, SLA breached, unassigned with Take the next one, approvals, alerts with Create ticket",
+    "Multiple organizations for MSPs: switch organization or All organizations; Company columns; Organizations page with contracts, SLA plans, technicians, health, templates and Add organization",
+    "Ticket list: contact and company columns, statuses New, Open, In progress, Waiting on contact, Waiting on vendor, Scheduled, On hold, Closed, Closed (silent); filter chips, column chooser, bulk assign, status, priority, close or close silently",
+    "Ticket editor: editable properties panel (company, contact, Cc, type, status, impact and urgency to priority, team, assignee, category, due, asset, tags) with Update and Discard; conversation with reply, internal note and forward; tasks, time with billable entries and contract hours, related (parent problem, similar, external), history; Close or Close silently; previous and next ticket"
   ],
   "notes": [
     "Built from the current Admin Center screens (Settings, Backups, Mfa) and design tokens in apps/admin-center/src/index.css.",
@@ -65,6 +70,7 @@
     "Dan, 2026-12-08: remote sessions must be visible in the mockup; Remote desktop offers Live or Background; Remote shell sits next to it with a shell choice and run as user or admin; app and process lists must be searchable full lists; Overview needs performance bars; add a profile page and the other main pages.",
     "Dan, 2026-12-08: clipboard and files both ways without notifying the user; skip consent by user, job title, computer type or company but still show 'IT is connected'; search on every list; drop 'See my access'; Learn only shows what your role allows; add an industry-standard ticketing system with connectors, internal notes and automatic time tracking.",
     "Dan, 2026-12-08: every list has search and starts short (8 rows) with 'Show all N'; searching always shows every match.",
-    "Dan, 2026-12-08: themes should be more expressive, and every theme follows light or dark mode. Each preset now has a light and a dark palette with a backdrop (Aurora, Sunset, Ocean, Forest, Rose, Citrus, Graphite, Neon, High contrast, plus Default); custom themes have both versions and a backdrop choice."
+    "Dan, 2026-12-08: themes should be more expressive, and every theme follows light or dark mode. Each preset now has a light and a dark palette with a backdrop (Aurora, Sunset, Ocean, Forest, Rose, Citrus, Graphite, Neon, High contrast, plus Default); custom themes have both versions and a backdrop choice.",
+    "Dan, 2026-12-08: more function over looks, same style; contact and company in tickets; Solved and Closed become Closed and Closed (silent); more statuses and industry ticket features; multiple organizations for MSP use; the ticket editor must be functional."
   ]
 }
