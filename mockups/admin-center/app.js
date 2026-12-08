@@ -6,7 +6,7 @@ const ic = (n, extra = "") => `<i data-lucide="${n}" ${extra}></i>`;
 const icons = () => { try { window.lucide && lucide.createIcons({ attrs: { class: "i" } }); } catch (e) { /* icons are optional */ } };
 
 const SCREENS = [
-  ["sign-in", "Sign-in page"], ["endpoint", "Manage an endpoint"], ["security", "Sign-in & security"], ["linked-devices", "Linked devices"],
+  ["sign-in", "Sign-in page"], ["overview", "Overview"], ["endpoints", "Endpoints"], ["endpoint", "Manage an endpoint"], ["users", "Users"], ["helpdesk", "Help Desk"], ["audit", "Audit Log"], ["profile", "My profile"], ["security", "Sign-in & security"], ["linked-devices", "Linked devices"],
   ["updates", "About and updates"], ["appearance", "Appearance"], ["backups", "Backup & Restore"], ["mobile-app", "Mobile app"],
 ];
 const S = {
@@ -114,11 +114,11 @@ const errorBox = (what) => card(`${ic("wifi-off")}Can't reach the Management Ser
 
 /* ---------- shell ---------- */
 const NAV = [
-  ["", [["layout-dashboard", "Overview"]]],
-  ["Directory", [["users", "Users"], ["users-round", "Security Groups"], ["folder-tree", "Organizational Units"], ["shield-half", "Delegation of Control"], ["file-lock-2", "Access Policies"], ["key-round", "Password Policies"], ["trash-2", "Recycle Bin"]]],
-  ["Endpoints", [["monitor", "Endpoints", "endpoint"], ["smartphone", "Mobile Devices"], ["circle-plus", "Enrollment"], ["terminal", "Script Library"], ["download", "Patch Management"], ["life-buoy", "Help Desk"]]],
+  ["", [["layout-dashboard", "Overview", "overview"]]],
+  ["Directory", [["users", "Users", "users"], ["users-round", "Security Groups"], ["folder-tree", "Organizational Units"], ["shield-half", "Delegation of Control"], ["file-lock-2", "Access Policies"], ["key-round", "Password Policies"], ["trash-2", "Recycle Bin"]]],
+  ["Endpoints", [["monitor", "Endpoints", "endpoints"], ["smartphone", "Mobile Devices"], ["circle-plus", "Enrollment"], ["terminal", "Script Library"], ["download", "Patch Management"], ["life-buoy", "Help Desk", "helpdesk"]]],
   ["Policy", [["shield-check", "Group Policy"]]],
-  ["Monitoring", [["network", "Topology Map"], ["scroll-text", "Audit Log"], ["copy-plus", "Replication & Failover"]]],
+  ["Monitoring", [["network", "Topology Map"], ["scroll-text", "Audit Log", "audit"], ["copy-plus", "Replication & Failover"]]],
   ["Administration", [["globe", "Network Services"], ["flask-conical", "Network Lab"], ["database-backup", "Backup & Restore", "backups"], ["link", "Linked Devices", "linked-devices", true], ["settings", "Settings", "updates"]]],
 ];
 function shell(content) {
@@ -126,7 +126,7 @@ function shell(content) {
   const tech = S.role === "tech";
   const TECH_OK = ["Overview", "Users", "Security Groups", "Endpoints", "Mobile Devices", "Help Desk", "Script Library", "Audit Log"];
   const nav = NAV.map(([sec, items]) => [sec, tech ? items.filter(([, l]) => TECH_OK.includes(l)) : items]).filter(([, items]) => items.length).map(([sec, items]) => `${sec ? `<h6>${sec}</h6>` : ""}${items.map(([i, l, r, isNew]) => {
-    const on = r && (r === S.route || (l === "Settings" && settingsRoutes.includes(S.route) && S.route !== "linked-devices"));
+    const on = r && (r === S.route || (r === "endpoints" && S.route === "endpoint") || (l === "Settings" && settingsRoutes.includes(S.route) && S.route !== "linked-devices"));
     return `<a ${r ? `href="#${r}"` : `data-act="other"`} class="${on ? "on" : ""}" tabindex="0">${ic(i)}${l}${isNew ? `<span class="new">New</span>` : ""}</a>`;
   }).join("")}`).join("");
   return `<aside class="side"><div class="brand"><div class="logo">${ic("network")}</div><div><div class="n">OpenDirectory</div><div class="d">corp.contoso.example</div></div></div>
@@ -135,7 +135,7 @@ function shell(content) {
     <div class="foot"><a data-act="other">${ic("book-open")}Learn</a>
       <div class="ver" data-go="updates">${S.upd.status === "available" ? `<span class="dot"></span>Update available: 0.18.0` : `${ic("circle-check")}Version 0.17.0 · up to date`}</div>
       ${tech ? `<a data-act="my-access">${ic("badge-check")}My access</a>` : ""}
-      <div class="me">${tech ? `<div class="av" style="background:linear-gradient(160deg,#ffb35c,#e8590c)">RP</div><div><div style="font-weight:600">Riley Park</div><div class="muted" style="font-size:11px">Help Desk Tier 1 · Staff OU</div></div>` : `<div class="av">JS</div><div><div style="font-weight:600">Jordan Smith</div><div class="muted" style="font-size:11px">Domain Admin</div></div>`}</div></div></aside>
+      <div class="me" data-go="profile" style="cursor:pointer;border-radius:8px" title="My profile">${tech ? `<div class="av" style="background:linear-gradient(160deg,#ffb35c,#e8590c)">RP</div><div><div style="font-weight:600">Riley Park</div><div class="muted" style="font-size:11px">Help Desk Tier 1 · Staff OU</div></div>` : `<div class="av">JS</div><div><div style="font-weight:600">Jordan Smith</div><div class="muted" style="font-size:11px">Domain Admin</div></div>`}</div></div></aside>
     <main id="main"><div class="page">${content}</div></main>`;
 }
 function settingsTabs() {
@@ -367,60 +367,6 @@ function locked(k, what) {
 function deniedPage() {
   return card(`${ic("lock")}Settings`, `<div class="empty"><div class="ei">${ic("lock")}</div><h4>Only Domain Admins can open this</h4><p>You're signed in as Riley Park (Help Desk Tier 1). Server settings, backups and linked devices are managed by Domain Admins.</p><button class="btn" data-act="my-access">See my access</button></div>`);
 }
-function endpointPage() {
-  const tech = S.role === "tech";
-  if (S.state === "loading") return loading();
-  if (S.state === "error") return errorBox("LT-AVERY-01");
-  if (S.state === "empty") return `<div class="ph"><div><h1>Endpoints</h1><p>${tech ? "Endpoints in your scope: Staff OU and its child OUs." : "Every computer and server with the Endpoint Agent."}</p></div></div>` + card(`${ic("monitor")}Endpoints`, `<div class="empty"><div class="ei">${ic("monitor")}</div><h4>${tech ? "No endpoints in your scope yet" : "No endpoints yet"}</h4><p>${tech ? "A Domain Admin decides which OUs you can manage." : "Install the Endpoint Agent with an enrollment token to add one."}</p>${tech ? "" : `<button class="btn pri" data-act="other">Enroll an endpoint</button>`}</div>`);
-  const tabs = [["overview", "Overview"], ["policy", "Policy"], ["manage", "Manage"], ["scripts", "Scripts"], ["shell", "Remote shell"], ["helpdesk", "Help Desk"], ["activity", "Activity"]];
-  const lockedTab = { scripts: "run_scripts", shell: "remote_shell" };
-  const head = `<div class="muted" style="font-size:12px;margin-bottom:6px"><a class="acc" data-act="other" style="cursor:pointer">Endpoints</a> › Staff › Laptops</div>
-  <div class="ph"><div><h1 style="display:flex;align-items:center;gap:10px">LT-AVERY-01 <span class="pill good">● Online</span>${S.issue ? "" : ""}</h1>
-    <p>Windows 11 Pro 24H2 · Dell Latitude 7450 · Avery Chen signed in · Staff/Laptops · Endpoint Agent 0.17.0 (visible)</p></div></div>
-  <div class="row" style="margin:-6px 0 16px">
-    <button class="btn pri" data-act="rd-start">${ic("monitor-play")}Remote desktop</button>
-    ${can("background_session") ? `<button class="btn" data-act="bg-start">${ic("eye-off")}Background mode</button>` : lockBtn("background_session", "Background mode")}
-    <button class="btn" data-act="toast-refresh">${ic("refresh-cw")}Refresh inventory</button>
-    <button class="btn" data-act="msg-user">${ic("message-square")}Message user</button>
-    <button class="btn" data-act="toast-agent">${ic("rotate-cw")}Restart agent</button>
-    ${tech ? "" : `<button class="btn ghost dng" data-act="other">${ic("trash-2")}Retire</button>`}
-  </div>
-  ${tech ? callout("info", "", `You're working as <strong>Riley Park, Help Desk Tier 1</strong>. Locked buttons need a permission your role doesn't have. <button class="link" data-act="my-access">See my access</button>`) + `<div style="height:14px"></div>` : ""}
-  ${S.req ? requestCard() + `<div style="height:16px"></div>` : ""}
-  ${S.rd ? rdCard() + `<div style="height:16px"></div>` : ""}
-  <div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" class="${S.etab === k ? "on" : ""}" data-etab="${k}">${lockedTab[k] && !can(lockedTab[k]) ? "🔒 " : ""}${l}</button>`).join("")}</div>`;
-  let body = "";
-  const t = S.etab;
-  if (t === "overview") body = `<div class="grid2"><div class="stack">
-    ${card("Hardware", `<dl class="rows"><dt>Manufacturer</dt><dd>Dell Inc.</dd><dt>Model</dt><dd>Latitude 7450</dd><dt>Serial number</dt><dd class="mono sel">7HQX2M3</dd><dt>Processor</dt><dd>Intel Core Ultra 7 165U (14 threads)</dd><dt>Memory</dt><dd>32 GB</dd><dt>Storage</dt><dd>512 GB NVMe · 61% free</dd><dt>Uptime</dt><dd>2 days, 4 hours</dd></dl>`)}
-    ${card(`${ic("network")}Network`, `<dl class="rows"><dt>IP address</dt><dd class="mono">192.168.1.58</dd><dt>Connection</dt><dd>Wi-Fi “Contoso-Staff” · LAN</dd><dt>MAC</dt><dd class="mono">3C:22:FB:9A:41:0E</dd><dt>Last check-in</dt><dd>1 minute ago</dd></dl>`)}
-  </div><div class="stack">
-    ${card(`${ic("shield-check")}Security and compliance`, `<dl class="rows"><dt>Compliance</dt><dd><span class="good">Compliant</span> · 14 of 14 settings</dd><dt>Disk encryption</dt><dd class="good">BitLocker on (recovery key escrowed)</dd><dt>Firewall</dt><dd class="good">On</dd><dt>Updates</dt><dd>Up to date · last installed yesterday</dd><dt>Local admins</dt><dd>odadmin (LAPS)${S.elevGranted ? " · <b>Avery Chen until 11:42 (temporary)</b>" : ""}</dd></dl>`)}
-    ${card(`${ic("key-round")}Local admin password (LAPS)`, can("read_laps") ? (S.laps ? `<div class="code"><span class="mono">k7Q#vD2m!xR9pT4w</span><button class="btn sm" data-copy="k7Q#vD2m!xR9pT4w">${ic("copy")}Copy</button></div><p class="muted" style="font-size:12px;margin:8px 0 0">Account odadmin · viewed by you just now (logged). It rotates automatically 8 hours after it's viewed.</p>` : `<dl class="rows"><dt>Account</dt><dd>odadmin</dd><dt>Rotated</dt><dd>12 days ago · next in 18 days</dd></dl><div class="row" style="margin-top:12px"><button class="btn" data-act="laps-show">${ic("eye")}Show password</button><button class="btn ghost" data-act="laps-rotate">Rotate now</button></div>`)
-      : `<dl class="rows"><dt>Account</dt><dd>odadmin</dd><dt>Rotated</dt><dd>12 days ago</dd></dl><div class="row" style="margin-top:12px">${lockBtn("read_laps", "Show password")}</div>`)}
-    ${card(`${ic("user-check")}End-user experience`, `<dl class="rows"><dt>Signed in</dt><dd>Avery Chen (achen) since 08:12</dd><dt>Agent</dt><dd>Visible (tray icon)</dd><dt>Remote desktop</dt><dd>${tech ? "Always asks the user (technicians)" : "Asks the user (policy)"}</dd><dt>Temporary admin</dt><dd>IT approves</dd><dt>Notice</dt><dd>Acknowledged by achen on 2 Dec</dd></dl>`)}
-  </div></div>`;
-  if (t === "policy") body = card("Resultant Set of Policy", `<table class="t"><thead><tr><th>Setting</th><th>From GPO</th><th>Status</th></tr></thead><tbody>${[["Screen lock after 10 minutes", "Baseline Security"], ["BitLocker required (maintenance window)", "Laptop Encryption"], ["Endpoint Agent visibility: Visible", "Staff Defaults"], ["Remote session consent: Ask", "Staff Defaults"], ["Temporary admin: IT approves", "Staff Defaults"], ["Local admin password rotation (30 days)", "Baseline Security"], ["Wi-Fi “Contoso-Staff” (WPA3-Enterprise)", "Office Network"]].map(([a, b]) => `<tr><td>${a}</td><td class="muted">${b}</td><td><span class="pill good">Applied</span></td></tr>`).join("")}</tbody></table>`,
-    { flush: true, sub: tech ? "Read-only for your role. Domain Admins edit GPOs in Group Policy." : "Every setting that applies here, the GPO it comes from, and what the agent last reported", act: tech ? "" : `<button class="btn sm" data-act="other">Open Group Policy</button>` });
-  if (t === "manage") body = `<div class="stack">${card(`${ic("package")}Software`, `<table class="t"><thead><tr><th>App</th><th>Version</th><th></th></tr></thead><tbody>${[["Google Chrome", "131.0.6778.86", "Up to date"], ["Microsoft 365 Apps", "16.0.18227", "Update available"], ["Zoom Workplace", "6.2.11", "Up to date"], ["Fluke Label Printer", "—", "Requested by user"]].map(([a, v, st]) => `<tr><td>${a}</td><td class="mono">${v}</td><td class="num">${st === "Update available" ? `<button class="btn sm" data-act="toast-upd">Update</button>` : st === "Requested by user" ? `<button class="btn sm pri" data-act="toast-install">Install</button>` : `<span class="muted">${st}</span>`} <button class="btn sm ghost" data-act="toast-un">Uninstall</button></td></tr>`).join("")}</tbody></table>`, { flush: true, act: `<button class="btn sm" data-act="toast-install">${ic("plus")}Install an app</button>` })}
-    ${can("manage_services") ? card(`${ic("cpu")}Services and processes`, `<table class="t"><thead><tr><th>Service</th><th>Status</th><th></th></tr></thead><tbody>${[["Print Spooler", "Running"], ["Windows Update", "Running"], ["OpenDirectory Agent", "Running"]].map(([a, b]) => `<tr><td>${a}</td><td class="good">${b}</td><td class="num"><button class="btn sm" data-act="toast-svc">Restart</button> <button class="btn sm ghost">Stop</button></td></tr>`).join("")}</tbody></table>`, { flush: true }) : locked("manage_services", "Services and processes")}</div>`;
-  if (t === "scripts") body = can("run_scripts") ? card(`${ic("terminal")}Run a script`, `<p class="muted" style="margin-top:0">Runs as SYSTEM on LT-AVERY-01.</p><label class="f"><span>From the Script Library</span><select class="in"><option>Clear print queue</option><option>Disk usage</option><option>Reset Windows Update</option></select></label><div class="row" style="margin-top:12px"><button class="btn pri" data-act="toast-script">${ic("play")}Run</button></div>`) : locked("run_scripts", "Scripts");
-  if (t === "shell") body = can("remote_shell") ? card(`${ic("terminal")}Remote shell`, `<pre class="mono" style="margin:0;background:#1d1d1f;color:#e5e5ea;border-radius:9px;padding:12px;min-height:160px;user-select:text">PS C:\\Windows\\system32> Get-Printer | Select Name, PrinterStatus
-
-Name                     PrinterStatus
-----                     -------------
-Floor 2 - Ricoh          Normal
-Fluke Label Printer      Offline
-
-PS C:\\Windows\\system32> <span style="opacity:.6">▌</span></pre>`, { sub: "PowerShell as SYSTEM · every command is in the Audit Log" }) : locked("remote_shell", "Remote shell");
-  if (t === "helpdesk") body = card(`${ic("life-buoy")}Help Desk · Avery Chen`, `<div class="stack" style="font-size:13px">
-    <div class="spread"><span class="muted">Ticket #1042 · opened 09:58</span><span class="pill acc">Assigned to ${tech ? "you" : "Riley Park"}</span></div>
-    <div style="background:var(--panel-2);border-radius:12px;padding:8px 12px;max-width:75%">The printer on floor 2 says offline again.<div class="muted" style="font-size:11px">Avery · 09:58</div></div>
-    <div style="background:var(--accent);color:var(--accent-ink);border-radius:12px;padding:8px 12px;max-width:75%;margin-left:auto">Thanks Avery, looking at it now.<div style="font-size:11px;opacity:.75">${tech ? "You" : "Riley Park"} · 10:01</div></div>
-    <div class="row" style="flex-wrap:nowrap"><input class="in" placeholder="Reply to Avery…"><button class="btn pri" data-act="toast-reply">Send</button></div></div>`);
-  if (t === "activity") body = card("Activity on this endpoint", `<table class="t"><tbody>${[["10:43", "Avery Chen", "Asked to run Fluke Label Printer Setup as administrator"], ["10:01", "Riley Park", "Replied in Help Desk ticket #1042"], ["08:31", "System", "Applied 7 policy settings"], ["Yesterday 22:05", "System", "Installed 2 updates"], ["2 Dec", "Avery Chen", "Acknowledged the managed-device notice"]].map(([a, b, c]) => `<tr><td class="muted" style="white-space:nowrap">${a}</td><td>${b}</td><td>${c}</td></tr>`).join("")}</tbody></table>`, { flush: true });
-  return head + body;
-}
 function requestCard() {
   const tech = S.role === "tech";
   return card(`${ic("key-round")}Admin request from Avery Chen`, `<dl class="rows"><dt>Wants</dt><dd>Run one app as administrator</dd><dt>App</dt><dd>Fluke Label Printer Setup.exe · Fluke Corporation (signed) · SHA-256 9c1e…a07b<br><span class="good">In the approved software catalog</span></dd><dt>Reason</dt><dd>“Need the label printer for shipping”</dd><dt>Sent</dt><dd>2 minutes ago · ticket #1042</dd></dl>
@@ -428,12 +374,325 @@ function requestCard() {
     <div class="row" style="margin-top:12px">${sw("always", false, "Always allow this app on Staff computers")}<span style="flex:1"></span><button class="btn" data-act="req-deny">Deny</button><button class="btn pri" data-act="req-approve">Approve</button></div>
     ${tech ? `<p class="muted" style="font-size:12px;margin:10px 0 0">You can approve apps from the software catalog. Requests for admin rights on the whole computer go to Domain Admins.</p>` : ""}`, { sub: "Waiting for IT · Avery sees your answer as a notification" });
 }
-function rdCard() {
-  const st = S.rd;
-  return card(`${ic("monitor-play")}${st === "bg" ? "Background session" : "Remote desktop"} · LT-AVERY-01`, st === "waiting"
-    ? `<div class="empty" style="padding:24px"><div class="ei"><span class="spin"></span></div><h4>Waiting for Avery to allow it</h4><p>Avery sees “${S.role === "tech" ? "Riley Park" : "Jordan Smith"} from IT wants to see your screen” with Allow and Decline. ${S.role === "tech" ? "Technicians always need the user's OK." : "Policy for Staff is Ask."}</p><button class="btn sm" data-act="rd-allowed">Mockup: Avery allows</button> <button class="btn sm ghost" data-act="rd-end">Cancel</button></div>`
-    : `<div style="aspect-ratio:16/9;max-height:320px;border-radius:9px;background:linear-gradient(160deg,#0b2a6b,#0f4bb8 55%,#6fb3ff);position:relative;overflow:hidden">${st === "bg" ? `<div style="position:absolute;inset:0;background:#0c2a5a;display:grid;place-items:center;color:#cfe0ff;font-size:12px">Separate hidden desktop as SYSTEM · Avery's screen is untouched</div>` : `<div style="position:absolute;left:18%;top:16%;width:46%;height:52%;background:#fff;border-radius:6px;box-shadow:0 10px 30px rgb(0 0 0 / .35)"><div style="height:18px;background:#f3f3f5;border-bottom:1px solid #ddd;border-radius:6px 6px 0 0;font-size:10px;padding:2px 8px;color:#333">Printers &amp; scanners</div></div><div style="position:absolute;top:6px;left:50%;transform:translateX(-50%);background:rgb(215 0 21 / .9);color:#fff;font-size:10px;padding:3px 10px;border-radius:10px">Avery sees: IT is connected</div>`}<div style="position:absolute;left:0;right:0;bottom:0;height:22px;background:rgb(32 32 36 / .8)"></div></div>
-      <div class="row" style="margin-top:10px"><span class="muted">18 ms · 1920×1200 · H.264</span><span style="flex:1"></span><button class="btn sm" data-act="toast-cad">Send Ctrl+Alt+Del</button><button class="btn sm dngf" data-act="rd-end">End session</button></div>`);
+/* ---------- seeded data for long lists ---------- */
+const rng = (() => { let x = 42; return () => (x = (x * 9301 + 49297) % 233280) / 233280; })();
+const pick = (a) => a[Math.floor(rng() * a.length)];
+const APPS = (() => {
+  const base = [["Google Chrome", "Google LLC", "131.0.6778.86", "winget"], ["Microsoft 365 Apps", "Microsoft Corporation", "16.0.18227.20162", "Click-to-Run"], ["Microsoft Teams", "Microsoft Corporation", "24295.606.3238", "MSIX"], ["Zoom Workplace", "Zoom Video Communications", "6.2.11", "winget"], ["Adobe Acrobat Reader", "Adobe Inc.", "24.004.20220", "MSI"], ["7-Zip", "Igor Pavlov", "24.08", "winget"], ["Mozilla Firefox", "Mozilla", "133.0", "winget"], ["Slack", "Slack Technologies", "4.41.105", "MSIX"], ["Visual Studio Code", "Microsoft Corporation", "1.95.3", "winget"], ["Notepad++", "Notepad++ Team", "8.7.1", "winget"], ["VLC media player", "VideoLAN", "3.0.21", "winget"], ["Dell Command | Update", "Dell Inc.", "5.4.0", "MSI"], ["Intel Graphics Driver", "Intel Corporation", "32.0.101.6078", "Driver"], ["Realtek Audio Driver", "Realtek", "6.0.9549.1", "Driver"], ["OpenDirectory Agent", "OpenDirectory", "0.17.0", "MSI"], ["Microsoft Edge", "Microsoft Corporation", "131.0.2903.70", "System"], ["Microsoft OneDrive", "Microsoft Corporation", "24.226.1110", "System"], ["Python 3.12", "Python Software Foundation", "3.12.7", "winget"], ["Git", "The Git Development Community", "2.47.1", "winget"], ["PowerToys", "Microsoft Corporation", "0.86.0", "winget"], ["Greenshot", "Greenshot", "1.2.10", "winget"], ["KeePassXC", "KeePassXC Team", "2.7.9", "winget"], ["WinSCP", "Martin Prikryl", "6.3.5", "winget"], ["PuTTY", "Simon Tatham", "0.82", "MSI"], ["Wireshark", "Wireshark Foundation", "4.4.2", "winget"], ["Spotify", "Spotify AB", "1.2.50", "Store"], ["Paint.NET", "dotPDN LLC", "5.1.1", "winget"], ["Grammarly", "Grammarly Inc.", "1.2.109", "MSI"], ["Cisco Secure Client", "Cisco Systems", "5.1.6.103", "MSI"], ["Microsoft Visual C++ 2015-2022 (x64)", "Microsoft Corporation", "14.42.34433", "System"], ["Microsoft Visual C++ 2015-2022 (x86)", "Microsoft Corporation", "14.42.34433", "System"], [".NET Desktop Runtime 8", "Microsoft Corporation", "8.0.11", "System"], ["Windows App SDK 1.6", "Microsoft Corporation", "1.6.3", "System"], ["Fluke Label Printer", "Fluke Corporation", "—", "Requested"]];
+  return base.map(([n, p, v, src], i) => ({ id: i, name: n, pub: p, ver: v, src, size: src === "Requested" ? "—" : (rng() * 900 + 8).toFixed(0) + " MB", date: src === "Requested" ? "—" : pick(["12 Nov 2026", "3 Oct 2026", "28 Nov 2026", "19 Aug 2026", "2 Dec 2026", "14 Sep 2026"]), upd: ["Microsoft 365 Apps", "Zoom Workplace", "Notepad++", "Python 3.12", "Wireshark"].includes(n) }));
+})();
+const PROCS = (() => {
+  const sys = ["System", "Registry", "smss.exe", "csrss.exe", "wininit.exe", "services.exe", "lsass.exe", "svchost.exe", "fontdrvhost.exe", "dwm.exe", "winlogon.exe", "spoolsv.exe", "MsMpEng.exe", "SearchIndexer.exe", "WmiPrvSE.exe", "od-agent.exe", "audiodg.exe", "dllhost.exe", "RuntimeBroker.exe", "SecurityHealthService.exe"];
+  const usr = ["explorer.exe", "chrome.exe", "msedge.exe", "Teams.exe", "OUTLOOK.EXE", "WINWORD.EXE", "EXCEL.EXE", "Zoom.exe", "slack.exe", "OneDrive.exe", "Code.exe", "ShellExperienceHost.exe", "StartMenuExperienceHost.exe", "SearchHost.exe", "TextInputHost.exe", "ctfmon.exe", "sihost.exe", "taskhostw.exe", "PowerToys.exe", "KeePassXC.exe"];
+  const out = []; let pid = 4;
+  for (let i = 0; i < 142; i++) {
+    const isSys = i < 70; const name = isSys ? (i < sys.length ? sys[i] : pick(["svchost.exe", "svchost.exe", "svchost.exe", "dllhost.exe", "conhost.exe", "WmiPrvSE.exe"])) : (i - 70 < usr.length ? usr[i - 70] : pick(["chrome.exe", "chrome.exe", "msedge.exe", "Teams.exe", "conhost.exe", "RuntimeBroker.exe"]));
+    pid += Math.floor(rng() * 400) + 4;
+    out.push({ id: i, name, pid, user: isSys ? (name === "svchost.exe" ? pick(["SYSTEM", "LOCAL SERVICE", "NETWORK SERVICE"]) : "SYSTEM") : "achen", cpu: rng() < .8 ? rng() * .6 : rng() * 9, mem: Math.round(rng() < .8 ? rng() * 90 + 2 : rng() * 900 + 100) });
+  }
+  return out;
+})();
+const SVCS = (() => {
+  const named = [["Spooler", "Print Spooler"], ["wuauserv", "Windows Update"], ["WinDefend", "Microsoft Defender Antivirus Service"], ["BITS", "Background Intelligent Transfer Service"], ["Dhcp", "DHCP Client"], ["Dnscache", "DNS Client"], ["EventLog", "Windows Event Log"], ["mpssvc", "Windows Defender Firewall"], ["W32Time", "Windows Time"], ["WinRM", "Windows Remote Management (WS-Management)"], ["TermService", "Remote Desktop Services"], ["BDESVC", "BitLocker Drive Encryption Service"], ["od-agent", "OpenDirectory Agent"], ["LanmanWorkstation", "Workstation"], ["LanmanServer", "Server"], ["Schedule", "Task Scheduler"], ["Themes", "Themes"], ["AudioSrv", "Windows Audio"], ["WSearch", "Windows Search"], ["bthserv", "Bluetooth Support Service"], ["CryptSvc", "Cryptographic Services"], ["DiagTrack", "Connected User Experiences and Telemetry"], ["Fax", "Fax"], ["XblGameSave", "Xbox Live Game Save"], ["RemoteRegistry", "Remote Registry"], ["SSDPSRV", "SSDP Discovery"], ["WlanSvc", "WLAN AutoConfig"], ["sshd", "OpenSSH SSH Server"], ["DellClientManagementService", "Dell Client Management Service"], ["IntelAudioService", "Intel Audio Service"]];
+  const out = named.map(([n, d], i) => ({ id: i, name: n, disp: d, status: ["Fax", "XblGameSave", "RemoteRegistry", "sshd", "SSDPSRV"].includes(n) ? "Stopped" : "Running", start: ["Fax", "XblGameSave", "RemoteRegistry"].includes(n) ? "Disabled" : ["sshd", "SSDPSRV", "bthserv"].includes(n) ? "Manual" : "Automatic" }));
+  for (let i = out.length; i < 231; i++) out.push({ id: i, name: "svc" + i.toString(16), disp: pick(["Windows", "Microsoft", "Device", "Network", "Storage", "Diagnostic", "User"]) + " " + pick(["Policy", "Setup", "Broker", "Host", "Manager", "Service", "Helper", "Monitor"]) + " " + pick(["Service", "Agent", "Provider", ""]), status: rng() < .45 ? "Running" : "Stopped", start: pick(["Automatic", "Manual", "Manual", "Automatic (delayed)", "Disabled"]) });
+  return out;
+})();
+const STARTUP = [["OneDrive", "achen", "High", "Enabled"], ["Microsoft Teams", "achen", "High", "Enabled"], ["Zoom", "achen", "Medium", "Enabled"], ["Slack", "achen", "Medium", "Disabled"], ["PowerToys", "achen", "Low", "Enabled"], ["Realtek HD Audio", "All users", "Low", "Enabled"], ["Intel Graphics Command Center", "All users", "Low", "Enabled"], ["Dell Command | Update", "All users", "Low", "Enabled"], ["Greenshot", "achen", "Low", "Enabled"], ["KeePassXC", "achen", "Low", "Disabled"], ["Cisco Secure Client", "All users", "Medium", "Enabled"], ["OpenDirectory Agent (service)", "System", "Not measured", "Enabled · managed"]].map(([n, u, i, s], k) => ({ id: k, name: n, user: u, impact: i, status: s }));
+S.perf = { cpu: [], ram: [], gpu: [], disk: [], net: [] };
+for (let i = 0; i < 40; i++) { S.perf.cpu.push(18 + rng() * 14); S.perf.ram.push(34 + rng() * 3); S.perf.gpu.push(4 + rng() * 6); S.perf.disk.push(rng() * 8); S.perf.net.push(rng() * 4); }
+Object.assign(S, { mtab: "apps", q: "", sortK: "name", sortD: 1, mfilter: "all", msel: [], sess: null, menu2: null, eos: "windows" });
+
+/* ---------- endpoint page ---------- */
+const SHELLS = { windows: ["PowerShell 7", "Windows PowerShell 5.1", "Command Prompt"], macos: ["zsh", "bash"], linux: ["bash", "sh", "zsh"] };
+const ADMIN_NAME = () => S.eos === "windows" ? "Administrator (SYSTEM)" : "Administrator (root)";
+function endpointPage() {
+  const tech = S.role === "tech";
+  if (S.state === "loading") return loading();
+  if (S.state === "error") return errorBox("LT-AVERY-01");
+  if (S.state === "empty") return endpointsPage();
+  const tabs = [["overview", "Overview"], ["manage", "Apps and processes"], ["policy", "Policy"], ["scripts", "Scripts"], ["helpdesk", "Help Desk"], ["activity", "Activity"]];
+  const osName = { windows: "Windows 11 Pro 24H2 · Dell Latitude 7450", macos: "macOS 15.2 Sequoia · MacBook Pro 14-inch (M3)", linux: "Ubuntu 24.04 LTS · Lenovo ThinkPad T14" }[S.eos];
+  const host = S.eos === "macos" ? "AVERY-MBP" : "LT-AVERY-01";
+  const rdMenu = S.menu2 === "rd" ? `<div class="menu2" role="menu">
+      <button class="mi2" data-act="live-start" role="menuitem">${ic("monitor-play")}<span><b>Live session</b><small>See and control Avery's screen. Avery is asked first${tech ? " (always, for technicians)" : " (policy: Ask)"} and sees a red “IT is connected” bar.</small></span></button>
+      ${can("background_session") ? `<button class="mi2" data-act="bg-start" role="menuitem">${ic("eye-off")}<span><b>Background session</b><small>A separate, hidden desktop as ${S.eos === "windows" ? "SYSTEM" : "root"}. Avery keeps working and sees nothing. For maintenance while someone's using the computer.</small></span></button>`
+        : `<button class="mi2" data-locked="background_session" role="menuitem">${ic("lock")}<span><b>Background session</b><small>Not included in your role.</small></span></button>`}
+    </div>` : "";
+  const shMenu = S.menu2 === "sh" ? `<div class="menu2" role="menu" style="width:330px">
+      <div class="mh">Shell</div>${SHELLS[S.eos].map((x, i) => `<label class="mi2 radio"><input type="radio" name="shk" value="${x}" ${i === 0 ? "checked" : ""}><span><b>${x}</b></span></label>`).join("")}
+      <div class="mh">Run as</div>
+      <label class="mi2 radio"><input type="radio" name="sha" value="user"><span><b>Avery (achen)</b><small>The signed-in user's own rights. Good for checking their settings and mapped drives.</small></span></label>
+      <label class="mi2 radio"><input type="radio" name="sha" value="admin" checked><span><b>${ADMIN_NAME()}</b><small>Full control of the computer. Every command goes into the Audit Log.</small></span></label>
+      <div style="padding:8px 10px 4px;display:flex;justify-content:flex-end"><button class="btn pri sm" data-act="sh-open">Open shell</button></div>
+    </div>` : "";
+  const head = `<div class="muted" style="font-size:12px;margin-bottom:6px"><a class="acc" href="#endpoints">Endpoints</a> › Staff › Laptops</div>
+  <div class="ph"><div><h1 style="display:flex;align-items:center;gap:10px">${host} <span class="pill good">● Online</span></h1>
+    <p>${osName} · Avery Chen signed in · Staff/Laptops · Endpoint Agent 0.17.0 (visible)</p></div>
+    <div class="row"><span class="muted" style="font-size:11px">Mockup OS</span><div class="tabs" style="margin:0">${[["windows", "Windows"], ["macos", "macOS"], ["linux", "Linux"]].map(([k, l]) => `<button class="${S.eos === k ? "on" : ""}" data-eos="${k}">${l}</button>`).join("")}</div></div></div>
+  <div class="row" style="margin:-6px 0 16px;position:relative">
+    <span class="split"><button class="btn pri" data-act="rd-menu" aria-haspopup="menu">${ic("monitor-play")}Remote desktop ${ic("chevron-down")}</button>${rdMenu}</span>
+    <span class="split">${can("remote_shell") ? `<button class="btn" data-act="sh-menu" aria-haspopup="menu">${ic("terminal")}Remote shell ${ic("chevron-down")}</button>` : lockBtn("remote_shell", "Remote shell")}${shMenu}</span>
+    <button class="btn" data-act="toast-refresh">${ic("refresh-cw")}Refresh inventory</button>
+    <button class="btn" data-act="msg-user">${ic("message-square")}Message user</button>
+    <button class="btn" data-act="toast-agent">${ic("rotate-cw")}Restart agent</button>
+    ${tech ? "" : `<button class="btn ghost dng" data-act="other">${ic("trash-2")}Retire</button>`}
+  </div>
+  ${tech ? callout("info", "", `You're working as <strong>Riley Park, Help Desk Tier 1</strong>. Locked buttons need a permission your role doesn't have. <button class="link" data-act="my-access">See my access</button>`) + `<div style="height:14px"></div>` : ""}
+  ${S.req ? requestCard() + `<div style="height:16px"></div>` : ""}
+  <div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" class="${S.etab === k ? "on" : ""}" data-etab="${k}">${k === "scripts" && !can("run_scripts") ? "🔒 " : ""}${l}</button>`).join("")}</div>`;
+  let body = "";
+  const t = S.etab;
+  if (t === "overview") body = `${perfCard()}<div style="height:18px"></div><div class="grid2"><div class="stack">
+    ${card("Hardware", `<dl class="rows"><dt>Model</dt><dd>${S.eos === "macos" ? "MacBook Pro 14-inch (M3, 2023)" : S.eos === "linux" ? "Lenovo ThinkPad T14 Gen 4" : "Dell Latitude 7450"}</dd><dt>Serial number</dt><dd class="mono sel">7HQX2M3</dd><dt>Processor</dt><dd>${S.eos === "macos" ? "Apple M3 (8 cores)" : "Intel Core Ultra 7 165U (14 threads)"}</dd><dt>Graphics</dt><dd>${S.eos === "macos" ? "Apple M3 (10-core GPU)" : "Intel Arc Graphics"}</dd><dt>Memory</dt><dd>32 GB</dd><dt>Storage</dt><dd>512 GB NVMe</dd><dt>Uptime</dt><dd>2 days, 4 hours</dd></dl>`)}
+    ${card(`${ic("network")}Network`, `<dl class="rows"><dt>IP address</dt><dd class="mono">192.168.1.58</dd><dt>Connection</dt><dd>Wi-Fi “Contoso-Staff” · LAN</dd><dt>MAC</dt><dd class="mono">3C:22:FB:9A:41:0E</dd><dt>Last check-in</dt><dd>1 minute ago</dd></dl>`)}
+  </div><div class="stack">
+    ${card(`${ic("shield-check")}Security and compliance`, `<dl class="rows"><dt>Compliance</dt><dd><span class="good">Compliant</span> · 14 of 14 settings</dd><dt>Disk encryption</dt><dd class="good">${S.eos === "macos" ? "FileVault" : S.eos === "linux" ? "LUKS" : "BitLocker"} on (recovery key escrowed)</dd><dt>Firewall</dt><dd class="good">On</dd><dt>Updates</dt><dd>Up to date · last installed yesterday</dd><dt>Local admins</dt><dd>odadmin (LAPS)</dd></dl>`)}
+    ${card(`${ic("key-round")}Local admin password (LAPS)`, can("read_laps") ? (S.laps ? `<div class="code"><span class="mono">k7Q#vD2m!xR9pT4w</span><button class="btn sm" data-copy="k7Q#vD2m!xR9pT4w">${ic("copy")}Copy</button></div><p class="muted" style="font-size:12px;margin:8px 0 0">Account odadmin · viewed by you just now (logged). It rotates 8 hours after it's viewed.</p>` : `<dl class="rows"><dt>Account</dt><dd>odadmin</dd><dt>Rotated</dt><dd>12 days ago · next in 18 days</dd></dl><div class="row" style="margin-top:12px"><button class="btn" data-act="laps-show">${ic("eye")}Show password</button><button class="btn ghost" data-act="laps-rotate">Rotate now</button></div>`)
+      : `<dl class="rows"><dt>Account</dt><dd>odadmin</dd><dt>Rotated</dt><dd>12 days ago</dd></dl><div class="row" style="margin-top:12px">${lockBtn("read_laps", "Show password")}</div>`)}
+    ${card(`${ic("user-check")}End-user experience`, `<dl class="rows"><dt>Signed in</dt><dd>Avery Chen (achen) since 08:12</dd><dt>Agent</dt><dd>Visible (tray icon)</dd><dt>Remote desktop</dt><dd>${tech ? "Always asks the user (technicians)" : "Asks the user (policy)"}</dd><dt>Temporary admin</dt><dd>IT approves</dd><dt>Notice</dt><dd>Acknowledged by achen on 2 Dec</dd></dl>`)}
+  </div></div>`;
+  if (t === "manage") body = manageView();
+  if (t === "policy") body = card("Resultant Set of Policy", `<table class="t"><thead><tr><th>Setting</th><th>From GPO</th><th>Status</th></tr></thead><tbody>${[["Screen lock after 10 minutes", "Baseline Security"], ["Disk encryption required (maintenance window)", "Laptop Encryption"], ["Endpoint Agent visibility: Visible", "Staff Defaults"], ["Remote session consent: Ask", "Staff Defaults"], ["Temporary admin: IT approves", "Staff Defaults"], ["Local admin password rotation (30 days)", "Baseline Security"], ["Wi-Fi “Contoso-Staff” (WPA3-Enterprise)", "Office Network"]].map(([a, b]) => `<tr><td>${a}</td><td class="muted">${b}</td><td><span class="pill good">Applied</span></td></tr>`).join("")}</tbody></table>`,
+    { flush: true, sub: tech ? "Read-only for your role. Domain Admins edit GPOs in Group Policy." : "Every setting that applies here, the GPO it comes from, and what the agent last reported" });
+  if (t === "scripts") body = can("run_scripts") ? card(`${ic("terminal")}Run a script`, `<p class="muted" style="margin-top:0">Runs as ${S.eos === "windows" ? "SYSTEM" : "root"} on ${host}.</p><label class="f"><span>From the Script Library</span><select class="in"><option>Clear print queue</option><option>Disk usage</option><option>Reset Windows Update</option></select></label><div class="row" style="margin-top:12px"><button class="btn pri" data-act="toast-script">${ic("play")}Run</button></div>`) : locked("run_scripts", "Scripts");
+  if (t === "helpdesk") body = card(`${ic("life-buoy")}Help Desk · Avery Chen`, `<div class="stack" style="font-size:13px">
+    <div class="spread"><span class="muted">Ticket #1042 · opened 09:58</span><span class="pill acc">Assigned to ${tech ? "you" : "Riley Park"}</span></div>
+    <div style="background:var(--panel-2);border-radius:12px;padding:8px 12px;max-width:75%">The printer on floor 2 says offline again.<div class="muted" style="font-size:11px">Avery · 09:58</div></div>
+    <div style="background:var(--accent);color:var(--accent-ink);border-radius:12px;padding:8px 12px;max-width:75%;margin-left:auto">Thanks Avery, looking at it now.<div style="font-size:11px;opacity:.75">${tech ? "You" : "Riley Park"} · 10:01</div></div>
+    <div class="row" style="flex-wrap:nowrap"><input class="in" placeholder="Reply to Avery…"><button class="btn pri" data-act="toast-reply">Send</button></div></div>`);
+  if (t === "activity") body = card("Activity on this endpoint", `<table class="t"><tbody>${[["10:43", "Avery Chen", "Asked to run Fluke Label Printer Setup as administrator"], ["10:20", "Jordan Smith", "Background session, 6 minutes"], ["10:01", "Riley Park", "Replied in Help Desk ticket #1042"], ["08:31", "System", "Applied 7 policy settings"], ["Yesterday 22:05", "System", "Installed 2 updates"], ["2 Dec", "Avery Chen", "Acknowledged the managed-device notice"]].map(([a, b, c]) => `<tr><td class="muted" style="white-space:nowrap">${a}</td><td>${b}</td><td>${c}</td></tr>`).join("")}</tbody></table>`, { flush: true });
+  return head + body;
+}
+function spark(arr, max, color) {
+  const w = 120, h = 30, n = arr.length;
+  const pts = arr.map((v, i) => `${(i / (n - 1) * w).toFixed(1)},${(h - Math.min(v, max) / max * h).toFixed(1)}`).join(" ");
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline points="0,${h} ${pts} ${w},${h}" fill="${color}" fill-opacity=".14" stroke="none"/><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.5"/></svg>`;
+}
+function perfRows() {
+  const P = S.perf, last = (a) => a[a.length - 1];
+  const rows = [
+    ["cpu", "CPU", `${last(P.cpu).toFixed(0)}%`, last(P.cpu), S.eos === "macos" ? "Apple M3 · 8 cores" : "14 threads · 2.4 GHz", 100, "var(--accent)"],
+    ["ram", "Memory", `${(last(P.ram) / 100 * 32).toFixed(1)} of 32 GB`, last(P.ram), "Chrome 3.1 GB · Teams 1.2 GB", 100, "#af52de"],
+    ["gpu", "GPU", `${last(P.gpu).toFixed(0)}%`, last(P.gpu), S.eos === "macos" ? "Apple M3 10-core GPU" : "Intel Arc Graphics · 1.1 of 16 GB shared", 100, "#34c759"],
+    ["disk", "Disk", "61% used · " + last(P.disk).toFixed(0) + "% active", 61, "512 GB NVMe · 199 GB free", 100, "#ff9f0a"],
+    ["net", "Network", `↓ ${last(P.net).toFixed(1)} Mb/s · ↑ ${(last(P.net) / 4).toFixed(1)} Mb/s`, last(P.net) * 10, "Wi-Fi 6E · 866 Mb/s link", 100, "#5ac8fa"],
+  ];
+  return rows.map(([k, l, v, pct, sub, max, col]) => `<div class="perf"><div class="pl"><b>${l}</b><span class="muted">${sub}</span></div>
+    <div class="pb"><div class="meter" style="height:8px"><i style="width:${Math.min(100, pct).toFixed(0)}%;background:${col}"></i></div><div class="pv">${v}</div></div>
+    <div class="ps">${spark(P[k === "disk" ? "disk" : k], k === "net" ? 10 : k === "disk" ? 20 : 100, col)}</div></div>`).join("");
+}
+function perfCard() {
+  const top = [...PROCS].sort((a, b) => b.cpu - a.cpu).slice(0, 4);
+  return card(`${ic("activity")}Performance`, `<div class="grid2" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:24px"><div id="perf">${perfRows()}</div>
+    <div><div class="muted" style="font-size:12px;margin-bottom:6px">Top processes by CPU</div><table class="t" style="font-size:12px"><tbody id="topp">${top.map((p) => `<tr><td style="padding:6px 0">${p.name}</td><td class="num" style="padding:6px 0">${p.cpu.toFixed(1)}%</td><td class="num muted" style="padding:6px 0">${p.mem} MB</td></tr>`).join("")}</tbody></table>
+    <div class="row" style="margin-top:10px"><button class="btn sm" data-act="all-procs">All processes</button><span class="muted" style="font-size:11px">${ic("battery-charging", 'style="width:13px;height:13px;vertical-align:-2px"')} 78% charging · CPU 54 °C</span></div></div></div>`,
+    { sub: "Live, every 2 seconds while this page is open", act: `<span class="pill good">● Live</span>` });
+}
+setInterval(() => {
+  const P = S.perf, j = (v, lo, hi, d) => Math.max(lo, Math.min(hi, v + (Math.random() - .5) * d));
+  P.cpu.push(j(P.cpu.at(-1), 4, 96, 14)); P.ram.push(j(P.ram.at(-1), 30, 60, 1.2)); P.gpu.push(j(P.gpu.at(-1), 1, 60, 6)); P.disk.push(j(P.disk.at(-1), 0, 20, 6)); P.net.push(j(P.net.at(-1), 0, 9, 2.5));
+  Object.values(P).forEach((a) => a.length > 40 && a.shift());
+  PROCS.forEach((p) => { p.cpu = Math.max(0, p.cpu + (Math.random() - .5) * (p.cpu > 2 ? 3 : .3)); });
+  if (S.route === "endpoint" && S.etab === "overview" && $("#perf")) { $("#perf").innerHTML = perfRows(); }
+  if (S.route === "endpoint" && S.etab === "manage" && S.mtab === "processes" && S.live !== false && $("#mbody")) { $("#mbody").innerHTML = manageRows(); }
+  if (S.sess && S.sess.kind !== "shell" && $("#sesslat")) $("#sesslat").textContent = (14 + Math.round(Math.random() * 9)) + " ms";
+}, 2000);
+
+/* ---------- apps, processes, services, startup ---------- */
+const MCOLS = {
+  apps: [["name", "Name"], ["pub", "Publisher"], ["ver", "Version"], ["src", "Source"], ["size", "Size", 1], ["date", "Installed", 1]],
+  processes: [["name", "Name"], ["pid", "PID", 1], ["user", "User"], ["cpu", "CPU", 1], ["mem", "Memory", 1]],
+  services: [["disp", "Display name"], ["name", "Name"], ["status", "Status"], ["start", "Startup type"]],
+  startup: [["name", "Name"], ["user", "For"], ["impact", "Startup impact"], ["status", "Status"]],
+};
+const MFILT = {
+  apps: [["all", "All apps"], ["upd", "Updates available"], ["req", "Requested by the user"], ["sys", "Hide system components"]],
+  processes: [["all", "All processes"], ["user", "Avery's processes"], ["sys", "System processes"], ["hot", "Using over 2% CPU"]],
+  services: [["all", "All services"], ["Running", "Running"], ["Stopped", "Stopped"], ["Automatic", "Start automatically"], ["Disabled", "Disabled"]],
+  startup: [["all", "All startup items"], ["Enabled", "Enabled"], ["Disabled", "Disabled"]],
+};
+function mData() {
+  const src = { apps: APPS, processes: PROCS, services: SVCS, startup: STARTUP }[S.mtab];
+  const q = S.q.trim().toLowerCase(), f = S.mfilter;
+  let rows = src.filter((r) => !q || Object.values(r).some((v) => String(v).toLowerCase().includes(q)));
+  if (S.mtab === "apps") rows = rows.filter((r) => f === "all" || (f === "upd" && r.upd) || (f === "req" && r.src === "Requested") || (f === "sys" && r.src !== "System"));
+  if (S.mtab === "processes") rows = rows.filter((r) => f === "all" || (f === "user" && r.user === "achen") || (f === "sys" && r.user !== "achen") || (f === "hot" && r.cpu > 2));
+  if (S.mtab === "services") rows = rows.filter((r) => f === "all" || r.status === f || r.start.startsWith(f));
+  if (S.mtab === "startup") rows = rows.filter((r) => f === "all" || r.status.startsWith(f));
+  const k = S.sortK, dsc = S.sortD;
+  rows.sort((a, b) => { const x = a[k], y = b[k]; const c = typeof x === "number" ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true }); return c * dsc; });
+  return { rows, total: src.length };
+}
+function manageRows() {
+  const { rows } = mData();
+  const canDo = { apps: can("manage_software"), processes: can("manage_services"), services: can("manage_services"), startup: can("manage_services") }[S.mtab];
+  if (!rows.length) return `<tr><td colspan="9"><div class="empty" style="padding:30px"><h4>Nothing matches “${esc(S.q)}”</h4><p>Try another search, or clear the filter.</p><button class="btn sm" data-act="mclear">Clear search and filter</button></div></td></tr>`;
+  return rows.map((r) => {
+    const sel = `<td style="width:28px;padding-right:0"><input type="checkbox" data-msel="${r.id}" ${S.msel.includes(r.id) ? "checked" : ""} ${canDo ? "" : "disabled"} aria-label="Select ${esc(r.name)}"></td>`;
+    if (S.mtab === "apps") return `<tr>${sel}<td><b style="font-weight:500">${esc(r.name)}</b>${r.upd ? ` <span class="pill acc">Update</span>` : ""}${r.src === "Requested" ? ` <span class="pill warn">Requested</span>` : ""}</td><td class="muted">${esc(r.pub)}</td><td class="mono">${r.ver}</td><td class="muted">${r.src}</td><td class="num">${r.size}</td><td class="num muted">${r.date}</td>
+      <td class="num">${canDo ? (r.src === "Requested" ? `<button class="btn sm pri" data-act="toast-install">Install</button>` : r.upd ? `<button class="btn sm" data-act="toast-upd">Update</button>` : "") + (r.src === "System" ? "" : ` <button class="btn sm ghost" data-act="toast-un">Uninstall</button>`) : ""}</td></tr>`;
+    if (S.mtab === "processes") return `<tr>${sel}<td>${esc(r.name)}</td><td class="num mono">${r.pid}</td><td class="muted">${r.user}</td><td class="num">${r.cpu.toFixed(1)}%</td><td class="num">${r.mem >= 1000 ? (r.mem / 1024).toFixed(1) + " GB" : r.mem + " MB"}</td><td class="num">${canDo ? `<button class="btn sm ghost" data-act="toast-kill">End task</button>` : ""}</td></tr>`;
+    if (S.mtab === "services") return `<tr>${sel}<td>${esc(r.disp)}</td><td class="mono muted">${r.name}</td><td class="${r.status === "Running" ? "good" : "muted"}">${r.status}</td><td>${r.start}</td><td class="num">${canDo ? `<button class="btn sm" data-act="toast-svc">${r.status === "Running" ? "Restart" : "Start"}</button> ${r.status === "Running" ? `<button class="btn sm ghost" data-act="toast-svc">Stop</button>` : ""}` : ""}</td></tr>`;
+    return `<tr>${sel}<td>${esc(r.name)}</td><td class="muted">${r.user}</td><td>${r.impact}</td><td>${r.status}</td><td class="num">${canDo && !r.status.includes("managed") ? `<button class="btn sm ghost" data-act="toast-svc">${r.status === "Enabled" ? "Disable" : "Enable"}</button>` : ""}</td></tr>`;
+  }).join("");
+}
+function manageView() {
+  const counts = { apps: APPS.length, processes: PROCS.length, services: SVCS.length, startup: STARTUP.length };
+  const { rows, total } = mData();
+  const canDo = { apps: can("manage_software"), processes: can("manage_services"), services: can("manage_services"), startup: can("manage_services") }[S.mtab];
+  const cols = MCOLS[S.mtab];
+  return `<section class="card">
+    <header style="flex-wrap:wrap"><div class="tabs" style="margin:0">${[["apps", "Apps"], ["processes", "Processes"], ["services", "Services"], ["startup", "Startup"]].map(([k, l]) => `<button class="${S.mtab === k ? "on" : ""}" data-mtab="${k}">${l} <span class="muted">${counts[k]}</span></button>`).join("")}</div>
+      <div class="row">${S.mtab === "apps" && canDo ? `<button class="btn sm" data-act="toast-install">${ic("plus")}Install an app</button>` : ""}${S.mtab === "processes" ? sw("live", S.live !== false, "Live") : ""}</div></header>
+    <div class="mbar"><div class="search2">${ic("search")}<input id="mq" value="${esc(S.q)}" placeholder="Search ${S.mtab}: name, publisher, PID, user…" aria-label="Search"></div>
+      <select class="in" id="mf" style="width:auto">${MFILT[S.mtab].map(([k, l]) => `<option value="${k}" ${S.mfilter === k ? "selected" : ""}>${l}</option>`).join("")}</select>
+      <span class="muted" id="mcount" style="font-size:12px;white-space:nowrap">${rows.length === total ? `${total} ${S.mtab}` : `${rows.length} of ${total}`}</span>
+      ${S.msel.length ? `<span class="row" style="margin-left:auto"><b style="font-size:12px">${S.msel.length} selected</b>${S.mtab === "apps" ? `<button class="btn sm" data-act="toast-upd">Update</button><button class="btn sm dng" data-act="toast-un">Uninstall</button>` : S.mtab === "processes" ? `<button class="btn sm dng" data-act="toast-kill">End tasks</button>` : `<button class="btn sm" data-act="toast-svc">Restart</button>`}<button class="btn sm ghost" data-act="msel-clear">Clear</button></span>` : ""}</div>
+    ${canDo ? "" : `<div style="padding:0 18px 10px">${callout("info", "", `You can see ${S.mtab} but not change them. <button class="link" data-locked="manage_services">Request temporary access</button>`)}</div>`}
+    <div class="mscroll"><table class="t sticky"><thead><tr><th></th>${cols.map(([k, l, num]) => `<th class="${num ? "num" : ""}"><button class="sortbtn" data-sort="${k}">${l}${S.sortK === k ? (S.sortD > 0 ? " ▲" : " ▼") : ""}</button></th>`).join("")}<th></th></tr></thead><tbody id="mbody">${manageRows()}</tbody></table></div>
+  </section>`;
+}
+
+/* ---------- session viewer (full screen) ---------- */
+function sessionView() {
+  const s = S.sess; if (!s) return "";
+  const host = S.eos === "macos" ? "AVERY-MBP" : "LT-AVERY-01";
+  if (s.kind === "shell") {
+    const admin = s.as === "admin";
+    return `<div class="sess"><div class="sbar"><b>${ic("terminal")}${esc(s.shell)} · ${host}</b><span class="pill ${admin ? "warn" : ""}">${admin ? ADMIN_NAME() : "Avery (achen) · standard user"}</span><span class="muted" style="font-size:12px">Every command is in the Audit Log</span><span style="flex:1"></span>
+      <button class="btn sm" data-act="sh-clear">Clear</button><button class="btn sm" data-act="toast-upload">${ic("upload")}Upload file</button><button class="btn sm dngf" data-act="sess-end">End session</button></div>
+      <div class="term" id="term">${s.lines.map((l) => `<div>${esc(l)}</div>`).join("")}<div class="tline"><span>${esc(prompt())}</span><input id="tin" autocomplete="off" spellcheck="false" aria-label="Command"></div></div></div>`;
+  }
+  const live = s.kind === "live";
+  if (live && s.phase === "waiting") return `<div class="sess"><div class="sbar"><b>${ic("monitor-play")}Live session · ${host}</b><span style="flex:1"></span><button class="btn sm" data-act="sess-end">Cancel</button></div>
+    <div class="sbody" style="display:grid;place-items:center"><div class="card" style="padding:24px;text-align:center;max-width:380px"><div class="ei" style="margin:0 auto 10px;width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent)"><span class="spin"></span></div><h3 style="margin:0 0 6px">Waiting for Avery to allow it</h3><p class="muted">Avery sees “${S.role === "tech" ? "Riley Park" : "Jordan Smith"} from IT wants to see your screen” with Allow and Decline. The request expires in <b>52 s</b>.</p><button class="btn sm" data-act="live-allowed">Mockup: Avery allows</button> <button class="btn sm" data-act="live-declined">Mockup: Avery declines</button></div></div></div>`;
+  return `<div class="sess"><div class="sbar"><b>${ic(live ? "monitor-play" : "eye-off")}${live ? "Live session" : "Background session"} · ${host}</b>
+    <span class="pill ${live ? "bad" : "acc"}">${live ? "Avery sees: IT is connected" : "Hidden from Avery · Session 2 as " + (S.eos === "windows" ? "SYSTEM" : "root")}</span>
+    <span class="muted" style="font-size:12px"><span id="sesslat">18 ms</span> · 1920×1200 · H.264</span><span style="flex:1"></span>
+    <select class="in" style="width:auto;height:26px" aria-label="Quality"><option>Auto quality</option><option>Best quality</option><option>Low bandwidth</option></select>
+    ${live ? `<select class="in" style="width:auto;height:26px" aria-label="Display"><option>Display 1</option><option>Display 2</option><option>Both</option></select>` : ""}
+    <button class="btn sm" data-act="toast-cad">Ctrl+Alt+Del</button><button class="btn sm" data-act="toast-clip">${ic("clipboard")}Clipboard</button><button class="btn sm" data-act="toast-upload">${ic("upload")}Send file</button>${live ? `<button class="btn sm" data-act="toast-reply">${ic("message-square")}Chat</button>` : ""}<button class="btn sm" data-act="toast-shot">${ic("camera")}</button>
+    <button class="btn sm dngf" data-act="sess-end">End session</button></div>
+    <div class="sbody"><div class="rscreen ${live ? "" : "bg"}">
+      ${live ? `<div class="rwin" style="left:14%;top:12%;width:44%;height:56%"><div class="rt">Printers &amp; scanners</div><div style="padding:10px;font-size:12px;color:#222;display:grid;gap:6px"><div style="padding:8px;border:1px solid #ddd;border-radius:6px">Floor 2 - Ricoh IM C3000 · <span style="color:#248a3d">Ready</span></div><div style="padding:8px;border:1px solid #ddd;border-radius:6px">Fluke Label Printer · <span style="color:#c25e00">Driver unavailable</span></div><div style="padding:8px;border:1px solid #ddd;border-radius:6px">Microsoft Print to PDF</div></div></div>
+        <div class="rwin" style="left:52%;top:30%;width:34%;height:40%"><div class="rt">Outlook · Inbox</div><div style="padding:10px;font-size:11px;color:#555">Avery's own windows are visible to you during a live session.</div></div>
+        <div style="position:absolute;top:6px;left:50%;transform:translateX(-50%);background:rgb(215 0 21 / .9);color:#fff;font-size:11px;padding:3px 12px;border-radius:10px">IT is connected · End session</div>
+        <div class="cursor" style="left:34%;top:44%"></div>`
+      : `<div class="rwin" style="left:10%;top:10%;width:52%;height:60%"><div class="rt">Task Manager</div><div style="padding:10px;font-size:11px;color:#333;font-family:var(--mono)">Processes 142 · CPU 23% · Memory 35%<br><br>spoolsv.exe ··· 0.3%<br>MsMpEng.exe ··· 1.1%<br>od-agent.exe ··· 0.2%</div></div>
+        <div class="rwin" style="left:46%;top:38%;width:40%;height:42%"><div class="rt">Administrator: PowerShell</div><div style="padding:10px;font-size:11px;background:#012456;color:#eee;height:calc(100% - 22px);font-family:var(--mono)">PS C:\\&gt; Restart-Service Spooler<br>PS C:\\&gt; ▌</div></div>
+        <div style="position:absolute;right:12px;bottom:34px;color:rgb(255 255 255 / .55);font-size:12px">Background session · Avery's screen is untouched</div>`}
+      <div class="rtask"></div></div></div></div>`;
+}
+function prompt() {
+  const s = S.sess, admin = s.as === "admin";
+  if (S.eos === "windows") return s.shell === "Command Prompt" ? (admin ? "C:\\Windows\\system32>" : "C:\\Users\\achen>") : (admin ? "PS C:\\Windows\\system32> " : "PS C:\\Users\\achen> ");
+  const host = S.eos === "macos" ? "AVERY-MBP" : "lt-avery-01";
+  return admin ? `root@${host}:~# ` : `achen@${host}:~$ `;
+}
+function runCmd(cmd) {
+  const s = S.sess, c = cmd.trim(), lc = c.toLowerCase(), admin = s.as === "admin";
+  s.lines.push(prompt() + c);
+  const out = (t) => t.split("\n").forEach((l) => s.lines.push(l));
+  if (!c) return;
+  if (lc === "clear" || lc === "cls") s.lines = [];
+  else if (lc === "exit") { S.sess = null; renderSession(); toast("Shell closed"); return; }
+  else if (lc === "whoami") out(S.eos === "windows" ? (admin ? "nt authority\\system" : "contoso\\achen") : admin ? "root" : "achen");
+  else if (lc === "hostname") out(S.eos === "macos" ? "AVERY-MBP" : "LT-AVERY-01");
+  else if (/^(get-process|ps|tasklist)/.test(lc)) out(PROCS.slice(70, 78).map((p) => `${String(p.pid).padStart(6)}  ${p.name.padEnd(28)} ${p.cpu.toFixed(1).padStart(5)}%  ${String(p.mem).padStart(5)} MB`).join("\n"));
+  else if (/^(dir|ls|get-childitem)/.test(lc)) out(admin ? "Program Files\nProgram Files (x86)\nUsers\nWindows" : "Desktop\nDocuments\nDownloads\nOneDrive - Contoso\nPictures");
+  else if (/restart-service|net stop|systemctl restart/.test(lc)) out(admin ? "" : "Access is denied. Open the shell as Administrator to change services.");
+  else if (lc === "help") out("Mockup commands: whoami, hostname, dir / ls, Get-Process / ps, Restart-Service Spooler, cls / clear, exit");
+  else out(S.eos === "windows" && s.shell !== "Command Prompt" ? `${c.split(" ")[0]} : The term '${c.split(" ")[0]}' is not recognized in this mockup. Try help.` : `${c.split(" ")[0]}: command not found (mockup). Try help.`);
+}
+function renderSession() {
+  let el = $("#session"); if (!el) { el = document.createElement("div"); el.id = "session"; document.body.appendChild(el); }
+  el.innerHTML = sessionView(); icons();
+  const ti = $("#tin"); if (ti) { ti.focus(); const t = $("#term"); t.scrollTop = t.scrollHeight; }
+}
+
+/* ---------- other pages ---------- */
+const ENDPOINTS = (() => {
+  const names = ["LT-AVERY-01", "LT-BLAKE-02", "LT-CASEY-01", "DT-FRONTDESK", "LT-DANA-03", "MB-ELI", "DT-LAB-04", "LT-FINN-01", "MB-GRACE", "LT-HUGO-02", "DT-SHIP-01", "SRV-FILE01", "SRV-DB01", "LT-IVY-01", "MB-JUNO", "LT-KAI-02", "DT-LAB-07", "LT-LENA-01", "SRV-WEB01", "LT-MILO-03"];
+  return names.map((n, i) => ({ n, os: n.startsWith("MB") ? "macOS 15.2" : n.startsWith("SRV") ? (i % 2 ? "Ubuntu 24.04" : "Windows Server 2025") : n === "DT-LAB-04" ? "Ubuntu 24.04" : "Windows 11 Pro", ou: n.startsWith("SRV") ? "Servers" : n.startsWith("DT-LAB") ? "Lab" : "Staff/Laptops", user: n.startsWith("SRV") ? "—" : ["Avery Chen", "Blake Diaz", "Casey Okafor", "Front desk", "Dana Weiss", "Eli Novak", "—", "Finn Lund", "Grace Ito", "Hugo Brandt"][i % 10], online: rng() > .2, ok: n !== "LT-DANA-03" && n !== "DT-LAB-07", seen: pick(["Just now", "2 min ago", "14 min ago", "1 h ago", "Yesterday"]) }));
+})();
+function endpointsPage() {
+  const tech = S.role === "tech";
+  const list = (S.state === "empty" ? [] : ENDPOINTS).filter((e) => !tech || e.ou.startsWith("Staff"));
+  const head = `<div class="ph"><div><h1>Endpoints</h1><p>${tech ? "Endpoints in your scope: Staff OU and its child OUs." : "Every computer and server with the Endpoint Agent."}</p></div>${tech ? "" : `<button class="btn pri" data-act="other">${ic("plus")}Enroll an endpoint</button>`}</div>`;
+  if (S.state === "loading") return head + loading();
+  if (S.state === "error") return head + errorBox("endpoints");
+  if (!list.length) return head + card(`${ic("monitor")}Endpoints`, `<div class="empty"><div class="ei">${ic("monitor")}</div><h4>${tech ? "No endpoints in your scope yet" : "No endpoints yet"}</h4><p>${tech ? "A Domain Admin decides which OUs you can manage." : "Install the Endpoint Agent with an enrollment token to add one."}</p></div>`);
+  return head + `<section class="card"><div class="mbar" style="padding-top:14px"><div class="search2">${ic("search")}<input placeholder="Search by name, user, IP or serial" aria-label="Search endpoints"></div><select class="in" style="width:auto"><option>All operating systems</option><option>Windows</option><option>macOS</option><option>Linux</option></select><select class="in" style="width:auto"><option>Any status</option><option>Online</option><option>Offline</option><option>Needs attention</option></select><span class="muted" style="font-size:12px">${list.length} endpoints</span></div>
+    <div class="mscroll"><table class="t sticky"><thead><tr><th>Name</th><th>OS</th><th>OU</th><th>User</th><th>Compliance</th><th class="num">Last seen</th></tr></thead><tbody>${list.map((e) => `<tr class="click" data-go="endpoint"><td><span style="color:${e.online ? "var(--good)" : "var(--ink-3)"}">●</span> <b style="font-weight:500">${e.n}</b></td><td class="muted">${e.os}</td><td class="muted">${e.ou}</td><td>${e.user}</td><td>${e.ok ? `<span class="pill good">Compliant</span>` : `<span class="pill warn">1 issue</span>`}</td><td class="num muted">${e.online ? "Online" : e.seen}</td></tr>`).join("")}</tbody></table></div></section>`;
+}
+function overviewPage() {
+  const tech = S.role === "tech";
+  return `<div class="ph"><div><h1>Good afternoon, ${tech ? "Riley" : "Jordan"}</h1><p>Contoso Ltd · corp.contoso.example${tech ? " · your scope: Staff OU" : ""}</p></div></div>
+  <div class="grid3" style="grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:18px">
+    ${[["Users", tech ? "141" : "214", "212 enabled"], ["Endpoints", tech ? "128" : "214", "196 online now"], ["Open Help Desk chats", "5", "2 waiting for someone"], ["Needs attention", "3", "1 admin request, 2 non-compliant"]].map(([k, v, s2]) => `<div class="card stat"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s2}</div></div>`).join("")}</div>
+  <div class="grid2"><div class="stack">
+    ${card("Needs attention", `<table class="t"><tbody>
+      <tr class="click" data-go="endpoint"><td>${ic("key-round")}</td><td><b style="font-weight:500">Avery Chen</b> asks to run Fluke Label Printer Setup as administrator<div class="muted" style="font-size:12px">LT-AVERY-01 · 2 minutes ago</div></td><td class="num"><span class="pill acc">Review</span></td></tr>
+      <tr><td>${ic("shield-alert")}</td><td><b style="font-weight:500">LT-DANA-03</b> has disk encryption off<div class="muted" style="font-size:12px">Scheduled for tonight's maintenance window · deadline Friday</div></td><td class="num"><span class="pill warn">Scheduled</span></td></tr>
+      <tr><td>${ic("shield-alert")}</td><td><b style="font-weight:500">DT-LAB-07</b> is missing 3 security updates<div class="muted" style="font-size:12px">Restart deadline tomorrow 18:00</div></td><td class="num"><span class="pill warn">Pending</span></td></tr>
+      ${tech ? "" : `<tr><td>${ic("database-backup")}</td><td><b style="font-weight:500">Offsite to Backblaze B2</b> failed at 06:00<div class="muted" style="font-size:12px">Retrying in 4 min</div></td><td class="num"><a class="pill bad" href="#backups">Backups</a></td></tr>`}
+    </tbody></table>`, { flush: true })}
+    ${card("Help Desk", `<table class="t"><tbody>${[["Avery Chen", "The printer on floor 2 says offline again.", "Riley Park"], ["Dana Weiss", "My second monitor stopped working after the update.", "Unassigned"], ["Front desk", "Can't sign in to the scanner.", "Unassigned"]].map(([a, b, c]) => `<tr class="click" data-go="helpdesk"><td><b style="font-weight:500">${a}</b><div class="muted" style="font-size:12px">${b}</div></td><td class="num">${c === "Unassigned" ? `<span class="pill warn">Unassigned</span>` : `<span class="muted">${c}</span>`}</td></tr>`).join("")}</tbody></table>`, { flush: true, act: `<a class="btn sm" href="#helpdesk">Open Help Desk</a>` })}
+  </div><div class="stack">
+    ${card("Recent activity", `<table class="t"><tbody>${[["Avery Chen asked for admin rights on LT-AVERY-01", "2 min ago"], ["Jordan Smith ran a background session on LT-AVERY-01", "23 min ago"], ["Riley Park replied in ticket #1042", "42 min ago"], ["System applied Staff Defaults to 128 endpoints", "Today 08:31"], ["Jordan Smith viewed the LAPS password for SRV-FILE01", "Yesterday"]].map(([a, b]) => `<tr><td>${a}</td><td class="num muted" style="white-space:nowrap">${b}</td></tr>`).join("")}</tbody></table>`, { flush: true, act: `<a class="btn sm ghost" href="#audit">Audit Log</a>` })}
+    ${card("Endpoint fleet", [["Windows", 142, "#0078d4"], ["macOS", 38, "#8e8e93"], ["Linux", 34, "#f5a623"]].map(([l, n, c]) => `<div class="row" style="flex-wrap:nowrap;margin:6px 0"><span style="width:70px">${l}</span><div class="meter" style="flex:1;height:7px"><i style="width:${n / 214 * 100}%;background:${c}"></i></div><span class="num" style="width:36px;text-align:right">${n}</span></div>`).join(""))}
+  </div></div>`;
+}
+const USERS = [["Avery Chen", "achen", "Shipping", "Staff", "Active", "Today 08:12"], ["Blake Diaz", "bdiaz", "Sales", "Staff", "Active", "Today 09:02"], ["Casey Okafor", "cokafor", "Finance", "Staff", "Locked out", "Today 10:31"], ["Dana Weiss", "dweiss", "Marketing", "Staff", "Active", "Today 08:47"], ["Eli Novak", "enovak", "Engineering", "Staff", "Password expired", "Yesterday"], ["Finn Lund", "flund", "Engineering", "Staff", "Active", "Today 07:58"], ["Grace Ito", "gito", "Design", "Staff", "Disabled", "3 weeks ago"], ["Jordan Smith", "jsmith", "IT", "IT", "Active", "Now"], ["Riley Park", "rpark", "IT", "IT", "Active", "Now"]];
+function usersPage() {
+  const tech = S.role === "tech";
+  const list = USERS.filter((u) => !tech || u[3] === "Staff");
+  return `<div class="ph"><div><h1>Users</h1><p>${tech ? "Accounts in your scope (Staff OU). You can reset passwords and unlock accounts; Domain Admins manage the rest." : "Everyone with a directory account."}</p></div>${tech ? "" : `<button class="btn pri" data-act="other">${ic("plus")}New user</button>`}</div>
+  <section class="card"><div class="mbar" style="padding-top:14px"><div class="search2">${ic("search")}<input placeholder="Search by name, user name, department or email" aria-label="Search users"></div><select class="in" style="width:auto"><option>Any status</option><option>Locked out</option><option>Password expired</option><option>Disabled</option></select><span class="muted" style="font-size:12px">${list.length} users</span></div>
+  <table class="t"><thead><tr><th>Name</th><th>Department</th><th>Status</th><th class="num">Last sign-in</th><th></th></tr></thead><tbody>${list.map((u) => `<tr><td><b style="font-weight:500">${u[0]}</b><div class="muted mono" style="font-size:11px">${u[1]}@corp.contoso.example</div></td><td class="muted">${u[2]}</td><td>${u[4] === "Active" ? `<span class="pill good">Active</span>` : u[4] === "Disabled" ? `<span class="pill">Disabled</span>` : `<span class="pill warn">${u[4]}</span>`}</td><td class="num muted">${u[5]}</td>
+    <td class="num">${u[4] === "Locked out" ? `<button class="btn sm" data-act="toast-unlock">Unlock</button> ` : ""}${u[3] === "IT" && tech ? `<span class="muted" style="font-size:12px">${ic("lock", 'style="width:12px;height:12px"')} Admin account</span>` : `<button class="btn sm" data-act="reset-pw" data-u="${u[0]}">Reset password</button>`}${tech ? "" : ` <button class="btn sm ghost" data-act="other">More</button>`}</td></tr>`).join("")}</tbody></table></section>`;
+}
+function helpdeskPage() {
+  const chats = [["Avery Chen", "LT-AVERY-01", "The printer on floor 2 says offline again.", "Riley Park", "10:01"], ["Dana Weiss", "LT-DANA-03", "My second monitor stopped working after the update.", "", "10:42"], ["Front desk", "DT-FRONTDESK", "Can't sign in to the scanner.", "", "10:38"], ["Blake Diaz", "LT-BLAKE-02", "Thanks, that fixed it!", "Jordan Smith", "Yesterday"], ["Hugo Brandt", "LT-HUGO-02", "Can I get Visio installed?", "Riley Park", "Yesterday"]];
+  const sel = S.hdSel || 1;
+  const c = chats[sel];
+  return `<div class="ph"><div><h1>Help Desk</h1><p>Chats from the Contact IT window on endpoints. Users see the name and contact details of whoever picks up.</p></div><div class="tabs" style="margin:0"><button class="on">All open 5</button><button>Unassigned 2</button><button>Mine ${S.role === "tech" ? 2 : 0}</button></div></div>
+  <div class="grid2" style="grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)">
+    <section class="card" style="overflow:hidden">${chats.map((x, i) => `<div class="hdrow ${i === sel ? "on" : ""}" data-hd="${i}"><div class="spread"><b style="font-weight:500">${x[0]}</b><span class="muted" style="font-size:11px">${x[4]}</span></div><div class="muted" style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${x[2]}</div><div style="margin-top:3px">${x[3] ? `<span class="muted" style="font-size:11px">${x[3]}</span>` : `<span class="pill warn">Unassigned</span>`}</div></div>`).join("")}</section>
+    ${card(`${c[0]} · ${c[1]}`, `<div class="stack" style="font-size:13px"><div style="background:var(--panel-2);border-radius:12px;padding:8px 12px;max-width:75%">${c[2]}<div class="muted" style="font-size:11px">${c[0]} · ${c[4]}</div></div>
+      ${c[3] ? "" : callout("info", "Nobody has picked this up yet", "When you reply or assign it to yourself, the user sees your name, title, email, extension and hours at the top of their chat.")}
+      <div class="row" style="flex-wrap:nowrap"><input class="in" placeholder="Reply to ${c[0]}…"><button class="btn pri" data-act="toast-reply">Send</button></div></div>`,
+      { act: `<div class="row">${c[3] ? "" : `<button class="btn sm pri" data-act="toast-assign">Assign to me</button>`}<a class="btn sm" href="#endpoint">Open endpoint</a><button class="btn sm ghost" data-act="toast-close">Close chat</button></div>` })}
+  </div>`;
+}
+function auditPage() {
+  const rows = [["10:43:12", "Avery Chen", "LT-AVERY-01", "Requested to run Fluke Label Printer Setup as administrator", "Request"], ["10:20:03", "Jordan Smith", "LT-AVERY-01", "Started a background session (6 min)", "Remote"], ["10:12:47", "Jordan Smith", "LT-AVERY-01", "Remote shell as SYSTEM: Restart-Service Spooler", "Remote"], ["10:01:30", "Riley Park", "LT-AVERY-01", "Replied in Help Desk ticket #1042", "Help Desk"], ["09:44:02", "Riley Park", "Casey Okafor", "Unlocked the account", "Directory"], ["08:31:00", "System", "128 endpoints", "Applied Staff Defaults", "Policy"], ["Yesterday 16:20", "Jordan Smith", "SRV-FILE01", "Viewed the LAPS password", "LAPS"], ["Yesterday 09:05", "Jordan Smith", "Riley Park", "Granted Remote shell until 17:00 (temporary)", "Delegation"]];
+  return `<div class="ph"><div><h1>Audit Log</h1><p>Everything admins, technicians and the system did. ${S.role === "tech" ? "You see entries for your scope and your own actions." : "Kept for 1 year; export to your SIEM in Integrations."}</p></div><button class="btn" data-act="toast-export">${ic("download")}Export CSV</button></div>
+  <section class="card"><div class="mbar" style="padding-top:14px"><div class="search2">${ic("search")}<input placeholder="Search by person, endpoint or action" aria-label="Search the audit log"></div><select class="in" style="width:auto"><option>All types</option><option>Remote</option><option>LAPS</option><option>Directory</option><option>Policy</option><option>Delegation</option></select><select class="in" style="width:auto"><option>Last 24 hours</option><option>Last 7 days</option><option>Last 30 days</option></select></div>
+  <table class="t"><thead><tr><th>When</th><th>Who</th><th>Target</th><th>What</th><th>Type</th></tr></thead><tbody>${rows.map((r) => `<tr><td class="muted mono" style="white-space:nowrap;font-size:12px">${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td><td><span class="pill">${r[4]}</span></td></tr>`).join("")}</tbody></table></section>`;
+}
+function profilePage() {
+  const tech = S.role === "tech";
+  const me = tech ? { n: "Riley Park", t: "Help Desk Technician", e: "riley.park@contoso.example", x: "4105", i: "RP" } : { n: "Jordan Smith", t: "IT Support Technician", e: "jordan.smith@contoso.example", x: "4102", i: "JS" };
+  const ev = [["Admin requests from users", 1, 1, 1], ["New Help Desk chats", 1, 0, 1], ["Replies in my chats", 1, 0, 1], ["Endpoints out of compliance", 1, 1, 0], ["Failed backups", tech ? 0 : 1, tech ? 0 : 1, 0], ["Sign-in to my account from a new device", 1, 1, 1]];
+  return `<div class="ph"><div><h1>My profile</h1><p>How you appear to users in Contact IT and to other admins, and how OpenDirectory reaches you.</p></div></div>
+  <div class="grid2"><div class="stack">
+    ${card(`${ic("user")}Profile`, `<div class="row" style="gap:14px;margin-bottom:14px"><div class="av" style="width:56px;height:56px;font-size:18px;${tech ? "background:linear-gradient(160deg,#ffb35c,#e8590c)" : ""}">${me.i}</div><div><button class="btn sm" data-act="toast-photo">Change photo</button> <button class="btn sm ghost">Remove</button></div></div>
+      <div class="grid2" style="gap:12px"><label class="f"><span>Display name</span><input class="in" value="${me.n}"></label><label class="f"><span>Job title</span><input class="in" value="${me.t}"></label>
+      <label class="f"><span>Email</span><input class="in" value="${me.e}"></label><label class="f"><span>Phone or extension</span><input class="in" value="ext. ${me.x}"></label>
+      <label class="f"><span>Working hours</span><input class="in" value="Mon–Fri 8:00–17:00"></label><label class="f"><span>Location</span><input class="in" value="HQ, floor 3"></label></div>
+      <div class="row end" style="margin-top:12px"><button class="btn pri" data-act="toast-saved">Save</button></div>`)}
+    ${card(`${ic("life-buoy")}Help Desk`, `<label class="f"><span>Status</span><div class="tabs" style="margin:0">${["Available", "Busy", "Away"].map((x, i) => `<button class="${i === 0 ? "on" : ""}">${x}</button>`).join("")}</div></label>
+      <div class="grid2" style="gap:12px;margin-top:12px"><label class="f"><span>Go away automatically after</span><select class="in"><option>15 minutes idle</option><option>30 minutes idle</option><option>Never</option></select></label><label class="f"><span>Chats at once</span><select class="in"><option>3</option><option>5</option><option>No limit</option></select></label></div>
+      <p class="muted" style="font-size:12px;margin:10px 0 0">Users see this in Contact IT:</p>
+      <div style="display:flex;gap:10px;align-items:center;padding:10px;border-radius:10px;background:var(--panel-2);margin-top:6px"><div class="av" style="width:36px;height:36px;${tech ? "background:linear-gradient(160deg,#ffb35c,#e8590c)" : ""}">${me.i}</div><div style="font-size:12px"><b>${me.n}</b> is helping you <span class="good">● Online</span><div class="muted">${me.t} · Contoso IT</div><div>${me.e} · ext. ${me.x}</div><div class="muted">Mon–Fri 8:00–17:00 · usually replies within 15 min</div></div></div>`)}
+  </div><div class="stack">
+    ${card(`${ic("bell")}Notifications`, `<table class="t"><thead><tr><th>Tell me about</th><th class="num">In the app</th><th class="num">Email</th><th class="num">Phone app</th></tr></thead><tbody>${ev.map(([l, a, b, c]) => `<tr><td>${l}</td>${[a, b, c].map((v) => `<td class="num"><input type="checkbox" ${v ? "checked" : ""} aria-label="${l}"></td>`).join("")}</tr>`).join("")}</tbody></table>
+      <div style="padding:12px 18px">${sw("quiet", true, "Quiet hours 19:00–07:00 (only security alerts come through)")}</div>`, { flush: true })}
+    ${card(`${ic("globe")}Language and region`, `<div class="grid2" style="gap:12px"><label class="f"><span>Language</span><select class="in"><option>English</option></select><small>More languages are coming.</small></label><label class="f"><span>Time zone</span><select class="in"><option>America/New_York (EST)</option><option>Europe/London (GMT)</option></select></label><label class="f"><span>Date format</span><select class="in"><option>8 Dec 2026</option><option>12/08/2026</option><option>2026-12-08</option></select></label><label class="f"><span>Time format</span><select class="in"><option>24-hour</option><option>12-hour</option></select></label></div>`)}
+    ${card(`${ic("shield-check")}Account`, `<dl class="rows"><dt>Role</dt><dd>${tech ? "Help Desk Tier 1 · Staff OU" : "Domain Admin"}</dd><dt>Two-step sign-in</dt><dd class="good">On</dd><dt>Password</dt><dd>Changed 14 October 2026</dd></dl><div class="row" style="margin-top:12px">${tech ? `<button class="btn" data-act="my-access">My access</button>` : `<a class="btn" href="#security">Sign-in &amp; security</a>`}<a class="btn" href="#appearance">Appearance</a><button class="btn dng" data-act="toast-signout">Sign out</button></div>`)}
+  </div></div>`;
 }
 
 /* ---------- backups ---------- */
@@ -551,7 +810,7 @@ function render() {
   $("#states").innerHTML = ["normal", "empty", "loading", "error"].map((k) => `<button class="${S.state === k ? "on" : ""}" data-state="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join("");
   $("#themes").innerHTML = [["system", "System"], ["light", "Light"], ["dark", "Dark"]].map(([k, l]) => `<button class="${S.preset === "default" && S.theme === k ? "on" : ""}" data-theme-set="${k}">${l}</button>`).join("");
   const r = S.route;
-  const page = r === "security" ? securityPage() : r === "linked-devices" ? devicesPage() : r === "endpoint" ? endpointPage() : r === "updates" ? updatesPage() : r === "appearance" ? appearancePage() : r === "backups" ? backupsPage() : r === "mobile-app" ? mobilePage() : null;
+  const page = r === "security" ? securityPage() : r === "linked-devices" ? devicesPage() : r === "endpoint" ? endpointPage() : r === "endpoints" ? endpointsPage() : r === "overview" ? overviewPage() : r === "users" ? usersPage() : r === "helpdesk" ? helpdeskPage() : r === "audit" ? auditPage() : r === "profile" ? profilePage() : r === "updates" ? updatesPage() : r === "appearance" ? appearancePage() : r === "backups" ? backupsPage() : r === "mobile-app" ? mobilePage() : null;
   const adminOnly = ["security", "linked-devices", "updates", "appearance", "backups"].includes(r) && S.role === "tech" && r !== "appearance";
   $("#app").innerHTML = page === null ? signinPage() : shell(adminOnly ? deniedPage() : page);
   icons();
@@ -571,13 +830,17 @@ function pwCheck(el) {
 }
 document.addEventListener("input", (e) => {
   const t = e.target;
+  if (t.id === "mq") { S.q = t.value; S.msel = []; $("#mbody").innerHTML = manageRows(); const { rows, total } = mData(); $("#mcount").textContent = rows.length === total ? `${total} ${S.mtab}` : `${rows.length} of ${total}`; return; }
   if (t.dataset.cc || (t.dataset.ch && /^#[0-9a-f]{6}$/i.test(t.value))) { const k = t.dataset.cc || t.dataset.ch; S.custom[k] = t.value.toLowerCase(); S.preset = "custom"; saveLook(); applyLook(); clearTimeout(S._ct); S._ct = setTimeout(() => { const f = document.activeElement && document.activeElement.dataset.ch; render(); if (f) { const el = $(`[data-ch="${f}"]`); if (el) { el.focus(); el.setSelectionRange(9, 9); } } }, t.dataset.cc ? 250 : 600); return; }
   if (t.dataset.pw) pwCheck(t);
   if (t.dataset.pw2) { const a = $(`[data-pw="${t.dataset.pw2}"]`), x = $("#pwx-" + t.dataset.pw2); if (x) x.innerHTML = !t.value ? "" : t.value === a.value ? `<span class="good">Matches</span>` : `<span class="bad">Doesn't match yet</span>`; }
   if (t.dataset.otp !== undefined && t.value) { t.value = t.value.replace(/\D/g, ""); const nx = t.nextElementSibling; if (t.value && nx) nx.focus(); }
   if (t.id === "ppw") { const n = t.value.length; S.phone.entry = "x".repeat(n); const c = t.closest(".body").querySelector(".cap"); if (c && !S.phone.tries) c.textContent = `${n} / 64 characters${n < 12 ? ` · ${12 - n} more` : ""}`; }
 });
+document.addEventListener("change", (e) => { if (e.target.id === "mf") { S.mfilter = e.target.value; S.msel = []; render(); } });
 document.addEventListener("keydown", (e) => {
+  if (e.target.id === "tin" && e.key === "Enter") { runCmd(e.target.value); renderSession(); return; }
+  if (e.key === "Escape" && S.menu2) { S.menu2 = null; render(); }
   if (e.key === "Escape") closeSheet();
   if (e.key === "Backspace" && e.target.dataset && e.target.dataset.otp !== undefined && !e.target.value) { const pv = e.target.previousElementSibling; pv && pv.focus(); }
   if ((e.key === "Enter" || e.key === " ") && e.target.dataset && e.target.dataset.sw) { e.preventDefault(); e.target.click(); }
@@ -604,13 +867,20 @@ document.addEventListener("submit", (e) => {
   render();
 });
 document.addEventListener("click", (e) => {
-  const t = e.target.closest("button, a, [data-sw], [data-ph], [data-close]");
+  if (S.menu2 && !e.target.closest(".split")) { S.menu2 = null; render(); }
+  if (e.target.dataset && e.target.dataset.msel !== undefined) { const id = +e.target.dataset.msel; S.msel = e.target.checked ? [...S.msel, id] : S.msel.filter((x) => x !== id); render(); return; }
+  if (e.target.closest(".menu2 label")) return;
+  const t = e.target.closest("button, a, [data-sw], [data-ph], [data-close], [data-go], [data-hd]");
   if (!t) return;
   const d = t.dataset;
   if ("close" in d && (t.classList.contains("scrim") ? e.target === t : true)) { if (t.classList.contains("scrim") && e.target !== t) return; closeSheet(); return; }
   if (d.go) { go(d.go); return; }
   if (d.role) { S.role = d.role; S.rd = null; if (S.route === "sign-in" || (S.role === "tech" && ["security", "linked-devices", "updates", "backups"].includes(S.route))) go("endpoint"); else render(); return; }
   if (d.locked) { const k = d.locked; sheet(`<header><h2>Request temporary access</h2><p>Your role, Help Desk Tier 1, doesn't include “${esc(permName(k))}”. A Domain Admin can give it to you for a while; it ends on its own.</p></header><div class="bd"><dl class="rows"><dt>Permission</dt><dd>${esc(permName(k))}</dd><dt>Endpoint</dt><dd>LT-AVERY-01</dd></dl><label class="f" style="margin-top:12px"><span>Why?</span><input class="in" value="Ticket #1042: printer driver needs reinstalling"></label><label class="f" style="margin-top:12px"><span>For</span><select class="in"><option>1 hour</option><option>Until end of day</option></select></label></div><footer><button class="btn" data-close>Cancel</button><button class="btn" data-act="perm-req-grant" data-k="${k}">Mockup: admin approves</button><button class="btn pri" data-act="perm-req-send">Send request</button></footer>`); return; }
+  if (d.eos) { S.eos = d.eos; S.menu2 = null; render(); return; }
+  if (d.mtab) { S.mtab = d.mtab; S.q = ""; S.mfilter = "all"; S.msel = []; S.sortK = d.mtab === "processes" ? "cpu" : d.mtab === "services" ? "disp" : "name"; S.sortD = d.mtab === "processes" ? -1 : 1; render(); return; }
+  if (d.sort) { if (S.sortK === d.sort) S.sortD = -S.sortD; else { S.sortK = d.sort; S.sortD = ["cpu", "mem", "size"].includes(d.sort) ? -1 : 1; } render(); return; }
+  if (d.hd !== undefined) { S.hdSel = +d.hd; render(); return; }
   if (d.etab) { S.etab = d.etab; render(); return; }
   if (d.state) { S.state = d.state; render(); return; }
   if (d.themeSet) { S.theme = d.themeSet; S.preset = "default"; saveLook(); render(); return; }
@@ -622,6 +892,7 @@ document.addEventListener("click", (e) => {
     if (d.sw === "keep") S.signin.keep = on; if (d.sw === "remember") S.signin.remember = on; if (d.sw === "disc") S.discovery = on; if (d.sw === "auto") { S.upd.auto = on; render(); }
     if (d.sw === "local") { S.signin.local = on; render(); }
     if (d.sw === "cdark") { S.custom.dark = on; S.preset = "custom"; saveLook(); render(); }
+    if (d.sw === "live") { S.live = on; return; }
     if (d.sw === "solid") { S.solid = on; saveLook(); render(); }
     return;
   }
@@ -679,10 +950,6 @@ document.addEventListener("click", (e) => {
     "srv-upd": () => toast("Updating the Management Server. This page reconnects on its own."),
     "bk-now": () => sheet(`<header><h2>Back up now</h2><p>Downloads one encrypted file to this computer.</p></header><div class="bd">${sw("e2", true, "<b>Encrypt</b> (recommended)")}<div style="height:10px"></div>${pwFields("now").replace("Password", "Passphrase")}</div><footer><button class="btn" data-close>Cancel</button><button class="btn pri" data-act="bk-ok">Download backup</button></footer>`),
     "bk-ok": () => { closeSheet(); toast("Saved opendirectory-2026-12-08.odbak (48.2 MB)"); },
-    "rd-start": () => { S.rd = "waiting"; render(); $("#main").scrollTop = 0; },
-    "rd-allowed": () => { S.rd = "on"; render(); },
-    "bg-start": () => { S.rd = "bg"; render(); toast("Background session started. Avery isn't shown anything."); },
-    "rd-end": () => { S.rd = null; render(); },
     "toast-refresh": () => toast("Inventory refresh requested"), "toast-agent": () => toast("Agent restart requested"),
     "toast-upd": () => toast("Updating Microsoft 365 Apps with winget"), "toast-install": () => toast("Installing Fluke Label Printer from the software catalog"), "toast-un": () => toast("Uninstall queued (mockup)"),
     "toast-svc": () => toast("Restarting Print Spooler"), "toast-script": () => toast("Clear print queue finished in 2 s (exit 0)"), "toast-reply": () => toast("Sent to Avery"), "toast-cad": () => toast("Sent Ctrl+Alt+Del"),
@@ -698,6 +965,23 @@ document.addEventListener("click", (e) => {
       <table class="t"><tbody>${PERMS.map(([k, l, ok]) => `<tr><td>${l}</td><td class="num">${ok || S.access.includes(k) ? `<span class="good">✓ Yes</span>` : `<span class="muted">✕ No</span>`}</td></tr>`).join("")}</tbody></table></div><footer><button class="btn pri" data-close>Done</button></footer>`, true),
     "perm-req-send": () => { closeSheet(); toast("Request sent to Domain Admins. You'll get a notification."); },
     "perm-req-grant": () => { const k = d.k; S.access.push(k); closeSheet(); render(); toast(`Mockup: Jordan approved ${permName(k)} until 15:00`); },
+    "rd-menu": () => { S.menu2 = S.menu2 === "rd" ? null : "rd"; render(); },
+    "sh-menu": () => { S.menu2 = S.menu2 === "sh" ? null : "sh"; render(); },
+    "live-start": () => { S.menu2 = null; S.sess = { kind: "live", phase: "waiting" }; render(); renderSession(); },
+    "live-allowed": () => { S.sess.phase = "on"; renderSession(); },
+    "live-declined": () => { S.sess = null; renderSession(); toast("Avery declined the live session"); },
+    "bg-start": () => { S.menu2 = null; S.sess = { kind: "bg" }; render(); renderSession(); },
+    "sh-open": () => { const shell = (document.querySelector("input[name=shk]:checked") || {}).value || SHELLS[S.eos][0]; const as = (document.querySelector("input[name=sha]:checked") || {}).value || "admin"; S.menu2 = null; S.sess = { kind: "shell", shell, as, lines: [`${shell} on ${S.eos === "macos" ? "AVERY-MBP" : "LT-AVERY-01"} · ${as === "admin" ? ADMIN_NAME() : "Avery (achen)"} · type help for mockup commands`, ""] }; render(); renderSession(); },
+    "sess-end": () => { const k = S.sess && S.sess.kind; S.sess = null; renderSession(); toast(k === "shell" ? "Shell closed" : "Session ended"); },
+    "sh-clear": () => { S.sess.lines = []; renderSession(); },
+    "all-procs": () => { S.etab = "manage"; S.mtab = "processes"; S.q = ""; S.mfilter = "all"; S.sortK = "cpu"; S.sortD = -1; render(); },
+    mclear: () => { S.q = ""; S.mfilter = "all"; render(); },
+    "msel-clear": () => { S.msel = []; render(); },
+    "toast-kill": () => toast("End task sent"), "toast-clip": () => toast("Clipboard synced both ways"), "toast-shot": () => toast("Screenshot saved to the ticket"), "toast-upload": () => toast("Choose a file to send (mockup)"),
+    "toast-unlock": () => toast("Casey Okafor's account is unlocked"), "toast-assign": () => toast("Assigned to you. The user now sees your name and contact details."), "toast-close": () => toast("Chat closed"),
+    "toast-export": () => toast("Exported 8 entries as CSV (mockup)"), "toast-photo": () => toast("Choose a photo (mockup)"), "toast-saved": () => toast("Profile saved"), "toast-signout": () => go("sign-in"),
+    "reset-pw": () => sheet(`<header><h2>Reset ${esc(d.u)}'s password</h2><p>They'll choose a new one at their next sign-in.</p></header><div class="bd"><label class="f"><span>Temporary password</span><div class="code"><span class="mono">Maple-Harbor-42-Quiet</span><button class="btn sm" data-copy="Maple-Harbor-42-Quiet">${ic("copy")}Copy</button></div></label><div style="margin-top:12px">${sw("must", true, "Must change it at next sign-in")}</div><div style="margin-top:8px">${sw("unl", true, "Also unlock the account")}</div></div><footer><button class="btn" data-close>Cancel</button><button class="btn pri" data-act="reset-ok">Reset password</button></footer>`),
+    "reset-ok": () => { closeSheet(); toast("Password reset. Share the temporary password over the phone or in person."); },
     plan: () => planSheet(),
     "from-current": () => { const L = activeLook(); const cs = getComputedStyle(document.documentElement); const hex = (v) => { const x = document.createElement("i"); x.style.color = cs.getPropertyValue(v); document.body.appendChild(x); const m = getComputedStyle(x).color.match(/\d+/g).slice(0, 3).map((n) => (+n).toString(16).padStart(2, "0")).join(""); x.remove(); return "#" + m; };
       S.custom = L.id === "default" ? { accent: hex("--accent"), bg: hex("--bg"), panel: hex("--panel"), sidebar: hex("--bg"), ink: hex("--ink"), dark: document.documentElement.classList.contains("dark") } : { accent: L.accent, bg: L.bg, panel: L.panel, sidebar: L.sidebar, ink: L.ink, dark: !!L.dark };

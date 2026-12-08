@@ -27,7 +27,14 @@
     "apps/admin-center/src/pages/EndpointDetail.tsx",
     "apps/admin-center/src/components/manage",
     "apps/admin-center/src/pages/Delegation.tsx",
-    "crates/od-server/src/rbac.rs"
+    "crates/od-server/src/rbac.rs",
+    "apps/admin-center/src/pages/Overview.tsx",
+    "apps/admin-center/src/pages/Endpoints.tsx",
+    "apps/admin-center/src/pages/Users.tsx",
+    "apps/admin-center/src/pages/HelpDesk.tsx",
+    "apps/admin-center/src/pages/Audit.tsx",
+    "apps/admin-center/src/components/RemoteDesktop.tsx",
+    "apps/admin-center/src/components/RemoteShell.tsx"
   ],
   "screens": [
     "Web console sign-in: first-run setup code, password with wrong-try backoff, two-step code, recovery code, local host without password",
@@ -38,13 +45,18 @@
     "Mobile app: PIN or password lock with counters and backoff, link a server, certificate-changed stop, lock settings",
     "Settings > Appearance (new): theme presets (Default light/dark/system, Graphite, Ocean, Forest, Sunset, Midnight, Slate, High contrast), fully custom colors with a WCAG contrast check, save, copy and import themes, corners, density, text size, reduce transparency",
     "Manage an endpoint (rework of EndpointDetail): actions, admin request approval, remote desktop with consent, background mode, tabs for Overview (hardware, network, compliance, LAPS, end-user experience), Policy (RSoP), Manage (software, services), Scripts, Remote shell, Help Desk, Activity",
-    "Signed in as Help Desk tech (Riley Park, Help Desk Tier 1, Staff OU): trimmed sidebar, locked actions and tabs with 'Request temporary access' or 'Hand it to an admin', My access list, Settings blocked, can approve catalog apps only"
+    "Signed in as Help Desk tech (Riley Park, Help Desk Tier 1, Staff OU): trimmed sidebar, locked actions and tabs with 'Request temporary access' or 'Hand it to an admin', My access list, Settings blocked, can approve catalog apps only",
+    "Endpoint: Remote desktop menu (Live session or Background session) and Remote shell menu (PowerShell 7, Windows PowerShell or Command Prompt on Windows; zsh, bash or sh elsewhere; run as the signed-in user or as administrator), each opening a full-screen session view",
+    "Endpoint: live performance bars and sparklines (CPU, memory, GPU, disk, network), top processes",
+    "Endpoint: Apps, Processes, Services and Startup as full lists with search, filters, sortable columns, multi-select and live process updates",
+    "Overview dashboard, Endpoints list, Users (reset password, unlock), Help Desk queue, Audit Log, My profile (contact details shown in Contact IT, Help Desk status, notifications, language and region)"
   ],
   "notes": [
     "Built from the current Admin Center screens (Settings, Backups, Mfa) and design tokens in apps/admin-center/src/index.css.",
     "Settings is split into tabs; Linked Devices is also a sidebar entry under Administration.",
     "2026-12-08: fixed light mode. In a dark viewer the page used to mix dark colors with light controls; the theme is now set only by the app.",
     "Dan, 2026-12-08: add preset themes and fully customizable app colors. Appearance is per admin; org Branding stays the default.",
-    "Dan, 2026-12-08: show managing an endpoint, and an Admin Center user with basic IT permissions but not the risky ones. Uses the existing Delegation of Control permissions; temporary access uses the delegation's expires_at."
+    "Dan, 2026-12-08: show managing an endpoint, and an Admin Center user with basic IT permissions but not the risky ones. Uses the existing Delegation of Control permissions; temporary access uses the delegation's expires_at.",
+    "Dan, 2026-12-08: remote sessions must be visible in the mockup; Remote desktop offers Live or Background; Remote shell sits next to it with a shell choice and run as user or admin; app and process lists must be searchable full lists; Overview needs performance bars; add a profile page and the other main pages."
   ]
 }
