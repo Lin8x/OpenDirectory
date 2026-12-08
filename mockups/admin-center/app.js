@@ -6,7 +6,7 @@ const ic = (n, extra = "") => `<i data-lucide="${n}" ${extra}></i>`;
 const icons = () => { try { window.lucide && lucide.createIcons({ attrs: { class: "i" } }); } catch (e) { /* icons are optional */ } };
 
 const SCREENS = [
-  ["sign-in", "Sign-in page"], ["overview", "Overview"], ["endpoint", "Manage an endpoint"], ["tickets", "Tickets"], ["calendar", "Calendar"], ["user", "User details"], ["reports", "Reports"], ["notif", "Notifications"], ["billing", "Billing"], ["kb", "Knowledge base"], ["orgs", "Organizations"], ["remote-rules", "Remote Access Rules"], ["learn", "Learn"], ["profile", "My profile"], ["endpoints", "Endpoints"], ["users", "Users"], ["helpdesk", "Help Desk chat"], ["audit", "Audit Log"], ["gpos", "Group Policy"], ["groups", "Security Groups"], ["ous", "OUs"], ["delegation", "Delegation"], ["scripts", "Script Library"], ["patches", "Patches"], ["enroll", "Enrollment"], ["mobile", "Mobile Devices"], ["recycle", "Recycle Bin"], ["password-policies", "Password Policies"], ["security", "Sign-in & security"], ["linked-devices", "Linked devices"],
+  ["sign-in", "Sign-in page"], ["overview", "Overview"], ["endpoint", "Manage an endpoint"], ["tickets", "Tickets"], ["calendar", "Calendar"], ["user", "User details"], ["reports", "Reports"], ["notif", "Notifications"], ["billing", "Billing"], ["docs", "Documentation"], ["passwords", "Passwords"], ["orgs", "Organizations"], ["company", "Company page"], ["remote-rules", "Remote Access Rules"], ["learn", "Learn"], ["profile", "My profile"], ["endpoints", "Endpoints"], ["users", "Users"], ["helpdesk", "Help Desk chat"], ["audit", "Audit Log"], ["gpos", "Group Policy"], ["groups", "Security Groups"], ["ous", "OUs"], ["delegation", "Delegation"], ["scripts", "Script Library"], ["patches", "Patches"], ["enroll", "Enrollment"], ["mobile", "Mobile Devices"], ["recycle", "Recycle Bin"], ["password-policies", "Password Policies"], ["security", "Sign-in & security"], ["linked-devices", "Linked devices"],
   ["updates", "About and updates"], ["appearance", "Appearance"], ["backups", "Backup & Restore"], ["mobile-app", "Mobile app"],
 ];
 const S = {
@@ -148,10 +148,10 @@ const errorBox = (what) => card(`${ic("wifi-off")}Can't reach the Management Ser
 
 /* ---------- shell ---------- */
 const NAV = [
-  ["", [["layout-dashboard", "Overview", "overview"]]],
+  ["", [["layout-dashboard", "My work", "overview"], ["building-2", "Organizations", "orgs"]]],
   ["Directory", [["users", "Users", "users"], ["users-round", "Security Groups", "groups"], ["folder-tree", "Organizational Units", "ous"], ["shield-half", "Delegation of Control", "delegation"], ["file-lock-2", "Access Policies"], ["key-round", "Password Policies", "password-policies"], ["trash-2", "Recycle Bin", "recycle"]]],
   ["Endpoints", [["monitor", "Endpoints", "endpoints"], ["smartphone", "Mobile Devices", "mobile"], ["circle-plus", "Enrollment", "enroll"], ["terminal", "Script Library", "scripts"], ["download", "Patch Management", "patches"]]],
-  ["Service Desk", [["ticket", "Tickets", "tickets", true], ["calendar", "Calendar", "calendar"], ["life-buoy", "Help Desk chat", "helpdesk"], ["book-open", "Knowledge base", "kb"], ["chart-column", "Reports", "reports"], ["receipt", "Billing", "billing"]]],
+  ["Service Desk", [["ticket", "Tickets", "tickets", true], ["calendar", "Calendar", "calendar"], ["life-buoy", "Help Desk chat", "helpdesk"], ["file-text", "Documentation", "docs", true], ["key-round", "Passwords", "passwords", true], ["chart-column", "Reports", "reports"], ["receipt", "Billing", "billing"]]],
   ["Policy", [["shield-check", "Group Policy", "gpos"], ["shield-half", "Remote Access Rules", "remote-rules", true]]],
   ["Monitoring", [["network", "Topology Map"], ["scroll-text", "Audit Log", "audit"], ["copy-plus", "Replication & Failover"]]],
   ["Administration", [["globe", "Network Services"], ["flask-conical", "Network Lab"], ["database-backup", "Backup & Restore", "backups"], ["link", "Linked Devices", "linked-devices", true], ["settings", "Settings", "updates"]]],
@@ -834,19 +834,16 @@ const inOrg = (x) => allOrgs() || x.org === S.org;
 function shell(content) {
   const settingsRoutes = ["security", "linked-devices", "updates", "appearance"];
   const tech = S.role === "tech";
-  const TECH_OK = ["Overview", "Users", "Security Groups", "Endpoints", "Mobile Devices", "Tickets", "Calendar", "Help Desk chat", "Knowledge base", "Reports", "Script Library", "Audit Log"];
+  const TECH_OK = ["Overview", "Users", "Security Groups", "Endpoints", "Mobile Devices", "Tickets", "Calendar", "Help Desk chat", "Documentation", "Passwords", "My work", "Reports", "Script Library", "Audit Log"];
   const nav = NAV.map(([sec, items]) => [sec, tech ? items.filter(([, l]) => TECH_OK.includes(l)) : items]).filter(([, items]) => items.length).map(([sec, items]) => `${sec ? `<h6>${sec}</h6>` : ""}${items.map(([i, l, r, isNew]) => {
     const on = r && (r === S.route || (r === "endpoints" && S.route === "endpoint") || (l === "Settings" && settingsRoutes.includes(S.route) && S.route !== "linked-devices"));
     const badge = l === "Tickets" ? `<span class="cnt2">${S.tickets.filter((t) => inOrg(t) && OPEN.includes(t.status)).length}</span>` : isNew ? `<span class="new">New</span>` : "";
     return `<a ${r ? `href="#${r}"` : `data-act="other"`} class="${on ? "on" : ""}" tabindex="0">${ic(i)}${l}${badge}</a>`;
   }).join("")}`).join("");
   const o = orgOf(S.org);
-  const orgMenu = S.menu2 === "org" ? `<div class="menu2" style="top:52px;left:10px;width:300px" role="menu"><div class="mh">${MSP}</div>
-    <button class="mi2 ${allOrgs() ? "sel" : ""}" data-org="all">${ic("layers")}<span><b>All organizations</b><small>${ORGS.length} organizations · ${ORGS.reduce((a, x) => a + x.eps, 0)} endpoints</small></span></button>
-    ${ORGS.map((x) => `<button class="mi2 ${S.org === x.id ? "sel" : ""}" data-org="${x.id}"><span class="olog">${x.name.split(" ").map((w) => w[0]).slice(0, 2).join("")}</span><span><b>${x.name}</b><small>${x.domain} · ${x.eps} endpoints</small></span></button>`).join("")}
-    ${tech ? "" : `<div style="border-top:1px solid var(--line);margin-top:4px;padding-top:4px"><a class="mi2" href="#orgs">${ic("building-2")}<span><b>Manage organizations</b></span></a></div>`}</div>` : "";
+  const orgMenu = S.menu2 === "org" ? orgSwitcher() : "";
   const timer = S.tk && S.tt.running ? `<button class="tpill" data-tk="${S.tk}" title="Time on #${S.tk}">● #${S.tk} <span id="ttop">${fmtT(S.tt.secs)}</span></button>` : S.tt.secs && S.tkLast ? `<button class="tpill off" data-tk="${S.tkLast}">${ic("timer", 'style="width:13px;height:13px"')} #${S.tkLast} paused</button>` : "";
-  const newMenu = S.menu2 === "new" ? `<div class="menu2" style="right:0;left:auto;width:220px" role="menu">${[["ticket", "Ticket", "tk-new"], ["user-plus", "User", "toast-mock"], ["key", "Enrollment token", "toast-mock"], ["terminal", "Script", "toast-mock"], ...(tech ? [] : [["building-2", "Organization", "org-new"]])].map(([i, l, a]) => `<button class="mi2" data-act="${a}">${ic(i)}<span><b>${l}</b></span></button>`).join("")}</div>` : "";
+  const newMenu = S.menu2 === "new" ? `<div class="menu2" style="right:0;left:auto;width:220px" role="menu">${[["ticket", "Ticket", "nt-open"], ["user-plus", "User", "toast-mock"], ["key", "Enrollment token", "toast-mock"], ["terminal", "Script", "toast-mock"], ...(tech ? [] : [["building-2", "Organization", "org-new"]])].map(([i, l, a]) => `<button class="mi2" data-act="${a}">${ic(i)}<span><b>${l}</b></span></button>`).join("")}</div>` : "";
   const bell = S.menu2 === "bell" ? `<div class="menu2" style="right:0;left:auto;width:340px" role="menu"><div class="mh">Notifications</div>${[["key-round", "Avery Chen asks to run an installer as admin", "Contoso · 2 min ago", "endpoint"], ["alarm-clock", "#1031 resolution SLA breached", "Contoso · 25 min ago", "tickets"], ["ticket", "New ticket #2207 from Fabrikam", "Fabrikam · 31 min ago", "tickets"], ["shield-alert", "TT-POS-02 offline for 2 hours", "Tailspin · 1 h ago", "endpoints"]].map(([i, a, b, r]) => `<a class="mi2" href="#${r}">${ic(i)}<span><b style="font-weight:500">${a}</b><small>${b}</small></span></a>`).join("")}</div>` : "";
   const q = S.gq || "";
   const hits = q.length > 1 ? [...S.tickets.filter((t) => (`#${t.id} ${t.subj} ${t.contact}`).toLowerCase().includes(q.toLowerCase())).slice(0, 4).map((t) => [`#${t.id} ${t.subj}`, `Ticket · ${orgOf(t.org).name} · ${t.contact}`, `tk:${t.id}`]), ...ENDPOINTS.filter((e) => e.n.toLowerCase().includes(q.toLowerCase())).slice(0, 3).map((e) => [e.n, `Endpoint · ${orgOf(e.org).name}`, "endpoint"]), ...USERS.filter((u) => u[0].toLowerCase().includes(q.toLowerCase())).slice(0, 3).map((u) => [u[0], `User · ${u[2]}`, "users"])] : [];
@@ -901,15 +898,6 @@ function endpointsPage() {
 }
 
 /* ---------- organizations page ---------- */
-function orgsPage() {
-  return `<div class="ph"><div><h1>Organizations</h1><p>${MSP} manages ${ORGS.length} organizations. Each has its own directory, policies, enrollment tokens, branding and data, kept apart from the others.</p></div><button class="btn pri" data-act="org-new">${ic("plus")}Add organization</button></div>
-  <section class="card"><div class="mbar" style="padding-top:12px">${sbox("Search organizations")}<span class="muted" style="font-size:12px"><span data-tcount>${ORGS.length}</span> organizations</span></div>
-  <table class="t"><thead><tr><th>Organization</th><th class="num">Endpoints</th><th class="num">Users</th><th class="num">Open tickets</th><th>Contract</th><th>SLA</th><th class="num">Technicians</th><th>Health</th><th></th></tr></thead><tbody>${ORGS.map((o) => `<tr><td><b style="font-weight:500">${o.name}</b><div class="muted mono" style="font-size:11px">${o.domain}</div></td><td class="num">${o.eps}</td><td class="num">${o.users}</td><td class="num">${S.tickets.filter((t) => t.org === o.id && OPEN.includes(t.status)).length}</td><td>${o.plan}<div class="muted" style="font-size:11.5px">${o.hours}</div></td><td class="muted">${o.sla}</td><td class="num">${o.techs}</td><td><span class="${o.health}">●</span> ${o.health === "good" ? "Healthy" : o.health === "warn" ? "1 warning" : "Needs attention"}</td><td class="num"><button class="btn sm" data-org="${o.id}">Open</button></td></tr>`).join("")}</tbody></table></section>
-  <div class="grid2" style="margin-top:18px">
-  ${card(`${ic("shield-half")}How organizations are kept apart`, `<ul class="ink2" style="margin:0;padding-left:18px;line-height:1.7"><li>Each organization has its own directory, OUs, GPOs, scripts and enrollment tokens.</li><li>Technicians see only the organizations they're assigned to, set in Delegation of Control.</li><li>Endpoints, tickets, backups and audit logs are stored per organization; exports never mix them.</li><li>Each organization can have its own branding, support contact and SLA plan.</li></ul>`)}
-  ${card(`${ic("copy")}Templates`, `<p class="ink2" style="margin-top:0">New organizations start from a template: baseline GPOs, Remote Access Rules, ticket categories and SLA plans.</p><table class="t"><tbody>${[["Small office baseline", "18 GPOs · 4 rules · 12 categories"], ["Dental and medical (HIPAA)", "26 GPOs · 6 rules · 14 categories"], ["Retail with POS", "21 GPOs · 5 rules · 10 categories"]].map(([a, b]) => `<tr><td><b style="font-weight:500">${a}</b><div class="muted" style="font-size:11.5px">${b}</div></td><td class="num"><button class="btn sm ghost" data-act="toast-mock">Edit</button></td></tr>`).join("")}</tbody></table>`, { flush: false })}</div>`;
-}
-
 /* ---------- tickets ---------- */
 const STATUSES = ["New", "Open", "In progress", "Waiting on contact", "Waiting on vendor", "Scheduled", "On hold", "Closed", "Closed (silent)"];
 const OPEN = STATUSES.slice(0, 7);
@@ -1087,12 +1075,6 @@ function billingPage() {
     ORGS.map((o, i) => [o.name, o.plan, ["27.5 of 40 h", "7 of 10 h", "—", "2 of 10 h", "0 of 20 h"][i], ["3.5 h", "4 h (over by 1 h)", "11.25 h", "0.75 h", "1.5 h"][i], ["$332.50", "$380.00", "$1,068.75", "$0.00", "$142.50"][i], ["1 Dec", "1 Dec", "1 Dec", "1 Dec", "1 Dec"][i]]),
     { act: `<div class="row"><button class="btn" data-act="toast-mock">${ic("file-text")}Contracts</button><button class="btn pri" data-act="toast-mock">${ic("download")}Export to QuickBooks or Xero</button></div>`, rowAct: `<button class="btn sm" data-act="toast-mock">Review</button>`, noun: "organizations", post: `<p class="muted" style="font-size:12px;margin-top:10px">Also exports CSV, and syncs with Stripe, QuickBooks Online, Xero and Sage. Time is approved on timesheets before it's billed.</p>` });
 }
-function kbPage() {
-  return listPage("Knowledge base", "Articles for technicians and for end users. Public articles show in the agent's New ticket form as suggestions.", ["Article", "Audience", "Category", "Used in tickets", "Updated"],
-    [["Fix label printer error 0x0000011b", "Technicians", "Printing", 14, "Today"], ["Connect to the VPN from home", "End users", "Network", 61, "2 Dec"], ["Reset your password", "End users", "Accounts", 140, "28 Nov"], ["New starter checklist", "Technicians", "Onboarding", 23, "20 Nov"], ["Set up a shared mailbox in Outlook", "End users", "Email", 18, "12 Nov"], ["Swap a POS terminal (Tailspin)", "Technicians · Tailspin only", "Hardware", 6, "5 Nov"]],
-    { act: NEWBTN("New article"), rowAct: `<button class="btn sm" data-act="toast-mock">Open</button>`, noun: "articles" });
-}
-
 /* ================= service desk, Linear-style ================= */
 const ME = () => (S.role === "tech" ? "Riley Park" : "Jordan Smith");
 const initials = (n) => n.split(/[\s(]+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
@@ -1128,6 +1110,7 @@ S.act = {
 const actFor = (t) => S.act[t.id] || (S.act[t.id] = [{ k: "msg", who: t.contact, role: "contact", via: [t.src === "Agent" ? "Agent" : t.src === "Chat" ? "Chat" : t.src === "Phone" ? "Phone" : "Email"], t: t.upd, body: t.subj + ". Can someone take a look?" }]);
 const timeOf = (t) => actFor(t).filter((a) => a.k === "time");
 const fbOf = (t) => actFor(t).find((a) => a.k === "feedback");
+S.links = { 1042: [["doc", "d1", "Floor 2 label printer (Fluke)"], ["pw", "p3", "Fluke LP-400 admin"], ["tk", 1031, "#1031 parent"]] };
 Object.assign(S, { pop: null, panel: null, nt: null, afilter: "all", editAct: null, kf: 0, group: "status", tm: null });
 S.tt.running = false;
 
@@ -1235,6 +1218,7 @@ function ticketPage(t) {
       <div class="psep"></div>
       ${["org", "contact", "type", "cat", "sub", "due", "dev"].map((k) => propRow("tk", k, t)).join("")}
       <div class="prow"><span class="pl">Cc</span><span class="chips">${t.cc.map((c) => `<span class="lbl">${esc(c)}</span>`).join("") || `<span class="muted">None</span>`}</span></div>
+      <div class="prow" style="align-items:flex-start;padding-top:6px"><span class="pl">Linked</span><span class="chips">${(S.links[t.id] || []).map(([k, id, l]) => `<button class="lchip ${k === "pw" ? "pw" : ""}" ${k === "doc" ? `data-doc="${id}"` : k === "pw" ? `data-pw="${id}"` : k === "tk" ? `data-tk="${id}"` : `data-go="endpoint"`}>${ic(k === "doc" ? "file-text" : k === "pw" ? "key-round" : k === "tk" ? "ticket" : "monitor", 'style="width:11px;height:11px"')}${esc(l)}</button>`).join("")}<button class="btn sm ghost" data-act="link-pick">${ic("plus")}Link</button></span></div>
       <div class="prow"><span class="pl">Tags</span><span class="chips">${t.tags.map((c) => `<span class="lbl">${esc(c)}</span>`).join("") || `<span class="muted">None</span>`}</span></div>
       <div class="psep"></div>
       <div class="prow"><span class="pl">SLA</span><span class="${t.slaT}" style="font-size:12.5px">${t.sla}</span></div>
@@ -1298,6 +1282,175 @@ function overlays() {
   let el = $("#overlays"); if (!el) { el = document.createElement("div"); el.id = "overlays"; document.body.appendChild(el); }
   el.innerHTML = sidePanel() + newTicketModal() + timeModal(); icons();
   const pq = $("#popq"); if (pq && S.pop && S.pop.startsWith("nt|")) { pq.focus(); pq.setSelectionRange(pq.value.length, pq.value.length); }
+}
+
+/* ================= MSP scale: many companies ================= */
+const MORE_ORGS = (() => {
+  const a = ["Blue Harbor", "Summit Ridge", "Cedar Point", "Ironwood", "Maple Leaf", "Silver Lake", "Redstone", "Oak Valley", "Northstar", "Brightwater", "Granite Peak", "Willow Creek", "Pinecrest", "Riverbend", "Lakeside", "Harborview", "Clearwater", "Stonebridge", "Fox Hollow", "Eastgate"];
+  const b = ["Dental", "Law Group", "Accounting", "Veterinary Clinic", "Logistics", "Realty", "Pharmacy", "Architects", "Insurance", "Church", "Auto Repair", "Chiropractic", "Bakery", "Marketing", "Engineering", "School"];
+  const out = []; let n = 0;
+  for (let i = 0; i < a.length && out.length < 143; i++) for (let j = 0; j < b.length && out.length < 143; j++) { if ((i * 7 + j * 3) % 5 === 0) continue; n++; out.push({ id: "c" + n, name: `${a[i]} ${b[j]}`, domain: `${a[i].toLowerCase().replace(/ /g, "")}${b[j].split(" ")[0].toLowerCase()}.example`, eps: 4 + ((i * 13 + j * 7) % 60), users: 3 + ((i * 11 + j * 5) % 70), plan: ["Managed", "Managed Plus", "Pay as you go", "Break-fix"][(i + j) % 4], hours: "", sla: ["Standard (4 h / 2 d)", "Business (1 h / 8 h)"][(i + j) % 2], techs: 1 + (i + j) % 3, health: ["good", "good", "good", "warn", "bad"][(i * 3 + j) % 5] }); }
+  return out;
+})();
+const ALL_ORGS = () => [...ORGS, ...MORE_ORGS];
+const orgOf2 = (id) => ALL_ORGS().find((o) => o.id === id) || orgOf(id);
+S.pinned = ["contoso", "fabrikam", "tailspin"]; S.recent = ["contoso", "woodgrove", "c12"];
+function linkSheet() {
+  const q = (S.lq || "").toLowerCase();
+  const items = [...DOCS.map((d) => ["doc", d.id, d.title, `Document · ${d.org === "global" ? "Global" : orgOf2(d.org).name}`]), ...PW.map((p) => ["pw", p.id, p.name, `Password · ${orgOf2(p.org).name}`]), ...S.tickets.map((t) => ["tk", t.id, `#${t.id} ${t.subj}`, `Ticket · ${orgOf2(t.org).name}`]), ...ENDPOINTS.slice(0, 12).map((e) => ["asset", e.n, e.n, `Asset · ${orgOf2(e.org).name}`])].filter((x) => !q || (x[2] + " " + x[3]).toLowerCase().includes(q)).slice(0, 12);
+  sheet(`<header><h2>Link something</h2><p>Links go both ways: the other item shows a link back here.</p></header><div class="bd"><div class="search2">${ic("search")}<input id="lq" value="${esc(S.lq || "")}" placeholder="Search documents, passwords, tickets, assets…" autocomplete="off"></div><div style="margin-top:8px;display:grid;gap:2px">${items.map(([k, id, l, sub]) => `<button class="popi" data-linkadd="${k}|${id}|${esc(l)}">${ic({ doc: "file-text", pw: "key-round", tk: "ticket", asset: "monitor" }[k])}<span style="flex:1;min-width:0"><b style="font-weight:500">${esc(l)}</b><div class="muted" style="font-size:11.5px">${sub}</div></span></button>`).join("")}</div></div><footer><button class="btn" data-close>Close</button></footer>`, true);
+}
+function orgSwitcher() {
+  const q = (S.orgq || "").toLowerCase(), tech = S.role === "tech";
+  const all = ALL_ORGS(), match = q ? all.filter((o) => (o.name + " " + o.domain).toLowerCase().includes(q)).slice(0, 12) : [];
+  const item = (x) => `<button class="mi2 ${S.org === x.id ? "sel" : ""}" data-org="${x.id}"><span class="olog">${initials(x.name)}</span><span style="flex:1;min-width:0"><b>${x.name}</b><small>${x.domain} · ${x.eps} endpoints</small></span>${x.health !== "good" ? `<span class="${x.health}">●</span>` : ""}</button>`;
+  return `<div class="menu2 orgmenu" role="menu"><div class="search2" style="margin:4px 4px 6px">${ic("search")}<input id="orgq" value="${esc(S.orgq || "")}" placeholder="Find one of ${all.length} organizations…" autocomplete="off"></div>
+    ${q ? (match.map(item).join("") || `<p class="muted" style="padding:8px">No match.</p>`) : `<button class="mi2 ${allOrgs() ? "sel" : ""}" data-org="all">${ic("layers")}<span><b>All organizations</b><small>${all.length} organizations · ${all.reduce((s2, x) => s2 + x.eps, 0).toLocaleString()} endpoints</small></span></button>
+      <div class="mh">Pinned</div>${S.pinned.map((id) => item(orgOf2(id))).join("")}<div class="mh">Recent</div>${S.recent.map((id) => item(orgOf2(id))).join("")}`}
+    ${tech ? "" : `<div style="border-top:1px solid var(--line);margin-top:4px;padding-top:4px"><a class="mi2" href="#orgs">${ic("building-2")}<span><b>All organizations list</b><small>Search, filter and open company pages</small></span></a></div>`}</div>`;
+}
+function orgsPage() {
+  const all = ALL_ORGS(), f = S.orgf || "";
+  const list = all.filter((o) => !f || (f === "attention" ? o.health !== "good" : o.plan === f));
+  return `<div class="ph"><div><h1>Organizations</h1><p>${MSP} · ${all.length} organizations · ${all.reduce((s2, x) => s2 + x.eps, 0).toLocaleString()} endpoints · ${all.reduce((s2, x) => s2 + x.users, 0).toLocaleString()} users</p></div><div class="row"><button class="btn sm" data-act="toast-mock">${ic("upload")}Import from CSV or PSA</button><button class="btn sm pri" data-act="org-new">${ic("plus")}Add organization</button></div></div>
+  <div class="kpis">${[["Need attention", all.filter((o) => o.health === "bad").length, "bad"], ["Warnings", all.filter((o) => o.health === "warn").length, "warn"], ["Open tickets", S.tickets.filter((t) => OPEN.includes(t.status)).length + 214, ""], ["SLA breached", 6, "bad"], ["Contracts renewing this month", 9, ""]].map(([l, v, tone]) => `<div class="kpi ${tone}"><span class="kv">${v}</span><span class="kl">${l}</span></div>`).join("")}</div>
+  <section class="card"><div class="mbar" style="padding-top:12px">${sbox("Search organizations by name or domain")}<select class="in fchip" data-orgf>${[["", "All plans"], ["attention", "Needs attention"], ["Managed Plus", "Managed Plus"], ["Managed", "Managed"], ["Pay as you go", "Pay as you go"], ["Break-fix", "Break-fix"]].map(([k, l]) => `<option value="${k}" ${f === k ? "selected" : ""}>${l}</option>`).join("")}</select><span class="muted" style="font-size:12px"><span data-tcount>${list.length}</span> organizations</span></div>
+  <table class="t dense sticky"><thead><tr><th>Organization</th><th class="num">Endpoints</th><th class="num">Users</th><th class="num">Open tickets</th><th>Plan</th><th>SLA</th><th>Health</th><th></th></tr></thead><tbody>${list.map((o) => `<tr class="click" data-company="${o.id}"><td><span class="olog" style="width:22px;height:22px;font-size:9px;display:inline-grid;vertical-align:middle;margin-right:6px">${initials(o.name)}</span><b style="font-weight:500">${o.name}</b> <span class="muted mono" style="font-size:11px">${o.domain}</span></td><td class="num">${o.eps}</td><td class="num">${o.users}</td><td class="num">${S.tickets.filter((t) => t.org === o.id && OPEN.includes(t.status)).length || (o.eps % 4)}</td><td>${o.plan}</td><td class="muted">${o.sla}</td><td><span class="${o.health}">●</span> ${o.health === "good" ? "Healthy" : o.health === "warn" ? "Warning" : "Needs attention"}</td><td class="num"><button class="btn sm ghost" data-pin="${o.id}" title="Pin">${S.pinned.includes(o.id) ? "★" : "☆"}</button></td></tr>`).join("")}</tbody></table></section>`;
+}
+
+/* ---------- company hub ---------- */
+function companyPage() {
+  const o = orgOf2(S.cid || "contoso"), T = S.ctab || "overview", tickets = S.tickets.filter((t) => t.org === o.id);
+  const tabs = [["overview", "Overview"], ["contacts", "Contacts"], ["sites", "Sites"], ["assets", `Assets ${o.eps}`], ["tickets", `Tickets ${tickets.length}`], ["docs", `Documentation ${DOCS.filter((d) => d.org === o.id).length}`], ["passwords", `Passwords ${PW.filter((p) => p.org === o.id).length}`], ["contracts", "Contracts"]];
+  let b = "";
+  if (T === "overview") b = `<div class="grid2" style="gap:16px"><div class="stack">
+    ${card("Key facts", `<dl class="rows"><dt>Primary contact</dt><dd><button class="link" data-user="Marco Ruiz">Marco Ruiz</button> · Operations Manager · +1 555 0101</dd><dt>Main office</dt><dd>100 Harbor Way, Seattle WA 98101</dd><dt>Hours</dt><dd>Mon–Fri 7:00–17:00 PT</dd><dt>Internet</dt><dd>Fiber 1 Gb (ISP account in Passwords)</dd><dt>Plan</dt><dd>${o.plan} · ${o.hours || "Billed hourly"} · SLA ${o.sla}</dd><dt>Account manager</dt><dd>Jordan Smith</dd></dl>`)}
+    ${card(`${ic("pin")}Pinned documentation`, DOCS.filter((d) => d.org === o.id && d.pinned).map((d) => `<div class="srow" style="padding:6px 0"><button class="link" data-doc="${d.id}">${ic("file-text", 'style="width:13px;height:13px"')} ${esc(d.title)}</button> <span class="muted" style="font-size:11.5px">· ${d.cat}</span></div>`).join("") || `<p class="muted">Nothing pinned yet.</p>`)}</div>
+    <div class="stack">${card(`${ic("triangle-alert")}Before you start`, `<div class="callout warn">${ic("triangle-alert")}<div>Shipping pickups at 11:00 and 16:00: prioritize label printers. Never restart SRV-FILE01 during business hours.</div></div>`)}
+    ${card("Open tickets", miniTickets((t) => t.org === o.id && OPEN.includes(t.status), 6), { act: `<button class="btn sm" data-act="tk-filter-company" data-v="${o.id}">All tickets</button>` })}</div></div>`;
+  if (T === "contacts") b = `<table class="t"><thead><tr><th>Name</th><th>Title</th><th>Phone</th><th>Email</th><th>Role</th></tr></thead><tbody>${[["Marco Ruiz", "Operations Manager", "Primary contact, approves purchases"], ["Avery Chen", "Shipping Coordinator", "VIP"], ["Maya Ross", "HR Manager", "Approves new starters and leavers"], ["Casey Okafor", "Finance Lead", "Billing contact"], ["Dana Weiss", "Marketing Manager", ""]].map(([n, ti, role]) => `<tr class="click" data-user="${n}"><td>${avatar(n, 20)} <b style="font-weight:500">${n}</b></td><td>${ti}</td><td class="mono">${person(n).phone}</td><td class="muted">${person(n).email}</td><td>${role ? `<span class="lbl">${role}</span>` : ""}</td></tr>`).join("")}</tbody></table>`;
+  if (T === "sites") b = `<table class="t"><thead><tr><th>Site</th><th>Address</th><th>Network</th><th class="num">Endpoints</th></tr></thead><tbody><tr><td><b style="font-weight:500">HQ</b></td><td>100 Harbor Way, Seattle</td><td class="mono">192.168.1.0/24 · VLAN 10, 20</td><td class="num">168</td></tr><tr><td><b style="font-weight:500">Warehouse</b></td><td>12 Dock St, Tacoma</td><td class="mono">192.168.20.0/24 · site-to-site VPN</td><td class="num">46</td></tr></tbody></table>`;
+  if (T === "assets") b = `<table class="t dense">${ENDPOINTS.filter((e) => e.org === o.id).slice(0, 12).map((e) => `<tr class="click" data-go="endpoint"><td><span style="color:${e.online ? "var(--good)" : "var(--ink-3)"}">●</span> ${e.n}</td><td class="muted">${e.os}</td><td>${e.user}</td></tr>`).join("") || `<tr><td class="muted">${o.eps} endpoints (sample data for the first five organizations only).</td></tr>`}</table>`;
+  if (T === "tickets") b = miniTickets((t) => t.org === o.id, 20);
+  if (T === "docs") b = `<table class="t">${DOCS.filter((d) => d.org === o.id).map((d) => `<tr class="click" data-doc="${d.id}"><td>${ic("file-text")} <b style="font-weight:500">${esc(d.title)}</b></td><td class="muted">${d.cat}</td><td class="muted">${d.upd}</td></tr>`).join("") || `<tr><td class="muted">No documentation yet.</td></tr>`}</table><div class="row" style="margin-top:8px"><button class="btn sm pri" data-act="doc-new">${ic("plus")}New document</button><button class="btn sm" data-act="toast-mock">Apply a template set</button></div>`;
+  if (T === "passwords") b = pwTable(PW.filter((p) => p.org === o.id), false);
+  if (T === "contracts") b = `<table class="t"><thead><tr><th>Contract</th><th>Term</th><th>Includes</th><th class="num">Used this month</th></tr></thead><tbody><tr><td><b style="font-weight:500">${o.plan}</b></td><td>1 Jan 2026 – 31 Dec 2026 · renews automatically</td><td>40 h remote, 4 h on-site, monitoring, patching, backups</td><td class="num">27.5 h</td></tr><tr><td>Microsoft 365 Business Premium × 52</td><td>Monthly</td><td>Licenses</td><td class="num">—</td></tr></tbody></table>`;
+  return `<div class="muted" style="font-size:12px;margin-bottom:6px"><a class="acc" href="#orgs">Organizations</a> › ${o.name}</div>
+  <div class="ph"><div style="display:flex;gap:14px;align-items:center"><span class="olog" style="width:48px;height:48px;font-size:16px">${initials(o.name)}</span><div><h1>${o.name} <span class="${o.health}" style="font-size:14px">●</span></h1><p>${o.domain} · ${o.eps} endpoints · ${o.users} users · ${o.plan}</p></div></div>
+    <div class="row"><button class="btn sm" data-org="${o.id}">${ic("arrow-right-left")}Work in this organization</button><button class="btn sm ghost" data-pin="${o.id}">${S.pinned.includes(o.id) ? "★ Pinned" : "☆ Pin"}</button><button class="btn sm pri" data-act="nt-open">${ic("plus")}New ticket</button></div></div>
+  <section class="card"><div class="tabs" style="margin:12px 14px 0;display:flex;flex-wrap:wrap">${tabs.map(([k, l]) => `<button class="${T === k ? "on" : ""}" data-ctab="${k}">${l}</button>`).join("")}</div><div style="padding:14px 16px 16px">${b}</div></section>`;
+}
+
+/* ================= documentation ================= */
+const DOCS = [
+  { id: "d1", org: "contoso", cat: "Printing", title: "Floor 2 label printer (Fluke)", pinned: true, upd: "Today by Riley Park", tags: ["printing", "shipping"], vis: "Internal", body: "# Floor 2 label printer (Fluke)\n\nUsed by Shipping for parcel labels. **Pickups at 11:00 and 16:00** – fix this first.\n\n## Details\n- Model: Fluke LP-400, IP `192.168.1.62`\n- Driver: signed package on `\\\\fs01\\drivers\\fluke` (v3.2.1)\n- Admin web page: {{password:Fluke LP-400 admin}}\n- Attached to [[asset:LT-AVERY-01]] and DT-SHIP-01\n\n## Fix: error 0x0000011b\n1. Approve **Fluke Label Printer Setup.exe** for the user (app only)\n2. Reinstall the driver from the share\n3. Print a test label\n\n- [x] Works on Windows 11 24H2\n- [ ] Add to the software catalog\n\nSeen in [[#1042]] and [[#998]]." },
+  { id: "d2", org: "contoso", cat: "Network", title: "Network overview", pinned: true, upd: "2 Dec by Jordan Smith", tags: ["network"], vis: "Internal", body: "# Network overview\n\n| Site | Subnet | Gateway |\n|---|---|---|\n| HQ | 192.168.1.0/24 | 192.168.1.1 |\n| Warehouse | 192.168.20.0/24 | 192.168.20.1 |\n\nFirewall: {{password:HQ firewall admin}}. ISP: {{password:Fiber ISP portal}}.\n\nSee also [[doc:VPN for remote staff]]." },
+  { id: "d3", org: "contoso", cat: "Onboarding", title: "New starter checklist (Contoso)", pinned: true, upd: "20 Nov by Jordan Smith", tags: ["onboarding"], vis: "Shared with Contoso", body: "# New starter checklist\n\n- [ ] Create the account in Staff OU (template user: _template.staff_)\n- [ ] Add to Staff, VPN Users and the department group\n- [ ] Order a Dell Latitude 7450 (see [[doc:Hardware standards]])\n- [ ] Enroll with token **Branch office laptops**\n- [ ] Send the welcome email from Macros" },
+  { id: "d4", org: "contoso", cat: "Network", title: "VPN for remote staff", upd: "12 Nov by Riley Park", tags: ["vpn"], vis: "Shared with Contoso", body: "# VPN for remote staff\n\nWireGuard through the OpenDirectory gateway. Users install from the agent's Software page." },
+  { id: "d5", org: "fabrikam", cat: "Servers", title: "FB-SRV-01 file server", pinned: true, upd: "Yesterday by Jordan Smith", tags: ["server"], vis: "Internal", body: "# FB-SRV-01\n\nWindows Server 2025, D: data volume 2 TB. Cleanup job runs Sundays 02:00.\n\nLocal admin: {{password:FB-SRV-01 local admin (LAPS)}}" },
+  { id: "d6", org: "tailspin", cat: "Hardware", title: "POS terminal swap", pinned: true, upd: "5 Nov by Sam Ito", tags: ["pos"], vis: "Internal", body: "# POS terminal swap\n\n1. Spare terminals are in the back office cabinet\n2. Enroll with token **Tailspin POS**\n3. Sign in to the POS vendor portal: {{password:POS vendor portal}}" },
+  { id: "g1", org: "global", cat: "Procedures", title: "Standard: handling a P1 outage", pinned: true, upd: "1 Dec by Jordan Smith", tags: ["sop"], vis: "Internal (all technicians)", body: "# Handling a P1 outage\n\n1. Set priority **Urgent** and type **Incident**\n2. Post in #it-desk and call the primary contact\n3. Update the ticket every 30 minutes\n4. After: write a problem record and link it" },
+  { id: "g2", org: "global", cat: "Templates", title: "Template: Network overview", upd: "3 Oct", tags: ["template"], vis: "Template", body: "# Network overview\n\n| Site | Subnet | Gateway |\n|---|---|---|\n|  |  |  |" },
+  { id: "g3", org: "global", cat: "Templates", title: "Template: New starter checklist", upd: "3 Oct", tags: ["template"], vis: "Template", body: "# New starter checklist\n\n- [ ] Account\n- [ ] Groups\n- [ ] Hardware" },
+  { id: "g4", org: "global", cat: "Knowledge base", title: "Reset your password (for end users)", upd: "28 Nov", tags: ["kb", "accounts"], vis: "Public KB (all companies)", body: "# Reset your password\n\nOpen **My tickets** on your computer, or go to the sign-in page and choose **Forgot password**." },
+];
+function md(src) {
+  const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/_(.+?)_/g, "<i>$1</i>").replace(/`(.+?)`/g, "<code>$1</code>")
+    .replace(/\{\{password:(.+?)\}\}/g, (m, n) => `<button class="lchip pw" data-pwname="${n}">${ic("key-round", 'style="width:11px;height:11px"')}${n}</button>`)
+    .replace(/\[\[#(\d+)\]\]/g, (m, n) => `<button class="lchip" data-tk="${n}">${ic("ticket", 'style="width:11px;height:11px"')}#${n}</button>`)
+    .replace(/\[\[asset:(.+?)\]\]/g, (m, n) => `<button class="lchip" data-go="endpoint">${ic("monitor", 'style="width:11px;height:11px"')}${n}</button>`)
+    .replace(/\[\[doc:(.+?)\]\]/g, (m, n) => `<button class="lchip" data-docname="${n}">${ic("file-text", 'style="width:11px;height:11px"')}${n}</button>`);
+  const lines = src.split("\n"); let out = "", list = null, table = [];
+  const flushT = () => { if (table.length) { const rows = table.filter((r) => !/^\|\s*-/.test(r)).map((r) => r.split("|").slice(1, -1).map((c) => c.trim())); out += `<table class="t mdt"><thead><tr>${rows[0].map((c) => `<th>${inline(c)}</th>`).join("")}</tr></thead><tbody>${rows.slice(1).map((r) => `<tr>${r.map((c) => `<td>${inline(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`; table = []; } };
+  const close = () => { if (list) { out += `</${list}>`; list = null; } };
+  for (const l of lines) {
+    if (l.startsWith("|")) { close(); table.push(l); continue; } flushT();
+    let m;
+    if ((m = l.match(/^(#{1,3}) (.*)/))) { close(); out += `<h${m[1].length + 1}>${inline(m[2])}</h${m[1].length + 1}>`; }
+    else if ((m = l.match(/^- \[( |x)\] (.*)/))) { if (list !== "ul") { close(); out += `<ul class="chk">`; list = "ul"; } out += `<li><input type="checkbox" ${m[1] === "x" ? "checked" : ""} disabled> ${inline(m[2])}</li>`; }
+    else if ((m = l.match(/^- (.*)/))) { if (list !== "ul") { close(); out += "<ul>"; list = "ul"; } out += `<li>${inline(m[1])}</li>`; }
+    else if ((m = l.match(/^\d+\. (.*)/))) { if (list !== "ol") { close(); out += "<ol>"; list = "ol"; } out += `<li>${inline(m[1])}</li>`; }
+    else if (!l.trim()) close();
+    else { close(); out += `<p>${inline(l)}</p>`; }
+  }
+  close(); flushT(); return out;
+}
+function docsPage() {
+  const q = (S.dq || "").toLowerCase();
+  const scope = S.dscope || (allOrgs() ? "all" : S.org);
+  const inScope = (d) => scope === "all" || d.org === scope || d.org === "global";
+  const doc = DOCS.find((d) => d.id === S.doc) || DOCS[0];
+  const results = q ? DOCS.filter((d) => inScope(d) && (d.title + " " + d.body + " " + d.tags.join(" ")).toLowerCase().includes(q)) : null;
+  const tree = [["global", "Global (all technicians)"], ...(scope === "all" ? ORGS.map((o) => [o.id, o.name]) : [[scope, orgOf2(scope).name]])];
+  const mode = S.dmode || "split";
+  const back = DOCS.filter((d) => d.body.includes(`[[doc:${doc.title}]]`));
+  const tks = (doc.body.match(/\[\[#(\d+)\]\]/g) || []).map((x) => +x.slice(3, -2));
+  const pws = (doc.body.match(/\{\{password:(.+?)\}\}/g) || []).map((x) => x.slice(11, -2));
+  return `<div class="lhead"><h1>Documentation</h1><span class="muted">${scope === "all" ? "All organizations" : orgOf2(scope).name} · ${DOCS.length} documents shown of 3,482</span><span style="flex:1"></span><button class="btn sm" data-act="toast-mock">${ic("upload")}Import (Markdown, IT Glue, Hudu, Confluence)</button><button class="btn sm pri" data-act="doc-new">${ic("plus")}New document</button></div>
+  <div class="docs">
+    <aside class="dtree card">
+      <div class="search2" style="margin:10px">${ic("search")}<input id="dq" value="${esc(S.dq || "")}" placeholder="Search all docs…" autocomplete="off"></div>
+      <div style="padding:0 10px 8px"><select class="in fchip" data-dscope style="width:100%"><option value="all" ${scope === "all" ? "selected" : ""}>All organizations</option>${ORGS.map((o) => `<option value="${o.id}" ${scope === o.id ? "selected" : ""}>${o.name}</option>`).join("")}</select></div>
+      ${tree.map(([oid, label]) => { const ds = DOCS.filter((d) => d.org === oid); const cats = [...new Set(ds.map((d) => d.cat))]; return `<div class="tgrp"><div class="tgh">${oid === "global" ? ic("globe") : `<span class="olog" style="width:16px;height:16px;font-size:8px">${initials(label)}</span>`}${esc(label)}<span class="muted">${ds.length}</span></div>${cats.map((c) => `<div class="tcat">${ic("folder", 'style="width:12px;height:12px"')}${c}</div>${ds.filter((d) => d.cat === c).map((d) => `<button class="tdoc ${d.id === doc.id ? "on" : ""}" data-doc="${d.id}">${d.pinned ? "📌 " : ""}${esc(d.title)}</button>`).join("")}`).join("")}</div>`; }).join("")}
+    </aside>
+    ${results ? `<section class="card dres"><div class="ph3">${results.length} results for “${esc(S.dq)}” ${scope === "all" ? "across all organizations" : "in " + orgOf2(scope).name}</div>${results.map((d) => { const i = (d.title + " " + d.body).toLowerCase().indexOf(q); const snip = (d.title + " — " + d.body.replace(/[#*`\[\]{}|]/g, "")).slice(Math.max(0, i - 40), i + 90); return `<button class="dhit" data-doc="${d.id}"><b>${esc(d.title)}</b><span class="muted" style="font-size:11.5px">${d.org === "global" ? "Global" : orgOf2(d.org).name} › ${d.cat} · ${d.vis}</span><span class="snip">…${esc(snip).replace(new RegExp(esc(S.dq).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "ig"), (m2) => `<mark>${m2}</mark>`)}…</span></button>`; }).join("") || `<p class="muted" style="padding:14px">Nothing found. Try fewer words.</p>`}</section>`
+    : `<section class="card dedit">
+      <div class="dmeta"><span class="muted">${doc.org === "global" ? "Global" : orgOf2(doc.org).name} › ${doc.cat}</span><span class="lbl">${doc.vis}</span>${doc.tags.map((t2) => `<span class="lbl">#${t2}</span>`).join("")}<span style="flex:1"></span><span class="muted" style="font-size:11.5px">Updated ${doc.upd}</span><div class="seg2 small">${[["edit", "Edit"], ["split", "Split"], ["view", "Preview"]].map(([k, l]) => `<button class="${mode === k ? "on" : ""}" data-dmode="${k}">${l}</button>`).join("")}</div></div>
+      ${mode !== "view" ? `<div class="mdbar">${[["heading", "Heading", "## "], ["bold", "Bold", "**bold**"], ["italic", "Italic", "_italic_"], ["list", "List", "- "], ["list-checks", "Checklist", "- [ ] "], ["list-ordered", "Numbered", "1. "], ["code", "Code", "`code`"], ["table", "Table", "| A | B |\n|---|---|\n|  |  |"], ["link", "Link a doc, ticket or asset", "[[doc:]]"], ["key-round", "Insert a password reference", "{{password:}}"], ["image", "Image", "![]()"]].map(([i2, l, ins]) => `<button class="btn sm ghost iconb" data-mdins="${esc(ins)}" title="${l}">${ic(i2)}</button>`).join("")}<span style="flex:1"></span><span class="muted" style="font-size:11.5px">Markdown · autosaved</span></div>` : ""}
+      <div class="dpanes ${mode}">${mode !== "view" ? `<textarea id="dbody" class="mdsrc" spellcheck="true">${esc(doc.body)}</textarea>` : ""}${mode !== "edit" ? `<div class="mdview" id="dview">${md(doc.body)}</div>` : ""}</div>
+    </section>`}
+    <aside class="dside">
+      <section class="card"><div class="ph3">Linked to this document</div><div style="padding:0 12px 12px;display:grid;gap:6px">
+        ${tks.map((n) => `<button class="lchip" data-tk="${n}">${ic("ticket", 'style="width:11px;height:11px"')}#${n} ${esc((S.tickets.find((x) => x.id === n) || { subj: "Closed ticket" }).subj)}</button>`).join("")}
+        ${pws.map((n) => `<button class="lchip pw" data-pwname="${esc(n)}">${ic("key-round", 'style="width:11px;height:11px"')}${esc(n)}</button>`).join("")}
+        ${back.map((d) => `<button class="lchip" data-doc="${d.id}">${ic("corner-down-left", 'style="width:11px;height:11px"')}Linked from: ${esc(d.title)}</button>`).join("")}
+        ${!tks.length && !pws.length && !back.length ? `<p class="muted" style="margin:0;font-size:12px">Type [[ to link a ticket, document or asset, or {{password:…}} to reference a password.</p>` : ""}
+        <button class="btn sm" data-act="link-pick">${ic("link")}Link something</button></div></section>
+      <section class="card"><div class="ph3">Details</div><div style="padding:0 12px 12px;display:grid;gap:8px;font-size:12.5px">
+        <label class="f"><span>Visibility</span><select class="in"><option ${doc.vis === "Internal" ? "selected" : ""}>Internal (technicians)</option><option ${doc.vis.startsWith("Shared") ? "selected" : ""}>Shared with the company's contacts</option><option ${doc.vis.startsWith("Public") ? "selected" : ""}>Public knowledge base</option></select></label>
+        <label class="f"><span>Review every</span><select class="in"><option>6 months</option><option>Year</option><option>Never</option></select></label>
+        <div class="muted">Viewed 41 times · used in 14 tickets</div></div></section>
+      <section class="card"><div class="ph3">History</div><div style="padding:0 12px 12px;font-size:12px;display:grid;gap:5px">${[["Today 10:44", "Riley Park", "+3 lines"], ["2 Dec", "Jordan Smith", "Added fix steps"], ["12 Nov", "Jordan Smith", "Created from template"]].map(([a2, b2, c2]) => `<div class="spread"><span>${b2} · <span class="muted">${c2}</span></span><span class="muted">${a2}</span></div>`).join("")}<button class="btn sm ghost" data-act="toast-mock">Compare versions</button></div></section>
+    </aside>
+  </div>`;
+}
+
+/* ================= passwords ================= */
+const PW = [
+  { id: "p1", org: "contoso", folder: "Network", name: "HQ firewall admin", user: "admin", url: "https://192.168.1.1", rot: "3 months ago", strength: "Strong", asset: "FW-HQ", totp: true, tags: ["firewall"], access: "Infrastructure team" },
+  { id: "p2", org: "contoso", folder: "Network", name: "Fiber ISP portal", user: "contoso-it", url: "https://portal.isp.example", rot: "1 year ago", strength: "Weak", asset: "", totp: false, tags: ["isp"], access: "All technicians", warn: "Rotate: over 1 year old" },
+  { id: "p3", org: "contoso", folder: "Printers", name: "Fluke LP-400 admin", user: "admin", url: "http://192.168.1.62", rot: "6 months ago", strength: "Fair", asset: "PRN-FLUKE-2", totp: false, tags: ["printer"], access: "All technicians" },
+  { id: "p4", org: "contoso", folder: "Servers", name: "SRV-FILE01 local admin (LAPS)", user: "odadmin", url: "", rot: "12 days ago (automatic)", strength: "Strong", asset: "SRV-FILE01", totp: false, tags: ["laps"], access: "Domain Admins", laps: true },
+  { id: "p5", org: "contoso", folder: "Cloud", name: "Microsoft 365 global admin (break-glass)", user: "breakglass@contoso.onmicrosoft.com", url: "https://admin.microsoft.com", rot: "2 months ago", strength: "Strong", asset: "", totp: true, tags: ["m365"], access: "Domain Admins", warn: "Reveal needs a second approver" },
+  { id: "p6", org: "fabrikam", folder: "Servers", name: "FB-SRV-01 local admin (LAPS)", user: "odadmin", url: "", rot: "3 days ago (automatic)", strength: "Strong", asset: "FB-SRV-01", totp: false, tags: ["laps"], access: "Fabrikam technicians", laps: true },
+  { id: "p7", org: "tailspin", folder: "Vendors", name: "POS vendor portal", user: "tailspin-store1", url: "https://pos-vendor.example", rot: "8 months ago", strength: "Fair", asset: "TT-POS-02", totp: true, tags: ["pos"], access: "All technicians" },
+  { id: "p8", org: "woodgrove", folder: "Apps", name: "Dental imaging server", user: "imgadmin", url: "https://imaging.local", rot: "1 month ago", strength: "Strong", asset: "WD-XRAY-PC", totp: false, tags: ["hipaa"], access: "Woodgrove technicians" },
+];
+function pwTable(list, showOrg) {
+  return `<table class="t dense sticky"><thead><tr><th>Name</th>${showOrg ? "<th>Company</th>" : ""}<th>Username</th><th>URL</th><th>Linked asset</th><th>Rotated</th><th>Strength</th><th></th></tr></thead><tbody>${list.map((p) => `<tr class="click" data-pw="${p.id}"><td>${ic(p.laps ? "shield-check" : "key-round", 'style="width:13px;height:13px;color:var(--accent)"')} <b style="font-weight:500">${esc(p.name)}</b>${p.totp ? ` <span class="lbl">2FA code</span>` : ""}${p.warn ? `<div class="warn" style="font-size:11.5px">${p.warn}</div>` : ""}</td>${showOrg ? `<td class="muted">${orgOf2(p.org).name}</td>` : ""}<td class="mono" style="font-size:12px">${esc(p.user)}</td><td class="muted" style="font-size:12px">${esc(p.url || "—")}</td><td>${p.asset ? `<span class="lbl">${p.asset}</span>` : ""}</td><td class="muted">${p.rot}</td><td class="${p.strength === "Weak" ? "bad" : p.strength === "Fair" ? "warn" : "good"}">${p.strength}</td><td class="num"><button class="btn sm ghost" data-pwcopy="${p.id}" title="Copy password (logged)">${ic("copy")}</button></td></tr>`).join("")}</tbody></table>`;
+}
+function passwordsPage() {
+  const scope = allOrgs() ? null : S.org, list = PW.filter((p) => !scope || p.org === scope);
+  const folders = [...new Set(list.map((p) => p.folder))];
+  const f = S.pwf || "";
+  const shown = list.filter((p) => !f || p.folder === f);
+  return `<div class="lhead"><h1>Passwords</h1><span class="muted">${scope ? orgOf2(scope).name : "All organizations"} · end-to-end encrypted vault</span><span style="flex:1"></span><button class="btn sm" data-act="toast-mock">${ic("upload")}Import (CSV, 1Password, Bitwarden, IT Glue, Hudu)</button><button class="btn sm pri" data-act="pw-new">${ic("plus")}New password</button></div>
+  <div class="kpis" style="grid-template-columns:repeat(4,1fr)">${[["Weak or reused", list.filter((p) => p.strength === "Weak").length, "bad"], ["Not rotated in a year", 1, "warn"], ["Found in breaches", 0, ""], ["Revealed today", 7, ""]].map(([l, v, tone]) => `<div class="kpi ${tone}"><span class="kv">${v}</span><span class="kl">${l}</span></div>`).join("")}</div>
+  <section class="card"><div class="mbar" style="padding-top:12px">${sbox("Search names, usernames, URLs, assets, tags")}<div class="seg2 small"><button class="${!f ? "on" : ""}" data-pwf="">All</button>${folders.map((x) => `<button class="${f === x ? "on" : ""}" data-pwf="${x}">${x}</button>`).join("")}</div><span class="muted" style="font-size:12px"><span data-tcount>${shown.length}</span> passwords</span></div>
+  ${pwTable(shown, !scope)}</section>
+  <p class="muted" style="font-size:11.5px;margin-top:10px">Each organization has its own vault key (XChaCha20-Poly1305, keys wrapped per technician). Every reveal, copy and share is in the Audit Log. Technicians only see folders their role allows.</p>`;
+}
+function pwSheet(p) {
+  const shown = S.pwShown === p.id;
+  sheet(`<header><h2>${ic("key-round")} ${esc(p.name)}</h2><p>${orgOf2(p.org).name} › ${p.folder} · access: ${p.access}</p></header><div class="bd">
+    <dl class="rows"><dt>Username</dt><dd><span class="mono">${esc(p.user)}</span> <button class="btn sm ghost" data-copy="${esc(p.user)}">${ic("copy")}</button></dd>
+    <dt>Password</dt><dd>${shown ? `<span class="mono">h7!Qe2#vRp9w-Lx4</span> <button class="btn sm ghost" data-copy="h7!Qe2#vRp9w-Lx4">${ic("copy")}</button>` : `<span class="mono">••••••••••••••••</span> <button class="btn sm" data-act="pw-reveal" data-id="${p.id}">${ic("eye")}Reveal</button>`}</dd>
+    ${p.totp ? `<dt>2FA code</dt><dd><span class="mono" style="font-size:16px;letter-spacing:2px">482 913</span> <span class="muted">· 21 s</span></dd>` : ""}
+    <dt>URL</dt><dd>${p.url ? `<span class="acc">${esc(p.url)}</span>` : "—"}</dd><dt>Linked asset</dt><dd>${p.asset ? `<span class="lbl">${p.asset}</span>` : "—"}</dd>
+    <dt>Rotated</dt><dd>${p.rot}${p.laps ? " · managed by LAPS" : ""}</dd><dt>Used in</dt><dd><button class="lchip" data-doc="d1">${ic("file-text", 'style="width:11px;height:11px"')}Floor 2 label printer</button> <button class="lchip" data-tk="1042">#1042</button></dd></dl>
+    ${!shown ? `<label class="f" style="margin-top:12px"><span>Reason for revealing (required, logged)</span><input class="in" id="pwreason" value="Ticket #1042" list="pwr"><datalist id="pwr"><option>Ticket #1042</option><option>Scheduled maintenance</option></datalist></label>` : ""}
+    ${p.warn ? `<div style="margin-top:10px">${callout("warn", "", p.warn)}</div>` : ""}
+  </div><footer><button class="btn" data-act="toast-mock">${ic("history")}History</button><button class="btn" data-act="pw-share">${ic("share-2")}Share once</button>${p.laps ? `<button class="btn" data-act="laps-rotate">Rotate now</button>` : `<button class="btn" data-act="pw-gen">${ic("refresh-cw")}Rotate</button>`}<span style="flex:1"></span><button class="btn pri" data-close>Done</button></footer>`, true);
 }
 
 const CONNECTORS = [["ServiceNow", "Connected", "Two-way · incidents and requests · last sync 1 min ago"], ["Jira Service Management", "Connected", "Two-way · OPS project · last sync 3 min ago"], ["Zendesk", "", ""], ["Freshservice", "", ""], ["Freshdesk", "", ""], ["HaloITSM / HaloPSA", "", ""], ["ConnectWise PSA", "", ""], ["Autotask PSA (Datto)", "", ""], ["ManageEngine ServiceDesk Plus", "", ""], ["SysAid", "", ""], ["TOPdesk", "", ""], ["Ivanti Neurons for ITSM", "", ""], ["BMC Helix ITSM", "", ""], ["Zammad", "", ""], ["osTicket", "", ""], ["GLPI", "", ""], ["Spiceworks Cloud Help Desk", "", ""], ["Microsoft Teams", "Connected", "Notifications to #it-desk"], ["Slack", "", ""], ["Email in and out", "Connected", "it-help@contoso.example → tickets"], ["Webhooks", "", ""], ["REST API and od CLI", "Connected", "2 API keys"]];
@@ -1464,8 +1617,8 @@ function render() {
   $("#states").innerHTML = ["normal", "empty", "loading", "error"].map((k) => `<button class="${S.state === k ? "on" : ""}" data-state="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join("");
   $("#themes").innerHTML = [["system", "System"], ["light", "Light"], ["dark", "Dark"]].map(([k, l]) => `<button class="${S.theme === k ? "on" : ""}" data-theme-set="${k}">${l}</button>`).join("");
   const r = S.route;
-  const page = r === "security" ? securityPage() : r === "linked-devices" ? devicesPage() : r === "endpoint" ? endpointPage() : r === "endpoints" ? endpointsPage() : r === "overview" ? overviewPage() : r === "users" ? usersPage() : r === "helpdesk" ? helpdeskPage() : r === "audit" ? auditPage() : r === "profile" ? profilePage() : r === "tickets" ? ticketsPage() : r === "orgs" ? orgsPage() : r === "user" ? userPage() : r === "notif" ? notifPage() : r === "reports" ? reportsPage() : r === "calendar" ? calendarPage() : r === "billing" ? billingPage() : r === "kb" ? kbPage() : r === "remote-rules" ? rulesPage() : r === "learn" ? learnPage() : PAGES[r] ? PAGES[r]() : r === "updates" ? updatesPage() : r === "appearance" ? appearancePage() : r === "backups" ? backupsPage() : r === "mobile-app" ? mobilePage() : null;
-  const adminOnly = ["notif", "billing", "orgs", "security", "linked-devices", "updates", "backups", "remote-rules", "gpos", "ous", "delegation", "patches", "enroll", "recycle", "password-policies"].includes(r) && S.role === "tech";
+  const page = r === "security" ? securityPage() : r === "linked-devices" ? devicesPage() : r === "endpoint" ? endpointPage() : r === "endpoints" ? endpointsPage() : r === "overview" ? overviewPage() : r === "users" ? usersPage() : r === "helpdesk" ? helpdeskPage() : r === "audit" ? auditPage() : r === "profile" ? profilePage() : r === "tickets" ? ticketsPage() : r === "orgs" ? orgsPage() : r === "user" ? userPage() : r === "notif" ? notifPage() : r === "reports" ? reportsPage() : r === "calendar" ? calendarPage() : r === "billing" ? billingPage() : r === "kb" || r === "docs" ? docsPage() : r === "passwords" ? passwordsPage() : r === "company" ? companyPage() : r === "remote-rules" ? rulesPage() : r === "learn" ? learnPage() : PAGES[r] ? PAGES[r]() : r === "updates" ? updatesPage() : r === "appearance" ? appearancePage() : r === "backups" ? backupsPage() : r === "mobile-app" ? mobilePage() : null;
+  const adminOnly = ["notif", "billing", "security", "linked-devices", "updates", "backups", "remote-rules", "gpos", "ous", "delegation", "patches", "enroll", "recycle", "password-policies"].includes(r) && S.role === "tech";
   $("#app").innerHTML = page === null ? signinPage() : shell(adminOnly ? deniedPage() : page);
   collapseLists();
   icons();
@@ -1488,6 +1641,10 @@ function pwCheck(el) {
 document.addEventListener("input", (e) => {
   const t = e.target;
   if ("tsearch" in t.dataset) { tfilter(t); return; }
+  if (t.id === "orgq") { S.orgq = t.value; render(); const q2 = $("#orgq"); q2.focus(); q2.setSelectionRange(q2.value.length, q2.value.length); return; }
+  if (t.id === "dq") { S.dq = t.value; render(); const q2 = $("#dq"); q2.focus(); q2.setSelectionRange(q2.value.length, q2.value.length); return; }
+  if (t.id === "dbody") { const dd = DOCS.find((x) => x.id === S.doc) || DOCS[0]; dd.body = t.value; dd.upd = "Just now by " + ME(); const v = $("#dview"); if (v) { v.innerHTML = md(t.value); icons(); } return; }
+  if (t.id === "lq") { S.lq = t.value; linkSheet(); const q2 = $("#lq"); q2.focus(); q2.setSelectionRange(q2.value.length, q2.value.length); return; }
   if (t.id === "popq") { S.popq = t.value; if (S.pop.startsWith("nt|")) overlays(); else render(); return; }
   if (t.id === "pq") { S.panel.q = t.value; overlays(); const q = $("#pq"); q.focus(); q.setSelectionRange(q.value.length, q.value.length); return; }
   if (t.id === "tmfrom" || t.id === "tmto") { S.tm[t.id === "tmfrom" ? "from" : "to"] = t.value; const [a, b] = [S.tm.from, S.tm.to].map((x) => { const [h, m] = x.split(":").map(Number); return h * 60 + m; }); const dd = $("#tmdur"); if (dd) dd.textContent = fmtM(Math.max(0, b - a)); return; }
@@ -1506,6 +1663,8 @@ document.addEventListener("change", (e) => {
   if (e.target.dataset.tw !== undefined) { S.time[+e.target.dataset.tw].work = e.target.value; return; }
   if (e.target.dataset.tb !== undefined) { S.time[+e.target.dataset.tb].bill = e.target.checked; render(); return; }
   if (e.target.dataset.chan !== undefined) { S.chan[e.target.dataset.chan] = e.target.checked; return; }
+  if (e.target.dataset.dscope !== undefined) { S.dscope = e.target.value; render(); return; }
+  if (e.target.dataset.orgf !== undefined) { S.orgf = e.target.value; render(); return; }
   if (e.target.dataset.group !== undefined) { S.group = e.target.value; render(); return; }
   if (e.target.dataset.tfield === "subj") { const t = S.tickets.find((x) => x.id === S.tk); if (t.subj !== e.target.value) { actFor(t).push({ k: "change", who: ME(), t: "now", field: "Title", from: t.subj, to: e.target.value }); t.subj = e.target.value; render(); } return; }
   if (e.target.dataset.tkf !== undefined) { S.tkF[e.target.dataset.tkf] = e.target.value; render(); return; }
@@ -1562,7 +1721,7 @@ document.addEventListener("click", (e) => {
   if (S.pop && !e.target.closest(".pv-wrap")) { S.pop = null; S.popq = ""; render(); }
   if (e.target.dataset && e.target.dataset.msel !== undefined) { const id = +e.target.dataset.msel; S.msel = e.target.checked ? [...S.msel, id] : S.msel.filter((x) => x !== id); render(); return; }
   if (e.target.closest(".menu2 label")) return;
-  const t = e.target.closest("button, a, [data-sw], [data-ph], [data-close], [data-go], [data-hd], [data-tk], [data-kpi], [data-org], [data-hit], [data-tknav], [data-user], [data-cev], [data-calday], [data-pick], [data-popk], .drop");
+  const t = e.target.closest("button, a, [data-sw], [data-ph], [data-close], [data-go], [data-hd], [data-tk], [data-kpi], [data-org], [data-hit], [data-tknav], [data-user], [data-cev], [data-calday], [data-pick], [data-popk], [data-company], [data-pw], [data-doc], .drop");
   if (!t) return;
   const d = t.dataset;
   if ("close" in d && (t.classList.contains("scrim") ? e.target === t : true)) { if (t.classList.contains("scrim") && e.target !== t) return; closeSheet(); return; }
@@ -1576,6 +1735,18 @@ document.addEventListener("click", (e) => {
   if (e.target.dataset && e.target.dataset.task !== undefined) { S.tasks[+e.target.dataset.task][1] = e.target.checked; render(); return; }
   if (d.tk) { openTicket(+d.tk); return; }
   if (d.calday !== undefined && !e.target.closest(".cev")) { const r = t.getBoundingClientRect(); const h = Math.round(((e.clientY - r.top) / 34 + 7) * 2) / 2; S.calEdit = null; calSheet(+d.calday, h, 1, "ticket", ""); return; }
+  if (d.company) { S.cid = d.company; S.ctab = "overview"; S.menu2 = null; go("company"); return; }
+  if (d.ctab) { S.ctab = d.ctab; render(); return; }
+  if (d.pin) { S.pinned = S.pinned.includes(d.pin) ? S.pinned.filter((x) => x !== d.pin) : [...S.pinned, d.pin]; render(); toast(S.pinned.includes(d.pin) ? "Pinned to the organization switcher" : "Unpinned"); return; }
+  if (d.doc) { S.doc = d.doc; S.dq = ""; closeSheet(); S.panel = null; go("docs"); render(); return; }
+  if (d.docname) { const dd = DOCS.find((x) => x.title === d.docname); if (dd) { S.doc = dd.id; render(); } else toast("Not in this mockup"); return; }
+  if (d.dmode) { S.dmode = d.dmode; render(); return; }
+  if (d.mdins !== undefined) { const ta = $("#dbody"); if (ta) { const p0 = ta.selectionStart; ta.value = ta.value.slice(0, p0) + d.mdins + ta.value.slice(ta.selectionEnd); ta.focus(); ta.selectionStart = ta.selectionEnd = p0 + d.mdins.length; ta.dispatchEvent(new Event("input", { bubbles: true })); } return; }
+  if (d.pw) { pwSheet(PW.find((x) => x.id === d.pw)); return; }
+  if (d.pwname) { const pp = PW.find((x) => x.name === d.pwname); if (pp) pwSheet(pp); else toast("Not in this mockup"); return; }
+  if (d.pwcopy) { toast("Password copied. Your clipboard clears in 30 seconds. Logged."); return; }
+  if (d.pwf !== undefined) { S.pwf = d.pwf; render(); return; }
+  if (d.linkadd) { const [k, id, ...l] = d.linkadd.split("|"); (S.links[S.tk] = S.links[S.tk] || []).push([k, k === "tk" ? +id : id, l.join("|")]); closeSheet(); render(); toast("Linked both ways"); return; }
   if (d.popk) { S.pop = S.pop === d.popk ? null : d.popk; S.popq = ""; render(); return; }
   if (d.pick !== undefined) { const [tg, k, ...v] = d.pick.split("|"); applyProp(tg, k, v.join("|")); S.pop = null; S.popq = ""; render(); if (tg === "tk") toast(`${PROPS[k][0]} updated`); return; }
   if (d.afilter) { S.afilter = d.afilter; render(); return; }
@@ -1790,6 +1961,13 @@ document.addEventListener("click", (e) => {
     "tt-commit": () => { const t = S.tickets.find((x) => x.id === S.tk); const min = Math.max(1, Math.round(S.tt.secs / 60)); actFor(t).push({ k: "time", who: ME(), t: "now", from: "10:40", to: `10:${String(40 + Math.min(min, 19)).padStart(2, "0")}`, min, work: "Remote support", bill: true, note: "From the timer" }); S.tt.secs = 0; render(); toast(`Saved ${fmtM(min)} from the timer`); },
     "tt-add": () => { S.tm = { who: ME(), from: "10:37", to: "10:52", work: "Remote support", bill: true, note: "" }; render(); },
     "tk-filter-contact": () => { S.tkF.contact = d.v; S.tk = null; S.tkTab = "all"; render(); },
+    "doc-new": () => { const id = "d" + (DOCS.length + 10); DOCS.unshift({ id, org: allOrgs() ? "global" : S.org, cat: "Procedures", title: "Untitled document", upd: "Just now", tags: [], vis: "Internal", body: "# Untitled document\n\nStart typing. Use [[ to link a ticket, document or asset, and {{password:Name}} to reference a password." }); S.doc = id; S.dq = ""; S.dmode = "split"; go("docs"); render(); setTimeout(() => { const ta = $("#dbody"); if (ta) ta.focus(); }, 0); },
+    "pw-new": () => sheet(`<header><h2>New password</h2><p>${allOrgs() ? "Pick the organization" : orgOf2(S.org).name}'s vault</p></header><div class="bd"><div class="grid2" style="gap:12px"><label class="f"><span>Name</span><input class="in" placeholder="Firewall admin"></label><label class="f"><span>Folder</span><select class="in"><option>Network</option><option>Servers</option><option>Cloud</option><option>Vendors</option><option>Printers</option></select></label><label class="f"><span>Username</span><input class="in mono"></label><label class="f"><span>URL</span><input class="in mono" placeholder="https://"></label></div><label class="f" style="margin-top:12px"><span>Password</span><div class="code"><span class="mono">tK8#pZ2!wQe7-Rn4vX</span><button class="btn sm" data-act="pw-gen">${ic("refresh-cw")}Generate</button></div><small>20 characters, symbols on · strength: strong · not found in known breaches</small></label><div class="grid2" style="gap:12px;margin-top:12px"><label class="f"><span>One-time codes (TOTP secret)</span><input class="in mono" placeholder="Optional"></label><label class="f"><span>Linked asset</span><input class="in" placeholder="e.g. FW-HQ"></label><label class="f"><span>Who can see it</span><select class="in"><option>All technicians on this organization</option><option>Infrastructure team</option><option>Domain Admins only</option></select></label><label class="f"><span>Remind me to rotate</span><select class="in"><option>Every 90 days</option><option>Every year</option><option>Never</option></select></label></div></div><footer><button class="btn" data-close>Cancel</button><button class="btn pri" data-act="pw-saved">Save</button></footer>`, true),
+    "pw-saved": () => { closeSheet(); toast("Saved to the vault"); },
+    "pw-gen": () => toast("New password generated (20 characters)"),
+    "pw-reveal": () => { const reason = ($("#pwreason") || {}).value; if (!reason) { toast("Give a reason first"); return; } S.pwShown = d.id; pwSheet(PW.find((x) => x.id === d.id)); toast(`Revealed. Logged with reason “${reason}”.`); setTimeout(() => { S.pwShown = null; }, 30000); },
+    "pw-share": () => toast("One-time link copied. It works once and expires in 24 hours."),
+    "link-pick": () => { S.lq = ""; linkSheet(); },
   };
   acts[a] && acts[a]();
 });

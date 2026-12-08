@@ -71,7 +71,11 @@
     "Feedback shown in the ticket: the contact's rating, comment and answers as an activity box and in the sidebar; Close sends the survey, and Send feedback form sends it by hand",
     "Live timer with −1 and +1 minute, pause and save; Log time and Edit time with date, from and to, duration nudges, work type and billable",
     "Contact's and company's tickets open in a full side window with stats, Open, Closed and All tabs, and search",
-    "New ticket quick-create modal: title, description, property chips (status, priority, assignee, contact, company, type, category, subcategory, due, asset), notify by email, agent or SMS, Create more"
+    "New ticket quick-create modal: title, description, property chips (status, priority, assignee, contact, company, type, category, subcategory, due, asset), notify by email, agent or SMS, Create more",
+    "Documentation (replaces Knowledge base): global and per-company folders, Markdown editor with Edit, Split and Preview, a toolbar, live preview, [[#ticket]], [[doc:…]] and [[asset:…]] links and {{password:…}} references, search across all companies with snippets, visibility (internal, shared with the company, public knowledge base), review reminders, linked items and backlinks, history",
+    "Passwords (new): per-company vaults with folders, search, strength, rotation and breach stats; reveal needs a reason and is logged; copy clears after 30 s; one-time codes; generator; share once; access by role; LAPS entries; linked assets, docs and tickets",
+    "Linking: tickets, documents, passwords and assets link both ways; Link button on tickets and documents; inline links in Markdown",
+    "MSP scale: 148 sample organizations; switcher with search, pinned and recent; Organizations list with filters, health and pinning; company hub with overview, contacts, sites, assets, tickets, documentation, passwords and contracts"
   ],
   "notes": [
     "Built from the current Admin Center screens (Settings, Backups, Mfa) and design tokens in apps/admin-center/src/index.css.",
@@ -85,6 +89,7 @@
     "Dan, 2026-12-08: themes should be more expressive, and every theme follows light or dark mode. Each preset now has a light and a dark palette with a backdrop (Aurora, Sunset, Ocean, Forest, Rose, Citrus, Graphite, Neon, High contrast, plus Default); custom themes have both versions and a backdrop choice.",
     "Dan, 2026-12-08: more function over looks, same style; contact and company in tickets; Solved and Closed become Closed and Closed (silent); more statuses and industry ticket features; multiple organizations for MSP use; the ticket editor must be functional.",
     "Dan, 2026-12-08: subcategories need options and Other; show where and how replies are sent (email, SMS and so on) and where that's configured; feedback form on close or sent by hand; technicians ranked by feedback; see all tickets for the company or contact while working; edit time up or down; a calendar that syncs with other calendars for logging time including lunch; user details with AD-style attributes; add what an MSP would want (billing, knowledge base, reports).",
-    "Dan, 2026-12-08: the timer needs live ±1 minute; edit notes and messages; show how each message was sent; status updates as boxes; related tickets in a full window; feedback visible in the ticket; redo ticket editing and creation like Linear; time entries use from and to times."
+    "Dan, 2026-12-08: the timer needs live ±1 minute; edit notes and messages; show how each message was sent; status updates as boxes; related tickets in a full window; feedback visible in the ticket; redo ticket editing and creation like Linear; time entries use from and to times.",
+    "Dan, 2026-12-08: knowledge base becomes Documentation, a searchable, organized Markdown editor; add Passwords; explain linking; design for an MSP serving many companies."
   ]
 }
