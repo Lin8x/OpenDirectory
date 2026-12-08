@@ -23,7 +23,17 @@ const S = {
     { id: 1, name: "Jordan's Pixel 9", type: "Android app", icon: "smartphone", conn: "LAN", seen: "Just now", status: "online" },
     { id: 2, name: "Jordan's iPad Air", type: "iPadOS app", icon: "tablet", conn: "VPN (Tailscale)", seen: "12 minutes ago", status: "online" },
     { id: 3, name: "HELPDESK-02", type: "Admin Center (Windows)", icon: "monitor", conn: "LAN", seen: "Yesterday at 17:40", status: "offline" },
-    { id: 4, name: "ops-laptop", type: "od CLI (Linux)", icon: "terminal", conn: "Internet (od.contoso.example)", seen: "3 days ago", status: "offline" },
+    { id: 4, name: "ops-laptop", type: "od CLI (Linux)", icon: "terminal", conn: "Internet (od.contoso.example)", seen: "3 days ago", status: "offline" },,
+    { id: 5, name: "Riley's iPhone 16", type: "iOS app", icon: "smartphone", conn: "LAN", seen: "3 minutes ago", status: "online" },
+    { id: 6, name: "SERVICEDESK-01", type: "Admin Center (Windows)", icon: "monitor", conn: "LAN", seen: "Just now", status: "online" },
+    { id: 7, name: "Jordan's MacBook Pro", type: "Admin Center (macOS)", icon: "laptop", conn: "VPN (Tailscale)", seen: "1 hour ago", status: "online" },
+    { id: 8, name: "noc-wallboard", type: "Admin Center (Linux, kiosk)", icon: "monitor", conn: "LAN", seen: "Just now", status: "online" },
+    { id: 9, name: "backup-runner", type: "od CLI (Linux)", icon: "terminal", conn: "LAN", seen: "Today 02:00", status: "offline" },
+    { id: 10, name: "Casey's Galaxy S24", type: "Android app", icon: "smartphone", conn: "Internet (od.contoso.example)", seen: "Yesterday", status: "offline" },
+    { id: 11, name: "Fabrikam IT laptop", type: "Admin Center (Windows)", icon: "monitor", conn: "VPN (WireGuard)", seen: "2 days ago", status: "offline" },
+    { id: 12, name: "ci-pipeline", type: "od CLI (Linux)", icon: "terminal", conn: "Internet (od.contoso.example)", seen: "12 minutes ago", status: "online" },
+    { id: 13, name: "Jordan's Galaxy Tab", type: "Android app", icon: "tablet", conn: "LAN", seen: "Last week", status: "offline" },
+    { id: 14, name: "LAB-ADMIN", type: "Admin Center (Linux)", icon: "monitor", conn: "LAN", seen: "4 days ago", status: "offline" },
   ],
   upd: { status: "available", progress: 0, step: -1, fail: false, auto: true, interval: "daily", mode: "notify", channel: "stable" },
   plans: [
@@ -494,7 +504,7 @@ setInterval(() => {
   Object.values(P).forEach((a) => a.length > 40 && a.shift());
   PROCS.forEach((p) => { p.cpu = Math.max(0, p.cpu + (Math.random() - .5) * (p.cpu > 2 ? 3 : .3)); });
   if (S.route === "endpoint" && S.etab === "overview" && $("#perf")) { $("#perf").innerHTML = perfRows(); }
-  if (S.route === "endpoint" && S.etab === "manage" && S.mtab === "processes" && S.live !== false && $("#mbody")) { $("#mbody").innerHTML = manageRows(); }
+  if (S.route === "endpoint" && S.etab === "manage" && S.mtab === "processes" && S.live !== false && $("#mbody")) { $("#mbody").innerHTML = manageRows(); if (!S.q) collapseLists($("#mbody").closest("section")); }
   if (S.sess && S.sess.kind !== "shell" && $("#sesslat")) $("#sesslat").textContent = (14 + Math.round(Math.random() * 9)) + " ms";
 }, 2000);
 
@@ -704,6 +714,32 @@ function tfilter(input) {
   let nm = scope.querySelector(".nomatch");
   if (!shown && total) { if (!nm) { nm = document.createElement("div"); nm.className = "nomatch empty"; nm.style.padding = "20px"; (scope.querySelector("table") || scope).after(nm); } nm.textContent = `Nothing matches “${input.value}”.`; } else if (nm) nm.remove();
   const cnt = scope.querySelector("[data-tcount]"); if (cnt) cnt.textContent = q ? `${shown} of ${total}` : `${total}`;
+  scope.querySelectorAll(".morebar").forEach((b) => { b.style.display = q ? "none" : ""; });
+  if (!q) collapseLists(scope);
+}
+
+/* ---------- long lists start short ---------- */
+const LIMIT = 8;
+S.exp = {};
+function collapseLists(root) {
+  const groups = new Set();
+  (root || $("#app")).querySelectorAll("tbody").forEach((tb) => groups.add(tb));
+  (root || $("#app")).querySelectorAll(".hdrow, .srow").forEach((r) => r.parentElement && groups.add(r.parentElement));
+  let i = 0;
+  groups.forEach((g) => {
+    const key = S.route + ":" + (S.tk || "") + ":" + S.etab + ":" + S.mtab + ":" + (i++);
+    const items = [...g.children].filter((r) => r.matches("tr, .hdrow, .srow") && !r.dataset.nomatch);
+    const scope = g.closest("section, .card, .sheet, .drawer");
+    const searching = scope && [...scope.querySelectorAll("[data-tsearch]")].some((x) => x.value.trim());
+    const next = g.closest("table") ? g.closest("table").nextElementSibling : g.nextElementSibling;
+    if (next && next.classList.contains("morebar")) next.remove();
+    if (items.length <= LIMIT || searching) { if (!searching) items.forEach((r) => { r.style.display = ""; }); return; }
+    const open = !!S.exp[key];
+    items.forEach((r, n) => { r.style.display = open || n < LIMIT ? "" : "none"; });
+    const bar = document.createElement("div"); bar.className = "morebar";
+    bar.innerHTML = `<button class="btn sm ghost" data-more="${key}">${open ? "Show fewer" : `Show all ${items.length}`}</button><span class="muted" style="font-size:11.5px">${open ? "" : `Showing ${LIMIT} of ${items.length}`}</span>`;
+    (g.closest("table") || g).after(bar);
+  });
 }
 
 /* ---------- remote access rules ---------- */
@@ -1020,6 +1056,7 @@ function render() {
   const page = r === "security" ? securityPage() : r === "linked-devices" ? devicesPage() : r === "endpoint" ? endpointPage() : r === "endpoints" ? endpointsPage() : r === "overview" ? overviewPage() : r === "users" ? usersPage() : r === "helpdesk" ? helpdeskPage() : r === "audit" ? auditPage() : r === "profile" ? profilePage() : r === "tickets" ? ticketsPage() : r === "remote-rules" ? rulesPage() : r === "learn" ? learnPage() : PAGES[r] ? PAGES[r]() : r === "updates" ? updatesPage() : r === "appearance" ? appearancePage() : r === "backups" ? backupsPage() : r === "mobile-app" ? mobilePage() : null;
   const adminOnly = ["security", "linked-devices", "updates", "backups", "remote-rules", "gpos", "ous", "delegation", "patches", "enroll", "recycle", "password-policies"].includes(r) && S.role === "tech";
   $("#app").innerHTML = page === null ? signinPage() : shell(adminOnly ? deniedPage() : page);
+  collapseLists();
   icons();
 }
 function go(r) { if (location.hash !== "#" + r) location.hash = r; else { S.route = r; render(); } }
@@ -1038,7 +1075,7 @@ function pwCheck(el) {
 document.addEventListener("input", (e) => {
   const t = e.target;
   if ("tsearch" in t.dataset) { tfilter(t); return; }
-  if (t.id === "mq") { S.q = t.value; S.msel = []; $("#mbody").innerHTML = manageRows(); const { rows, total } = mData(); $("#mcount").textContent = rows.length === total ? `${total} ${S.mtab}` : `${rows.length} of ${total}`; return; }
+  if (t.id === "mq") { S.q = t.value; S.msel = []; $("#mbody").innerHTML = manageRows(); collapseLists($("#mbody").closest("section")); const { rows, total } = mData(); $("#mcount").textContent = rows.length === total ? `${total} ${S.mtab}` : `${rows.length} of ${total}`; return; }
   if (t.dataset.cc || (t.dataset.ch && /^#[0-9a-f]{6}$/i.test(t.value))) { const k = t.dataset.cc || t.dataset.ch; S.custom[k] = t.value.toLowerCase(); S.preset = "custom"; saveLook(); applyLook(); clearTimeout(S._ct); S._ct = setTimeout(() => { const f = document.activeElement && document.activeElement.dataset.ch; render(); if (f) { const el = $(`[data-ch="${f}"]`); if (el) { el.focus(); el.setSelectionRange(9, 9); } } }, t.dataset.cc ? 250 : 600); return; }
   if (t.dataset.pw) pwCheck(t);
   if (t.dataset.pw2) { const a = $(`[data-pw="${t.dataset.pw2}"]`), x = $("#pwx-" + t.dataset.pw2); if (x) x.innerHTML = !t.value ? "" : t.value === a.value ? `<span class="good">Matches</span>` : `<span class="bad">Doesn't match yet</span>`; }
@@ -1089,6 +1126,7 @@ document.addEventListener("click", (e) => {
   if (d.role) { S.role = d.role; S.rd = null; if (S.route === "sign-in" || (S.role === "tech" && ["security", "linked-devices", "updates", "backups"].includes(S.route))) go("endpoint"); else render(); return; }
   if (d.locked) { const k = d.locked; sheet(`<header><h2>Request temporary access</h2><p>Your role, Help Desk Tier 1, doesn't include “${esc(permName(k))}”. A Domain Admin can give it to you for a while; it ends on its own.</p></header><div class="bd"><dl class="rows"><dt>Permission</dt><dd>${esc(permName(k))}</dd><dt>Endpoint</dt><dd>LT-AVERY-01</dd></dl><label class="f" style="margin-top:12px"><span>Why?</span><input class="in" value="Ticket #1042: printer driver needs reinstalling"></label><label class="f" style="margin-top:12px"><span>For</span><select class="in"><option>1 hour</option><option>Until end of day</option></select></label></div><footer><button class="btn" data-close>Cancel</button><button class="btn" data-act="perm-req-grant" data-k="${k}">Mockup: admin approves</button><button class="btn pri" data-act="perm-req-send">Send request</button></footer>`); return; }
   if (e.target.closest(".drop") && !e.target.closest("input")) { const f = $("#fup"); if (f) { f.click(); } return; }
+  if (d.more) { S.exp[d.more] = !S.exp[d.more]; collapseLists(); return; }
   if (d.tk) { S.tk = +d.tk; S.tkView = "queue"; S.tt.running = true; render(); $("#main").scrollTop = 0; return; }
   if (d.tktab) { S.tkTab = d.tktab; render(); return; }
   if (d.tkmode) { S.tkMode = d.tkmode; render(); return; }
