@@ -8,7 +8,11 @@
   "approved_commit": null,
   "drafted_at": "2026-12-08",
   "drafted_version": "0.17.0",
-  "files": ["index.html", "styles.css", "app.js"],
+  "files": [
+    "index.html",
+    "styles.css",
+    "app.js"
+  ],
   "sources": [
     "apps/admin-center/src/pages/Settings.tsx",
     "apps/admin-center/src/pages/Backups.tsx",
@@ -16,7 +20,10 @@
     "apps/admin-center/src/components/Shell.tsx",
     "apps/admin-center/src/lib/updates.tsx",
     "apps/android-mobile/app/src/main",
-    "apps/ios/OpenDirectory"
+    "apps/ios/OpenDirectory",
+    "apps/admin-center/src/index.css",
+    "apps/admin-center/src/lib/session.tsx",
+    "apps/admin-center/src/lib/branding.tsx"
   ],
   "screens": [
     "Web console sign-in: first-run setup code, password with wrong-try backoff, two-step code, recovery code, local host without password",
@@ -24,10 +31,13 @@
     "Settings > Linked devices (new): link by QR code, Find nearby with 6-digit match code, or typed address; test connection, rename, revoke",
     "Settings > About and updates: version, channel, automatic checks, release notes, Update now progress, verification status",
     "Backup & Restore: plan per destination with provider presets, history, integrity check, dry-run restore",
-    "Mobile app: PIN or password lock with counters and backoff, link a server, certificate-changed stop, lock settings"
+    "Mobile app: PIN or password lock with counters and backoff, link a server, certificate-changed stop, lock settings",
+    "Settings > Appearance (new): theme presets (Default light/dark/system, Graphite, Ocean, Forest, Sunset, Midnight, Slate, High contrast), fully custom colors with a WCAG contrast check, save, copy and import themes, corners, density, text size, reduce transparency"
   ],
   "notes": [
     "Built from the current Admin Center screens (Settings, Backups, Mfa) and design tokens in apps/admin-center/src/index.css.",
-    "Settings is split into tabs; Linked Devices is also a sidebar entry under Administration."
+    "Settings is split into tabs; Linked Devices is also a sidebar entry under Administration.",
+    "2026-12-08: fixed light mode. In a dark viewer the page used to mix dark colors with light controls; the theme is now set only by the app.",
+    "Dan, 2026-12-08: add preset themes and fully customizable app colors. Appearance is per admin; org Branding stays the default."
   ]
 }

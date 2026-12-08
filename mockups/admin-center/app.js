@@ -7,7 +7,7 @@ const icons = () => { try { window.lucide && lucide.createIcons({ attrs: { class
 
 const SCREENS = [
   ["sign-in", "Sign-in page"], ["security", "Sign-in & security"], ["linked-devices", "Linked devices"],
-  ["updates", "About and updates"], ["backups", "Backup & Restore"], ["mobile-app", "Mobile app"],
+  ["updates", "About and updates"], ["appearance", "Appearance"], ["backups", "Backup & Restore"], ["mobile-app", "Mobile app"],
 ];
 const S = {
   route: "sign-in", state: "normal", theme: "light",
@@ -41,7 +41,48 @@ const S = {
   ],
   phone: { screen: "lock", entry: "", mode: "pin", tries: 0, wait: 0, linkTab: "nearby", found: false },
 };
-try { const t = localStorage.getItem("od-mock-theme"); if (t) S.theme = t; } catch (e) { /* no storage */ }
+S.theme = "system"; S.preset = "default"; S.round = "default"; S.density = "comfortable"; S.textSize = "default"; S.solid = false;
+S.custom = { accent: "#007aff", bg: "#f5f5f7", panel: "#ffffff", sidebar: "#ececf0", ink: "#1d1d1f", dark: false };
+S.saved = [];
+const PRESETS = [
+  { id: "default", name: "Default", note: "Follows System, Light or Dark" },
+  { id: "graphite", name: "Graphite", accent: "#5f6368", bg: "#f3f3f4", panel: "#ffffff", sidebar: "#e7e7ea", ink: "#1c1c1e" },
+  { id: "ocean", name: "Ocean", accent: "#0e7c86", bg: "#edf5f6", panel: "#ffffff", sidebar: "#d9e9ec", ink: "#0f2a2e" },
+  { id: "forest", name: "Forest", accent: "#2f7d4f", bg: "#f0f4ef", panel: "#ffffff", sidebar: "#dfe8dc", ink: "#16241a" },
+  { id: "sunset", name: "Sunset", accent: "#d9480f", bg: "#faf3ee", panel: "#ffffff", sidebar: "#f0e2d8", ink: "#2b1d14" },
+  { id: "midnight", name: "Midnight", dark: true, accent: "#58a6ff", bg: "#0d1117", panel: "#161b22", sidebar: "#11161d", ink: "#e6edf3" },
+  { id: "slate", name: "Slate", dark: true, accent: "#38bdf8", bg: "#0f172a", panel: "#1e293b", sidebar: "#131c31", ink: "#e2e8f0" },
+  { id: "contrast", name: "High contrast", accent: "#0040dd", bg: "#ffffff", panel: "#ffffff", sidebar: "#ffffff", ink: "#000000", contrast: true },
+];
+try { const t = JSON.parse(localStorage.getItem("od-mock-appearance") || "null"); if (t) Object.assign(S, t); } catch (e) { /* no storage */ }
+const saveLook = () => { try { localStorage.setItem("od-mock-appearance", JSON.stringify({ theme: S.theme, preset: S.preset, custom: S.custom, saved: S.saved, round: S.round, density: S.density, textSize: S.textSize, solid: S.solid })); } catch (e) { /* ignore */ } };
+const viewerDark = () => document.documentElement.getAttribute("data-theme") === "dark" || (!document.documentElement.getAttribute("data-theme") && matchMedia("(prefers-color-scheme: dark)").matches);
+function lum(hex) { const c = hex.replace("#", "").match(/../g).map((x) => { const v = parseInt(x, 16) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }
+function contrast(a, b) { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+function activeLook() {
+  if (S.preset === "custom") return S.custom;
+  const sv = S.saved.find((x) => x.id === S.preset); if (sv) return sv;
+  return PRESETS.find((x) => x.id === S.preset) || PRESETS[0];
+}
+const VARS = ["--accent", "--bg", "--panel", "--sidebar", "--ink", "--panel-2", "--line", "--ink-2", "--ink-3", "--accent-soft", "--fill", "--material", "--hairline", "--accent-ink"];
+function applyLook() {
+  const root = document.documentElement, L = activeLook();
+  const dark = L.id === "default" ? (S.theme === "dark" || (S.theme === "system" && viewerDark())) : !!L.dark;
+  root.classList.toggle("dark", dark);
+  VARS.forEach((v) => root.style.removeProperty(v));
+  if (L.id !== "default") {
+    const mix = (a, b, p) => `color-mix(in srgb, ${a} ${p}%, ${b})`;
+    const set = (k, v) => root.style.setProperty(k, v);
+    set("--accent", L.accent); set("--bg", L.bg); set("--panel", L.panel); set("--sidebar", L.sidebar); set("--ink", L.ink);
+    set("--panel-2", mix(L.panel, L.ink, 94)); set("--line", L.contrast ? L.ink : mix(L.panel, L.ink, 86));
+    set("--ink-2", mix(L.ink, L.panel, L.contrast ? 100 : 78)); set("--ink-3", mix(L.ink, L.panel, L.contrast ? 85 : 55));
+    set("--accent-soft", mix(L.accent, L.panel, dark ? 22 : 12)); set("--fill", mix(L.ink, L.panel, dark ? 16 : 9));
+    set("--material", mix(L.panel, "transparent", 94)); set("--hairline", L.contrast ? L.ink : mix(L.ink, "transparent", 12));
+    set("--accent-ink", contrast(L.accent, "#ffffff") >= 3 ? "#ffffff" : "#000000");
+  }
+  root.dataset.round = S.round; root.dataset.density = S.density; root.dataset.text = S.textSize; root.dataset.solid = S.solid ? "1" : "";
+}
+try { matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => S.theme === "system" && render()); } catch (e) { /* old browser */ }
 
 /* ---------- helpers ---------- */
 function qr(seed = 7, n = 29, px = 5) {
@@ -81,7 +122,7 @@ const NAV = [
   ["Administration", [["globe", "Network Services"], ["flask-conical", "Network Lab"], ["database-backup", "Backup & Restore", "backups"], ["link", "Linked Devices", "linked-devices", true], ["settings", "Settings", "updates"]]],
 ];
 function shell(content) {
-  const settingsRoutes = ["security", "linked-devices", "updates"];
+  const settingsRoutes = ["security", "linked-devices", "updates", "appearance"];
   const nav = NAV.map(([sec, items]) => `${sec ? `<h6>${sec}</h6>` : ""}${items.map(([i, l, r, isNew]) => {
     const on = r && (r === S.route || (l === "Settings" && settingsRoutes.includes(S.route) && S.route !== "linked-devices"));
     return `<a ${r ? `href="#${r}"` : `data-act="other"`} class="${on ? "on" : ""}" tabindex="0">${ic(i)}${l}${isNew ? `<span class="new">New</span>` : ""}</a>`;
@@ -95,7 +136,7 @@ function shell(content) {
     <main id="main"><div class="page">${content}</div></main>`;
 }
 function settingsTabs() {
-  const t = [["server", "Server & connection"], ["security", "Sign-in & security"], ["linked-devices", "Linked devices"], ["updates", "About and updates"]];
+  const t = [["server", "Server & connection"], ["security", "Sign-in & security"], ["linked-devices", "Linked devices"], ["appearance", "Appearance"], ["updates", "About and updates"]];
   return `<div class="ph"><div><h1>Settings</h1><p>How this Management Server is reached, who can sign in, which devices are linked, and how OpenDirectory stays up to date.</p></div></div>
   <div class="tabs" role="tablist">${t.map(([k, l]) => `<button role="tab" class="${S.route === k ? "on" : ""}" ${k === "server" ? `data-act="other"` : `data-go="${k}"`}>${l}</button>`).join("")}</div>`;
 }
@@ -272,6 +313,39 @@ function updatesPage() {
   </div></div>`;
 }
 
+/* ---------- appearance ---------- */
+function swatch(L) {
+  if (L.id === "default") return `<span style="display:flex;height:100%"><span style="flex:1;background:#f5f5f7"></span><span style="flex:1;background:#161618"></span></span>`;
+  return `<span style="display:grid;grid-template-columns:30% 1fr;height:100%;background:${L.bg}"><span style="background:${L.sidebar};border-right:1px solid rgb(0 0 0 / .08)"></span><span style="padding:8px"><span style="display:block;height:22px;border-radius:5px;background:${L.panel};box-shadow:0 0 0 .5px rgb(0 0 0 / .12)"></span><span style="display:block;width:46%;height:8px;border-radius:4px;background:${L.accent};margin-top:7px"></span><span style="display:block;width:70%;height:5px;border-radius:3px;background:${L.ink};opacity:.5;margin-top:6px"></span></span></span>`;
+}
+function appearancePage() {
+  if (S.state === "loading") return settingsTabs() + loading();
+  if (S.state === "error") return settingsTabs() + errorBox("appearance");
+  const all = [...PRESETS, ...(S.state === "empty" ? [] : S.saved)];
+  const tiles = all.map((L) => `<button class="theme-tile ${S.preset === L.id ? "on" : ""}" data-preset="${L.id}" aria-pressed="${S.preset === L.id}"><span class="sw-prev">${swatch(L)}</span><span class="tn">${esc(L.name)}</span><span class="muted" style="font-size:11px">${L.id === "default" ? "Light and dark" : L.dark ? "Dark" : L.contrast ? "Light · WCAG AAA text" : L.saved ? "Your theme" : "Light"}</span></button>`).join("")
+    + `<button class="theme-tile ${S.preset === "custom" ? "on" : ""}" data-preset="custom"><span class="sw-prev">${swatch({ ...S.custom, id: "c" })}</span><span class="tn">Custom</span><span class="muted" style="font-size:11px">Edit below</span></button>`;
+  const c = S.custom;
+  const field = (k, l) => `<label class="f"><span>${l}</span><span class="row" style="flex-wrap:nowrap"><input type="color" value="${c[k]}" data-cc="${k}" aria-label="${l}" style="width:40px;height:30px;border:1px solid var(--line);border-radius:7px;background:none;padding:2px;cursor:pointer"><input class="in mono" value="${c[k]}" data-ch="${k}" maxlength="7" aria-label="${l} hex"></span></label>`;
+  const ratio = contrast(c.ink, c.bg), aratio = contrast(c.accent, c.panel);
+  const seg = (key, opts) => `<div class="tabs" style="margin:0">${opts.map(([v, l]) => `<button class="${String(S[key]) === v ? "on" : ""}" data-look="${key}" data-val="${v}">${l}</button>`).join("")}</div>`;
+  return settingsTabs() + `<div class="stack">
+  ${card(`${ic("palette")}Theme`, `<div class="themes">${tiles}</div>
+    <div class="row" style="margin-top:14px"><span class="muted">Mode for Default:</span>${seg("theme", [["system", "System"], ["light", "Light"], ["dark", "Dark"]])}</div>`,
+    { sub: "Only changes how the Admin Center looks for you. Your organization's logo and accent from Branding stay the default for everyone else." })}
+  ${card(`${ic("pipette")}Custom colors`, `<div class="grid3" style="grid-template-columns:repeat(5,minmax(0,1fr));gap:12px">${field("accent", "Accent")}${field("bg", "Background")}${field("panel", "Cards and panels")}${field("sidebar", "Sidebar")}${field("ink", "Text")}</div>
+    <div style="margin-top:12px">${sw("cdark", c.dark, "This is a dark theme (dark scroll bars, form controls and charts)")}</div>
+    <div style="margin-top:12px">${ratio < 4.5 ? callout("warn", `Text contrast is ${ratio.toFixed(1)}:1`, "Below the 4.5:1 that WCAG AA asks for, so text may be hard to read. Darken the text or lighten the background.") : callout("good", `Text contrast ${ratio.toFixed(1)}:1 · accent ${aratio.toFixed(1)}:1`, ratio >= 7 ? "Passes WCAG AAA." : "Passes WCAG AA.")}</div>
+    <div class="row" style="margin-top:12px"><button class="btn" data-act="from-current">Start from the current theme</button><button class="btn" data-act="save-theme">${ic("save")}Save as a theme</button><button class="btn" data-act="export-theme">${ic("copy")}Copy as JSON</button><button class="btn" data-act="import-theme">${ic("upload")}Import</button></div>`,
+    { sub: "Pick any color. Lines, muted text and tints are worked out from these, so everything stays readable." })}
+  ${card(`${ic("sliders-horizontal")}Layout and text`, `<div class="grid2" style="gap:14px">
+    <label class="f"><span>Corners</span>${seg("round", [["square", "Square"], ["default", "Rounded"], ["round", "Extra round"]])}</label>
+    <label class="f"><span>Density</span>${seg("density", [["compact", "Compact"], ["comfortable", "Comfortable"]])}<small>Compact fits more rows in tables and lists.</small></label>
+    <label class="f"><span>Text size</span>${seg("textSize", [["small", "Small"], ["default", "Default"], ["large", "Large"]])}</label>
+    <div>${sw("solid", S.solid, "Reduce transparency (solid sidebar and menus)")}<p class="muted" style="font-size:12px;margin:6px 0 0">Also follows the OS setting when that's on.</p></div></div>
+    <div class="row" style="margin-top:14px"><button class="btn dng" data-act="reset-look">Reset appearance</button></div>`)}
+  </div>`;
+}
+
 /* ---------- backups ---------- */
 function backupsPage() {
   const head = `<div class="ph"><div><h1>Backup &amp; Restore</h1><p>The whole configuration (directory, GPOs, scripts, keys and certificate) in one compressed, encrypted file, on a schedule, to each destination you choose.</p></div><div class="row"><button class="btn" data-act="bk-now">${ic("download")}Back up now</button><button class="btn pri" data-act="plan">${ic("plus")}New backup plan</button></div></div>`;
@@ -381,12 +455,12 @@ function mobilePage() {
 
 /* ---------- render ---------- */
 function render() {
-  document.documentElement.classList.toggle("dark", S.theme === "dark");
+  applyLook();
   $("#screens").innerHTML = SCREENS.map(([k, l]) => `<button class="${S.route === k ? "on" : ""}" data-go="${k}">${l}</button>`).join("");
   $("#states").innerHTML = ["normal", "empty", "loading", "error"].map((k) => `<button class="${S.state === k ? "on" : ""}" data-state="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join("");
-  $("#themes").innerHTML = ["light", "dark"].map((k) => `<button class="${S.theme === k ? "on" : ""}" data-theme-set="${k}">${k === "light" ? "Light" : "Dark"}</button>`).join("");
+  $("#themes").innerHTML = [["system", "System"], ["light", "Light"], ["dark", "Dark"]].map(([k, l]) => `<button class="${S.preset === "default" && S.theme === k ? "on" : ""}" data-theme-set="${k}">${l}</button>`).join("");
   const r = S.route;
-  const page = r === "security" ? securityPage() : r === "linked-devices" ? devicesPage() : r === "updates" ? updatesPage() : r === "backups" ? backupsPage() : r === "mobile-app" ? mobilePage() : null;
+  const page = r === "security" ? securityPage() : r === "linked-devices" ? devicesPage() : r === "updates" ? updatesPage() : r === "appearance" ? appearancePage() : r === "backups" ? backupsPage() : r === "mobile-app" ? mobilePage() : null;
   $("#app").innerHTML = page === null ? signinPage() : shell(page);
   icons();
 }
@@ -405,6 +479,7 @@ function pwCheck(el) {
 }
 document.addEventListener("input", (e) => {
   const t = e.target;
+  if (t.dataset.cc || (t.dataset.ch && /^#[0-9a-f]{6}$/i.test(t.value))) { const k = t.dataset.cc || t.dataset.ch; S.custom[k] = t.value.toLowerCase(); S.preset = "custom"; saveLook(); applyLook(); clearTimeout(S._ct); S._ct = setTimeout(() => { const f = document.activeElement && document.activeElement.dataset.ch; render(); if (f) { const el = $(`[data-ch="${f}"]`); if (el) { el.focus(); el.setSelectionRange(9, 9); } } }, t.dataset.cc ? 250 : 600); return; }
   if (t.dataset.pw) pwCheck(t);
   if (t.dataset.pw2) { const a = $(`[data-pw="${t.dataset.pw2}"]`), x = $("#pwx-" + t.dataset.pw2); if (x) x.innerHTML = !t.value ? "" : t.value === a.value ? `<span class="good">Matches</span>` : `<span class="bad">Doesn't match yet</span>`; }
   if (t.dataset.otp !== undefined && t.value) { t.value = t.value.replace(/\D/g, ""); const nx = t.nextElementSibling; if (t.value && nx) nx.focus(); }
@@ -443,12 +518,16 @@ document.addEventListener("click", (e) => {
   if ("close" in d && (t.classList.contains("scrim") ? e.target === t : true)) { if (t.classList.contains("scrim") && e.target !== t) return; closeSheet(); return; }
   if (d.go) { go(d.go); return; }
   if (d.state) { S.state = d.state; render(); return; }
-  if (d.themeSet) { S.theme = d.themeSet; try { localStorage.setItem("od-mock-theme", S.theme); } catch (x) { /* ignore */ } render(); return; }
+  if (d.themeSet) { S.theme = d.themeSet; S.preset = "default"; saveLook(); render(); return; }
+  if (d.preset) { S.preset = d.preset; saveLook(); render(); return; }
+  if (d.look) { if (d.look === "theme") S.preset = "default"; S[d.look] = d.val === "true" ? true : d.val === "false" ? false : d.val; saveLook(); render(); return; }
   if (d.copy !== undefined) { navigator.clipboard && navigator.clipboard.writeText(d.copy).catch(() => {}); toast("Copied"); return; }
   if (d.sw) {
     const on = !t.classList.contains("on"); t.classList.toggle("on", on); t.setAttribute("aria-checked", on);
     if (d.sw === "keep") S.signin.keep = on; if (d.sw === "remember") S.signin.remember = on; if (d.sw === "disc") S.discovery = on; if (d.sw === "auto") { S.upd.auto = on; render(); }
     if (d.sw === "local") { S.signin.local = on; render(); }
+    if (d.sw === "cdark") { S.custom.dark = on; S.preset = "custom"; saveLook(); render(); }
+    if (d.sw === "solid") { S.solid = on; saveLook(); render(); }
     return;
   }
   if (d.ltab) { linkSheet(d.ltab); return; }
@@ -506,6 +585,15 @@ document.addEventListener("click", (e) => {
     "bk-now": () => sheet(`<header><h2>Back up now</h2><p>Downloads one encrypted file to this computer.</p></header><div class="bd">${sw("e2", true, "<b>Encrypt</b> (recommended)")}<div style="height:10px"></div>${pwFields("now").replace("Password", "Passphrase")}</div><footer><button class="btn" data-close>Cancel</button><button class="btn pri" data-act="bk-ok">Download backup</button></footer>`),
     "bk-ok": () => { closeSheet(); toast("Saved opendirectory-2026-12-08.odbak (48.2 MB)"); },
     plan: () => planSheet(),
+    "from-current": () => { const L = activeLook(); const cs = getComputedStyle(document.documentElement); const hex = (v) => { const x = document.createElement("i"); x.style.color = cs.getPropertyValue(v); document.body.appendChild(x); const m = getComputedStyle(x).color.match(/\d+/g).slice(0, 3).map((n) => (+n).toString(16).padStart(2, "0")).join(""); x.remove(); return "#" + m; };
+      S.custom = L.id === "default" ? { accent: hex("--accent"), bg: hex("--bg"), panel: hex("--panel"), sidebar: hex("--bg"), ink: hex("--ink"), dark: document.documentElement.classList.contains("dark") } : { accent: L.accent, bg: L.bg, panel: L.panel, sidebar: L.sidebar, ink: L.ink, dark: !!L.dark };
+      S.preset = "custom"; saveLook(); render(); },
+    "save-theme": () => sheet(`<header><h2>Save as a theme</h2><p>It appears with the presets, for you only.</p></header><div class="bd"><label class="f"><span>Name</span><input class="in" id="tname" value="My theme"></label></div><footer><button class="btn" data-close>Cancel</button><button class="btn pri" data-act="save-theme-ok">Save</button></footer>`),
+    "save-theme-ok": () => { const n = ($("#tname").value || "My theme").slice(0, 32); const id = "saved-" + Date.now(); S.saved.push({ ...S.custom, id, name: n, saved: true }); S.preset = id; closeSheet(); saveLook(); render(); toast(`Saved “${n}”`); },
+    "export-theme": () => { const j = JSON.stringify({ name: "My OpenDirectory theme", ...S.custom }, null, 2); navigator.clipboard && navigator.clipboard.writeText(j).catch(() => {}); toast("Copied the theme as JSON. Share it with other admins."); },
+    "import-theme": () => sheet(`<header><h2>Import a theme</h2><p>Paste a theme someone copied as JSON.</p></header><div class="bd"><textarea class="in mono" id="tjson" rows="8" placeholder='{"accent":"#0e7c86","bg":"#edf5f6",…}'></textarea><p id="terr" class="bad" style="font-size:12px"></p></div><footer><button class="btn" data-close>Cancel</button><button class="btn pri" data-act="import-ok">Import</button></footer>`),
+    "import-ok": () => { try { const j = JSON.parse($("#tjson").value); const ok = ["accent", "bg", "panel", "sidebar", "ink"].every((k) => /^#[0-9a-f]{6}$/i.test(j[k] || "")); if (!ok) throw new Error("It needs accent, bg, panel, sidebar and ink as #rrggbb colors."); S.custom = { accent: j.accent, bg: j.bg, panel: j.panel, sidebar: j.sidebar, ink: j.ink, dark: !!j.dark }; S.preset = "custom"; closeSheet(); saveLook(); render(); toast("Theme imported"); } catch (x) { $("#terr").textContent = x.message.startsWith("It needs") ? x.message : "That isn't valid theme JSON."; } },
+    "reset-look": () => { S.theme = "system"; S.preset = "default"; S.round = "default"; S.density = "comfortable"; S.textSize = "default"; S.solid = false; saveLook(); render(); toast("Appearance reset"); },
     ptest: () => { const r = $("#ptres"); r.innerHTML = `<span class="spin" style="display:inline-block;vertical-align:middle"></span> Connecting…`; setTimeout(() => { r.innerHTML = `<span class="good">✓ Connected. Wrote, read and deleted a test file (240 ms).</span>`; }, 900); },
     "plan-save": () => { closeSheet(); if (S.state === "empty") S.state = "normal"; render(); toast("Backup plan saved. First backup runs in 6 hours."); },
     "rs-2": () => restoreSheet(2), "rs-3": () => restoreSheet(3), "rs-go": () => restoreSheet(4),

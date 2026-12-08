@@ -18,7 +18,7 @@
   --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Inter, "Segoe UI Variable Text", "Segoe UI", "Noto Sans", Ubuntu, system-ui, sans-serif;
   --mono: "SF Mono", ui-monospace, Menlo, "Cascadia Code", Consolas, "Liberation Mono", monospace;
 }
-:root.dark, :root[data-theme=dark] {
+:root.dark {
   color-scheme: dark;
   --bg: #161618; --panel: #1f1f22; --panel-2: #2a2a2d; --line: #36363a;
   --ink: #f5f5f7; --ink-2: #c7c7cc; --ink-3: #8e8e93;
@@ -84,6 +84,7 @@ main { flex: 1; overflow-y: auto; }
 .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .stack > * + * { margin-top: 18px; }
 .card { background: var(--panel); border-radius: 12px; box-shadow: var(--elev-1); }
+:root.dark .card { box-shadow: 0 0 0 .5px var(--hairline); }
 .card > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
 .card > header h3 { margin: 0; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
 .card > header p { margin: 2px 0 0; font-size: 12px; color: var(--ink-3); }
@@ -205,3 +206,21 @@ table.t { width: 100%; border-collapse: collapse; }
   .t th:nth-child(n+4), .t td:nth-child(n+4) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* appearance */
+.themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 12px; }
+.theme-tile { display: grid; gap: 3px; text-align: left; padding: 6px 6px 8px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; }
+.theme-tile.on { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+.theme-tile .sw-prev { display: block; height: 64px; border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 .5px rgb(0 0 0 / .12); margin-bottom: 4px; }
+.theme-tile .tn { font-weight: 500; padding: 0 2px; } .theme-tile .muted { padding: 0 2px; }
+.btn.pri { color: var(--accent-ink); }
+.nav a.on { color: var(--accent-ink); } .nav a.on svg { color: var(--accent-ink); }
+:root[data-round=square] .card, :root[data-round=square] .sheet, :root[data-round=square] .phone .lst { border-radius: 3px; }
+:root[data-round=square] .btn, :root[data-round=square] .in, :root[data-round=square] .tabs, :root[data-round=square] .tabs button, :root[data-round=square] .nav a, :root[data-round=square] .callout, :root[data-round=square] .pill { border-radius: 3px; }
+:root[data-round=round] .card, :root[data-round=round] .sheet { border-radius: 20px; }
+:root[data-round=round] .btn, :root[data-round=round] .in, :root[data-round=round] .tabs, :root[data-round=round] .tabs button, :root[data-round=round] .nav a { border-radius: 999px; }
+:root[data-density=compact] .t td { padding-block: 5px; } :root[data-density=compact] .card .bd { padding: 12px 14px; } :root[data-density=compact] .nav a { height: 26px; } :root[data-density=compact] .page { padding-top: 18px; } :root[data-density=compact] .stack > * + * { margin-top: 12px; }
+:root[data-text=small] .app { zoom: .92; } :root[data-text=large] .app { zoom: 1.12; }
+:root[data-solid="1"] aside.side, :root[data-solid="1"] .toast, :root[data-solid="1"] .sheet { backdrop-filter: none; background-color: var(--panel); }
+:root[data-solid="1"] aside.side { background: color-mix(in srgb, var(--sidebar) 100%, var(--panel)); }
+@media (prefers-reduced-transparency: reduce) { aside.side, .toast { backdrop-filter: none; background-color: var(--panel); } }
