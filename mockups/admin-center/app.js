@@ -945,29 +945,6 @@ Object.assign(S, { tk: null, tkView: "queue", tkTab: "open", tt: { secs: 763, ru
 function priPill(p) { return `<span class="pill ${p === "Urgent" ? "bad" : p === "High" ? "warn" : p === "Low" ? "" : "acc"}">${p}</span>`; }
 function statPill(s) { return `<span class="pill ${s === "New" ? "acc" : s.startsWith("Closed") ? "good" : s.startsWith("Waiting") || s === "On hold" || s === "Scheduled" ? "warn" : ""}">${s}</span>`; }
 const TKCOL = { contact: ["Contact", (t) => esc(t.contact)], company: ["Company", (t) => `<span class="muted">${orgOf(t.org).name}</span>`], status: ["Status", (t) => statPill(t.status)], pri: ["Priority", (t) => priPill(t.pri)], type: ["Type", (t) => `<span class="muted">${t.type}</span>`], who: ["Assignee", (t) => t.who || `<span class="muted">Unassigned</span>`], team: ["Team", (t) => t.team], sla: ["SLA", (t) => `<span class="${t.slaT}" style="font-size:12px">${t.sla}</span>`], due: ["Due", (t) => t.due], upd: ["Updated", (t) => `<span class="muted">${t.upd}</span>`], cat: ["Category", (t) => `${t.cat} › ${t.sub}`], src: ["Source", (t) => t.src] };
-function ticketsPage() {
-  if (S.tkView === "connections") return connectionsPage();
-  if (S.tk) return ticketPage(S.tickets.find((x) => x.id === S.tk));
-  const tech = S.role === "tech", me = tech ? "Riley Park" : "Jordan Smith";
-  const views = [["open", "All open", (t) => OPEN.includes(t.status)], ["all", "Everything", () => true], ["mine", "Assigned to me", (t) => t.who === me && OPEN.includes(t.status)], ["unassigned", "Unassigned", (t) => !t.who && OPEN.includes(t.status)], ["risk", "SLA at risk or breached", (t) => ["warn", "bad"].includes(t.slaT) && OPEN.includes(t.status)], ["waiting", "Waiting on contact or vendor", (t) => t.status.startsWith("Waiting")], ["scheduled", "Scheduled and on hold", (t) => ["Scheduled", "On hold"].includes(t.status)], ["closed", "Closed", (t) => t.status.startsWith("Closed")]];
-  const v = views.find((x) => x[0] === S.tkTab) || views[0];
-  const F = S.tkF;
-  const scoped = S.tickets.filter(inOrg);
-  const list = S.state === "empty" ? [] : scoped.filter(v[2]).filter((t) => (!F.status || t.status === F.status) && (!F.pri || t.pri === F.pri) && (!F.who || (F.who === "none" ? !t.who : t.who === F.who)) && (!F.type || t.type === F.type) && (!F.contact || t.contact === F.contact) && (!F.org || t.org === F.org));
-  const cols = S.tkCols.filter((c) => c !== "company" || true);
-  const fsel = (k, label, opts) => `<select class="in fchip ${F[k] ? "on" : ""}" data-tkf="${k}" style="width:auto">${[["", label], ...opts.map((o) => Array.isArray(o) ? o : [o, o])].map(([val, l]) => `<option value="${val}" ${F[k] === val ? "selected" : ""}>${l}</option>`).join("")}</select>`;
-  const head = `<div class="ph"><div><h1>Tickets</h1><p>${allOrgs() ? "All organizations" : orgOf(S.org).name} · from the agent, email, phone, chats, alerts and connected systems.</p></div><div class="row">${tech ? "" : `<a class="btn sm" href="#notif">${ic("bell")}Notifications</a><button class="btn sm" data-act="tk-conn">${ic("plug")}Connections</button>`}<button class="btn sm" data-act="toast-mock">${ic("workflow")}Automations</button><button class="btn sm pri" data-act="tk-new">${ic("plus")}New ticket</button></div></div>`;
-  if (S.state === "loading") return head + loading();
-  if (S.state === "error") return head + errorBox("tickets");
-  const bulk = S.tkSel.length ? `<div class="bulkbar"><b>${S.tkSel.length} selected</b><select class="in" style="width:auto" data-bulk="who"><option value="">Assign to…</option><option>Riley Park</option><option>Jordan Smith</option><option>Service Desk (team)</option></select><select class="in" style="width:auto" data-bulk="status"><option value="">Set status…</option>${STATUSES.map((s) => `<option>${s}</option>`).join("")}</select><select class="in" style="width:auto" data-bulk="pri"><option value="">Set priority…</option><option>Low</option><option>Normal</option><option>High</option><option>Urgent</option></select><button class="btn sm" data-act="toast-mock">Merge</button><button class="btn sm" data-act="bulk-close">Close</button><button class="btn sm" data-act="bulk-silent">Close silently</button><button class="btn sm ghost" data-act="tksel-clear">Clear</button></div>` : "";
-  return head + `<div class="tkwrap"><nav class="tkviews">${views.map(([k, l, f]) => `<button class="vbtn ${S.tkTab === k ? "on" : ""}" data-tktab="${k}"><span>${l}</span><span class="muted">${S.state === "empty" ? 0 : scoped.filter(f).length}</span></button>`).join("")}
-      <div class="vh">Teams</div>${["Service Desk", "Infrastructure", "Field techs"].map((g) => `<button class="vbtn"><span>${g}</span></button>`).join("")}<button class="vbtn muted" data-act="toast-mock"><span>${ic("plus", 'style="width:12px;height:12px"')} Save current view</span></button></nav>
-    <section class="card"><div class="mbar" style="padding-top:10px;padding-bottom:6px">${sbox("Search: number, subject, contact, company, device, tag")}<button class="btn sm" data-act="tk-cols">${ic("columns-3")}Columns</button></div>
-      <div class="mbar" style="padding-top:0">${fsel("status", "Status: any", STATUSES)}${fsel("pri", "Priority: any", ["Urgent", "High", "Normal", "Low"])}${fsel("type", "Type: any", TYPES)}${fsel("who", "Assignee: anyone", [["none", "Unassigned"], "Riley Park", "Jordan Smith"])}${F.contact ? `<span class="pill acc">Contact: ${esc(F.contact)} <button class="link" data-act="tkf-contact-x">×</button></span>` : ""}${F.org ? `<span class="pill acc">Company: ${orgOf(F.org).name} <button class="link" data-act="tkf-org-x">×</button></span>` : ""}${Object.values(F).some(Boolean) ? `<button class="btn sm ghost" data-act="tkf-clear">Clear filters</button>` : ""}<span style="flex:1"></span><span class="muted" style="font-size:12px"><span data-tcount>${list.length}</span> tickets</span></div>
-      ${bulk}
-      ${list.length ? `<div class="mscroll"><table class="t sticky dense"><thead><tr><th style="width:28px"><input type="checkbox" data-tkall aria-label="Select all"></th><th>#</th><th style="min-width:240px">Subject</th>${cols.map((c) => `<th>${TKCOL[c][0]}</th>`).join("")}</tr></thead><tbody>${list.map((t) => `<tr class="click" data-tk="${t.id}"><td><input type="checkbox" data-tksel="${t.id}" ${S.tkSel.includes(t.id) ? "checked" : ""} aria-label="Select #${t.id}"></td><td class="mono muted">${t.id}</td><td><b style="font-weight:500">${esc(t.subj)}</b>${t.ext ? ` <span class="muted" style="font-size:11px">${ic("link", 'style="width:11px;height:11px;vertical-align:-1px"')} ${t.ext.split(" ")[0]}</span>` : ""}</td>${cols.map((c) => `<td>${TKCOL[c][1](t)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
-      : `<div class="empty"><div class="ei">${ic("inbox")}</div><h4>No tickets match</h4><p>Change the view or clear the filters.</p></div>`}</section></div>`;
-}
 function calSheet(day, start, dur, type, title) {
   sheet(`<header><h2>${S.calEdit != null ? "Edit time" : "Add time"}</h2><p>Goes on your calendar and timesheet. Ticket time is also added to the ticket.</p></header><div class="bd"><div class="grid2" style="gap:12px">
     <label class="f"><span>What</span><select class="in" id="cty">${Object.entries(EVT).map(([k, [, l]]) => `<option value="${k}" ${k === type ? "selected" : ""}>${l}</option>`).join("")}</select></label>
@@ -977,63 +954,8 @@ function calSheet(day, start, dur, type, title) {
     <div style="margin-top:12px">${sw("cbill", type !== "lunch" && type !== "internal" && type !== "meeting", "Billable")}</div></div>
     <footer>${S.calEdit != null ? `<button class="btn dng" data-act="cal-del">Delete</button><span style="flex:1"></span>` : ""}<button class="btn" data-close>Cancel</button><button class="btn pri" data-act="cal-save">Save</button></footer>`);
 }
-function openTicket(id) { if (S.route !== "tickets") { S.route = "tickets"; history.replaceState(null, "", "#tickets"); } S.tk = id; S.tkLast = id; S.tkView = "queue"; S.tkEdit = {}; S.tkSub = "conv"; S.tt.running = true; S.tt.auto = false; S.tt.why = ""; S.menu2 = null; render(); const m = $("#main"); if (m) m.scrollTop = 0; }
+function openTicket(id) { S.editAct = null; S.pop = null; S.panel = null; S.afilter = "all"; S.tt.secs = S.tkLast === id ? S.tt.secs : 0; if (S.route !== "tickets") { S.route = "tickets"; history.replaceState(null, "", "#tickets"); } S.tk = id; S.tkLast = id; S.tkView = "queue"; S.tkEdit = {}; S.tkSub = "conv"; S.tt.running = true; S.tt.auto = false; S.tt.why = ""; S.menu2 = null; render(); const m = $("#main"); if (m) m.scrollTop = 0; }
 function fmtT(s) { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return `${h ? h + ":" : ""}${String(m).padStart(h ? 2 : 1, "0")}:${String(x).padStart(2, "0")}`; }
-function ticketPage(t) {
-  const tech = S.role === "tech";
-  const E = S.tkEdit, val = (k) => (k in E ? E[k] : t[k]), ch = (k) => (k in E ? "changed" : "");
-  const sel = (k, opts) => `<select class="in ${ch(k)}" data-tf="${k}">${opts.map((o) => `<option ${o === val(k) ? "selected" : ""}>${o}</option>`).join("")}</select>`;
-  const nEdit = Object.keys(E).length;
-  const idx = S.tickets.filter(inOrg).findIndex((x) => x.id === t.id), lst = S.tickets.filter(inOrg);
-  const msgs = (t.id === 1042 ? S.tkThread : [{ k: "pub", who: t.contact, role: "Contact", t: t.upd, body: t.subj + ". Can someone take a look?" }]).map((m) => m.k === "sys"
-    ? `<div class="tsys">${ic("history")}<span>${esc(m.body)}</span><span class="muted">${m.t}</span></div>`
-    : `<div class="tmsg ${m.k}"><div class="spread"><span><b>${esc(m.who)}</b> <span class="muted" style="font-size:11.5px">${m.role === "Internal note" ? "🔒 Internal note" : m.role}</span></span><span class="muted" style="font-size:11.5px">${m.t}</span></div><div style="margin-top:4px;white-space:pre-wrap">${esc(m.body)}</div>${m.att ? `<div class="pill" style="margin-top:6px">${ic("paperclip")}${m.att}</div>` : ""}</div>`).join("");
-  const sub = S.tkSub, tt = S.tt;
-  const subTabs = [["conv", "Conversation"], ["tasks", `Tasks ${S.tasks.filter((x) => x[1]).length}/${S.tasks.length}`], ["time", `Time ${fmtM(S.time.reduce((a, x) => a + x.min, 0) + Math.round(tt.secs / 60))}`], ["related", "Related 3"], ["history", "History"]];
-  let center = "";
-  if (sub === "conv") center = `<div class="composer2"><div class="row" style="gap:4px;margin-bottom:6px">${[["pub", "Reply"], ["note", "🔒 Internal note"], ["fwd", "Forward"]].map(([k, l]) => `<button class="btn sm ${S.tkMode === k ? "pri" : "ghost"}" data-tkmode="${k}">${l}</button>`).join("")}<span style="flex:1"></span><span class="muted" style="font-size:11.5px">${S.tkMode === "pub" ? `To: ${esc(t.contact)}${t.cc.length ? " · Cc: " + t.cc.join(", ") : ""}` : S.tkMode === "note" ? "Only IT sees notes. @mention to notify." : "To: vendor or another team"}</span></div>
-      <textarea class="in" id="tkbody" rows="3" style="${S.tkMode === "note" ? "background:var(--warn-soft)" : ""}" placeholder="${S.tkMode === "note" ? "Add a note…" : "Write a reply…"}"></textarea>
-      <div class="row" style="margin-top:6px"><select class="in" style="width:auto" data-macro><option value="">Macro…</option><option>Driver installed, please try again</option><option>Need more information</option><option>Restart your computer</option><option>Closing: no reply in 3 days</option></select><button class="btn sm" data-act="toast-mock">${ic("book-open")}Insert article</button><button class="btn sm" aria-label="Attach">${ic("paperclip")}</button><span style="flex:1"></span>${S.tkMode === "pub" ? `<span class="chans">Send by ${[["email", "Email"], ["agent", "Agent"], ["sms", "SMS"], ["teams", "Teams"]].map(([k, l]) => `<label><input type="checkbox" data-chan="${k}" ${S.chan[k] ? "checked" : ""}>${l}</label>`).join("")}<a class="acc" href="#notif" title="Notification settings">${ic("settings", 'style="width:12px;height:12px"')}</a></span>` : ""}<select class="in" style="width:auto" id="tkafter"><option value="">Keep status</option>${STATUSES.map((s) => `<option>${s}</option>`).join("")}</select><button class="btn sm pri" data-act="tk-send">${S.tkMode === "note" ? "Add note" : "Send"}</button></div></div>
-    <div class="thread">${msgs}</div>`;
-  if (sub === "tasks") center = `<div style="padding:12px 16px"><table class="t"><tbody>${S.tasks.map(([x, done, who], i) => `<tr><td style="width:28px"><input type="checkbox" data-task="${i}" ${done ? "checked" : ""}></td><td style="${done ? "text-decoration:line-through;color:var(--ink-3)" : ""}">${esc(x)}</td><td class="muted">${who}</td></tr>`).join("")}</tbody></table><div class="row" style="margin-top:8px;flex-wrap:nowrap"><input class="in" id="newtask" placeholder="Add a task"><button class="btn sm" data-act="task-add">Add</button><select class="in" style="width:auto"><option>Apply checklist…</option><option>New starter</option><option>Leaver</option><option>Printer setup</option></select></div></div>`;
-  if (sub === "time") center = timeTab(t);
-  if (sub === "related") center = `<div style="padding:12px 16px"><table class="t"><tbody><tr><td>${ic("git-branch")}</td><td>Parent problem <b style="font-weight:500">PRB-104</b> · Label printers lose drivers after updates</td><td>${statPill("Open")}</td></tr><tr><td>${ic("copy")}</td><td>Similar <b style="font-weight:500">#998</b> · Label printer error 0x0000011b</td><td>${statPill("Closed")}</td></tr><tr><td>${ic("link")}</td><td>${t.ext || "No external link"}</td><td class="muted">Two-way sync</td></tr></tbody></table><div class="row" style="margin-top:8px"><button class="btn sm" data-act="toast-mock">Link ticket</button><button class="btn sm" data-act="toast-mock">Create child ticket</button><button class="btn sm" data-act="toast-mock">Link to problem</button><button class="btn sm" data-act="toast-mock">Link change</button></div></div>`;
-  if (sub === "history") center = `<div style="padding:12px 16px"><table class="t dense"><tbody>${[["10:43", "Avery Chen", "Replied"], ["10:20", "Jordan Smith", "Logged 6 min (background session)"], ["10:03", "Riley Park", "Added internal note"], ["10:01", "Riley Park", "Status New → In progress · Assignee → Riley Park"], ["09:58", "System", "Priority set to Normal (impact Low × urgency High)"], ["09:58", "System", "SLA Business applied · synced to ServiceNow"]].map(([a, b, c]) => `<tr><td class="muted mono" style="width:60px">${a}</td><td style="width:120px">${b}</td><td>${c}</td></tr>`).join("")}</tbody></table></div>`;
-  const prop = (l, input) => `<label class="pf"><span>${l}</span>${input}</label>`;
-  return `<div class="tkhead"><button class="btn sm ghost" data-act="tk-back">${ic("arrow-left")}Tickets</button><span class="muted mono">#${t.id}</span>
-      <input class="in tsubj ${ch("subj")}" data-tf="subj" value="${esc(val("subj"))}" aria-label="Subject">
-      <span class="row" style="flex-wrap:nowrap;gap:4px"><button class="btn sm ghost iconb" data-tknav="${lst[idx - 1] ? lst[idx - 1].id : ""}" ${lst[idx - 1] ? "" : "disabled"} aria-label="Previous">${ic("chevron-up")}</button><button class="btn sm ghost iconb" data-tknav="${lst[idx + 1] ? lst[idx + 1].id : ""}" ${lst[idx + 1] ? "" : "disabled"} aria-label="Next">${ic("chevron-down")}</button></span></div>
-    <div class="tkactions">${t.who ? "" : `<button class="btn sm" data-act="tk-take">${ic("user-check")}Assign to me</button>`}<button class="btn sm" data-act="tt-add">${ic("timer")}Log time</button><button class="btn sm" data-act="tk-rd">${ic("monitor-play")}Connect to ${t.dev || "device"}</button><button class="btn sm" data-act="toast-mock">${ic("git-merge")}Merge</button><button class="btn sm" data-act="toast-mock">${ic("split")}Split</button><button class="btn sm" data-act="toast-mock">${ic("calendar-plus")}Schedule</button><button class="btn sm" data-act="fb-send">${ic("smile")}Send feedback form</button>
-      <span style="flex:1"></span><span class="split"><button class="btn sm" data-act="close-menu">Close ${ic("chevron-down")}</button>${S.menu2 === "close" ? `<div class="menu2" style="right:0;left:auto;width:320px"><button class="mi2" data-act="tk-close">${ic("circle-check")}<span><b>Close</b><small>Emails ${esc(t.contact)} the resolution and a one-question satisfaction survey.</small></span></button><button class="mi2" data-act="tk-close-silent">${ic("bell-off")}<span><b>Close silently</b><small>No email, notification or survey. For spam, duplicates and internal tickets.</small></span></button></div>` : ""}</span></div>
-    <div class="tkgrid">
-      <aside class="card tkprops"><div class="ph3">Properties</div>
-        ${prop("Company", sel("org", ORGS.map((o) => o.id)).replace(/<option( selected)?>(\w+)<\/option>/g, (m, s2, id) => `<option value="${id}"${s2 || ""}>${orgOf(id).name}</option>`))}
-        ${prop(`Contact <button class="link" style="font-size:11px" data-user="${esc(val("contact"))}">profile</button>`, `<input class="in ${ch("contact")}" data-tf="contact" value="${esc(val("contact"))}" list="contacts"><datalist id="contacts"><option>Avery Chen</option><option>Marco Ruiz</option><option>Dana Weiss</option></datalist>`)}
-        ${prop("Cc", `<div class="chips">${t.cc.map((c) => `<span class="pill">${esc(c)} ×</span>`).join("")}<button class="btn sm ghost">${ic("plus")}</button></div>`)}
-        ${prop("Type", sel("type", TYPES))}
-        ${prop("Status", sel("status", STATUSES))}
-        <div class="grid2" style="gap:8px">${prop("Impact", sel("impact", ["Low", "Medium", "High"]))}${prop("Urgency", sel("urgency", ["Low", "Medium", "High"]))}</div>
-        ${prop("Priority", sel("pri", ["Low", "Normal", "High", "Urgent"]) + `<small class="muted">From impact × urgency; you can override.</small>`)}
-        <div class="grid2" style="gap:8px">${prop("Team", sel("team", ["Service Desk", "Infrastructure", "Field techs"]))}${prop("Assignee", sel("who", ["", "Riley Park", "Jordan Smith"]))}</div>
-        ${prop("Category", sel("cat", ["Printing", "Hardware", "Software", "Accounts", "Email", "Network", "Servers", "Access", "Onboarding", "Purchasing", "Other"]))}
-        ${prop("Subcategory", (() => { const opts = subOpts(val("cat")); const cur = val("sub"); const other = cur && !opts.includes(cur); return `<select class="in ${ch("sub")}" data-tf="sub">${opts.map((o) => `<option ${o === cur || (other && o === "Other…") ? "selected" : ""}>${o}</option>`).join("")}</select>${other || cur === "Other…" ? `<input class="in" style="margin-top:4px" data-tf="sub" value="${cur === "Other…" ? "" : esc(cur)}" placeholder="Describe the subcategory">` : ""}`; })())}
-        ${prop("Due", `<input class="in ${ch("due")}" data-tf="due" value="${esc(val("due"))}">`)}
-        ${prop("Asset", `<input class="in ${ch("dev")}" data-tf="dev" value="${esc(val("dev") || "")}" placeholder="Link a device">`)}
-        ${prop("Source", `<span class="muted" style="font-size:12.5px">${t.src}${t.ext ? " · " + t.ext : ""}</span>`)}
-        ${prop("Tags", `<div class="chips">${t.tags.map((x) => `<span class="pill">${x} ×</span>`).join("")}<button class="btn sm ghost">${ic("plus")}</button></div>`)}
-        <div class="propfoot ${nEdit ? "dirty" : ""}"><button class="btn sm" data-act="tk-discard" ${nEdit ? "" : "disabled"}>Discard</button><button class="btn sm pri" data-act="tk-update" ${nEdit ? "" : "disabled"}>Update${nEdit ? ` (${nEdit})` : ""}</button></div>
-      </aside>
-      <section class="card tkcenter"><div class="tabs" style="margin:10px 12px 0">${subTabs.map(([k, l]) => `<button class="${sub === k ? "on" : ""}" data-tksub="${k}">${l}</button>`).join("")}</div>${center}</section>
-      <aside class="tkside">
-        <section class="card"><div class="ph3">SLA · ${orgOf(t.org).sla || ""}</div><div class="slarow"><span>First response</span><b class="good">Met · 3 min</b></div><div class="slarow"><span>Next response</span><b>Due in 42 min</b></div><div class="slarow"><span>Resolution</span><b class="${t.slaT}">${t.sla}</b></div></section>
-        <section class="card"><div class="ph3 spread">Time <button class="btn sm ghost" data-act="tt-toggle">${tt.running ? "Pause" : "Start"}</button></div><div style="padding:0 14px 12px"><div class="ttime" id="ttime">${fmtT(tt.secs)}</div><div class="muted" style="font-size:11.5px" id="tstate">${tt.running ? "● Tracking automatically" : "Paused" + (tt.why ? ": " + tt.why : "")}</div><div class="muted" style="font-size:11px;margin-top:4px">Runs while this ticket is in front of you; pauses when you leave the tab or go idle 5 min.</div></div></section>
-        ${contactCard(t)}
-        ${companyCard(t)}
-        ${t.dev ? `<section class="card"><div class="ph3">Asset</div><div style="padding:0 14px 12px"><b>${t.dev}</b> <span class="pill good">● Online</span><div class="muted" style="font-size:12px">Windows 11 Pro · Dell Latitude 7450 · warranty to 2028</div><div class="row" style="margin-top:8px"><a class="btn sm" href="#endpoint">Open</a><button class="btn sm" data-act="tk-rd">Connect</button></div></div></section>` : ""}
-      </aside>
-    </div>`;
-}
-
 /* ---------- subcategories ---------- */
 const SUBCATS = {
   Printing: ["Label printer", "Office printer", "Scanner", "Print queue", "Drivers"], Hardware: ["Display", "Laptop", "Desktop", "Docking station", "Peripherals", "POS"], Software: ["Install", "Update", "License", "Crash or error", "Uninstall"],
@@ -1070,7 +992,7 @@ function userPage() {
   if (T === "signins") body = `<table class="t dense"><tbody>${[["Today 08:12", "LT-AVERY-01", "Windows sign-in", "Success"], ["Today 08:13", "Web console", "Password + authenticator", "Success"], ["Yesterday 17:58", "Avery's iPhone", "Outlook", "Success"], ["Yesterday 09:01", "Unknown (203.0.113.7)", "Web console", "Failed: wrong password"]].map(([a, b, c, d]) => `<tr><td class="muted">${a}</td><td>${b}</td><td>${c}</td><td class="${d.startsWith("F") ? "bad" : "good"}">${d}</td></tr>`).join("")}</tbody></table>`;
   return `<div class="muted" style="font-size:12px;margin-bottom:6px"><a class="acc" href="#users">Users</a> › ${p.ou}</div>
   <div class="ph"><div style="display:flex;gap:14px;align-items:center"><div class="av" style="width:52px;height:52px;font-size:18px">${p.first[0]}${(p.last || " ")[0]}</div><div><h1>${esc(name)} ${p.vip ? `<span class="pill acc">VIP</span>` : ""} <span class="pill ${p.status === "Active" ? "good" : "warn"}">${p.status}</span></h1><p>${p.title} · ${p.dept} · ${p.company}</p></div></div>
-    <div class="row"><a class="btn sm" href="mailto:${p.email}">${ic("mail")}Email</a><button class="btn sm" data-copy="${p.phone}">${ic("phone")}${p.phone}${p.ext ? " ext. " + p.ext : ""}</button><button class="btn sm pri" data-act="tk-new">${ic("plus")}New ticket for ${p.first}</button></div></div>
+    <div class="row"><a class="btn sm" href="mailto:${p.email}">${ic("mail")}Email</a><button class="btn sm" data-copy="${p.phone}">${ic("phone")}${p.phone}${p.ext ? " ext. " + p.ext : ""}</button><button class="btn sm pri" data-act="nt-open">${ic("plus")}New ticket for ${p.first}</button></div></div>
   <div class="grid2" style="grid-template-columns:minmax(0,1fr) 280px;align-items:start">
     <section class="card"><div class="tabs" style="margin:12px 14px 0;display:flex;flex-wrap:wrap">${tabs.map(([k, l]) => `<button class="${T === k ? "on" : ""}" data-utab="${k}">${l}</button>`).join("")}</div><div style="padding:12px 16px 16px">${body}</div>
       ${edit && ["general", "contact", "org", "account"].includes(T) ? `<div class="propfoot"><span class="muted" style="font-size:11.5px;margin-right:auto">Same fields as Active Directory Users and Computers. Synced to Entra ID and Google if connected.</span><button class="btn sm" data-act="toast-mock">Discard</button><button class="btn sm pri" data-act="toast-saved">Save</button></div>` : tech ? `<div class="propfoot"><span class="muted" style="font-size:11.5px">Read only for your role. You can reset passwords and unlock.</span></div>` : ""}</section>
@@ -1082,32 +1004,8 @@ function miniTickets(fn, n, compact) {
   if (!l.length) return `<p class="muted" style="padding:4px 8px;margin:0;font-size:12.5px">None.</p>`;
   return `<table class="t dense">${l.slice(0, n).map((t) => `<tr class="click" data-tk="${t.id}"><td class="mono muted" style="width:44px">${t.id}</td><td>${esc(t.subj)}${compact ? "" : `<div class="muted" style="font-size:11.5px">${t.contact} · ${t.upd}</div>`}</td><td>${statPill(t.status)}</td></tr>`).join("")}</table>`;
 }
-function contactCard(t) {
-  const p = person(t.contact), all = S.tickets.filter((x) => x.contact === t.contact), open = all.filter((x) => OPEN.includes(x.status) && x.id !== t.id);
-  return `<section class="card"><div class="ph3 spread">Contact <button class="btn sm ghost" data-user="${esc(t.contact)}">Profile</button></div><div style="padding:0 14px 8px"><b>${esc(t.contact)}</b> ${p.vip ? `<span class="pill acc">VIP</span>` : ""}<div class="muted" style="font-size:12px">${p.title}<br>${p.email}<br>${p.phone} · ext. ${p.ext}</div><div class="muted" style="font-size:12px;margin-top:6px">CSAT 😀 100% · last 90 days</div></div>
-    <div class="relbar"><button class="${S.relC === "c-open" ? "on" : ""}" data-rel="c-open">Other open ${open.length}</button><button class="${S.relC === "c-all" ? "on" : ""}" data-rel="c-all">All ${all.length + 3}</button><button data-act="tk-filter-contact" data-v="${esc(t.contact)}" title="Open in the ticket list">${ic("external-link", 'style="width:12px;height:12px"')}</button></div>
-    ${S.relC === "c-open" ? `<div style="padding:0 6px 8px">${miniTickets((x) => x.contact === t.contact && OPEN.includes(x.status) && x.id !== t.id, 5, true)}</div>` : S.relC === "c-all" ? `<div style="padding:0 6px 8px">${miniTickets((x) => x.contact === t.contact && x.id !== t.id, 5, true)}<p class="muted" style="font-size:11.5px;padding:0 8px;margin:4px 0">+3 older, closed</p></div>` : ""}</section>`;
-}
-function companyCard(t) {
-  const o = orgOf(t.org), all = S.tickets.filter((x) => x.org === t.org), open = all.filter((x) => OPEN.includes(x.status) && x.id !== t.id);
-  return `<section class="card"><div class="ph3 spread">Company <button class="btn sm ghost" data-org="${t.org}">Switch to</button></div><div style="padding:0 14px 8px"><b>${o.name}</b><div class="muted" style="font-size:12px">${o.plan} · ${o.hours}<br>SLA ${o.sla} · Account manager Jordan Smith</div><div class="callout info" style="margin-top:8px;padding:6px 8px">Shipping pickups at 11:00 and 16:00. Prioritize label printers.</div></div>
-    <div class="relbar"><button class="${S.relO === "o-open" ? "on" : ""}" data-rel="o-open">Other open ${open.length}</button><button class="${S.relO === "o-all" ? "on" : ""}" data-rel="o-all">All ${all.length + 41}</button><button data-act="tk-filter-company" data-v="${t.org}" title="Open in the ticket list">${ic("external-link", 'style="width:12px;height:12px"')}</button></div>
-    ${S.relO === "o-open" ? `<div style="padding:0 6px 8px">${miniTickets((x) => x.org === t.org && OPEN.includes(x.status) && x.id !== t.id, 6)}</div>` : S.relO === "o-all" ? `<div style="padding:0 6px 8px">${miniTickets((x) => x.org === t.org && x.id !== t.id, 6)}<p class="muted" style="font-size:11.5px;padding:0 8px;margin:4px 0">+41 older, closed</p></div>` : ""}</section>`;
-}
-
 /* ---------- time entries you can edit ---------- */
-S.time = [{ who: "Riley Park", when: "Today 10:01", min: 12, work: "Remote support", bill: true, note: "Diagnosed driver error" }, { who: "Jordan Smith", when: "Today 10:20", min: 6, work: "Remote support", bill: true, note: "Background session: checked spooler" }, { who: "Riley Park", when: "Today 09:59", min: 3, work: "Admin", bill: false, note: "Ticket triage" }];
 const fmtM = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
-function timeTab(t) {
-  const tt = S.tt, me = S.role === "tech" ? "Riley Park" : "Jordan Smith";
-  const total = S.time.reduce((a, x) => a + x.min, 0) + Math.round(tt.secs / 60), bill = S.time.filter((x) => x.bill).reduce((a, x) => a + x.min, 0) + Math.round(tt.secs / 60);
-  return `<div style="padding:12px 16px"><div class="kpis" style="grid-template-columns:repeat(3,1fr);margin-bottom:12px">${[["Total", fmtM(total)], ["Billable", fmtM(bill)], ["Contract left", orgOf(t.org).hours || "—"]].map(([a, b]) => `<div class="kpi"><span class="kv" style="font-size:18px">${b}</span><span class="kl">${a}</span></div>`).join("")}</div>
-    <table class="t dense"><thead><tr><th>Who</th><th>When</th><th>Work type</th><th>Billable</th><th>Note</th><th class="num">Time</th></tr></thead><tbody>
-    <tr><td>${me} <span class="pill acc">${tt.running ? "running" : "paused"}</span></td><td>Today</td><td>Remote support</td><td>Yes</td><td class="muted">Tracked automatically</td><td class="num"><span class="tadj"><button class="btn sm ghost" data-tadj="run:-5" aria-label="Minus 5 minutes">−5</button><b id="ttrow">${fmtT(tt.secs)}</b><button class="btn sm ghost" data-tadj="run:5" aria-label="Plus 5 minutes">+5</button></span></td></tr>
-    ${S.time.map((x, i) => `<tr><td>${x.who}</td><td class="muted">${x.when}</td><td><select class="in" style="height:24px;font-size:12px;width:auto" data-tw="${i}">${["Remote support", "On-site", "Admin", "Project", "Travel"].map((w) => `<option ${w === x.work ? "selected" : ""}>${w}</option>`).join("")}</select></td><td><input type="checkbox" data-tb="${i}" ${x.bill ? "checked" : ""} aria-label="Billable"></td><td><input class="in" style="height:24px;font-size:12px" value="${esc(x.note)}"></td><td class="num"><span class="tadj"><button class="btn sm ghost" data-tadj="${i}:-5" aria-label="Minus 5 minutes">−5</button><input class="in mono" style="width:52px;height:24px;text-align:center;font-size:12px" value="${fmtM(x.min)}" data-tm="${i}" aria-label="Duration"><button class="btn sm ghost" data-tadj="${i}:5" aria-label="Plus 5 minutes">+5</button></span></td></tr>`).join("")}</tbody></table>
-    <div class="row" style="margin-top:8px"><button class="btn sm" data-act="tt-add">${ic("plus")}Add time</button><a class="btn sm ghost" href="#calendar">${ic("calendar")}Open my calendar</a><span class="muted" style="font-size:11.5px">Changes are logged in History. Rates: Remote support $95/h, On-site $125/h.</span></div></div>`;
-}
-
 /* ---------- notifications: how replies are sent ---------- */
 S.chan = { email: true, sms: false, agent: true, teams: false };
 function notifPage() {
@@ -1193,6 +1091,213 @@ function kbPage() {
   return listPage("Knowledge base", "Articles for technicians and for end users. Public articles show in the agent's New ticket form as suggestions.", ["Article", "Audience", "Category", "Used in tickets", "Updated"],
     [["Fix label printer error 0x0000011b", "Technicians", "Printing", 14, "Today"], ["Connect to the VPN from home", "End users", "Network", 61, "2 Dec"], ["Reset your password", "End users", "Accounts", 140, "28 Nov"], ["New starter checklist", "Technicians", "Onboarding", 23, "20 Nov"], ["Set up a shared mailbox in Outlook", "End users", "Email", 18, "12 Nov"], ["Swap a POS terminal (Tailspin)", "Technicians · Tailspin only", "Hardware", 6, "5 Nov"]],
     { act: NEWBTN("New article"), rowAct: `<button class="btn sm" data-act="toast-mock">Open</button>`, noun: "articles" });
+}
+
+/* ================= service desk, Linear-style ================= */
+const ME = () => (S.role === "tech" ? "Riley Park" : "Jordan Smith");
+const initials = (n) => n.split(/[\s(]+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+const avatar = (n, sz = 20) => n ? `<span class="av2" style="width:${sz}px;height:${sz}px;font-size:${sz * 0.42}px;background:hsl(${[...n].reduce((a, c) => a + c.charCodeAt(0), 0) % 360} 55% 48%)" title="${esc(n)}">${initials(n)}</span>` : `<span class="av2 empty" style="width:${sz}px;height:${sz}px" title="Unassigned"></span>`;
+const PRI_ICON = { Urgent: `<span class="pico urg" title="Urgent">!</span>`, High: `<span class="pico" title="High"><i></i><i></i><i></i></span>`, Normal: `<span class="pico" title="Normal"><i></i><i></i><i class="off"></i></span>`, Low: `<span class="pico" title="Low"><i></i><i class="off"></i><i class="off"></i></span>` };
+const ST_COLOR = { New: "#8e8e93", Open: "var(--accent)", "In progress": "#ff9f0a", "Waiting on contact": "#af52de", "Waiting on vendor": "#af52de", Scheduled: "#5ac8fa", "On hold": "#8e8e93", Closed: "var(--good)", "Closed (silent)": "var(--good)" };
+const stIcon = (s) => `<span class="sico" style="--c:${ST_COLOR[s] || "#8e8e93"}" data-s="${s.startsWith("Closed") ? "done" : s === "In progress" ? "half" : s === "New" ? "empty" : "ring"}" title="${s}"></span>`;
+const RATING = { 5: ["😀", "Great"], 4: ["🙂", "Good"], 3: ["😐", "Okay"], 2: ["🙁", "Poor"], 1: ["😞", "Bad"] };
+
+/* activity per ticket */
+S.act = {
+  1042: [
+    { k: "msg", who: "Avery Chen", role: "contact", via: ["Agent"], t: "09:58", body: "The printer on floor 2 says offline again. I need to print shipping labels before the 11:00 pickup.", att: "printer-error.png" },
+    { k: "event", who: "System", t: "09:58", icon: "sparkles", text: "Created from the OpenDirectory Agent on LT-AVERY-01 with a screenshot and device details" },
+    { k: "event", who: "System", t: "09:58", icon: "link", text: "Synced to ServiceNow as INC0012345 (two-way)" },
+    { k: "change", who: "Riley Park", t: "10:01", field: "Status", from: "New", to: "In progress" },
+    { k: "change", who: "Riley Park", t: "10:01", field: "Assignee", from: "Unassigned", to: "Riley Park" },
+    { k: "msg", who: "Riley Park", role: "it", via: ["Email", "Agent"], to: "avery.chen@contoso.example · Cc Marco Ruiz", t: "10:01", body: "Thanks Avery, looking at it now. I can see the label printer driver is missing on your laptop." },
+    { k: "time", who: "Riley Park", t: "10:13", from: "10:01", to: "10:13", min: 12, work: "Remote support", bill: true, note: "Diagnosed driver error" },
+    { k: "note", who: "Riley Park", t: "10:03", body: "Driver 0x0000011b error, same as #998. Needs the signed Fluke driver from \\\\fs01\\drivers\\fluke. Avery has asked for admin rights; approving the app only." },
+    { k: "time", who: "Jordan Smith", t: "10:26", from: "10:20", to: "10:26", min: 6, work: "Remote support", bill: true, note: "Background session: checked spooler" },
+    { k: "msg", who: "Avery Chen", role: "contact", via: ["Email"], to: "it-help@contoso.example", t: "10:43", body: "I tried installing the driver but it asks for an admin password." },
+  ],
+  1022: [
+    { k: "msg", who: "Finn Lund", role: "contact", via: ["Agent"], t: "Mon 14:02", body: "Outlook keeps asking for my password every few minutes." },
+    { k: "msg", who: "Riley Park", role: "it", via: ["Email", "Agent"], to: "finn.lund@contoso.example", t: "Mon 14:40", body: "I've reset your Outlook profile. It should stop asking now." },
+    { k: "time", who: "Riley Park", t: "Mon 14:40", from: "14:05", to: "14:40", min: 35, work: "Remote support", bill: true, note: "Rebuilt Outlook profile" },
+    { k: "change", who: "Riley Park", t: "Mon 14:41", field: "Status", from: "In progress", to: "Closed" },
+    { k: "event", who: "System", t: "Mon 14:41", icon: "mail", text: "Resolution and feedback survey emailed to Finn Lund" },
+    { k: "feedback", who: "Finn Lund", t: "Mon 15:02", rating: 5, comment: "Riley fixed it in minutes and explained what happened.", answers: [["Was it fixed the first time?", "Yes"]] },
+  ],
+};
+const actFor = (t) => S.act[t.id] || (S.act[t.id] = [{ k: "msg", who: t.contact, role: "contact", via: [t.src === "Agent" ? "Agent" : t.src === "Chat" ? "Chat" : t.src === "Phone" ? "Phone" : "Email"], t: t.upd, body: t.subj + ". Can someone take a look?" }]);
+const timeOf = (t) => actFor(t).filter((a) => a.k === "time");
+const fbOf = (t) => actFor(t).find((a) => a.k === "feedback");
+Object.assign(S, { pop: null, panel: null, nt: null, afilter: "all", editAct: null, kf: 0, group: "status", tm: null });
+S.tt.running = false;
+
+/* ---------- ticket list ---------- */
+function ticketsPage() {
+  if (S.tkView === "connections") return connectionsPage();
+  if (S.tk) return ticketPage(S.tickets.find((x) => x.id === S.tk));
+  const me = ME(), tech = S.role === "tech";
+  const views = [["open", "Open", (t) => OPEN.includes(t.status)], ["mine", "Mine", (t) => t.who === me && OPEN.includes(t.status)], ["unassigned", "Unassigned", (t) => !t.who && OPEN.includes(t.status)], ["risk", "SLA at risk", (t) => ["warn", "bad"].includes(t.slaT) && OPEN.includes(t.status)], ["waiting", "Waiting", (t) => t.status.startsWith("Waiting")], ["closed", "Closed", (t) => t.status.startsWith("Closed")], ["all", "Everything", () => true]];
+  const v = views.find((x) => x[0] === S.tkTab) || views[0], F = S.tkF;
+  const scoped = S.tickets.filter(inOrg);
+  const list = S.state === "empty" ? [] : scoped.filter(v[2]).filter((t) => (!F.status || t.status === F.status) && (!F.pri || t.pri === F.pri) && (!F.who || (F.who === "none" ? !t.who : t.who === F.who)) && (!F.type || t.type === F.type) && (!F.contact || t.contact === F.contact) && (!F.org || t.org === F.org));
+  const gkey = { status: (t) => t.status, who: (t) => t.who || "Unassigned", org: (t) => orgOf(t.org).name, pri: (t) => t.pri, none: () => "All tickets" }[S.group];
+  const order = S.group === "status" ? STATUSES : S.group === "pri" ? ["Urgent", "High", "Normal", "Low"] : null;
+  const groups = {}; list.forEach((t) => { (groups[gkey(t)] = groups[gkey(t)] || []).push(t); });
+  const gnames = Object.keys(groups).sort((a, b) => order ? order.indexOf(a) - order.indexOf(b) : a.localeCompare(b));
+  S._flat = gnames.flatMap((g) => groups[g].map((t) => t.id));
+  const fsel = (k, label, opts) => `<select class="in fchip ${F[k] ? "on" : ""}" data-tkf="${k}">${[["", label], ...opts.map((o) => Array.isArray(o) ? o : [o, o])].map(([val, l]) => `<option value="${val}" ${F[k] === val ? "selected" : ""}>${l}</option>`).join("")}</select>`;
+  const bulk = S.tkSel.length ? `<div class="bulkbar"><b>${S.tkSel.length} selected</b><select class="in" data-bulk="who"><option value="">Assign…</option><option>Riley Park</option><option>Jordan Smith</option></select><select class="in" data-bulk="status"><option value="">Status…</option>${STATUSES.map((s) => `<option>${s}</option>`).join("")}</select><select class="in" data-bulk="pri"><option value="">Priority…</option><option>Urgent</option><option>High</option><option>Normal</option><option>Low</option></select><button class="btn sm" data-act="bulk-close">Close</button><button class="btn sm" data-act="bulk-silent">Close silently</button><button class="btn sm ghost" data-act="tksel-clear">Clear</button></div>` : "";
+  return `<div class="lhead"><h1>Tickets</h1><span class="muted">${allOrgs() ? "All organizations" : orgOf(S.org).name}</span><span style="flex:1"></span>
+      ${tech ? "" : `<a class="btn sm ghost" href="#notif">${ic("bell")}Notifications</a><button class="btn sm ghost" data-act="tk-conn">${ic("plug")}Connections</button>`}<button class="btn sm pri" data-act="nt-open">${ic("plus")}New ticket <kbd class="kb">C</kbd></button></div>
+    <div class="lbar"><div class="seg2">${views.map(([k, l, f]) => `<button class="${S.tkTab === k ? "on" : ""}" data-tktab="${k}">${l} <span>${scoped.filter(f).length}</span></button>`).join("")}</div></div>
+    <div class="lbar">${sbox("Search tickets  /")}${fsel("pri", "Priority", ["Urgent", "High", "Normal", "Low"])}${fsel("who", "Assignee", [["none", "Unassigned"], "Riley Park", "Jordan Smith"])}${fsel("type", "Type", TYPES)}${allOrgs() ? `<select class="in fchip ${F.org ? "on" : ""}" data-tkf="org"><option value="">Company</option>${ORGS.map((o) => `<option value="${o.id}" ${F.org === o.id ? "selected" : ""}>${o.name}</option>`).join("")}</select>` : ""}
+      ${F.contact ? `<span class="pill acc">Contact: ${esc(F.contact)} <button class="link" data-act="tkf-contact-x">×</button></span>` : ""}${Object.values(F).some(Boolean) ? `<button class="btn sm ghost" data-act="tkf-clear">Clear</button>` : ""}
+      <span style="flex:1"></span><label class="muted" style="font-size:12px">Group by <select class="in fchip" data-group>${[["status", "Status"], ["who", "Assignee"], ["org", "Company"], ["pri", "Priority"], ["none", "Nothing"]].map(([k, l]) => `<option value="${k}" ${S.group === k ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>
+    ${bulk}
+    <section class="card tlist">${list.length ? gnames.map((g) => `<div class="ghead">${S.group === "status" ? stIcon(g) : S.group === "who" ? avatar(g === "Unassigned" ? "" : g, 18) : S.group === "pri" ? PRI_ICON[g] : ""}<b>${esc(g)}</b><span class="muted">${groups[g].length}</span><span style="flex:1"></span><button class="btn sm ghost iconb" data-act="nt-open" aria-label="New ticket in ${esc(g)}">${ic("plus")}</button></div>
+      ${groups[g].map((t) => { const i = S._flat.indexOf(t.id); return `<div class="trow ${S.kf === i ? "kf" : ""} ${S.tkSel.includes(t.id) ? "sel" : ""}" data-tk="${t.id}"><input type="checkbox" data-tksel="${t.id}" ${S.tkSel.includes(t.id) ? "checked" : ""} aria-label="Select #${t.id}">${PRI_ICON[t.pri]}<span class="mono muted tid">${t.id}</span>${stIcon(t.status)}<span class="ttl">${esc(t.subj)}</span>${t.tags.slice(0, 2).map((x) => `<span class="lbl">${x}</span>`).join("")}<span class="tmeta">${esc(t.contact)} · ${orgOf(t.org).name}</span><span class="sla ${t.slaT}">${t.slaT === "bad" ? "Overdue" : t.slaT === "warn" ? t.sla.replace("Respond in ", "") : t.status.startsWith("Closed") ? "" : t.due}</span>${avatar(t.who)}<span class="muted tupd">${t.upd}</span></div>`; }).join("")}`).join("")
+      : `<div class="empty"><div class="ei">${ic("inbox")}</div><h4>No tickets here</h4><p>Change the view or clear the filters.</p><button class="btn sm pri" data-act="nt-open">New ticket</button></div>`}</section>
+    <p class="muted" style="font-size:11.5px;margin-top:8px">Keys: <kbd class="kb">J</kbd>/<kbd class="kb">K</kbd> move · <kbd class="kb">Enter</kbd> open · <kbd class="kb">X</kbd> select · <kbd class="kb">C</kbd> new ticket · <kbd class="kb">/</kbd> search</p>`;
+}
+
+/* ---------- property popovers (ticket sidebar and new ticket) ---------- */
+const PROPS = {
+  status: ["Status", () => STATUSES], pri: ["Priority", () => ["Urgent", "High", "Normal", "Low"]], who: ["Assignee", () => ["", "Riley Park", "Jordan Smith", "Sam Ito", "Lena Ortiz"]], team: ["Team", () => ["Service Desk", "Infrastructure", "Field techs"]],
+  org: ["Company", () => ORGS.map((o) => o.id)], contact: ["Contact", () => ["Avery Chen", "Marco Ruiz", "Dana Weiss", "Blake Diaz", "Casey Okafor", "Front desk (Kim Lee)", "Pia Holm", "Sam Ortiz", "Dr. Nina Patel", "Omar Haddad"]], type: ["Type", () => TYPES],
+  cat: ["Category", () => Object.keys(SUBCATS)], sub: ["Subcategory", (t) => subOpts(t.cat)], due: ["Due", () => ["Today 17:00", "Tomorrow 12:00", "Fri 17:00", "Mon 09:00", "Pick a date…"]], dev: ["Asset", () => ["", "LT-AVERY-01", "LT-DANA-03", "DT-FRONTDESK", "SRV-FILE01", "FB-SRV-01", "TT-POS-02"]],
+};
+const propLabel = (k, v) => k === "org" ? orgOf(v).name : k === "who" ? (v || "Unassigned") : (v || "—");
+const propView = (k, v) => k === "status" ? `${stIcon(v)} ${v}` : k === "pri" ? `${PRI_ICON[v]} ${v}` : k === "who" ? `${avatar(v, 18)} ${propLabel(k, v)}` : k === "org" ? `<span class="olog" style="width:18px;height:18px;font-size:9px">${initials(orgOf(v).name)}</span> ${propLabel(k, v)}` : k === "contact" ? `${avatar(v, 18)} ${esc(v)}` : esc(propLabel(k, v));
+function popover(target, k, obj) {
+  const [label, optsFn] = PROPS[k], q = (S.popq || "").toLowerCase();
+  const opts = optsFn(obj).filter((o) => !q || propLabel(k, o).toLowerCase().includes(q));
+  return `<div class="pop" role="listbox" aria-label="${label}"><input class="in" id="popq" placeholder="${label}…" value="${esc(S.popq || "")}" autocomplete="off">${opts.map((o) => `<button class="popi ${o === obj[k] ? "on" : ""}" data-pick="${target}|${k}|${esc(o)}">${propView(k, o)}${o === obj[k] ? `<span style="margin-left:auto">✓</span>` : ""}</button>`).join("")}${k === "sub" || k === "contact" || k === "due" ? `<div class="muted" style="font-size:11px;padding:6px 8px">Not listed? Type it and press Enter.</div>` : ""}</div>`;
+}
+function propRow(target, k, obj) {
+  const open = S.pop === target + "|" + k;
+  return `<div class="prow"><span class="pl">${PROPS[k][0]}</span><span class="pv-wrap"><button class="pv" data-popk="${target}|${k}">${propView(k, obj[k])}</button>${open ? popover(target, k, obj) : ""}</span></div>`;
+}
+function applyProp(target, k, v) {
+  if (target === "nt") { S.nt[k] = v; if (k === "cat") S.nt.sub = subOpts(v)[0]; return; }
+  const t = S.tickets.find((x) => x.id === S.tk), from = t[k];
+  if (from === v) return;
+  t[k] = v; if (k === "cat") t.sub = subOpts(v)[0];
+  actFor(t).push({ k: "change", who: ME(), t: "now", field: PROPS[k][0], from: propLabel(k, from), to: propLabel(k, v) });
+  t.upd = "Just now";
+}
+
+/* ---------- ticket view ---------- */
+function actBox(a, i, t) {
+  const editing = S.editAct === i;
+  const menu = (a.k === "msg" || a.k === "note") && (a.role !== "contact") ? `<button class="btn sm ghost iconb amore" data-editact="${i}" aria-label="Edit">${ic("pencil")}</button>` : "";
+  if (a.k === "msg" || a.k === "note") {
+    const contact = a.role === "contact";
+    return `<div class="abox ${a.k} ${contact ? "inb" : "outb"}"><div class="ahead">${avatar(a.who, 24)}<b>${esc(a.who)}</b><span class="muted">${a.k === "note" ? "🔒 internal note · only IT sees this" : contact ? "wrote" : "replied"}</span>
+      ${a.k === "msg" ? `<span class="via">${contact ? "via " : "sent by "}${a.via.map((x) => `<span class="vchip">${ic({ Email: "mail", Agent: "monitor", SMS: "message-square-text", Teams: "message-circle", Chat: "message-circle", Phone: "phone" }[x] || "send", 'style="width:11px;height:11px"')}${x}</span>`).join("")}</span>` : ""}
+      <span style="flex:1"></span>${a.edited ? `<span class="muted" title="Edited by ${esc(a.editedBy || a.who)}">edited</span>` : ""}<span class="muted">${a.t}</span>${menu}</div>
+      ${a.to && !editing ? `<div class="muted ato">To: ${esc(a.to)}</div>` : ""}
+      ${editing ? `<textarea class="in" id="editbody" rows="4">${esc(a.body)}</textarea><div class="row end" style="margin-top:6px">${a.k === "msg" ? `<span class="muted" style="font-size:11.5px;margin-right:auto">Already delivered by ${a.via.join(" and ")}. Saving updates it here and in My tickets; email can't be recalled.</span>` : ""}<button class="btn sm" data-act="edit-cancel">Cancel</button><button class="btn sm pri" data-act="edit-save">Save</button></div>`
+        : `<div class="abody">${esc(a.body)}</div>${a.att ? `<div class="pill" style="margin-top:8px">${ic("paperclip")}${a.att}</div>` : ""}`}</div>`;
+  }
+  if (a.k === "change") return `<div class="abox ev">${ic(a.field === "Status" ? "circle-dot" : a.field === "Assignee" ? "user" : a.field === "Priority" ? "signal" : "pencil")}<span>${avatar(a.who, 16)} <b>${esc(a.who)}</b> changed ${a.field.toLowerCase()} from ${a.field === "Status" ? `${stIcon(a.from)} <b>${esc(a.from)}</b>` : `<b>${esc(a.from)}</b>`} to ${a.field === "Status" ? `${stIcon(a.to)} <b>${esc(a.to)}</b>` : `<b>${esc(a.to)}</b>`}</span><span class="muted">${a.t}</span></div>`;
+  if (a.k === "event") return `<div class="abox ev">${ic(a.icon || "info")}<span>${esc(a.text)}</span><span class="muted">${a.t}</span></div>`;
+  if (a.k === "time") return `<div class="abox ev time">${ic("timer")}<span>${avatar(a.who, 16)} <b>${esc(a.who)}</b> logged <b>${fmtM(a.min)}</b> · ${a.from}–${a.to} · ${a.work}${a.bill ? " · billable" : ""}${a.note ? ` · <span class="muted">${esc(a.note)}</span>` : ""}</span><button class="btn sm ghost" data-timeedit="${i}">Edit</button><span class="muted">${a.t}</span></div>`;
+  if (a.k === "feedback") return `<div class="abox fb"><div class="ahead">${avatar(a.who, 24)}<b>${esc(a.who)}</b><span class="muted">rated this ticket</span><span style="flex:1"></span><span class="muted">${a.t}</span></div><div class="fbrate"><span class="fbface">${RATING[a.rating][0]}</span><b>${RATING[a.rating][1]}</b><span class="muted">${a.rating} of 5</span></div>${a.comment ? `<div class="abody">“${esc(a.comment)}”</div>` : `<div class="muted" style="font-size:12px">No comment left.</div>`}${(a.answers || []).map(([q2, ans]) => `<div class="muted" style="font-size:12px;margin-top:4px">${esc(q2)} <b style="color:var(--ink)">${esc(ans)}</b></div>`).join("")}</div>`;
+  return "";
+}
+function ticketPage(t) {
+  if (!t) return "";
+  const lst = S.tickets.filter(inOrg), idx = lst.findIndex((x) => x.id === t.id);
+  const acts = actFor(t), f = S.afilter;
+  const shown = acts.map((a, i) => [a, i]).filter(([a]) => f === "all" || (f === "msg" && a.k === "msg") || (f === "note" && a.k === "note") || (f === "change" && (a.k === "change" || a.k === "event")) || (f === "time" && a.k === "time") || (f === "fb" && a.k === "feedback"));
+  const tmin = timeOf(t).reduce((a, x) => a + x.min, 0) + Math.floor(S.tt.secs / 60), fb = fbOf(t);
+  const contactAll = S.tickets.filter((x) => x.contact === t.contact).length, orgAll = S.tickets.filter((x) => x.org === t.org).length;
+  return `<div class="tbar2"><button class="btn sm ghost" data-act="tk-back">${ic("arrow-left")}</button><a class="acc" data-act="tk-back" style="cursor:pointer">Tickets</a><span class="muted">›</span><span class="muted">${orgOf(t.org).name}</span><span class="muted">›</span><span class="mono">#${t.id}</span>${t.ext ? `<span class="lbl">${ic("link", 'style="width:11px;height:11px"')} ${t.ext}</span>` : ""}
+      <span style="flex:1"></span><span class="muted" style="font-size:12px">${idx + 1} of ${lst.length}</span><button class="btn sm ghost iconb" data-tknav="${lst[idx - 1] ? lst[idx - 1].id : ""}" ${lst[idx - 1] ? "" : "disabled"} aria-label="Previous (K)">${ic("chevron-up")}</button><button class="btn sm ghost iconb" data-tknav="${lst[idx + 1] ? lst[idx + 1].id : ""}" ${lst[idx + 1] ? "" : "disabled"} aria-label="Next (J)">${ic("chevron-down")}</button>
+      <span class="split"><button class="btn sm" data-act="close-menu">${ic("circle-check")}Close ${ic("chevron-down")}</button>${S.menu2 === "close" ? `<div class="menu2" style="right:0;left:auto;width:330px"><button class="mi2" data-act="tk-close">${ic("circle-check")}<span><b>Close</b><small>Emails ${esc(t.contact)} the resolution and the feedback survey.</small></span></button><button class="mi2" data-act="tk-close-silent">${ic("bell-off")}<span><b>Close silently</b><small>No email, notification or survey. For spam, duplicates and internal tickets.</small></span></button></div>` : ""}</span>
+      <span class="split"><button class="btn sm ghost iconb" data-act="more-menu" aria-label="More">${ic("ellipsis")}</button>${S.menu2 === "more" ? `<div class="menu2" style="right:0;left:auto;width:220px">${[["git-merge", "Merge into…"], ["split", "Split"], ["calendar-plus", "Schedule"], ["git-branch", "Link to problem"], ["copy", "Copy link"], ["printer", "Print"]].map(([i2, l]) => `<button class="mi2" data-act="toast-mock">${ic(i2)}<span><b style="font-weight:500">${l}</b></span></button>`).join("")}</div>` : ""}</span></div>
+  <div class="tview">
+    <div class="tmain">
+      <textarea class="ttitle" data-tfield="subj" rows="1" aria-label="Title">${esc(t.subj)}</textarea>
+      <div class="tdesc">${esc(acts[0] && acts[0].k === "msg" ? acts[0].body : "")}</div>
+      <div class="tquick"><button class="btn sm" data-act="tk-take">${ic("user-check")}${t.who === ME() ? "Assigned to you" : "Assign to me"}</button><button class="btn sm" data-act="tm-new">${ic("timer")}Log time</button><button class="btn sm" data-act="tk-rd">${ic("monitor-play")}Connect to ${t.dev || "device"}</button><button class="btn sm" data-act="fb-send">${ic("smile")}Send feedback form</button></div>
+      <div class="ahdr"><b>Activity</b><div class="seg2 small">${[["all", "All"], ["msg", "Messages"], ["note", "Notes"], ["change", "Changes"], ["time", "Time"], ["fb", "Feedback"]].map(([k, l]) => `<button class="${f === k ? "on" : ""}" data-afilter="${k}">${l}</button>`).join("")}</div></div>
+      <div class="alist">${shown.map(([a, i]) => actBox(a, i, t)).join("")}</div>
+      <div class="composer3 ${S.tkMode === "note" ? "note" : ""}">
+        <div class="ctabs2"><button class="${S.tkMode === "pub" ? "on" : ""}" data-tkmode="pub">Reply</button><button class="${S.tkMode === "note" ? "on" : ""}" data-tkmode="note">🔒 Internal note</button></div>
+        ${S.tkMode === "pub" ? `<div class="cto"><span class="muted">To</span> ${avatar(t.contact, 18)} ${esc(t.contact)}${t.cc.length ? ` <span class="muted">Cc</span> ${t.cc.map(esc).join(", ")}` : ""}<span style="flex:1"></span><span class="muted">Send by</span>${[["email", "Email"], ["agent", "Agent"], ["sms", "SMS"], ["teams", "Teams"]].map(([k, l]) => `<button class="vchip tog ${S.chan[k] ? "on" : ""}" data-chantog="${k}">${l}</button>`).join("")}<a class="muted" href="#notif" title="Notification settings">${ic("settings", 'style="width:13px;height:13px"')}</a></div>` : ""}
+        <textarea id="tkbody" rows="4" placeholder="${S.tkMode === "note" ? "Only IT sees notes. Type @ to mention someone." : `Reply to ${esc(t.contact.split(" ")[0])}…`}"></textarea>
+        <div class="row"><select class="in" style="width:auto" data-macro><option value="">Macro…</option><option>Driver installed, please try again</option><option>Need more information</option><option>Restart your computer</option><option>Closing: no reply in 3 days</option></select><button class="btn sm ghost" data-act="toast-mock">${ic("book-open")}Article</button><button class="btn sm ghost" aria-label="Attach">${ic("paperclip")}</button><span style="flex:1"></span><select class="in" style="width:auto" id="tkafter"><option value="">Keep status</option>${STATUSES.map((s) => `<option>${s}</option>`).join("")}</select><button class="btn sm pri" data-act="tk-send">${S.tkMode === "note" ? "Add note" : "Send"} <kbd class="kb">Ctrl ↵</kbd></button></div>
+      </div>
+    </div>
+    <aside class="tsidebar">
+      ${["status", "pri", "who", "team"].map((k) => propRow("tk", k, t)).join("")}
+      <div class="psep"></div>
+      ${["org", "contact", "type", "cat", "sub", "due", "dev"].map((k) => propRow("tk", k, t)).join("")}
+      <div class="prow"><span class="pl">Cc</span><span class="chips">${t.cc.map((c) => `<span class="lbl">${esc(c)}</span>`).join("") || `<span class="muted">None</span>`}</span></div>
+      <div class="prow"><span class="pl">Tags</span><span class="chips">${t.tags.map((c) => `<span class="lbl">${esc(c)}</span>`).join("") || `<span class="muted">None</span>`}</span></div>
+      <div class="psep"></div>
+      <div class="prow"><span class="pl">SLA</span><span class="${t.slaT}" style="font-size:12.5px">${t.sla}</span></div>
+      <div class="prow"><span class="pl">Time</span><span><b>${fmtM(tmin)}</b> <span class="muted">total</span></span></div>
+      <div class="timer2 ${S.tt.running ? "on" : ""}"><span class="tdot"></span><b id="ttime">${fmtT(S.tt.secs)}</b><span class="muted" id="tstate" style="font-size:11px">${S.tt.running ? "tracking" : "paused" + (S.tt.why ? ": " + S.tt.why : "")}</span><span style="flex:1"></span><button class="btn sm ghost" data-ttadj="-1" aria-label="Minus 1 minute">−1</button><button class="btn sm ghost" data-ttadj="1" aria-label="Plus 1 minute">+1</button><button class="btn sm ghost iconb" data-act="tt-toggle" aria-label="${S.tt.running ? "Pause" : "Start"}">${ic(S.tt.running ? "pause" : "play")}</button><button class="btn sm ghost" data-act="tt-commit" title="Save the timer as a time entry">Save</button></div>
+      <div class="prow"><span class="pl">Feedback</span>${fb ? `<button class="pv" data-afilter="fb">${RATING[fb.rating][0]} ${RATING[fb.rating][1]}${fb.comment ? " · comment" : ""}</button>` : `<span class="muted" style="font-size:12.5px">${t.status.startsWith("Closed") ? "No response yet" : "Sent when closed"}</span>`}</div>
+      <div class="psep"></div>
+      <div class="ctxcard"><div class="spread">${avatar(t.contact, 28)}<div style="flex:1;min-width:0"><b>${esc(t.contact)}</b><div class="muted" style="font-size:11.5px">${person(t.contact).title}</div></div><button class="btn sm ghost" data-user="${esc(t.contact)}">Profile</button></div>
+        <div class="muted" style="font-size:12px;margin-top:6px">${person(t.contact).email}<br>${person(t.contact).phone} · ext. ${person(t.contact).ext}</div>
+        <button class="ctxbtn" data-panel="contact|${esc(t.contact)}">${ic("ticket")}<span>${esc(t.contact.split(" ")[0])}'s tickets</span><b>${contactAll + 3}</b>${ic("panel-right-open")}</button></div>
+      <div class="ctxcard"><div class="spread"><span class="olog">${initials(orgOf(t.org).name)}</span><div style="flex:1;min-width:0"><b>${orgOf(t.org).name}</b><div class="muted" style="font-size:11.5px">${orgOf(t.org).plan} · ${orgOf(t.org).hours}</div></div></div>
+        <div class="callout info" style="margin-top:8px;padding:6px 8px;font-size:11.5px">Shipping pickups at 11:00 and 16:00. Prioritize label printers.</div>
+        <button class="ctxbtn" data-panel="company|${t.org}">${ic("building-2")}<span>Company tickets</span><b>${orgAll + 41}</b>${ic("panel-right-open")}</button></div>
+    </aside>
+  </div>`;
+}
+
+/* ---------- side window: all tickets for a contact or company ---------- */
+const OLD = (who, org) => [[901, "Can't open shared calendar", "Closed"], [934, "Laptop fan is loud", "Closed"], [977, "Teams camera not working", "Closed (silent)"]].map(([id, subj, status], i) => ({ id, subj, status, pri: "Normal", who: "Riley Park", contact: who, org, upd: ["3 weeks ago", "2 months ago", "4 months ago"][i], tags: [], slaT: "good", sla: "Met", due: "—" }));
+function sidePanel() {
+  const p = S.panel; if (!p) return "";
+  const isC = p.kind === "contact";
+  let rows = isC ? [...S.tickets.filter((x) => x.contact === p.key), ...OLD(p.key, "contoso")] : [...S.tickets.filter((x) => x.org === p.key), ...Array.from({ length: 8 }, (_, i) => ({ id: 800 + i * 7, subj: ["Printer jam on floor 1", "New phone for reception", "Wi-Fi slow in meeting room", "Reset MFA for Ines", "Install Adobe Acrobat", "Shared drive full", "Email bounced from client", "Monitor flickering"][i], status: i % 3 ? "Closed" : "Closed (silent)", pri: "Normal", who: i % 2 ? "Riley Park" : "Jordan Smith", contact: ["Marco Ruiz", "Kim Lee", "Dana Weiss", "Ines Moreau", "Blake Diaz", "Casey Okafor", "Finn Lund", "Hugo Brandt"][i], org: p.key, upd: `${i + 1} weeks ago`, tags: [], slaT: "good", sla: "Met", due: "—" }))];
+  const tab = p.tab || "open", q = (p.q || "").toLowerCase();
+  const all = rows.length, open = rows.filter((r) => OPEN.includes(r.status)).length;
+  rows = rows.filter((r) => (tab === "all" || (tab === "open" ? OPEN.includes(r.status) : r.status.startsWith("Closed"))) && (!q || (`#${r.id} ${r.subj} ${r.contact}`).toLowerCase().includes(q)));
+  return `<div class="sp-scrim" data-act="panel-close"></div><aside class="spanel" role="dialog" aria-label="Tickets">
+    <div class="sphead">${isC ? avatar(p.key, 36) : `<span class="olog" style="width:36px;height:36px">${initials(orgOf(p.key).name)}</span>`}<div style="flex:1"><h2>${isC ? esc(p.key) : orgOf(p.key).name}</h2><div class="muted" style="font-size:12px">${isC ? `${person(p.key).title} · ${person(p.key).company}` : `${orgOf(p.key).plan} · ${orgOf(p.key).sla}`}</div></div><button class="btn sm pri" data-act="nt-open">${ic("plus")}New ticket</button><button class="btn sm ghost iconb" data-act="panel-close" aria-label="Close">${ic("x")}</button></div>
+    <div class="spstats">${[["Open", open], ["All time", all + (isC ? 0 : 33)], ["Avg rating", isC ? "😀 5.0" : "🙂 4.5"], ["Time this month", isC ? "0:53" : "27:30"]].map(([a, b]) => `<div><b>${b}</b><span>${a}</span></div>`).join("")}</div>
+    <div class="lbar" style="padding:0 16px"><div class="seg2 small">${[["open", "Open"], ["closed", "Closed"], ["all", "All"]].map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-ptab="${k}">${l}</button>`).join("")}</div><div class="search2" style="flex:1">${ic("search")}<input id="pq" value="${esc(p.q || "")}" placeholder="Search these tickets"></div></div>
+    <div class="spbody">${rows.map((t) => `<div class="trow" data-tk="${S.tickets.some((x) => x.id === t.id) ? t.id : ""}" ${S.tickets.some((x) => x.id === t.id) ? "" : `data-act="toast-mock"`}>${PRI_ICON[t.pri]}<span class="mono muted tid">${t.id}</span>${stIcon(t.status)}<span class="ttl">${esc(t.subj)}</span>${isC ? "" : `<span class="tmeta">${esc(t.contact)}</span>`}${avatar(t.who)}<span class="muted tupd">${t.upd}</span></div>`).join("") || `<div class="empty" style="padding:24px"><p>No tickets.</p></div>`}</div></aside>`;
+}
+
+/* ---------- new ticket (quick create) ---------- */
+function newTicketModal() {
+  const n = S.nt; if (!n) return "";
+  return `<div class="scrim" data-act="nt-close"></div><div class="ntm" role="dialog" aria-label="New ticket">
+    <div class="nthead"><span class="olog" style="width:20px;height:20px;font-size:9px">${initials(orgOf(n.org).name)}</span><span class="muted">${orgOf(n.org).name}</span><span class="muted">›</span><b>New ticket</b><span style="flex:1"></span><button class="btn sm ghost iconb" data-act="nt-close" aria-label="Close">${ic("x")}</button></div>
+    <input class="ntitle" id="nttitle" placeholder="Ticket title" value="${esc(n.title)}" autocomplete="off">
+    <textarea class="ndesc" id="ntdesc" rows="5" placeholder="Describe the problem or request… (this is the first message, sent to the contact)">${esc(n.desc)}</textarea>
+    <div class="nchips">${["status", "pri", "who", "contact", "org", "type", "cat", "sub", "due", "dev"].map((k) => { const open = S.pop === "nt|" + k; return `<span class="pv-wrap"><button class="nchip ${k === "contact" && !n.contact ? "need" : ""}" data-popk="nt|${k}">${k === "contact" && !n.contact ? `${ic("user")} Contact` : propView(k, n[k])}</button>${open ? popover("nt", k, n) : ""}</span>`; }).join("")}</div>
+    <div class="ntfoot"><span class="muted" style="font-size:12px">Tell ${n.contact ? esc(n.contact.split(" ")[0]) : "the contact"} by</span>${[["email", "Email"], ["agent", "Agent"], ["sms", "SMS"]].map(([k, l]) => `<button class="vchip tog ${S.chan[k] ? "on" : ""}" data-chantog="${k}">${l}</button>`).join("")}<button class="btn sm ghost" aria-label="Attach">${ic("paperclip")}</button><span style="flex:1"></span>${sw("ntmore", !!S.ntMore, "Create more")}<button class="btn sm pri" data-act="nt-create">Create ticket <kbd class="kb">Ctrl ↵</kbd></button></div></div>`;
+}
+
+/* ---------- time entry (from and to) ---------- */
+function timeModal() {
+  const m = S.tm; if (!m) return "";
+  const mins = (() => { const [a, b] = [m.from, m.to].map((x) => { const [h, mm] = x.split(":").map(Number); return h * 60 + mm; }); return Math.max(0, b - a); })();
+  return `<div class="scrim" data-act="tm-close"></div><div class="ntm" style="width:min(520px,94vw)" role="dialog" aria-label="Time entry">
+    <div class="nthead"><b>${m.i != null ? "Edit time" : "Log time"}</b><span class="muted">#${S.tk}</span><span style="flex:1"></span><button class="btn sm ghost iconb" data-act="tm-close" aria-label="Close">${ic("x")}</button></div>
+    <div style="padding:14px 18px;display:grid;gap:12px">
+      <div class="grid3" style="gap:10px;grid-template-columns:1.2fr 1fr 1fr"><label class="f"><span>Date</span><input class="in" type="date" value="2026-12-08"></label><label class="f"><span>From</span><input class="in" type="time" id="tmfrom" value="${m.from}"></label><label class="f"><span>To</span><input class="in" type="time" id="tmto" value="${m.to}"></label></div>
+      <div class="row"><span class="muted">Duration</span><b id="tmdur" style="font-size:18px">${fmtM(mins)}</b><span class="muted" style="font-size:12px">${[[-15, "−15"], [-5, "−5"], [-1, "−1"], [1, "+1"], [5, "+5"], [15, "+15"]].map(([v, l]) => `<button class="btn sm ghost" data-tmadj="${v}">${l}</button>`).join("")}</span></div>
+      <div class="grid2" style="gap:10px"><label class="f"><span>Work type</span><select class="in" id="tmwork">${["Remote support", "On-site", "Phone", "Admin", "Project", "Travel"].map((w) => `<option ${w === m.work ? "selected" : ""}>${w}</option>`).join("")}</select></label><label class="f"><span>Who</span><select class="in"><option>${m.who}</option><option>Riley Park</option><option>Jordan Smith</option></select></label></div>
+      <label class="f"><span>Note</span><input class="in" id="tmnote" value="${esc(m.note)}" placeholder="What did you do?"></label>
+      ${sw("tmbill", m.bill, "Billable · Remote support $95/h")}
+      <p class="muted" style="font-size:11.5px;margin:0">Shows on your calendar and timesheet, and on ${orgOf((S.tickets.find((x) => x.id === S.tk) || {}).org).name}'s contract.</p></div>
+    <div class="ntfoot">${m.i != null ? `<button class="btn sm dng" data-act="tm-del">Delete</button>` : ""}<span style="flex:1"></span><button class="btn sm" data-act="tm-close">Cancel</button><button class="btn sm pri" data-act="tm-save">Save</button></div></div>`;
+}
+function overlays() {
+  let el = $("#overlays"); if (!el) { el = document.createElement("div"); el.id = "overlays"; document.body.appendChild(el); }
+  el.innerHTML = sidePanel() + newTicketModal() + timeModal(); icons();
+  const pq = $("#popq"); if (pq && S.pop && S.pop.startsWith("nt|")) { pq.focus(); pq.setSelectionRange(pq.value.length, pq.value.length); }
 }
 
 const CONNECTORS = [["ServiceNow", "Connected", "Two-way · incidents and requests · last sync 1 min ago"], ["Jira Service Management", "Connected", "Two-way · OPS project · last sync 3 min ago"], ["Zendesk", "", ""], ["Freshservice", "", ""], ["Freshdesk", "", ""], ["HaloITSM / HaloPSA", "", ""], ["ConnectWise PSA", "", ""], ["Autotask PSA (Datto)", "", ""], ["ManageEngine ServiceDesk Plus", "", ""], ["SysAid", "", ""], ["TOPdesk", "", ""], ["Ivanti Neurons for ITSM", "", ""], ["BMC Helix ITSM", "", ""], ["Zammad", "", ""], ["osTicket", "", ""], ["GLPI", "", ""], ["Spiceworks Cloud Help Desk", "", ""], ["Microsoft Teams", "Connected", "Notifications to #it-desk"], ["Slack", "", ""], ["Email in and out", "Connected", "it-help@contoso.example → tickets"], ["Webhooks", "", ""], ["REST API and od CLI", "Connected", "2 API keys"]];
@@ -1364,6 +1469,8 @@ function render() {
   $("#app").innerHTML = page === null ? signinPage() : shell(adminOnly ? deniedPage() : page);
   collapseLists();
   icons();
+  overlays();
+  const pq = $("#popq"); if (pq && S.pop && !S.pop.startsWith("nt|")) { pq.focus(); pq.setSelectionRange(pq.value.length, pq.value.length); }
 }
 function go(r) { if (location.hash !== "#" + r) location.hash = r; else { S.route = r; render(); } }
 function fromHash() { const h = location.hash.slice(1); S.route = SCREENS.some(([k]) => k === h) ? h : "sign-in"; closeSheet(); render(); const m = $("#main"); m && (m.scrollTop = 0); }
@@ -1381,6 +1488,11 @@ function pwCheck(el) {
 document.addEventListener("input", (e) => {
   const t = e.target;
   if ("tsearch" in t.dataset) { tfilter(t); return; }
+  if (t.id === "popq") { S.popq = t.value; if (S.pop.startsWith("nt|")) overlays(); else render(); return; }
+  if (t.id === "pq") { S.panel.q = t.value; overlays(); const q = $("#pq"); q.focus(); q.setSelectionRange(q.value.length, q.value.length); return; }
+  if (t.id === "tmfrom" || t.id === "tmto") { S.tm[t.id === "tmfrom" ? "from" : "to"] = t.value; const [a, b] = [S.tm.from, S.tm.to].map((x) => { const [h, m] = x.split(":").map(Number); return h * 60 + m; }); const dd = $("#tmdur"); if (dd) dd.textContent = fmtM(Math.max(0, b - a)); return; }
+  if (t.id === "nttitle") { S.nt.title = t.value; return; }
+  if (t.id === "ntdesc") { S.nt.desc = t.value; return; }
   if (t.id === "gq") { S.gq = t.value; render(); const g = $("#gq"); if (g) { g.focus(); g.setSelectionRange(g.value.length, g.value.length); } return; }
   if (t.id === "mq") { S.q = t.value; S.msel = []; $("#mbody").innerHTML = manageRows(); collapseLists($("#mbody").closest("section")); const { rows, total } = mData(); $("#mcount").textContent = rows.length === total ? `${total} ${S.mtab}` : `${rows.length} of ${total}`; return; }
   if (t.dataset.cc || (t.dataset.ch && /^#[0-9a-f]{6}$/i.test(t.value))) { const k = t.dataset.cc || t.dataset.ch; const cm = S.cmode || (isDark() ? "dark" : "light"); const P = S.custom[cm]; P[k] = t.value.toLowerCase(); if (P.wallKind) P.wall = wallFor(P.wallKind, P, cm === "dark"); S.preset = "custom"; if (S.theme === "system" || S.theme !== cm) S.theme = cm; saveLook(); applyLook(); clearTimeout(S._ct); S._ct = setTimeout(() => { const f = document.activeElement && document.activeElement.dataset.ch; render(); if (f) { const el = $(`[data-ch="${f}"]`); if (el) { el.focus(); el.setSelectionRange(9, 9); } } }, t.dataset.cc ? 250 : 600); return; }
@@ -1394,6 +1506,8 @@ document.addEventListener("change", (e) => {
   if (e.target.dataset.tw !== undefined) { S.time[+e.target.dataset.tw].work = e.target.value; return; }
   if (e.target.dataset.tb !== undefined) { S.time[+e.target.dataset.tb].bill = e.target.checked; render(); return; }
   if (e.target.dataset.chan !== undefined) { S.chan[e.target.dataset.chan] = e.target.checked; return; }
+  if (e.target.dataset.group !== undefined) { S.group = e.target.value; render(); return; }
+  if (e.target.dataset.tfield === "subj") { const t = S.tickets.find((x) => x.id === S.tk); if (t.subj !== e.target.value) { actFor(t).push({ k: "change", who: ME(), t: "now", field: "Title", from: t.subj, to: e.target.value }); t.subj = e.target.value; render(); } return; }
   if (e.target.dataset.tkf !== undefined) { S.tkF[e.target.dataset.tkf] = e.target.value; render(); return; }
   if (e.target.dataset.tf !== undefined) { const t = S.tickets.find((x) => x.id === S.tk); const k = e.target.dataset.tf; if (String(t[k] ?? "") === e.target.value) delete S.tkEdit[k]; else S.tkEdit[k] = e.target.value; if (k === "cat") { S.tkEdit.sub = subOpts(e.target.value)[0]; } if (k === "impact" || k === "urgency") { const im = S.tkEdit.impact || t.impact, ur = S.tkEdit.urgency || t.urgency; const sc = { Low: 1, Medium: 2, High: 3 }; const p = ["Low", "Low", "Normal", "High", "Urgent", "Urgent", "Urgent"][sc[im] + sc[ur] - 2 + (sc[im] === 3 && sc[ur] === 3 ? 1 : 0)]; if (p !== t.pri) S.tkEdit.pri = p; } render(); return; }
   if (e.target.dataset.bulk !== undefined && e.target.value) { const k = e.target.dataset.bulk, v = e.target.value; S.tickets.forEach((t) => { if (S.tkSel.includes(t.id)) t[k] = v; }); toast(`Updated ${S.tkSel.length} tickets`); S.tkSel = []; render(); return; }
@@ -1401,6 +1515,20 @@ document.addEventListener("change", (e) => {
   if (e.target.dataset.macro !== undefined && e.target.value) { const b = $("#tkbody"); if (b) b.value = { "Driver installed, please try again": "Hi Avery, I've installed the signed label printer driver. Could you try printing a label now and let me know?", "Need more information": "Thanks for reaching out. Could you tell me when this started and send a screenshot of the error?", "Restart your computer": "Please save your work and restart your computer, then try again.", "Closing: no reply in 3 days": "I haven't heard back, so I'm closing this ticket. Reply any time to reopen it." }[e.target.value] || ""; e.target.value = ""; return; }
   if (e.target.id === "mf") { S.mfilter = e.target.value; S.msel = []; render(); } });
 document.addEventListener("keydown", (e) => {
+  const typing = e.target.closest && e.target.closest("input, textarea, select");
+  if (e.target.id === "popq" && e.key === "Enter") { e.preventDefault(); const [tg, k] = S.pop.split("|"); const first = document.querySelector(".pop .popi"); const v = e.target.value.trim(); if (v && ["sub", "contact", "due"].includes(k) && !(first && first.textContent.trim().toLowerCase() === v.toLowerCase())) applyProp(tg, k, v); else if (first) applyProp(tg, k, first.dataset.pick.split("|").slice(2).join("|")); S.pop = null; S.popq = ""; render(); return; }
+  if (e.key === "Escape" && (S.pop || S.panel || S.nt || S.tm)) { if (S.pop) S.pop = null; else if (S.tm) S.tm = null; else if (S.nt) S.nt = null; else S.panel = null; render(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { if (S.nt) { e.preventDefault(); document.querySelector("[data-act=nt-create]").click(); return; } if (e.target.id === "tkbody") { e.preventDefault(); document.querySelector("[data-act=tk-send]").click(); return; } }
+  if (!typing && !e.ctrlKey && !e.metaKey && !S.nt && !S.tm && $("#layer").innerHTML === "" && S.route === "tickets") {
+    const k = e.key.toLowerCase();
+    if (k === "c") { e.preventDefault(); document.querySelector("[data-act=nt-open]").click(); return; }
+    if (!S.tk && (k === "j" || k === "k")) { S.kf = Math.max(0, Math.min((S._flat || []).length - 1, S.kf + (k === "j" ? 1 : -1))); render(); const r = document.querySelector(".trow.kf"); if (r) r.scrollIntoView({ block: "nearest" }); return; }
+    if (!S.tk && k === "enter" && S._flat && S._flat[S.kf]) { openTicket(S._flat[S.kf]); return; }
+    if (!S.tk && k === "x" && S._flat && S._flat[S.kf]) { const id = S._flat[S.kf]; S.tkSel = S.tkSel.includes(id) ? S.tkSel.filter((x) => x !== id) : [...S.tkSel, id]; render(); return; }
+    if (!S.tk && k === "/") { e.preventDefault(); const sb = document.querySelector("[data-tsearch]"); if (sb) sb.focus(); return; }
+    if (S.tk && (k === "j" || k === "k")) { const b = document.querySelector(`[data-tknav][aria-label^="${k === "j" ? "Next" : "Previous"}"]`); if (b && !b.disabled) b.click(); return; }
+    if (S.tk && k === "escape") { document.querySelector("[data-act=tk-back]").click(); return; }
+  }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { const g = $("#gq"); if (g) { e.preventDefault(); g.focus(); } }
   if (e.target.id === "tin" && e.key === "Enter") { runCmd(e.target.value); renderSession(); return; }
   if (e.key === "Escape" && S.menu2) { S.menu2 = null; render(); }
@@ -1431,9 +1559,10 @@ document.addEventListener("submit", (e) => {
 });
 document.addEventListener("click", (e) => {
   if (S.menu2 && !e.target.closest(".split, .orgbtn, .menu2")) { S.menu2 = null; render(); }
+  if (S.pop && !e.target.closest(".pv-wrap")) { S.pop = null; S.popq = ""; render(); }
   if (e.target.dataset && e.target.dataset.msel !== undefined) { const id = +e.target.dataset.msel; S.msel = e.target.checked ? [...S.msel, id] : S.msel.filter((x) => x !== id); render(); return; }
   if (e.target.closest(".menu2 label")) return;
-  const t = e.target.closest("button, a, [data-sw], [data-ph], [data-close], [data-go], [data-hd], [data-tk], [data-kpi], [data-org], [data-hit], [data-tknav], [data-user], [data-cev], [data-calday], .drop");
+  const t = e.target.closest("button, a, [data-sw], [data-ph], [data-close], [data-go], [data-hd], [data-tk], [data-kpi], [data-org], [data-hit], [data-tknav], [data-user], [data-cev], [data-calday], [data-pick], [data-popk], .drop");
   if (!t) return;
   const d = t.dataset;
   if ("close" in d && (t.classList.contains("scrim") ? e.target === t : true)) { if (t.classList.contains("scrim") && e.target !== t) return; closeSheet(); return; }
@@ -1447,6 +1576,16 @@ document.addEventListener("click", (e) => {
   if (e.target.dataset && e.target.dataset.task !== undefined) { S.tasks[+e.target.dataset.task][1] = e.target.checked; render(); return; }
   if (d.tk) { openTicket(+d.tk); return; }
   if (d.calday !== undefined && !e.target.closest(".cev")) { const r = t.getBoundingClientRect(); const h = Math.round(((e.clientY - r.top) / 34 + 7) * 2) / 2; S.calEdit = null; calSheet(+d.calday, h, 1, "ticket", ""); return; }
+  if (d.popk) { S.pop = S.pop === d.popk ? null : d.popk; S.popq = ""; render(); return; }
+  if (d.pick !== undefined) { const [tg, k, ...v] = d.pick.split("|"); applyProp(tg, k, v.join("|")); S.pop = null; S.popq = ""; render(); if (tg === "tk") toast(`${PROPS[k][0]} updated`); return; }
+  if (d.afilter) { S.afilter = d.afilter; render(); return; }
+  if (d.editact !== undefined) { S.editAct = +d.editact; render(); const b = $("#editbody"); if (b) b.focus(); return; }
+  if (d.timeedit !== undefined) { const a = actFor(S.tickets.find((x) => x.id === S.tk))[+d.timeedit]; S.tm = { ...a, i: +d.timeedit }; render(); return; }
+  if (d.tmadj) { const [h, m] = S.tm.to.split(":").map(Number); let v = h * 60 + m + (+d.tmadj); S.tm.to = `${String(Math.floor(v / 60)).padStart(2, "0")}:${String(v % 60).padStart(2, "0")}`; S.tm.note = ($("#tmnote") || {}).value ?? S.tm.note; overlays(); return; }
+  if (d.ttadj) { S.tt.secs = Math.max(0, S.tt.secs + (+d.ttadj) * 60); render(); return; }
+  if (d.panel) { const [kind, ...k] = d.panel.split("|"); S.panel = { kind, key: k.join("|"), tab: "open" }; render(); return; }
+  if (d.ptab) { S.panel.tab = d.ptab; overlays(); return; }
+  if (d.chantog) { S.chan[d.chantog] = !S.chan[d.chantog]; if (S.nt) overlays(); else render(); return; }
   if (d.user) { S.uname = d.user; S.utab = "general"; go("user"); return; }
   if (d.utab) { S.utab = d.utab; render(); return; }
   if (d.ntab) { S.ntab = d.ntab; render(); return; }
@@ -1478,6 +1617,8 @@ document.addEventListener("click", (e) => {
     if (d.sw === "keep") S.signin.keep = on; if (d.sw === "remember") S.signin.remember = on; if (d.sw === "disc") S.discovery = on; if (d.sw === "auto") { S.upd.auto = on; render(); }
     if (d.sw === "local") { S.signin.local = on; render(); }
     if (d.sw === "live") { S.live = on; return; }
+    if (d.sw === "ntmore") { S.ntMore = on; return; }
+    if (d.sw === "tmbill") { S.tm.bill = on; return; }
     if (d.sw === "clipsync") { S.clipSync = on; return; }
     if (d.sw.startsWith("rule-")) { const r = S.rules.find((x) => "rule-" + x.id === d.sw); r.on = on; render(); toast(`${r.name} ${on ? "on" : "off"}`); return; }
     if (d.sw === "solid") { S.solid = on; saveLook(); render(); }
@@ -1630,6 +1771,25 @@ document.addEventListener("click", (e) => {
     "plan-save": () => { closeSheet(); if (S.state === "empty") S.state = "normal"; render(); toast("Backup plan saved. First backup runs in 6 hours."); },
     "rs-2": () => restoreSheet(2), "rs-3": () => restoreSheet(3), "rs-go": () => restoreSheet(4),
     "rs-done": () => { closeSheet(); toast("Safety backup taken. Restore staged; the server restarts in a moment."); },
+    "nt-open": () => { S.menu2 = null; S.pop = null; S.nt = { title: "", desc: "", status: "New", pri: "Normal", who: "", team: "Service Desk", org: allOrgs() ? "contoso" : S.org, contact: S.panel && S.panel.kind === "contact" ? S.panel.key : "", type: "Incident", cat: "Hardware", sub: "Display", due: "Tomorrow 12:00", dev: "" }; S.panel = null; render(); setTimeout(() => { const t2 = $("#nttitle"); if (t2) t2.focus(); }, 0); },
+    "nt-close": () => { S.nt = null; S.pop = null; render(); },
+    "nt-create": () => { const n = S.nt; if (!n.title.trim()) { toast("Give the ticket a title"); $("#nttitle").focus(); return; } if (!n.contact) { toast("Pick a contact"); S.pop = "nt|contact"; overlays(); return; } const id = Math.max(...S.tickets.map((x) => x.id).filter((x) => x < 2000)) + 1; S.tickets.unshift({ id, subj: n.title, contact: n.contact, org: n.org, status: n.status, pri: n.pri, impact: "Low", urgency: "Medium", type: n.type, team: n.team, who: n.who, cat: n.cat, sub: n.sub, src: "Admin Center", sla: "Respond in 1 h", slaT: "ok", due: n.due, upd: "Just now", dev: n.dev, cc: [], tags: [] }); S.act[id] = [{ k: "msg", who: ME(), role: "it", via: Object.keys(S.chan).filter((c) => S.chan[c] && c !== "teams").map((c) => ({ email: "Email", agent: "Agent", sms: "SMS" })[c]), to: person(n.contact).email, t: "now", body: n.desc || n.title }, { k: "event", who: "System", t: "now", icon: "sparkles", text: `Created by ${ME()} in the Admin Center` }]; toast(`Ticket #${id} created`); if (S.ntMore) { S.nt = { ...n, title: "", desc: "" }; overlays(); $("#nttitle").focus(); } else { S.nt = null; openTicket(id); } },
+    "tk-send": () => { const b = $("#tkbody"); const v = (b && b.value.trim()) || ""; if (!v) { toast("Write something first"); return; } const t = S.tickets.find((x) => x.id === S.tk); const via = Object.keys(S.chan).filter((c) => S.chan[c]).map((c) => ({ email: "Email", agent: "Agent", sms: "SMS", teams: "Teams" })[c]); actFor(t).push(S.tkMode === "note" ? { k: "note", who: ME(), t: "now", body: v } : { k: "msg", who: ME(), role: "it", via: via.length ? via : ["Email"], to: person(t.contact).email + (t.cc.length ? " · Cc " + t.cc.join(", ") : ""), t: "now", body: v }); const after = ($("#tkafter") || {}).value; if (after) applyProp("tk", "status", after); render(); toast(S.tkMode === "note" ? "Note added" : `Sent by ${via.join(" and ")}`); },
+    "edit-save": () => { const t = S.tickets.find((x) => x.id === S.tk); const a = actFor(t)[S.editAct]; const v = $("#editbody").value; if (v !== a.body) { a.body = v; a.edited = true; a.editedBy = ME(); } S.editAct = null; render(); toast("Saved"); },
+    "edit-cancel": () => { S.editAct = null; render(); },
+    "tk-take": () => { applyProp("tk", "who", ME()); const t = S.tickets.find((x) => x.id === S.tk); if (t.status === "New") applyProp("tk", "status", "Open"); render(); },
+    "tk-close": () => { S.menu2 = null; applyProp("tk", "status", "Closed"); const t = S.tickets.find((x) => x.id === S.tk); actFor(t).push({ k: "event", who: "System", t: "now", icon: "mail", text: `Resolution and feedback survey sent to ${t.contact} by ${S.chan.sms ? "email and SMS" : "email"}` }); render(); toast(`Closed #${t.id}. ${t.contact} was emailed.`); setTimeout(() => { if (!fbOf(t)) { actFor(t).push({ k: "feedback", who: t.contact, t: "now", rating: 4, comment: "Fixed, but it took a while to get admin rights for the installer.", answers: [["Was it fixed the first time?", "No"]] }); if (S.tk === t.id) render(); toast(`${t.contact} rated #${t.id}: 🙂 Good`); } }, 3500); },
+    "tk-close-silent": () => { S.menu2 = null; applyProp("tk", "status", "Closed (silent)"); const t = S.tickets.find((x) => x.id === S.tk); actFor(t).push({ k: "event", who: "System", t: "now", icon: "bell-off", text: "Closed silently. No email, notification or survey was sent." }); render(); toast(`Closed #${t.id} silently`); },
+    "fb-sent": () => { closeSheet(); const t = S.tickets.find((x) => x.id === S.tk); actFor(t).push({ k: "event", who: ME(), t: "now", icon: "smile", text: `Feedback form sent to ${t.contact} by email and agent` }); render(); toast("Feedback form sent"); setTimeout(() => { if (!fbOf(t)) { actFor(t).push({ k: "feedback", who: t.contact, t: "now", rating: 5, comment: "Riley sorted it quickly. Thanks!", answers: [["Was it fixed the first time?", "Yes"]] }); if (S.tk === t.id) render(); toast(`${t.contact} rated #${t.id}: 😀 Great`); } }, 3500); },
+    "more-menu": () => { S.menu2 = S.menu2 === "more" ? null : "more"; render(); },
+    "panel-close": () => { S.panel = null; render(); },
+    "tm-new": () => { const now = new Date(); const to = "10:52", from = "10:37"; S.tm = { who: ME(), from, to, work: "Remote support", bill: true, note: "" }; render(); },
+    "tm-close": () => { S.tm = null; render(); },
+    "tm-save": () => { const t = S.tickets.find((x) => x.id === S.tk); const m = S.tm; const [a, b] = [m.from, m.to].map((x) => { const [h, mm] = x.split(":").map(Number); return h * 60 + mm; }); const e2 = { k: "time", who: m.who, t: m.i != null ? (actFor(t)[m.i].t) : "now", from: m.from, to: m.to, min: Math.max(0, b - a), work: $("#tmwork").value, bill: m.bill, note: $("#tmnote").value }; if (m.i != null) actFor(t)[m.i] = e2; else actFor(t).push(e2); S.tm = null; render(); toast(m.i != null ? "Time entry updated" : `Logged ${fmtM(e2.min)}`); },
+    "tm-del": () => { const t = S.tickets.find((x) => x.id === S.tk); actFor(t).splice(S.tm.i, 1); S.tm = null; render(); toast("Time entry deleted"); },
+    "tt-commit": () => { const t = S.tickets.find((x) => x.id === S.tk); const min = Math.max(1, Math.round(S.tt.secs / 60)); actFor(t).push({ k: "time", who: ME(), t: "now", from: "10:40", to: `10:${String(40 + Math.min(min, 19)).padStart(2, "0")}`, min, work: "Remote support", bill: true, note: "From the timer" }); S.tt.secs = 0; render(); toast(`Saved ${fmtM(min)} from the timer`); },
+    "tt-add": () => { S.tm = { who: ME(), from: "10:37", to: "10:52", work: "Remote support", bill: true, note: "" }; render(); },
+    "tk-filter-contact": () => { S.tkF.contact = d.v; S.tk = null; S.tkTab = "all"; render(); },
   };
   acts[a] && acts[a]();
 });

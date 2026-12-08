@@ -65,7 +65,13 @@
     "Reports (new): feedback and technician ranking with a weighted score, SLA by organization, time and utilization with timesheet status, ticket volume",
     "Calendar (new): week view with ticket time filled in automatically, meetings synced from Outlook or Google, lunch, internal work, on-site visits and scheduled tickets; add or edit time; weekly billable, non-billable and utilization; submit timesheet; sync settings",
     "User details (new): Active Directory style tabs (General, Phones and address, Organization, Account, Member of, Devices, Tickets, Sign-ins), read-only for technicians except reset password and unlock",
-    "Billing and Knowledge base (new)"
+    "Billing and Knowledge base (new)",
+    "Service desk rebuilt Linear-style: ticket list grouped by status, assignee, company or priority with keyboard shortcuts (J/K, Enter, X, C, /); ticket view with a roomy main column (editable title, description, activity as boxes) and a properties sidebar that edits in place with searchable popovers",
+    "Activity boxes: messages show how they were sent (Email, Agent, SMS, Teams) and to whom; IT messages and internal notes can be edited (marked edited); status and field changes, time entries and feedback each get their own box; filter All, Messages, Notes, Changes, Time, Feedback",
+    "Feedback shown in the ticket: the contact's rating, comment and answers as an activity box and in the sidebar; Close sends the survey, and Send feedback form sends it by hand",
+    "Live timer with −1 and +1 minute, pause and save; Log time and Edit time with date, from and to, duration nudges, work type and billable",
+    "Contact's and company's tickets open in a full side window with stats, Open, Closed and All tabs, and search",
+    "New ticket quick-create modal: title, description, property chips (status, priority, assignee, contact, company, type, category, subcategory, due, asset), notify by email, agent or SMS, Create more"
   ],
   "notes": [
     "Built from the current Admin Center screens (Settings, Backups, Mfa) and design tokens in apps/admin-center/src/index.css.",
@@ -78,6 +84,7 @@
     "Dan, 2026-12-08: every list has search and starts short (8 rows) with 'Show all N'; searching always shows every match.",
     "Dan, 2026-12-08: themes should be more expressive, and every theme follows light or dark mode. Each preset now has a light and a dark palette with a backdrop (Aurora, Sunset, Ocean, Forest, Rose, Citrus, Graphite, Neon, High contrast, plus Default); custom themes have both versions and a backdrop choice.",
     "Dan, 2026-12-08: more function over looks, same style; contact and company in tickets; Solved and Closed become Closed and Closed (silent); more statuses and industry ticket features; multiple organizations for MSP use; the ticket editor must be functional.",
-    "Dan, 2026-12-08: subcategories need options and Other; show where and how replies are sent (email, SMS and so on) and where that's configured; feedback form on close or sent by hand; technicians ranked by feedback; see all tickets for the company or contact while working; edit time up or down; a calendar that syncs with other calendars for logging time including lunch; user details with AD-style attributes; add what an MSP would want (billing, knowledge base, reports)."
+    "Dan, 2026-12-08: subcategories need options and Other; show where and how replies are sent (email, SMS and so on) and where that's configured; feedback form on close or sent by hand; technicians ranked by feedback; see all tickets for the company or contact while working; edit time up or down; a calendar that syncs with other calendars for logging time including lunch; user details with AD-style attributes; add what an MSP would want (billing, knowledge base, reports).",
+    "Dan, 2026-12-08: the timer needs live ±1 minute; edit notes and messages; show how each message was sent; status updates as boxes; related tickets in a full window; feedback visible in the ticket; redo ticket editing and creation like Linear; time entries use from and to times."
   ]
 }
