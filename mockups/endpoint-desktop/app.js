@@ -81,7 +81,13 @@ function agentWin() {
 function chatWin() {
   const msgs = S.chat.map((m) => `<div class="m ${m.it ? "" : "me"}">${esc(m.text)}<div class="meta">${esc(m.who)} · ${m.at}</div></div>`).join("");
   return winFrame("chat", "Contact IT", "right:4%;top:7%;width:min(380px,90%);height:min(480px,80%)",
-    `<div class="chat"><header><h1>Contact IT</h1><p>Messages go to your organization's IT team. IT can see your messages and this device's name. Other ways to reach IT: it-help@contoso.example · ext. 4100</p></header>
+    `<div class="chat"><header><h1>Contact IT</h1><p>IT can see your messages and this device's name.</p></header>
+    ${S.chat.some((m) => m.it) ? `<div style="display:flex;gap:10px;align-items:center;padding:10px 14px;border-bottom:.5px solid var(--line);background:#f6f6f8">
+      <div style="width:38px;height:38px;border-radius:50%;background:linear-gradient(160deg,#7ed957,#3aa64a);color:#fff;display:grid;place-items:center;font-weight:600;flex:none">JS</div>
+      <div style="flex:1;font-size:12px;line-height:1.35"><div><b>Jordan Smith</b> is helping you <span style="color:var(--good)">● Online</span></div><div style="color:var(--ink-3)">IT Support Technician · Contoso IT</div>
+      <div style="color:var(--ink-2)">jordan.smith@contoso.example · ext. 4102</div><div style="color:var(--ink-3)">Mon–Fri 8:00–17:00 · usually replies within 15 min</div></div>
+      <button class="btn sm" data-copy-contact title="Copy Jordan's contact details">${ic("copy")}</button></div>`
+    : `<div style="padding:10px 14px;border-bottom:.5px solid var(--line);background:#f6f6f8;font-size:12px;color:var(--ink-2)"><b style="color:var(--ink)">Waiting for someone from IT</b><br>You'll see who's helping you here once they pick it up. Urgent? it-help@contoso.example · ext. 4100</div>`}
     <main id="msgs">${msgs}</main><form data-form="chat"><textarea id="ct" placeholder="Describe the problem…" aria-label="Message"></textarea><button>Send</button></form></div>`);
 }
 function dialog() {
@@ -110,6 +116,7 @@ const SIMS = [
   ["notice", "user-check", "Avery signs in", "Managed-device notice (Consent notice policy)"],
   ["remote", "monitor", "IT opens Remote Desktop", "Follows the Remote session consent policy"],
   ["background", "ghost", "IT starts a background session", "Hidden desktop for maintenance"],
+  ["newchat", "message-square-plus", "Avery starts a new chat", "Before anyone from IT has picked it up"],
   ["message", "message-circle", "IT replies in Help Desk", "Notification, then the Contact IT chat"],
   ["restart", "rotate-ccw", "A patch needs a restart", "Restart prompt with a deadline (new)"],
   ["compliance", "shield-alert", "Disk encryption isn't on", "The agent enforces it; no admin rights needed"],
@@ -174,7 +181,8 @@ function sim(k) {
     else { startSession(); if (!vis) ghost("Nothing appears. Policy is No prompt and the agent is hidden: IT sees the screen without the user being told."); explain("No prompt", vis ? "Policy is No prompt, but a visible agent still shows the red “IT is connected” bar so the user knows. (Proposal: this bar is new.)" : "Policy is No prompt and the agent is hidden: nothing on screen. The session is still recorded in the Audit Log.", vis ? "New" : ""); }
   }
   if (k === "background") { ghost("Nothing changes on this screen. IT is working in a separate, hidden desktop session; the user keeps working undisturbed."); if (vis) log("ghost", "Background maintenance session", "Jordan Smith from IT, 6 minutes"); explain("Background session", vis ? "Nothing on screen while it runs. Afterwards it's listed in the agent's Activity tab, so the user can see IT was there. (Proposal: listing it is new.)" : "Nothing on screen and nothing listed. Needs Remote desktop and Background sessions allowed by policy; always in the Audit Log.", vis ? "New" : ""); }
-  if (k === "message") { S.chat.push({ it: true, who: "Jordan Smith (IT)", text: "I've reinstalled the floor 2 printer driver. Can you try printing again?", at: "10:42" }); toast({ title: "Jordan Smith from IT", text: "I've reinstalled the floor 2 printer driver. Can you try printing again?", icon: "message-circle", open: "chat" }); explain("Help Desk reply", "A notification in both modes. Clicking it opens the Contact IT chat (the same window the agent opens today). Hidden mode still allows chat; only the tray icon is gone."); }
+  if (k === "newchat") { S.chat = [{ it: false, who: "You", text: "My second monitor stopped working after the update.", at: "10:42" }]; S.win.chat = true; explain("Waiting for IT", "Until a technician picks it up, the chat shows the team's general contacts. Once someone replies, their name, title, email, extension and hours appear at the top, from their profile in the Admin Center.", "New"); }
+  if (k === "message") { const rt = S.chat[0] && S.chat[0].text.includes("monitor") ? "Hi Avery, I'm Jordan. I've rolled back the display driver from this morning's update. Can you unplug the monitor and plug it back in?" : rt; S.chat.push({ it: true, who: "Jordan Smith (IT)", text: rt, at: "10:42" }); toast({ title: "Jordan Smith from IT", text: rt, icon: "message-circle", open: "chat" }); explain("Help Desk reply", "A notification in both modes. Clicking it opens the Contact IT chat (the same window the agent opens today). Hidden mode still allows chat; only the tray icon is gone."); }
   if (k === "restart") { S.dlg = "restart"; explain("Restart prompt", "Shown in both modes, with snoozes and a deadline set in Patch Management. Alternative per policy: restart quietly outside working hours instead of asking.", "New"); }
   if (k === "compliance") { S.issue = true;
     if (S.os === "windows" && S.enforce === "user") S.dlg = "enc-when";
@@ -212,6 +220,7 @@ document.addEventListener("click", (e) => {
   const t = e.target.closest("button, [data-close], [data-toast]");
   if (!t) { if (S.menu && !e.target.closest(".menu")) { S.menu = null; render(); } return; }
   const d = t.dataset;
+  if ("copyContact" in d) { try { navigator.clipboard.writeText("Jordan Smith, IT Support Technician, jordan.smith@contoso.example, ext. 4102"); } catch (x) { /* ignore */ } toast({ title: "Copied", text: "Jordan Smith's contact details", icon: "copy" }); render(); return; }
   if (d.os) { S.os = d.os; setHash(); render(); return; }
   if (d.mode) { S.mode = d.mode; S.menu = null; S.explain = null; setHash(); render(); return; }
   if (d.consent) { S.consent = d.consent; render(); return; }
