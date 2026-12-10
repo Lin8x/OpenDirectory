@@ -28,6 +28,7 @@
     "Visible mode (new): tray or menu bar icon with status dot, tray menu, agent window with Status, Activity, Privacy and About, red 'IT is connected' bar",
     "Hidden mode (today's behavior): no icon or window; only the Contact IT shortcut and what policy requires",
     "Managed-device notice with acknowledgement, remote session consent (No prompt, Notify, Ask), Help Desk notification and Contact IT chat",
+    "Observe screen view-only (new): IT watches the user's real screen to diagnose without interrupting. Follows the consent policy — Ask prompts, Notify tells the user, and No prompt with a hidden agent shows nothing at all (silent, view-only, logged). A visible agent still shows the red bar",
     "Camera and microphone (new): when IT turns on the camera or microphone, a mandatory red live indicator banner always appears on the endpoint and the tray glyph glows; it can't be dismissed or turned off, and it shows in both visible and hidden modes. There is no silent camera or microphone mode. Visible vs hidden comparison includes a camera/microphone row",
     "Restart prompt with snoozes and deadline (new), compliance notification with fix steps (new, visible mode)",
     "Temporary admin access (new): request from the tray, IT approves (or automatic), auto-removed on time; policy Off / IT approves / Automatic",

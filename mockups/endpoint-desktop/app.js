@@ -146,6 +146,7 @@ const SIMS = [
   ["notice", "user-check", "Avery signs in", "Managed-device notice (Consent notice policy)"],
   ["remote", "monitor", "IT opens Remote Desktop", "Follows the Remote session consent policy"],
   ["background", "ghost", "IT starts a background session", "Hidden desktop for maintenance"],
+  ["observe", "eye", "IT observes the screen (view only)", "Silent if policy is No prompt and agent hidden"],
   ["camera", "video", "IT turns on camera & mic", "Always shows a live indicator — even when hidden"],
   ["newchat", "message-square-plus", "Avery starts a new chat", "Before anyone from IT has picked it up"],
   ["ticket", "ticket", "Avery opens a ticket", "From the tray: New ticket (visible agent only)"],
@@ -247,6 +248,11 @@ function sim(k) {
   if (k === "expire") { if (!S.elev || S.elev === "pending") explain("No admin access to end", "Grant temporary admin first."); else endElev("Your admin access ended", "Your account is a standard user again."); }
   if (k === "script") { ghost("Nothing appears. The script runs as a background service."); if (vis) log("terminal", "IT ran “Clear print queue”", "Finished in 2 s"); explain("Script", vis ? "Runs silently, then shows in the Activity tab." : "Runs silently; only the Admin Center shows the output."); }
   if (k === "update") { S.version = "0.18.0"; if (vis) log("download", "OpenDirectory Agent updated to 0.18.0", "Signature matched the official key"); ghost("Nothing appears. The agent updated itself, checked the signature, and restarted its service in about 3 seconds."); explain("Agent update", vis ? "Silent. The Activity tab and About show the new version." : "Silent. Nothing visible."); }
+  if (k === "observe") {
+    if (S.consent === "ask") { S.dlg = "ask"; startCountdown(); explain("Observe asks here", "The Remote session consent policy is Ask, so even view-only observing asks first. Set it to No prompt, or use a Remote Access Rule, to observe without interrupting."); }
+    else if (S.consent === "notify") { toast({ title: "IT is viewing your screen", text: "Jordan Smith from IT is viewing this screen (view only).", icon: "eye" }); explain("Notify", "Policy is Notify, so the user is told that IT is viewing — even view-only."); }
+    else { if (vis) { S.session = true; ghost("A visible agent still shows the red bar while IT views the screen."); explain("Visible agent", "With No prompt but a visible agent, the red “IT is connected” bar still shows. For truly silent observing the agent must be hidden."); } else { ghost("Nothing appears. Policy is No prompt and the agent is hidden: IT watches this screen, view only, and the user isn't told."); log("eye", "IT viewed the screen (view only)", "Jordan Smith · 4 minutes"); explain("Silent observe", "No prompt + hidden agent: IT observes the screen without the user being told. View only — no clicks or keystrokes are sent. Always in the Audit Log.", "New"); } }
+  }
   if (k === "camera") {
     if (S.camlive) { S.camlive = null; toast({ title: "Camera & microphone off", text: "Contoso IT ended the camera and microphone session.", icon: "video-off" }); explain("Ended by IT", "The indicator disappears only when the camera and microphone are actually off. IT ends it from the Admin Center; the user is never left watched with the indicator hidden."); }
     else { S.camlive = "cammic"; toast({ title: "Camera & microphone on", text: "Jordan Smith from IT turned on this device's camera and microphone.", icon: "video" }); log("video", "Camera & microphone used by IT", "Jordan Smith · live indicator shown"); explain("Camera & microphone", "A live indicator always appears while the camera or microphone is on — in both visible and hidden modes — and it can't be turned off. Unlike a background screen session, there is no silent camera or microphone mode: the user sees it the whole time, and the open is in the Audit Log. Play this again to end it.", "New"); }
