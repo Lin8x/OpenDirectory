@@ -438,7 +438,7 @@ Object.assign(S, { mtab: "apps", q: "", sortK: "name", sortD: 1, mfilter: "all",
 // S.sess stays the "session in front" so the rest of the code doesn't change; setting it starts a new tab, setting null ends the one in front.
 S.sessions = []; S.view = null; let sessSeq = 0;
 delete S.sess;
-Object.defineProperty(S, "sess", { get() { return S.view == null ? null : S.sessions[S.view] || null; }, set(v) { if (v) { v.id = ++sessSeq; v.host = S.eos === "macos" ? "AVERY-MBP" : "LT-AVERY-01"; S.sessions.push(v); S.view = S.sessions.length - 1; } else if (S.view != null) { S.sessions.splice(S.view, 1); S.view = null; } } });
+Object.defineProperty(S, "sess", { get() { return S.view == null ? null : S.sessions[S.view] || null; }, set(v) { if (v && S.sessions.length >= SESS_LIMIT) { setTimeout(() => toast(`You have ${SESS_LIMIT} sessions open, the most allowed. End one first (More › End).`), 0); return; } if (v) { v.id = ++sessSeq; v.host = S.eos === "macos" ? "AVERY-MBP" : "LT-AVERY-01"; S.sessions.push(v); S.view = S.sessions.length - 1; } else if (S.view != null) { S.sessions.splice(S.view, 1); S.view = null; } } });
 function sessMeta(s) {
   if (s.kind === "shell") return { icon: "terminal", label: `${s.shell.replace("Windows PowerShell 5.1", "PowerShell 5.1")}`, dot: "", tip: "Remote shell" };
   if (s.kind === "cap") return { icon: s.cap === "mic" ? "mic" : "video", label: capLabel(s.cap), dot: "bad", tip: "Avery sees the camera/mic indicator" };
@@ -446,12 +446,20 @@ function sessMeta(s) {
   if (s.kind === "live") return { icon: "monitor-play", label: "Live session", dot: "bad", tip: "Avery sees “IT is connected”" };
   return { icon: "eye-off", label: "Background", dot: "", tip: "Hidden from Avery" };
 }
+const SESS_LIMIT = 10, TAB_MAX = () => Math.max(2, Math.min(6, Math.floor((innerWidth - 380) / 175))); // per-technician limit (Settings › Remote access) and how many tabs show before "More"
 function sessTabs() {
   if (!S.sessions.length) return "";
+  // Show the tab in front plus the most recent ones; the rest go under "More".
+  const order = S.sessions.map((x, i) => i), shown = new Set(order.slice(-TAB_MAX())); if (S.view != null) { if (!shown.has(S.view)) { shown.delete([...shown][0]); shown.add(S.view); } }
+  const hidden = order.filter((i) => !shown.has(i)), redHidden = hidden.some((i) => userSees(S.sessions[i].kind));
+  const moreBtn = hidden.length ? `<span class="split" style="align-self:center"><button class="stab more ${S.stabMore ? "on" : ""}" data-act="stab-more" aria-haspopup="menu">${ic("layers")}<span>${hidden.length} more</span>${redHidden ? `<i class="sdot"></i>` : ""}${ic("chevron-down")}</button></span>` : "";
+  const menu = S.stabMore ? `<div class="stabmenu" role="menu"><div class="mh">All open sessions · ${S.sessions.length} of ${SESS_LIMIT}</div>${S.sessions.map((x, i) => { const m = sessMeta(x); return `<button class="mi2 ${S.view === i ? "on" : ""}" data-stab="${i}">${ic(m.icon)}<span><b>${esc(m.label)} · ${x.host}</b><small>${m.tip}${S.view === i ? " · in front" : ""}</small></span>${m.dot ? `<i class="sdot"></i>` : ""}<span class="stx" data-stabx="${i}" title="End session">${ic("x")}</span></button>`; }).join("")}
+    <div class="stabmenu-f"><button class="btn sm" data-act="stab-endothers">End all except the one in front</button><span class="muted">Idle sessions end after 30 min. Limit ${SESS_LIMIT} per technician (Settings › Remote access).</span></div></div>` : "";
   return `<div class="stabs" role="tablist" aria-label="Open sessions">
     <button role="tab" class="stab home ${S.view == null ? "on" : ""}" data-stab="home">${ic("layout-dashboard")}<span>Admin Center</span></button>
-    ${S.sessions.map((x, i) => { const m = sessMeta(x); return `<button role="tab" class="stab ${S.view === i ? "on" : ""}" data-stab="${i}" title="${m.tip}">${ic(m.icon)}<span>${esc(m.label)} · ${x.host}</span>${m.dot ? `<i class="sdot ${m.dot}" aria-label="${m.tip}"></i>` : ""}${x.phase === "waiting" ? `<small>waiting</small>` : ""}<span class="stx" data-stabx="${i}" aria-label="End this session" title="End session">${ic("x")}</span></button>`; }).join("")}
-    <span class="stabs-hint">Sessions keep running when you switch tabs · Ctrl+\` switches</span>
+    ${S.sessions.map((x, i) => { if (!shown.has(i)) return ""; const m = sessMeta(x); return `<button role="tab" class="stab ${S.view === i ? "on" : ""}" data-stab="${i}" title="${m.tip}">${ic(m.icon)}<span>${esc(m.label)} · ${x.host}</span>${m.dot ? `<i class="sdot ${m.dot}" aria-label="${m.tip}"></i>` : ""}${x.phase === "waiting" ? `<small>waiting</small>` : ""}<span class="stx" data-stabx="${i}" aria-label="End this session" title="End session">${ic("x")}</span></button>`; }).join("")}
+    ${moreBtn}${menu}
+    <span class="stabs-hint">${S.sessions.length >= 8 ? `<span style="color:#ffcc66">${S.sessions.length} of ${SESS_LIMIT} open</span> · ` : ""}<span class="hint-t">Ctrl+\` switches · </span><button class="link" data-act="stab-demo" style="color:#8ab4ff">Mockup: open more sessions</button></span>
   </div>`;
 }
 
@@ -736,11 +744,64 @@ function helpdeskPage() {
       { act: `<div class="row">${c[3] ? "" : `<button class="btn sm pri" data-act="toast-assign">Assign to me</button>`}<a class="btn sm" href="#endpoint">Open endpoint</a><button class="btn sm ghost" data-act="toast-close">Close chat</button></div>` })}
   </div>`;
 }
+/* Audit Log: every sign-in, change and remote action. [when, who, from, action, target, details, result, category] */
+const AUDIT_CATS = [["signin", "Sign-in", "log-in"], ["remote", "Remote access", "monitor-play"], ["camera", "Camera & mic", "video"], ["config", "Settings changes", "settings-2"], ["directory", "Directory", "users"], ["privileged", "Privileged access", "key-round"], ["helpdesk", "Help Desk", "ticket"], ["data", "Data and exports", "database"], ["system", "System and agents", "server"]];
+const AUDIT = () => { const me = ME(), o = OTHER(); return [
+  ["10:48:02", me, "10.0.4.21 · Chrome on Windows", "Signed in", "Admin Center", "Password + authenticator app (TOTP)", "Success", "signin"],
+  ["10:47:31", o, "10.0.4.33 · Edge on Windows", "Started a live session", "DT-FRONTDESK", "Consent: Ask first · Kim Lee allowed · red bar shown · still open", "Success", "remote"],
+  ["10:43:12", "Avery Chen", "LT-AVERY-01 · Endpoint Agent", "Requested to run an app as administrator", "Fluke Label Printer Setup.exe", "Reason: “Need the label printer for shipping” · ticket #1042", "Pending", "privileged"],
+  ["10:41:09", "Sam Ito", "10.0.4.40 · Firefox on Linux", "Opened a remote shell", "LT-AVERY-01", "PowerShell 7 as SYSTEM · still open · 3 commands so far", "Success", "remote"],
+  ["10:40:55", "Sam Ito", "10.0.4.40 · Firefox on Linux", "Ran a shell command", "LT-AVERY-01", "Get-PrinterDriver | Where Name -like '*Fluke*'", "Success", "remote"],
+  ["10:38:30", me, "10.0.4.21 · Chrome on Windows", "Changed a setting", "Group Policy › Staff Defaults", "Endpoint Agent › Visibility: Hidden → Visible", "Success", "config"],
+  ["10:36:40", me, "10.0.4.21 · Chrome on Windows", "Took a screenshot", "LT-AVERY-01", "Silent, not shown to the user · attached to ticket #1042 as an internal note", "Success", "remote"],
+  ["10:35:52", me, "10.0.4.21 · Chrome on Windows", "Ended camera and microphone", "LT-AVERY-01", "Duration 3 min 02 s · no recording kept", "Success", "camera"],
+  ["10:32:50", me, "10.0.4.21 · Chrome on Windows", "Opened camera and microphone", "LT-AVERY-01", "Consent: Ask first · Avery allowed · live indicator shown · AI analysis off", "Success", "camera"],
+  ["10:31:10", me, "10.0.4.21 · Chrome on Windows", "Camera request declined", "LT-DANA-03", "Dana Weiss declined · nothing was captured", "Denied", "camera"],
+  ["10:28:11", me, "10.0.4.21 · Chrome on Windows", "Observed the screen (view only)", "LT-AVERY-01", "4 min · consent policy: No prompt · nothing shown to the user", "Success", "remote"],
+  ["10:24:40", me, "10.0.4.21 · Chrome on Windows", "Copied a file to the endpoint", "LT-AVERY-01", "fluke-driver-2.4.1.msi (18.2 MB) → C:\\Windows\\Temp · SHA-256 4be1…9c0a", "Success", "remote"],
+  ["10:20:03", me, "10.0.4.21 · Chrome on Windows", "Ended a background session", "LT-AVERY-01", "Duration 6 min · as SYSTEM", "Success", "remote"],
+  ["10:14:03", me, "10.0.4.21 · Chrome on Windows", "Started a background session", "LT-AVERY-01", "Hidden desktop as SYSTEM", "Success", "remote"],
+  ["10:12:47", me, "10.0.4.21 · Chrome on Windows", "Ran a shell command", "LT-AVERY-01", "Restart-Service Spooler (as SYSTEM)", "Success", "remote"],
+  ["10:05:18", "Avery Chen", "LT-AVERY-01 · Endpoint Agent", "Reopened a ticket", "#1031 VPN won't connect from home", "Closed → Reopened · reason given", "Success", "helpdesk"],
+  ["10:01:30", "Riley Park", "10.0.4.33 · Edge on Windows", "Replied in a ticket", "#1042 Floor 2 printer offline again", "Sent by agent and email", "Success", "helpdesk"],
+  ["09:58:44", "unknown", "203.0.113.77 · curl", "Sign-in failed", "admin@contoso.example", "Wrong password · 5th attempt · address blocked for 15 min", "Failed", "signin"],
+  ["09:58:40", "System", "Management Server", "Blocked an address", "203.0.113.77", "Too many failed sign-ins (5 in 2 min)", "Success", "signin"],
+  ["09:44:02", "Riley Park", "10.0.4.33 · Edge on Windows", "Unlocked an account", "Casey Okafor (cokafor)", "Locked after 5 bad passwords at 09:31", "Success", "directory"],
+  ["09:40:19", "Riley Park", "10.0.4.33 · Edge on Windows", "Reset a password", "Eli Novak (enovak)", "Must change at next sign-in", "Success", "directory"],
+  ["09:30:00", o, "10.0.4.33 · Edge on Windows", "Changed group membership", "Finance Share Users", "Added Casey Okafor", "Success", "directory"],
+  ["09:12:26", o, "10.0.4.33 · Edge on Windows", "Changed a setting", "Settings › Sign-in & security", "Session timeout: 8 h → 4 h", "Success", "config"],
+  ["09:05:00", o, "10.0.4.33 · Edge on Windows", "Changed a Remote Access Rule", "Shipping and warehouse", "Consent: Ask first → No prompt (business hours)", "Success", "config"],
+  ["08:31:00", "System", "Management Server", "Applied a policy", "128 endpoints", "Staff Defaults · 126 succeeded, 2 pending restart", "Success", "system"],
+  ["08:15:12", me, "10.0.4.21 · Chrome on Windows", "Signed in from a new device", "Admin Center", "New browser on 10.0.4.21 · you were emailed", "Success", "signin"],
+  ["08:02:47", "System", "LT-HUGO-02", "Endpoint Agent updated", "LT-HUGO-02", "0.16.2 → 0.17.0", "Success", "system"],
+  ["Yesterday 17:31", me, "10.0.4.21 · Chrome on Windows", "Signed out", "Admin Center", "Signed out manually", "Success", "signin"],
+  ["Yesterday 17:02", "Riley Park", "10.0.4.33 · Edge on Windows", "Session timed out", "Admin Center", "Idle for 30 min · signed out automatically", "Success", "signin"],
+  ["Yesterday 16:20", me, "10.0.4.21 · Chrome on Windows", "Viewed the LAPS password", "SRV-FILE01", "odadmin · shown for 30 s · rotates after use", "Success", "privileged"],
+  ["Yesterday 15:48", "Riley Park", "10.0.4.33 · Edge on Windows", "Tried to open a page without permission", "Settings › Backup & Restore", "Role Help Desk Tier 1 doesn't include Backups", "Denied", "privileged"],
+  ["Yesterday 14:10", me, "10.0.4.21 · Chrome on Windows", "Exported data", "Endpoints (all, 231 rows)", "CSV download", "Success", "data"],
+  ["Yesterday 09:05", me, "10.0.4.21 · Chrome on Windows", "Granted temporary permission", "Riley Park", "Remote shell until 17:00", "Success", "privileged"],
+  ["Yesterday 02:00", "System", "Management Server", "Backup finished", "Offsite to Backblaze B2", "4.2 GB · encrypted · verified", "Success", "data"],
+]; };
 function auditPage() {
-  const rows = [["10:43:12", "Avery Chen", "LT-AVERY-01", "Requested to run Fluke Label Printer Setup as administrator", "Request"], ["10:36:40", "Jordan Smith", "LT-AVERY-01", "Took a screenshot (silent, not shown to the user) · attached to ticket #1042 as an internal note", "Remote"], ["10:32:50", "Jordan Smith", "LT-AVERY-01", "Opened camera and microphone (3 min) · Avery allowed · live indicator shown", "Remote"], ["10:28:11", "Jordan Smith", "LT-AVERY-01", "Observed the screen, view only (4 min) · consent policy: No prompt", "Remote"], ["10:20:03", "Jordan Smith", "LT-AVERY-01", "Started a background session (6 min)", "Remote"], ["10:12:47", "Jordan Smith", "LT-AVERY-01", "Remote shell as SYSTEM: Restart-Service Spooler", "Remote"], ["10:01:30", "Riley Park", "LT-AVERY-01", "Replied in Help Desk ticket #1042", "Help Desk"], ["09:44:02", "Riley Park", "Casey Okafor", "Unlocked the account", "Directory"], ["08:31:00", "System", "128 endpoints", "Applied Staff Defaults", "Policy"], ["Yesterday 16:20", "Jordan Smith", "SRV-FILE01", "Viewed the LAPS password", "LAPS"], ["Yesterday 09:05", "Jordan Smith", "Riley Park", "Granted Remote shell until 17:00 (temporary)", "Delegation"]];
-  return `<div class="ph"><div><h1>Audit Log</h1><p>Everything admins, technicians and the system did. ${S.role === "tech" ? "You see entries for your scope and your own actions." : "Kept for 1 year; export to your SIEM in Integrations."}</p></div><button class="btn" data-act="toast-export">${ic("download")}Export CSV</button></div>
-  <section class="card"><div class="mbar" style="padding-top:14px">${sbox("Search by person, endpoint or action")}<select class="in" style="width:auto"><option>All types</option><option>Remote</option><option>LAPS</option><option>Directory</option><option>Policy</option><option>Delegation</option></select><select class="in" style="width:auto"><option>Last 24 hours</option><option>Last 7 days</option><option>Last 30 days</option></select></div>
-  <table class="t"><thead><tr><th>When</th><th>Who</th><th>Target</th><th>What</th><th>Type</th></tr></thead><tbody>${rows.map((r) => `<tr><td class="muted mono" style="white-space:nowrap;font-size:12px">${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td><td><span class="pill">${r[4]}</span></td></tr>`).join("")}</tbody></table></section>`;
+  const F = S.audF || (S.audF = { cat: "", res: "" }), all = AUDIT(), catOf = (k) => AUDIT_CATS.find((c) => c[0] === k);
+  const rows = all.filter((r) => (!F.cat || r[7] === F.cat) && (!F.res || r[6] === F.res || (F.res === "FD" && (r[6] === "Failed" || r[6] === "Denied"))));
+  const cnt = (f) => all.filter(f).length;
+  const kpi = (n, l, sub, tone, cat, res) => `<button class="kpi ${tone || ""}" data-audf="${cat || ""}|${res || ""}"><span class="kv">${n}</span><span class="kl">${l}</span><span class="ks">${sub}</span></button>`;
+  const resPill = (r) => `<span class="pill ${r === "Success" ? "" : r === "Failed" || r === "Denied" ? "bad" : "warn"}">${r}</span>`;
+  const open = S.audRow != null ? all[S.audRow] : null;
+  return `<div class="ph"><div><h1>Audit Log</h1><p>Every sign-in, setting change and remote action by admins, technicians, users and the system. ${S.role === "tech" ? "You see entries for your scope and your own actions." : "Entries can't be edited or deleted; each one is hash-chained to the one before it."}</p></div><div class="row"><button class="btn" data-act="toast-export">${ic("download")}Export CSV or JSON</button>${S.role === "tech" ? "" : `<button class="btn" data-act="toast-mock">${ic("send")}Stream to SIEM (syslog)</button>`}</div></div>
+  <div class="kpis">${kpi(cnt((r) => r[7] === "signin" && r[6] === "Success"), "Sign-ins and sign-outs", "Today and yesterday", "", "signin")}${kpi(cnt((r) => r[6] === "Failed" || r[6] === "Denied"), "Failed or denied", "Sign-ins, permissions, consent", cnt((r) => r[6] === "Failed") ? "bad" : "", "", "FD")}${kpi(cnt((r) => r[7] === "remote"), "Remote actions", "Sessions, shells, screenshots, files", "", "remote")}${kpi(cnt((r) => r[7] === "camera"), "Camera & mic", "Opened, ended, declined", "", "camera")}${kpi(cnt((r) => r[7] === "config"), "Settings changes", "With the old and new value", "", "config")}</div>
+  <section class="card"><div class="mbar" style="padding-top:14px;flex-wrap:wrap">${sbox("Search by person, address, endpoint or action")}
+    <div class="seg2"><button class="${!F.cat ? "on" : ""}" data-audf="|${F.res}">All</button>${AUDIT_CATS.map(([k, l]) => `<button class="${F.cat === k ? "on" : ""}" data-audf="${k}|${F.res}">${l} <span>${cnt((r) => r[7] === k)}</span></button>`).join("")}</div>
+    <select class="in" style="width:auto" data-audres><option value="">Any result</option>${["Success", "Failed", "Denied", "Pending"].map((x) => `<option ${F.res === x ? "selected" : ""}>${x}</option>`).join("")}</select>
+    <select class="in" style="width:auto"><option>Anyone</option><option>${ME()}</option><option>${OTHER()}</option><option>Sam Ito</option><option>Users</option><option>System</option></select>
+    <select class="in" style="width:auto"><option>Last 24 hours</option><option>Last 7 days</option><option>Last 30 days</option><option>Last 365 days</option><option>Custom range…</option></select>
+    <span class="muted" style="font-size:12px"><span data-tcount>${rows.length}</span> entries</span></div>
+  <table class="t sticky"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Target</th><th>Details</th><th>Result</th></tr></thead><tbody>${rows.map((r) => { const i = all.indexOf(r), c = catOf(r[7]); return `<tr class="click" data-audrow="${i}"><td class="muted mono" style="white-space:nowrap;font-size:12px">${r[0]}</td><td style="white-space:nowrap">${r[1] === "System" || r[1] === "unknown" ? `<span class="muted">${r[1] === "System" ? "System" : "Unknown"}</span>` : esc(r[1])}<div class="muted" style="font-size:11px">${esc(r[2])}</div></td><td><span class="aud-c" title="${c[1]}">${ic(c[2])}</span>${esc(r[3])}</td><td>${esc(r[4])}</td><td class="muted" style="font-size:12px">${esc(r[5]).replace(" → ", " <b>→</b> ")}</td><td>${resPill(r[6])}</td></tr>`; }).join("") || `<tr><td colspan="6"><div class="empty" style="padding:20px"><p>No entries match.</p></div></td></tr>`}</tbody></table></section>
+  <p class="muted" style="font-size:11.5px;margin-top:8px">Recorded: sign-ins, sign-outs, failed sign-ins, timeouts and new devices; every setting, policy, rule and role change with the old and new value; every remote session, observe, shell command, file transfer, screenshot and camera or microphone use with start, end and consent; password, LAPS and vault views; exports, backups and restores; agent installs and updates. Kept for 1 year by default (Settings › Audit Log).</p>
+  ${open ? `<div class="sp-scrim" data-act="aud-close"></div><aside class="spanel" role="dialog" aria-label="Audit entry"><header style="padding:16px 18px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px"><span class="aud-c">${ic(catOf(open[7])[2])}</span><b>${esc(open[3])}</b><span style="flex:1"></span>${resPill(open[6])}<button class="btn sm ghost iconb" data-act="aud-close" aria-label="Close">${ic("x")}</button></header>
+    <div style="padding:16px 18px;overflow:auto;display:grid;gap:10px;font-size:13px">${[["When", `Today ${open[0]}`.replace("Today Yesterday", "Yesterday")], ["Who", open[1]], ["From", open[2]], ["Target", open[4]], ["Details", open[5]], ["Category", catOf(open[7])[1]], ["Result", open[6]], ["Event ID", `evt_${(7340 + S.audRow * 37).toString(16)}a9c${S.audRow}`], ["Session", open[7] === "remote" || open[7] === "camera" ? `sess_${(5120 + S.audRow).toString(16)} · start and end are linked` : "—"], ["Integrity", "Hash-chained · verified"]].map(([k, v]) => `<div class="prow"><span class="pl">${k}</span><span>${esc(v)}</span></div>`).join("")}
+    <div class="row" style="margin-top:6px"><button class="btn sm" data-act="toast-mock">${ic("filter")}More from ${esc(open[1] === "unknown" ? "this address" : open[1])}</button><button class="btn sm" data-act="toast-mock">${ic("copy")}Copy as JSON</button></div></div></aside>` : ""}`;
 }
 function profilePage() {
   const tech = S.role === "tech";
@@ -1772,6 +1833,7 @@ function pwCheck(el) {
 document.addEventListener("input", (e) => {
   const t = e.target;
   if ("tsearch" in t.dataset) { tfilter(t); return; }
+  if ("audres" in t.dataset) { S.audF = { ...(S.audF || {}), res: t.value }; render(); return; }
   if (t.id === "orgq") { S.orgq = t.value; render(); const q2 = $("#orgq"); q2.focus(); q2.setSelectionRange(q2.value.length, q2.value.length); return; }
   if (t.id === "dq") { S.dq = t.value; render(); const q2 = $("#dq"); q2.focus(); q2.setSelectionRange(q2.value.length, q2.value.length); return; }
   if (t.id === "dbody") { const dd = DOCS.find((x) => x.id === S.doc) || DOCS[0]; dd.body = t.value; dd.upd = "Just now by " + ME(); const v = $("#dview"); if (v) { v.innerHTML = md(t.value); icons(); } return; }
@@ -1847,19 +1909,22 @@ document.addEventListener("submit", (e) => {
   if (f === "setup") { s.setup = false; if (S.state === "empty") S.state = "normal"; toast("Admin account created"); mfaSetupSheet(1); return; }
   render();
 });
+addEventListener("resize", () => { if (S.sessions.length) renderSession(); });
 document.addEventListener("keydown", (e) => { if (e.ctrlKey && e.key === "`" && S.sessions.length) { e.preventDefault(); const n = S.sessions.length + 1, cur = S.view == null ? 0 : S.view + 1, nx = (cur + 1) % n; S.view = nx === 0 ? null : nx - 1; renderSession(); } });
 document.addEventListener("click", (e) => {
   if (S.menu2 && !e.target.closest(".split, .orgbtn, .menu2")) { S.menu2 = null; render(); }
   if (S.pop && !e.target.closest(".pv-wrap")) { S.pop = null; S.popq = ""; render(); }
   if (e.target.dataset && e.target.dataset.msel !== undefined) { const id = +e.target.dataset.msel; S.msel = e.target.checked ? [...S.msel, id] : S.msel.filter((x) => x !== id); render(); return; }
   if (e.target.closest(".menu2 label")) return;
-  const t = e.target.closest("button, a, [data-stab], [data-sw], [data-ph], [data-close], [data-go], [data-hd], [data-tk], [data-kpi], [data-org], [data-hit], [data-tknav], [data-user], [data-cev], [data-calday], [data-pick], [data-popk], [data-company], [data-pw], [data-doc], .drop");
+  const t = e.target.closest("button, a, [data-stab], [data-audrow], [data-audf], [data-sw], [data-ph], [data-close], [data-go], [data-hd], [data-tk], [data-kpi], [data-org], [data-hit], [data-tknav], [data-user], [data-cev], [data-calday], [data-pick], [data-popk], [data-company], [data-pw], [data-doc], .drop");
   if (!t) return;
   const d = t.dataset;
   if ("close" in d && (t.classList.contains("scrim") ? e.target === t : true)) { if (t.classList.contains("scrim") && e.target !== t) return; closeSheet(); return; }
   const sx = e.target.closest(".stx"); if (sx) d.stabx = sx.dataset.stabx;
+  if (d.audf !== undefined) { const [c, r] = d.audf.split("|"); S.audF = { cat: c, res: r }; S.audRow = null; render(); return; }
+  if (d.audrow !== undefined) { S.audRow = +d.audrow; render(); return; }
   if (d.stabx !== undefined) { const i = +d.stabx, k = S.sessions[i].kind; S.sessions.splice(i, 1); if (S.view === i) S.view = null; else if (S.view > i) S.view--; renderSession(); toast(k === "shell" ? "Shell closed" : "Session ended"); return; }
-  if (d.stab !== undefined) { S.view = d.stab === "home" ? null : +d.stab; S.menu2 = null; renderSession(); render(); return; }
+  if (d.stab !== undefined) { S.view = d.stab === "home" ? null : +d.stab; S.menu2 = null; S.stabMore = false; renderSession(); render(); return; }
   if (d.go) { if (S.view != null) { S.view = null; renderSession(); } go(d.go); return; }
   if (d.role) { S.role = d.role; S.rd = null; if (S.route === "sign-in" || (S.role === "tech" && ["security", "linked-devices", "updates", "backups"].includes(S.route))) go("endpoint"); else render(); return; }
   if (d.locked) { const k = d.locked; sheet(`<header><h2>Request temporary access</h2><p>Your role, Help Desk Tier 1, doesn't include “${esc(permName(k))}”. A Domain Admin can give it to you for a while; it ends on its own.</p></header><div class="bd"><dl class="rows"><dt>Permission</dt><dd>${esc(permName(k))}</dd><dt>Endpoint</dt><dd>LT-AVERY-01</dd></dl><label class="f" style="margin-top:12px"><span>Why?</span><input class="in" value="Ticket #1042: printer driver needs reinstalling"></label><label class="f" style="margin-top:12px"><span>For</span><select class="in"><option>1 hour</option><option>Until end of day</option></select></label></div><footer><button class="btn" data-close>Cancel</button><button class="btn" data-act="perm-req-grant" data-k="${k}">Mockup: admin approves</button><button class="btn pri" data-act="perm-req-send">Send request</button></footer>`); return; }
@@ -2005,6 +2070,10 @@ document.addEventListener("click", (e) => {
     "live-allowed": () => { S.sess.phase = "on"; renderSession(); },
     "live-declined": () => { S.sess = null; renderSession(); toast("Avery declined the live session"); },
     "bg-start": () => { S.menu2 = null; S.sess = { kind: "bg" }; render(); renderSession(); },
+    "aud-close": () => { S.audRow = null; render(); },
+    "stab-more": () => { S.stabMore = !S.stabMore; renderSession(); },
+    "stab-endothers": () => { const keep = S.sess; S.sessions = keep ? [keep] : []; S.view = keep ? 0 : null; S.stabMore = false; renderSession(); toast("Ended every other session"); },
+    "stab-demo": () => { const hosts = ["DT-FRONTDESK", "LT-DANA-03", "SRV-FILE01", "LT-BLAKE-02", "MB-GRACE", "DT-LAB-04", "LT-HUGO-02"]; const kinds = ["obs", "bg", "shell", "live", "obs", "bg", "shell"]; hosts.forEach((h, i) => { if (S.sessions.length >= SESS_LIMIT) return; const k = kinds[i]; S.sessions.push(Object.assign({ kind: k, id: ++sessSeq, host: h, phase: "on" }, k === "shell" ? { shell: "PowerShell 7", as: "admin", lines: [`PowerShell 7 on ${h}`, ""] } : {})); }); renderSession(); },
     "shot-take": () => { S.menu2 = null; S.shot = { at: "10:52", attached: false }; render(); },
     "shot-attach": () => { S.shot.attached = true; render(); toast("Screenshot attached to ticket #1042 as an internal note. Avery wasn't notified; recorded in the Audit Log."); },
     "shot-close": () => { S.shot = null; render(); },

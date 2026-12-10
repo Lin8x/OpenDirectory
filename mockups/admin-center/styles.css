@@ -527,3 +527,13 @@ body.stabs-on .app, body.stabs-on .sess, body.stabs-on .sp-scrim { top: 74px; } 
 .presi { display: inline-flex; align-items: center; gap: 6px; } .presi svg { width: 14px; height: 14px; color: var(--ink-2); }
 .me-dot { display: inline-grid; place-items: center; height: 18px; padding: 0 6px; border-radius: 9px; background: var(--good); color: #fff; font-size: 10px; font-weight: 600; }
 .actnow tbody { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); } .actnow tr { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--line); } .actnow td { border: 0; padding: 0; } .actnow td:nth-child(2) { flex: 1; min-width: 0; }
+
+.stab { flex: 0 1 auto; min-width: 110px; }
+.stab.more { min-width: max-content; flex: none; height: 26px; border-radius: 8px; background: #2a2a2e; color: #ddd; margin-bottom: 2px; }
+.stabmenu { position: absolute; top: 34px; left: 50%; transform: translateX(-50%); width: min(420px, 94vw); max-height: 60vh; overflow: auto; background: var(--panel); color: var(--ink); border-radius: 12px; box-shadow: var(--elev-3); padding: 6px; z-index: 80; }
+.stabmenu .mi2 { display: flex; align-items: center; gap: 8px; width: 100%; } .stabmenu .mi2.on { background: var(--accent-soft); } .stabmenu .mi2 span:nth-child(2) { flex: 1; }
+.stabmenu .sdot { width: 7px; height: 7px; border-radius: 50%; background: var(--bad); flex: none; }
+.stabmenu .stx { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; color: var(--ink-3); } .stabmenu .stx:hover { background: var(--fill); color: var(--ink); } .stabmenu .stx svg { width: 13px; height: 13px; pointer-events: none; }
+.stabmenu-f { display: grid; gap: 6px; padding: 8px 10px 4px; border-top: 1px solid var(--line); margin-top: 4px; font-size: 11.5px; }
+.aud-c { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: var(--fill); color: var(--ink-2); margin-right: 6px; vertical-align: middle; } .aud-c svg { width: 13px; height: 13px; }
+@media (max-width: 1100px) { .stabs-hint .hint-t { display: none; } }
