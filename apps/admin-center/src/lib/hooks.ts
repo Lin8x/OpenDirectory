@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { get } from "./api";
 
@@ -16,6 +16,38 @@ export function useScrollReset<T extends HTMLElement>(extra?: unknown) {
     ref.current?.scrollTo({ top: 0, left: 0 });
   }, [pathname, extra]);
   return ref;
+}
+
+/**
+ * Keep the page where it is when a button, tab or filter is clicked.
+ * Switching a tab often swaps the content for a short "Loading…" state for
+ * a moment; the page gets shorter, the browser clamps the scroll position,
+ * and when the content comes back the page is at the top. On every click
+ * inside the scroller we pin the content's current height for a moment so
+ * nothing collapses, then let go. Route changes still go to the top
+ * (useScrollReset), because the pin is dropped when the path changes.
+ */
+export function useKeepScrollOnClick(scroller: RefObject<HTMLElement | null>, content: RefObject<HTMLElement | null>, holdMs = 1500) {
+  const { pathname } = useLocation();
+  const timer = useRef<number | undefined>(undefined);
+  const release = useCallback(() => {
+    window.clearTimeout(timer.current);
+    if (content.current) content.current.style.minHeight = "";
+  }, [content]);
+  useLayoutEffect(() => release, [pathname, release]);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const onClick = () => {
+      const c = content.current;
+      if (!c || el.scrollTop === 0) return;
+      c.style.minHeight = `${c.offsetHeight}px`;
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(release, holdMs);
+    };
+    el.addEventListener("click", onClick, true);
+    return () => { el.removeEventListener("click", onClick, true); release(); };
+  }, [scroller, content, holdMs, release]);
 }
 
 /** Fetch a GET endpoint, with reload and optional polling. */

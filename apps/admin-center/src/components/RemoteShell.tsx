@@ -9,6 +9,7 @@ import { openDemoShell } from "../lib/demoShell";
 import { useDemo } from "./Demo";
 import type { Endpoint } from "../lib/types";
 import { Button, Callout } from "./ui";
+import { SessionLimit } from "./SessionLimit";
 
 export function RemoteShell({ endpoint, container, autoConnect }: { endpoint: Endpoint; container?: { id: string; name: string; command: string }; autoConnect?: boolean }) {
   const host = useRef<HTMLDivElement>(null);
@@ -16,6 +17,7 @@ export function RemoteShell({ endpoint, container, autoConnect }: { endpoint: En
   const conn = useRef<ShellConn | null>(null);
   const [state, setState] = useState<"idle" | "connecting" | "open" | "closed">("idle");
   const [err, setErr] = useState<string | null>(null);
+  const [openedAt, setOpenedAt] = useState(0);
   const demo = useDemo();
 
   useEffect(() => () => { conn.current?.close(); term.current?.dispose(); conn.current = null; term.current = null; }, []);
@@ -42,7 +44,7 @@ export function RemoteShell({ endpoint, container, autoConnect }: { endpoint: En
       conn.current = demo
         ? openDemoShell(endpoint, (d) => t.write(d), onClose, container && { name: container.name })
         : await openShell(endpoint.id, t.cols, t.rows, (d) => t.write(d), onClose, container && { id: container.id, command: container.command });
-      setState("open"); t.focus();
+      setState("open"); setOpenedAt(Date.now()); t.focus();
     } catch (e) { setErr((e as Error).message); setState("closed"); }
   };
 
@@ -52,6 +54,7 @@ export function RemoteShell({ endpoint, container, autoConnect }: { endpoint: En
         {state === "open" ? <Button icon={<PlugZap className="size-4" />} onClick={() => conn.current?.close()}>Disconnect</Button>
           : <Button variant="primary" icon={<Plug className="size-4" />} loading={state === "connecting"} onClick={connect}>{state === "closed" ? "Reconnect" : container ? "Open console" : "Open remote shell"}</Button>}
         <span className="text-xs text-ink-3">{container ? `${container.command || "bash or sh"} inside ${container.name}` : `${endpoint.os === "windows" ? "PowerShell" : "Login shell"} as ${endpoint.os === "windows" ? "SYSTEM" : "root"}`} · every session is recorded in the audit log</span>
+        {state === "open" && !demo && <SessionLimit startedAt={openedAt} />}
       </div>
       {err && <Callout tone="warn">{err}</Callout>}
       <div ref={host} className="h-[460px] overflow-hidden rounded-xl border border-line bg-[#0f1218] p-2" />

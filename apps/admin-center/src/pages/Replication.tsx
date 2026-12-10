@@ -1,10 +1,12 @@
 // Replication & Failover: replica servers that copy the primary and keep
 // serving agents, sign-in, DNS, RADIUS and LDAP if the primary goes down.
-import { AlertTriangle, ArrowUpCircle, CopyPlus, RefreshCw, Server, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowUpCircle, CopyPlus, RefreshCw, Server } from "lucide-react";
 import { useState } from "react";
-import { del, post } from "../lib/api";
+import { Link } from "react-router-dom";
+import { post } from "../lib/api";
 import { ago } from "../lib/format";
 import { useQuery } from "../lib/hooks";
+import { matchReplica, RemoveReplica, REPLICA_PREVIEW, ReplicaRows, ReplicaSearch, sortReplicas, type Replica } from "./ReplicaList";
 import { Badge, Button, Callout, Card, CodeBlock, Confirm, Dialog, EmptyState, Explain, Field, Input, Loading, PageHeader, Textarea, useToast } from "../components/ui";
 
 interface Peer { url: string; fingerprint: string | null }
@@ -26,7 +28,9 @@ export default function Replication() {
   const [adding, setAdding] = useState(false);
   const [joining, setJoining] = useState(false);
   const [promote, setPromote] = useState(false);
-  const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
+  const [removing, setRemoving] = useState<Replica | null>(null);
+  const [q, setQ] = useState("");
+  const [expanded, setExpanded] = useState(false);
   const [code, setCode] = useState<{ name: string; code: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const s = st.data;
@@ -71,22 +75,28 @@ export default function Replication() {
           </div>
         </Card>
       ) : (
-        <Card title="Replica servers" padded={false}>
-          {s.replicas.length === 0 ? <EmptyState icon={<CopyPlus className="size-5" />} title="No replica servers yet" body="Add one to keep the domain running when this server is down for maintenance or fails." action={<Button onClick={() => setAdding(true)}>Add replica server</Button>} /> : (
-            <ul className="divide-y divide-line">
-              {s.replicas.map((r) => (
-                <li key={r.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                  <span className={`size-2.5 rounded-full ${r.online ? "bg-good" : "bg-ink-3"}`} />
-                  <div className="min-w-0 flex-1">
-                    <div className="font-medium">{r.name} {r.version && <span className="text-xs font-normal text-ink-3">v{r.version}</span>}</div>
-                    <div className="text-xs text-ink-3">{r.url ?? "Waiting for it to join"} · {r.last_seen ? `last copy ${ago(r.last_seen)}` : `added ${ago(r.created_at)}`}</div>
-                  </div>
-                  <Badge tone={r.online ? "good" : r.last_seen ? "warn" : "neutral"}>{r.online ? "In sync" : r.last_seen ? "Not syncing" : "Not joined"}</Badge>
-                  <Button size="sm" variant="ghost" icon={<Trash2 className="size-3.5" />} aria-label={`Remove ${r.name}`} onClick={() => setRemoving({ id: r.id, name: r.name })} />
-                </li>
-              ))}
-            </ul>
-          )}
+        <Card title={`Replica servers${s.replicas.length ? ` (${s.replicas.length})` : ""}`} padded={false}
+          actions={s.replicas.length > REPLICA_PREVIEW ? <>
+            <ReplicaSearch value={q} onChange={(v) => { setQ(v); }} />
+            <Link to="/replication/replicas" className="whitespace-nowrap text-[13px] text-accent hover:underline">Full list</Link>
+          </> : undefined}>
+          {s.replicas.length === 0 ? <EmptyState icon={<CopyPlus className="size-5" />} title="No replica servers yet" body="Add one to keep the domain running when this server is down for maintenance or fails." action={<Button onClick={() => setAdding(true)}>Add replica server</Button>} /> : (() => {
+            const matches = sortReplicas(s.replicas).filter((r) => matchReplica(r, q));
+            const visible = expanded ? matches : matches.slice(0, REPLICA_PREVIEW);
+            const hidden = matches.length - visible.length;
+            return <>
+              {matches.length ? <ReplicaRows items={visible} onRemove={(r) => setRemoving(r)} />
+                : <p className="px-4 py-6 text-center text-sm text-ink-3">No replica servers match "{q}".</p>}
+              {(hidden > 0 || (expanded && matches.length > REPLICA_PREVIEW)) && (
+                <div className="flex items-center justify-between gap-3 border-t border-line px-4 py-2.5">
+                  <button className="text-[13px] font-medium text-accent hover:underline" aria-expanded={expanded} onClick={() => setExpanded((x) => !x)}>
+                    {expanded ? "Show fewer" : `Show all ${matches.length}`}
+                  </button>
+                  <span className="text-xs text-ink-3">{expanded ? "" : `${hidden} more · servers that aren't syncing are listed first`}</span>
+                </div>
+              )}
+            </>;
+          })()}
         </Card>
       )}
 
@@ -116,9 +126,7 @@ export default function Replication() {
       <Confirm open={promote} onClose={() => setPromote(false)} danger title="Promote this replica to primary?" confirmLabel="Promote"
         body="Do this only if the primary is gone or being replaced. This server starts accepting changes, agents switch to it, and other replicas need new join codes from it."
         onConfirm={() => act(() => post("/replication/promote"), "This server is now the primary")} />
-      <Confirm open={!!removing} onClose={() => setRemoving(null)} danger title={`Remove ${removing?.name}?`} confirmLabel="Remove"
-        body="It stops receiving copies and agents stop using it. It keeps its last copy until you reset it."
-        onConfirm={async () => { if (removing) await act(() => del(`/replication/replicas/${removing.id}`), "Replica removed"); }} />
+      <RemoveReplica replica={removing} onClose={() => setRemoving(null)} onDone={() => void st.reload()} />
     </>
   );
 }

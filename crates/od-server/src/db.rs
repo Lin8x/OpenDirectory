@@ -194,6 +194,9 @@ pub struct EndpointAuth {
 }
 
 pub const HELPDESK_IDLE_DEFAULT_MINUTES: i64 = 60;
+/// Remote sessions (desktop, shell, tunnels) end on their own after this
+/// long unless an admin changes it in Settings. 0 means no limit.
+pub const REMOTE_SESSION_DEFAULT_MINUTES: i64 = 120;
 
 /// A help desk conversation with one person at one endpoint.
 #[derive(Debug, Clone, serde::Serialize)]
@@ -998,6 +1001,16 @@ impl Db {
             .and_then(|v| v.parse().ok())
             .filter(|m: &i64| *m > 0)
             .unwrap_or(HELPDESK_IDLE_DEFAULT_MINUTES)
+    }
+    /// Longest a remote session may run before the server ends it, in
+    /// minutes. 0 means no limit; unset means the 2 hour default.
+    pub fn remote_session_max_minutes(&self) -> i64 {
+        self.meta_get("remote_session_max_minutes")
+            .ok()
+            .flatten()
+            .and_then(|v| v.parse().ok())
+            .filter(|m: &i64| *m >= 0)
+            .unwrap_or(REMOTE_SESSION_DEFAULT_MINUTES)
     }
     /// Adds a message and files it in a ticket. A message from the device's
     /// user joins that user's active ticket on the endpoint, or opens a new

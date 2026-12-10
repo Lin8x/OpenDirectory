@@ -367,17 +367,27 @@ where
     St: futures_util::Stream<Item = Result<Message, E>> + Unpin,
 {
     let (tx, mut rx) = mpsc::unbounded_channel::<Message>();
-    let backlog = {
+    let (backlog, created) = {
         let mut m = s.hub.sessions.lock().unwrap_or_else(|e| e.into_inner());
         let Some(sess) = m.get_mut(&id) else { return };
-        if is_admin {
+        let created = sess.created;
+        let backlog = if is_admin {
             sess.to_admin = Some(tx);
             std::mem::take(&mut sess.admin_backlog)
         } else {
             sess.to_agent = Some(tx);
             std::mem::take(&mut sess.agent_backlog)
-        }
+        };
+        (backlog, created)
     };
+    // The session time limit (Settings › Remote access). Only the admin side
+    // enforces it; ending one side ends both.
+    let limit = match s.db.remote_session_max_minutes() {
+        m if m > 0 && is_admin => Some(Duration::from_secs(m as u64 * 60)),
+        _ => None,
+    };
+    let deadline = tokio::time::Instant::from_std(created + limit.unwrap_or(Duration::from_secs(60 * 60 * 24 * 365)));
+    let mut timed_out = false;
     for m in backlog {
         if sink.send(m).await.is_err() {
             return;
@@ -392,7 +402,15 @@ where
             }
         }
     });
-    while let Some(Ok(msg)) = stream.next().await {
+    loop {
+        let next = tokio::select! {
+            m = stream.next() => m,
+            _ = tokio::time::sleep_until(deadline), if limit.is_some() => {
+                timed_out = true;
+                None
+            }
+        };
+        let Some(Ok(msg)) = next else { break };
         let close = matches!(msg, Message::Close(_));
         if matches!(msg, Message::Ping(_) | Message::Pong(_)) {
             continue;
@@ -424,7 +442,12 @@ where
         }
         if is_admin {
             let action = if sess.background { "background.close" } else { "shell.close" };
-            s.db.audit(&sess.admin, action, &sess.host, &format!("{} min", started.elapsed().as_secs().div_ceil(60)));
+            let mins = started.elapsed().as_secs().div_ceil(60);
+            let detail = match limit {
+                Some(l) if timed_out => format!("{mins} min · ended automatically at the {} min session limit", l.as_secs() / 60),
+                _ => format!("{mins} min"),
+            };
+            s.db.audit(&sess.admin, action, &sess.host, &detail);
         }
     }
     writer.abort();

@@ -123,6 +123,7 @@ pub fn router(state: AppState) -> Router {
         .route("/portainer", get(manage::get_portainer).put(manage::set_portainer))
         .route("/shell/{id}/ws", get(shell::admin_ws))
         .route("/remote/capabilities", get(remote::capabilities))
+        .route("/remote/settings", get(remote::get_settings).put(remote::put_settings))
         .route("/endpoints/{id}/remote-desktop", post(remote::start))
         .route("/remote/{id}/guac", get(remote::guac_ws))
         .route("/endpoints/{id}/laps/rotate", post(endpoints::laps_rotate))

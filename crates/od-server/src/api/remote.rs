@@ -31,10 +31,32 @@ use tokio::net::{TcpListener, TcpStream};
 use uuid::Uuid;
 
 use super::shell::{start_session, take_ticket, Opened};
-use crate::auth::Operator;
+use crate::auth::{Admin, Operator};
 use crate::error::{ApiError, ApiResult};
 use crate::AppState;
 use od_core::protocol::{StreamOptions, STREAM_PORT};
+
+/// Remote access settings (Settings › Remote access).
+#[derive(Serialize, Deserialize)]
+pub struct RemoteSettings {
+    /// Remote sessions end automatically after this many minutes; 0 = no limit.
+    pub session_max_minutes: i64,
+}
+
+pub async fn get_settings(State(s): State<AppState>, _op: Operator) -> Json<RemoteSettings> {
+    Json(RemoteSettings { session_max_minutes: s.db.remote_session_max_minutes() })
+}
+
+pub async fn put_settings(State(s): State<AppState>, admin: Admin, Json(p): Json<RemoteSettings>) -> ApiResult<Json<RemoteSettings>> {
+    let m = p.session_max_minutes;
+    if m != 0 && !(5..=60 * 24).contains(&m) {
+        return Err(ApiError::bad_request("The session time limit must be between 5 minutes and 24 hours, or no limit"));
+    }
+    s.db.meta_set("remote_session_max_minutes", &m.to_string())?;
+    let what = if m == 0 { "No limit".to_string() } else { format!("{m} minutes") };
+    s.db.audit(admin.name(), "remote.settings", "Remote access", &format!("Session time limit set to {what}"));
+    Ok(Json(RemoteSettings { session_max_minutes: m }))
+}
 
 /// Where guacd listens (`OD_GUACD`, e.g. `guacd:4822`). Unset turns browser RDP off.
 fn guacd_addr() -> Option<String> {

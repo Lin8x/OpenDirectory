@@ -34,7 +34,10 @@
     "apps/admin-center/src/pages/HelpDesk.tsx",
     "apps/admin-center/src/pages/Audit.tsx",
     "apps/admin-center/src/components/RemoteDesktop.tsx",
-    "apps/admin-center/src/components/RemoteShell.tsx"
+    "apps/admin-center/src/components/RemoteShell.tsx",
+    "apps/admin-center/src/pages/Replication.tsx",
+    "apps/admin-center/src/pages/ReplicaList.tsx",
+    "apps/admin-center/src/components/SessionLimit.tsx"
   ],
   "screens": [
     "Web console sign-in: first-run setup code, password with wrong-try backoff, two-step code, recovery code, local host without password",
@@ -77,7 +80,10 @@
     "Documentation (replaces Knowledge base): global and per-company folders, Markdown editor with Edit, Split and Preview, a toolbar, live preview, [[#ticket]], [[doc:…]] and [[asset:…]] links and {{password:…}} references, search across all companies with snippets, visibility (internal, shared with the company, public knowledge base), review reminders, linked items and backlinks, history",
     "Passwords (new): per-company vaults with folders, search, strength, rotation and breach stats; reveal needs a reason and is logged; copy clears after 30 s; one-time codes; generator; share once; access by role; LAPS entries; linked assets, docs and tickets",
     "Linking: tickets, documents, passwords and assets link both ways; Link button on tickets and documents; inline links in Markdown",
-    "MSP scale: 148 sample organizations; switcher with search, pinned and recent; Organizations list with filters, health and pinning; company hub with overview, contacts, sites, assets, tickets, documentation, passwords and contracts"
+    "MSP scale: 148 sample organizations; switcher with search, pinned and recent; Organizations list with filters, health and pinning; company hub with overview, contacts, sites, assets, tickets, documentation, passwords and contracts",
+    "Replication & Failover at scale: 100 replicas, the Servers card shows the 5 that need attention first, with search and Show all; All replica servers page with Needs attention / Online filter and search",
+    "Packet capture: every capture stops on its own (default 5 minutes, longest 60, both set in Settings › Remote access), +5 minutes and Stop now; opens as a full page, or inline in the endpoint's Captures tab",
+    "Settings › Remote access: remote sessions end automatically after 2 hours by default (30 min to 8 hours, or no limit); sessions show the time left and warn at 5 minutes"
   ],
   "notes": [
     "Built from the current Admin Center screens (Settings, Backups, Mfa) and design tokens in apps/admin-center/src/index.css.",
@@ -112,6 +118,7 @@
     "Dan, 2026-12-10: the Audit Log has an Endpoint events category: sign-in and sign-out at the computer, lock and unlock, switch user, start-up, shutdown, restart, sleep and wake, unexpected shutdown, and agent start. The endpoint Overview has a 'Power and sign-ins' card (started, last shutdown, sleep, restart, unexpected shutdown, last sign-in) that links to the filtered log.",
     "Dan, 2026-12-10: Black out screen can be plain black or black with a message ('Contoso IT is working on your computer. Please wait…'), and can also block keyboard and mouse. Ctrl+Alt+Del can't be blocked on Windows. It's available from the session bar (live and background) and the endpoint ⋯ menu. The session shows a 'What's on the monitor now' preview. The red 'IT is connected' bar and the camera/mic indicator stay on top of it. It ends with the session or after 4 hours at most, and is in the Audit Log.",
     "Dan, 2026-12-10: Agent notifications can be All, Essential only, or Off (quiet), per endpoint or through Group Policy. Off is the default for servers through Server Hardening, and saves memory on terminal servers. Off can't suppress the red 'IT is connected' bar, the camera/mic live indicator or a blackout message. With Off, Ask-first live sessions are declined and required restarts happen without warning.",
-    "Endpoint toolbar: Refresh inventory, Restart agent, Retire, power (Restart, Shut down, Sleep with an optional 5-minute warning), Packet capture and Black out screen moved into a ⋯ menu."
+    "Endpoint toolbar: Refresh inventory, Restart agent, Retire, power (Restart, Shut down, Sleep with an optional 5-minute warning), Packet capture and Black out screen moved into a ⋯ menu.",
+    "2026-12-10: Dan asked for replicas to scale to ~100 (5 shown, search, expandable, full list page), packet captures with a time limit (5 min default, configurable) shown as a full page or an endpoint tab, remote sessions ending after 2 hours (configurable), and for clicks no longer to jump the page to the top (the mockup now keeps the scroll position on the same page)."
   ]
 }

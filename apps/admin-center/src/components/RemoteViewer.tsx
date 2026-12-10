@@ -20,6 +20,7 @@ import type { Endpoint } from "../lib/types";
 import { Badge, Button, Callout, Card, Field, Input, Select, Switch, cx } from "./ui";
 import { useDemo } from "./Demo";
 import { DemoDesktop } from "./DemoDesktop";
+import { SessionLimit } from "./SessionLimit";
 
 type Protocol = "stream" | "rdp" | "vnc";
 interface Caps { vnc: boolean; rdp: boolean; stream: boolean; rdp_note: string | null }
@@ -234,6 +235,7 @@ function Viewer({ endpoint, proto, started, background, viewOnly, onClose }: { e
   const [status, setStatus] = useState(started.session_id === "demo" ? "Connected to the sample desktop (simulated)" : "Waiting for the endpoint…");
   const [info, setInfo] = useState<string | null>(null);
   const [game, setGame] = useState(false);
+  const [startedAt] = useState(() => Date.now());
   const ctrlAltDel = useRef<(() => void) | null>(null);
 
   const fullscreen = async () => {
@@ -253,6 +255,7 @@ function Viewer({ endpoint, proto, started, background, viewOnly, onClose }: { e
         {background && <Badge tone="warn">Background</Badge>}
         <span className="truncate text-xs text-white/60">{status}{info ? ` · ${info}` : ""}</span>
         <div className="ml-auto flex items-center gap-1.5">
+          {started.session_id !== "demo" && <SessionLimit startedAt={startedAt} dark />}
           {proto === "stream" && !viewOnly && (
             <button className={cx("flex h-7 items-center gap-1 rounded px-2 text-xs hover:bg-white/10", game && "bg-white/15 text-white")} title="Lock the mouse to the stream (relative movement for games). Press Esc to release."
               onClick={() => setGame((g) => !g)}><Gamepad2 className="size-3.5" />Game mode</button>

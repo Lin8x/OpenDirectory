@@ -59,6 +59,7 @@ export default function Settings() {
         <UpdatesCard />
         <ServerUpdatesCard />
         <SsoCard />
+        <RemoteAccessCard />
         <AgentUpdatesCard />
         <InternetGatewayCard />
         <StartupCard hosting={connection?.mode === "local"} />
@@ -292,6 +293,32 @@ function ServerUpdatesCard() {
 interface SsoSettings { enabled: boolean; issuer: string; client_id: string; has_client_secret: boolean; button_label: string; username_claim: string; redirect_uri: string }
 
 /** Optional OpenID Connect single sign-on for the web console. */
+/** Choices for how long a remote session may run, in minutes (0 = no limit). */
+export const SESSION_LIMITS: [number, string][] = [[30, "30 minutes"], [60, "1 hour"], [120, "2 hours (default)"], [240, "4 hours"], [480, "8 hours"], [0, "No limit"]];
+
+function RemoteAccessCard() {
+  const toast = useToast();
+  const q = useQuery<{ session_max_minutes: number }>("/remote/settings");
+  const [busy, setBusy] = useState(false);
+  if (!q.data) return null;
+  const cur = q.data.session_max_minutes;
+  const opts = SESSION_LIMITS.some(([m]) => m === cur) ? SESSION_LIMITS : [...SESSION_LIMITS, [cur, `${cur} minutes`] as [number, string]];
+  const save = async (m: number) => {
+    setBusy(true);
+    try { await put("/remote/settings", { session_max_minutes: m }); q.setData({ session_max_minutes: m }); toast("good", m ? `Remote sessions now end after ${opts.find(([x]) => x === m)?.[1].replace(" (default)", "")}.` : "Remote sessions no longer end on their own."); }
+    catch (e) { toast("bad", (e as Error).message); } finally { setBusy(false); }
+  };
+  return (
+    <Card title="Remote access" subtitle="Applies to remote desktop, remote shell and port tunnels">
+      <Field label="End remote sessions automatically after" hint="Protects against sessions left open by mistake. The technician sees a warning 5 minutes before, and the end is recorded in the Audit Log. Reconnecting starts a new session.">
+        <Select value={cur} disabled={busy} onChange={(e) => void save(Number(e.target.value))} className="w-56">
+          {opts.map(([m, l]) => <option key={m} value={m}>{l}</option>)}
+        </Select>
+      </Field>
+    </Card>
+  );
+}
+
 function SsoCard() {
   const toast = useToast();
   const q = useQuery<SsoSettings>("/sso/oidc");

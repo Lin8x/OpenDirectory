@@ -26,6 +26,7 @@ import NetworkServices from "./pages/NetworkServices";
 import RecycleBin from "./pages/RecycleBin";
 import DomainController from "./pages/DomainController";
 import Replication from "./pages/Replication";
+import ReplicaList from "./pages/ReplicaList";
 import PasswordPolicies from "./pages/PasswordPolicies";
 import Integrations from "./pages/Integrations";
 import Lab, { LiveTopology } from "./pages/Lab";
@@ -80,6 +81,7 @@ function Gate() {
             <Route path="/network-services" element={<NetworkServices />} />
             <Route path="/domain-controller" element={<DomainController />} />
             <Route path="/replication" element={<Replication />} />
+            <Route path="/replication/replicas" element={<ReplicaList />} />
             <Route path="/integrations" element={<Integrations />} />
             <Route path="/lab" element={<Lab />} />
             <Route path="/topology" element={<LiveTopology />} />

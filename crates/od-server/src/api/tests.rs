@@ -106,6 +106,25 @@ async fn api_requires_admin_session() {
 }
 
 #[tokio::test]
+async fn remote_session_time_limit_defaults_to_two_hours() {
+    let app = app();
+    let auth = setup(&app).await;
+    let auth = Some(auth.as_str());
+    let (st, v) = call(&app, Method::GET, "/remote/settings", auth, None).await;
+    assert_eq!((st, v["session_max_minutes"].as_i64()), (StatusCode::OK, Some(120)));
+    let (st, _) = call(&app, Method::PUT, "/remote/settings", auth, Some(json!({"session_max_minutes": 2}))).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    let (st, _) = call(&app, Method::PUT, "/remote/settings", auth, Some(json!({"session_max_minutes": 60 * 25}))).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    for m in [240, 0] {
+        let (st, v) = call(&app, Method::PUT, "/remote/settings", auth, Some(json!({"session_max_minutes": m}))).await;
+        assert_eq!((st, v["session_max_minutes"].as_i64()), (StatusCode::OK, Some(m)));
+        let (_, v) = call(&app, Method::GET, "/remote/settings", auth, None).await;
+        assert_eq!(v["session_max_minutes"].as_i64(), Some(m));
+    }
+}
+
+#[tokio::test]
 async fn users_groups_and_guards() {
     let app = app();
     let tok = setup(&app).await;
