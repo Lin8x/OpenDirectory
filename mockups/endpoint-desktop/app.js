@@ -83,7 +83,7 @@ function agentWin() {
     <div class="aw-tabs">${tabs.map(([k, l]) => `<button class="${S.tab === k ? "on" : ""}" data-tabset="${k}">${l}</button>`).join("")}</div><div class="aw-body">${b}</div>`);
 }
 /* ---------- Contact IT: one window, requests on the left, conversation on the right ---------- */
-const stPill = (x) => `<span class="tpill ${["Open", "New", "In progress", "Reopened"].includes(x) ? "o" : x === "Pending" ? "p" : "d"}">${x === "Pending" ? "Waiting for you" : x}</span>`;
+const stPill = (x) => `<span class="tpill ${x === "Reopened" ? "r" : ["Open", "New", "In progress"].includes(x) ? "o" : x === "Pending" ? "p" : "d"}">${x === "Pending" ? "Waiting for you" : x}</span>`;
 const initials = (n) => n.split(" ").map((x) => x[0]).join("");
 function lastLine(t) {
   for (let i = t.thread.length - 1; i >= 0; i--) { const [w, x] = t.thread[i]; if (w === "*") continue; if (w === "#") return "Riley: " + ({ survey: "How did we do?", fix: "Sent you a fix to run", connect: "Asked to connect", book: "Wants to book a time", kb: "Shared a help article", ask: "Has a few questions" })[x]; return (w === "You" ? "You: " : w.split(" ")[0] + ": ") + x; }
@@ -361,7 +361,7 @@ document.addEventListener("click", (e) => {
     newtk: () => { S.menu = null; S.win.chat = true; S.utk = "new"; },
     mytk: () => { S.menu = null; S.win.chat = true; S.utk = S.chatTk; },
     "utk-ok": () => { const t = S.utickets.find((x) => x.id === S.utk); t.status = "Closed"; t.thread.push(["*", "You confirmed it's fixed · Closed", "10:49"]); toast({ title: "Thanks!", text: `Ticket #${t.id} closed.`, icon: "ticket" }); },
-    "utk-reopen": () => { const t = S.utickets.find((x) => x.id === S.utk); t.status = "In progress"; t.thread.push(["*", "You said it's still a problem · status In progress", "10:49"]); },
+    "utk-reopen": () => { const t = S.utickets.find((x) => x.id === S.utk); t.status = "Reopened"; t.upd = "Just now"; t.thread.push(["*", `You said it's still not fixed · status Reopened · ${t.who} was notified`, "10:49"]); toast({ title: `Ticket #${t.id} reopened`, text: `It wasn't fixed, so ${t.who} was notified and it's marked Reopened.`, icon: "ticket" }); },
     "utk-reopen-closed": () => { S.reopenAsk = S.utk; setTimeout(() => { const r = $("#ro-why"); if (r) r.focus(); }, 0); },
     "utk-reopen-cancel": () => { S.reopenAsk = null; },
     "utk-follow": () => { S.reopenAsk = null; const t = S.utickets.find((x) => x.id === S.utk); S.nt = { cat: t.cat === "Email" ? "Email" : t.cat, imp: "slow", shot: true, text: `Follow-up to #${t.id} (${t.subj}): ` }; S.utk = "new"; },

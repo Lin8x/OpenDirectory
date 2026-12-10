@@ -175,7 +175,7 @@ dl.rows dt { color: var(--ink-3); } dl.rows dd { margin: 0; }
 /* Contact IT tabs and tickets */
 .cnt { display: inline-block; min-width: 16px; padding: 0 4px; border-radius: 8px; background: var(--accent); color: #fff; font-size: 10px; }
 .tpill { font-size: 10.5px; font-weight: 600; padding: 1px 7px; border-radius: 8px; white-space: nowrap; }
-.tpill.o { background: #e6f0ff; color: var(--accent); } .tpill.p { background: var(--warn-soft); color: var(--warn); } .tpill.d { background: var(--good-soft); color: var(--good); }
+.tpill.o { background: #e6f0ff; color: var(--accent); } .tpill.p { background: var(--warn-soft); color: var(--warn); } .tpill.d { background: var(--good-soft); color: var(--good); } .tpill.r { background: #fde8e8; color: #c42b1c; }
 .linkb { border: 0; background: none; color: var(--accent); padding: 0; cursor: pointer; font: inherit; }
 .sep2 { align-self: center; color: var(--ink-3); font-size: 11px; margin: 6px 0; }
 /* New ticket: message-first form */
