@@ -7,10 +7,10 @@ const icons = () => { try { window.lucide && lucide.createIcons({ attrs: { class
 
 const SCREENS = [
   ["sign-in", "Sign-in page"], ["overview", "Overview"], ["endpoint", "Manage an endpoint"], ["tickets", "Tickets"], ["calendar", "Calendar"], ["user", "User details"], ["reports", "Reports"], ["notif", "Notifications"], ["billing", "Billing"], ["docs", "Documentation"], ["passwords", "Passwords"], ["orgs", "Organizations"], ["company", "Company page"], ["remote-rules", "Remote Access Rules"], ["learn", "Learn"], ["profile", "My profile"], ["endpoints", "Endpoints"], ["users", "Users"], ["helpdesk", "Help Desk chat"], ["audit", "Audit Log"], ["gpos", "Group Policy"], ["groups", "Security Groups"], ["ous", "OUs"], ["delegation", "Delegation"], ["scripts", "Script Library"], ["patches", "Patches"], ["enroll", "Enrollment"], ["mobile", "Mobile Devices"], ["recycle", "Recycle Bin"], ["password-policies", "Password Policies"], ["security", "Sign-in & security"], ["linked-devices", "Linked devices"],
-  ["updates", "About and updates"], ["appearance", "Appearance"], ["backups", "Backup & Restore"], ["mobile-app", "Mobile app"],
+  ["updates", "About and updates"], ["appearance", "Appearance"], ["backups", "Backup & Restore"], ["mobile-app", "Mobile app"], ["netsvc", "Network Services"], ["replication", "Replication & Failover"],
 ];
 const S = {
-  route: "sign-in", state: "normal", theme: "light", role: "admin", etab: "overview", req: true, laps: false, agentVis: "visible", avisOverride: false, odvis: "hidden", odShow: false, rd: null, access: [],
+  route: "sign-in", state: "normal", theme: "light", role: "admin", etab: "overview", req: true, laps: false, agentVis: "visible", avisOverride: false, agentNotif: "all", notifOverride: false, blk: null, nstab: "dns", pcaps: null, odvis: "hidden", odShow: false, rd: null, access: [],
   signin: { step: "password", tries: 0, wait: 0, keep: true, remember: true, setup: false, local: false },
   mfa: true, codesLeft: 8, codesShown: false,
   sessions: [
@@ -153,8 +153,8 @@ const NAV = [
   ["Endpoints", [["monitor", "Endpoints", "endpoints"], ["smartphone", "Mobile Devices", "mobile"], ["circle-plus", "Enrollment", "enroll"], ["terminal", "Script Library", "scripts"], ["download", "Patch Management", "patches"]]],
   ["Service Desk", [["ticket", "Tickets", "tickets", true], ["calendar", "Calendar", "calendar"], ["life-buoy", "Help Desk chat", "helpdesk"], ["file-text", "Documentation", "docs", true], ["key-round", "Passwords", "passwords", true], ["chart-column", "Reports", "reports"], ["receipt", "Billing", "billing"]]],
   ["Policy", [["shield-check", "Group Policy", "gpos"], ["shield-half", "Remote Access Rules", "remote-rules", true]]],
-  ["Monitoring", [["network", "Topology Map"], ["scroll-text", "Audit Log", "audit"], ["copy-plus", "Replication & Failover"]]],
-  ["Administration", [["globe", "Network Services"], ["flask-conical", "Network Lab"], ["database-backup", "Backup & Restore", "backups"], ["link", "Linked Devices", "linked-devices", true], ["settings", "Settings", "updates"]]],
+  ["Monitoring", [["network", "Topology Map"], ["scroll-text", "Audit Log", "audit"], ["copy-plus", "Replication & Failover", "replication"]]],
+  ["Administration", [["globe", "Network Services", "netsvc"], ["database-backup", "Backup & Restore", "backups"], ["link", "Linked Devices", "linked-devices", true], ["settings", "Settings", "updates"]]],
 ];
 function settingsTabs() {
   const t = [["server", "Server & connection"], ["security", "Sign-in & security"], ["linked-devices", "Linked devices"], ["appearance", "Appearance"], ["updates", "About and updates"]];
@@ -386,7 +386,7 @@ const PERMS = [
   ["view_endpoints", "See endpoints, inventory and compliance", true], ["remote_desktop", "Remote desktop (with the user's OK)", true], ["help_desk", "Chat with users (Help Desk)", true],
   ["endpoint_actions", "Refresh, restart the agent, install updates, message the user", true], ["manage_software", "Install, update and remove apps", true],
   ["view_users", "See user accounts", true], ["reset_passwords", "Reset passwords (never admins)", true], ["approve_apps", "Approve apps from the software catalog for users", true],
-  ["background_session", "Background (hidden) sessions", false], ["camera_mic", "Camera and microphone (always shows a live indicator)", false], ["remote_shell", "Remote shell", false], ["run_scripts", "Run scripts", false], ["read_laps", "See the local admin password (LAPS)", false],
+  ["background_session", "Background (hidden) sessions", false], ["camera_mic", "Camera and microphone (always shows a live indicator)", false], ["remote_shell", "Remote shell", false], ["run_scripts", "Run scripts", false], ["read_laps", "See the local admin password (LAPS)", false], ["packet_capture", "Packet capture", false],
   ["manage_services", "Manage services and processes", false], ["grant_admin", "Give users admin rights on the whole computer", false], ["edit_policy", "Edit GPOs and settings", false],
 ];
 const can = (k) => S.role === "admin" || (PERMS.find((x) => x[0] === k) || [])[2] || S.access.includes(k);
@@ -439,7 +439,8 @@ Object.assign(S, { mtab: "apps", q: "", sortK: "name", sortD: 1, mfilter: "all",
 S.sessions = []; S.view = null; let sessSeq = 0;
 delete S.sess;
 Object.defineProperty(S, "sess", { get() { return S.view == null ? null : S.sessions[S.view] || null; }, set(v) { if (v && S.sessions.length >= SESS_LIMIT) { setTimeout(() => toast(`You have ${SESS_LIMIT} sessions open, the most allowed. End one first (More › End).`), 0); return; } if (v) { v.id = ++sessSeq; v.host = S.eos === "macos" ? "AVERY-MBP" : "LT-AVERY-01"; S.sessions.push(v); S.view = S.sessions.length - 1; } else if (S.view != null) { S.sessions.splice(S.view, 1); S.view = null; } } });
-const userSel = (s) => `<select class="in" style="width:auto;height:26px" data-suser aria-label="User session">${DEV_USERS.map(([u, n, st, on]) => `<option value="${u}" ${(s.user || "achen") === u ? "selected" : ""}>${on === "off" ? "Sign in as " : ""}${esc(n)}${on === "on" ? " · console" : on === "disc" ? " · disconnected" : ""}</option>`).join("")}</select>`;
+const SYS_ACCT = () => S.eos === "windows" ? "SYSTEM" : "root";
+const userSel = (s) => `<select class="in" style="width:auto;height:26px" data-suser aria-label="User session">${s.kind === "bg" ? `<option value="system" ${(s.user || "system") === "system" ? "selected" : ""}>${SYS_ACCT()} (no user)</option>` : ""}${DEV_USERS.filter((x) => s.kind !== "obs" || x[3] !== "off").map(([u, n, st, on]) => `<option value="${u}" ${(s.user || (s.kind === "bg" ? "system" : "achen")) === u ? "selected" : ""}>${on === "off" ? "Sign in as " : ""}${esc(n)}${on === "on" ? " · signed in" : on === "disc" ? " · disconnected" : ""}</option>`).join("")}</select>`;
 function sessMeta(s) {
   if (s.kind === "shell") return { icon: "terminal", label: `${s.shell.replace("Windows PowerShell 5.1", "PowerShell 5.1")}`, dot: "", tip: "Remote shell" };
   if (s.kind === "cap") return { icon: s.cap === "mic" ? "mic" : "video", label: capLabel(s.cap), dot: "bad", tip: "Avery sees the camera/mic indicator" };
@@ -468,7 +469,7 @@ function sessTabs() {
 const SHELLS = { windows: ["PowerShell 7", "Windows PowerShell 5.1", "Command Prompt"], macos: ["zsh", "bash"], linux: ["bash", "sh", "zsh"] };
 /* Agent visibility per endpoint (overrides the Group Policy default) and the users on the device. */
 const AVIS_ROWS = [["Tray / menu bar icon", "Yes, with a status dot", "No"], ["Agent window", "Status, Activity, Privacy, About", "No"], ["Tickets", "Create, follow and reply from the tray", "Replies by email only"], ["Contact IT", "Tray menu and shortcut", "Shortcut only (policy can remove it)"], ["Managed-device notice", "Shown in both if the policy is set", "="], ["Live session", "Consent policy + red “IT is connected” bar", "Consent policy + red bar"], ["Observe screen and screenshots", "Follows the consent policy; screenshots are silent", "="], ["Background session and shell", "Nothing on screen; listed in Activity", "Nothing at all"], ["Camera & mic", "Live indicator the user can't turn off, in both", "="], ["Compliance problems", "Agent fixes them; a notice when the user must act", "Agent fixes them; only IT sees status"], ["Temporary admin", "User requests it from the tray", "IT grants it here; user is notified"], ["Restart prompts", "Shown in both (or restart outside work hours)", "="]];
-const DEV_USERS = [["achen", "Avery Chen", "Console · active since 08:12", "on"], ["mruiz", "Marco Ruiz", "Disconnected (switch user) · idle 2 h", "disc"], ["kiosk", "Shipping kiosk", "Not signed in · local account", "off"], ["odadmin", "odadmin (LAPS)", "Not signed in · managed admin", "off"]];
+const DEV_USERS = [["achen", "Avery Chen", "Signed in at the computer · active since 08:12", "on"], ["mruiz", "Marco Ruiz", "Disconnected (switch user) · idle 2 h", "disc"], ["kiosk", "Shipping kiosk", "Not signed in · local account", "off"], ["odadmin", "odadmin (LAPS)", "Not signed in · managed admin", "off"]];
 const devUser = (u) => DEV_USERS.find((x) => x[0] === u) || DEV_USERS[0];
 function avisSheet() {
   const v = S.agentVis;
@@ -501,10 +502,10 @@ function endpointPage() {
   const osName = { windows: "Windows 11 Pro 24H2 · Dell Latitude 7450", macos: "macOS 15.2 Sequoia · MacBook Pro 14-inch (M3)", linux: "Ubuntu 24.04 LTS · Lenovo ThinkPad T14" }[S.eos];
   const host = S.eos === "macos" ? "AVERY-MBP" : "LT-AVERY-01";
   const rdMenu = S.menu2 === "rd" ? `<div class="menu2" role="menu">
-      <button class="mi2" data-act="live-start" role="menuitem">${ic("monitor-play")}<span><b>Live session</b><small>${consentFor().action === "connect" ? `Connects without asking (rule “${consentFor().rule}”).` : "Avery is asked first."} Avery sees a red “IT is connected” bar the whole time.</small></span></button>
-      ${can("background_session") ? `<button class="mi2" data-act="obs-start" role="menuitem">${ic("eye")}<span><b>Observe screen (view only)</b><small>Watch Avery's real screen to see the problem without interrupting. No control — clicks and keystrokes aren't sent. Follows the Remote session consent policy; with No prompt (or a Remote Access Rule) on a hidden endpoint, nothing shows on Avery's screen. Always in the Audit Log.</small></span></button>`
+      <button class="mi2" data-act="rd-pick" data-k="live" role="menuitem">${ic("monitor-play")}<span><b>Live session</b><small>${consentFor().action === "connect" ? `Connects without asking (rule “${consentFor().rule}”).` : "Avery is asked first."} Avery sees a red “IT is connected” bar the whole time.</small></span></button>
+      ${can("background_session") ? `<button class="mi2" data-act="rd-pick" data-k="obs" role="menuitem">${ic("eye")}<span><b>Observe screen (view only)</b><small>Watch Avery's real screen to see the problem without interrupting. No control — clicks and keystrokes aren't sent. Follows the Remote session consent policy; with No prompt (or a Remote Access Rule) on a hidden endpoint, nothing shows on Avery's screen. Always in the Audit Log.</small></span></button>`
         : `<button class="mi2" data-locked="background_session" role="menuitem">${ic("lock")}<span><b>Observe screen (view only)</b><small>Not included in your role.</small></span></button>`}
-      ${can("background_session") ? `<button class="mi2" data-act="bg-start" role="menuitem">${ic("eye-off")}<span><b>Background session</b><small>A separate, hidden desktop as ${S.eos === "windows" ? "SYSTEM" : "root"}. Avery keeps working and sees nothing. For maintenance while someone's using the computer.</small></span></button>`
+      ${can("background_session") ? `<button class="mi2" data-act="rd-pick" data-k="bg" role="menuitem">${ic("eye-off")}<span><b>Background session</b><small>A separate, hidden desktop as ${S.eos === "windows" ? "SYSTEM" : "root"}. Avery keeps working and sees nothing. For maintenance while someone's using the computer.</small></span></button>`
         : `<button class="mi2" data-locked="background_session" role="menuitem">${ic("lock")}<span><b>Background session</b><small>Not included in your role.</small></span></button>`}
     </div>` : "";
   const shMenu = S.menu2 === "sh" ? `<div class="menu2" role="menu" style="width:330px">
@@ -537,18 +538,29 @@ function endpointPage() {
     <span class="split">${can("remote_shell") ? `<button class="btn" data-act="sh-menu" aria-haspopup="menu">${ic("terminal")}Remote shell ${ic("chevron-down")}</button>` : lockBtn("remote_shell", "Remote shell")}${shMenu}</span>
     <span class="split">${can("camera_mic") ? `<button class="btn" data-act="cam-menu" aria-haspopup="menu">${ic("video")}Camera &amp; mic ${ic("chevron-down")}</button>` : lockBtn("camera_mic", "Camera & mic")}${camMenu}</span>
     ${can("background_session") ? `<button class="btn" data-act="shot-take" title="Captures Avery's screen right now, silently. Nothing shows on Avery's screen. Always in the Audit Log.">${ic("camera")}Take screenshot</button>` : lockBtn("background_session", "Take screenshot")}
-    <button class="btn" data-act="toast-refresh">${ic("refresh-cw")}Refresh inventory</button>
     <button class="btn" data-act="msg-user">${ic("message-square")}Message user</button>
-    <button class="btn" data-act="toast-agent">${ic("rotate-cw")}Restart agent</button>
-    ${tech ? "" : `<button class="btn ghost dng" data-act="other">${ic("trash-2")}Retire</button>`}
+    <span class="split"><button class="btn" data-act="ep-more" aria-haspopup="menu" aria-label="More actions">${ic("ellipsis")}</button>${S.menu2 === "epmore" ? `<div class="menu2" role="menu" style="width:290px;left:auto;right:0">
+      <button class="mi2" data-act="blk-open">${ic("square")}<span><b>${S.blk ? "Screen blacked out · change" : "Black out screen"}</b><small>Hide the screen while you work, blank or with a message.</small></span></button>
+      ${can("packet_capture") ? `<button class="mi2" data-act="pcap-new" data-where="ep">${ic("activity")}<span><b>Packet capture</b><small>Capture this endpoint's network traffic to a .pcapng file.</small></span></button>` : `<button class="mi2" data-locked="packet_capture">${ic("lock")}<span><b>Packet capture</b><small>Not included in your role.</small></span></button>`}
+      <div class="mh">Power</div>
+      <button class="mi2" data-act="pwr" data-p="restart">${ic("rotate-ccw")}<span><b>Restart</b></span></button>
+      <button class="mi2" data-act="pwr" data-p="shutdown">${ic("power")}<span><b>Shut down</b></span></button>
+      <button class="mi2" data-act="pwr" data-p="sleep">${ic("moon")}<span><b>Sleep</b></span></button>
+      <div class="mh">Agent</div>
+      <button class="mi2" data-act="toast-refresh">${ic("refresh-cw")}<span><b>Refresh inventory</b></span></button>
+      <button class="mi2" data-act="toast-agent">${ic("rotate-cw")}<span><b>Restart agent</b></span></button>
+      ${tech ? "" : `<button class="mi2" data-act="other" style="color:var(--bad)">${ic("trash-2")}<span><b>Retire</b></span></button>`}
+    </div>` : ""}</span>
   </div>
   ${epBanner(host)}
+  ${S.blk ? `<div class="presbar" style="margin-bottom:14px">${ic("square")}<span style="flex:1;min-width:0"><b>${host}'s screen is blacked out</b> · ${S.blk.mode === "msg" ? "with your message" : "plain black"}${S.blk.input ? " · keyboard and mouse blocked" : ""} · since ${S.blk.since}</span><button class="btn sm" data-act="blk-open">Change</button><button class="btn sm" data-act="blk-off">Turn off</button></div>` : ""}
   ${S.req ? requestCard() + `<div style="height:16px"></div>` : ""}
   <div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" class="${S.etab === k ? "on" : ""}" data-etab="${k}">${k === "scripts" && !can("run_scripts") ? "🔒 " : ""}${l}</button>`).join("")}</div>`;
   let body = "";
   const t = S.etab;
   if (t === "overview") body = `${perfCard()}<div style="height:18px"></div><div class="grid2"><div class="stack">
-    ${card("Hardware", `<dl class="rows"><dt>Model</dt><dd>${S.eos === "macos" ? "MacBook Pro 14-inch (M3, 2023)" : S.eos === "linux" ? "Lenovo ThinkPad T14 Gen 4" : "Dell Latitude 7450"}</dd><dt>Serial number</dt><dd class="mono sel">7HQX2M3</dd><dt>Processor</dt><dd>${S.eos === "macos" ? "Apple M3 (8 cores)" : "Intel Core Ultra 7 165U (14 threads)"}</dd><dt>Graphics</dt><dd>${S.eos === "macos" ? "Apple M3 (10-core GPU)" : "Intel Arc Graphics"}</dd><dt>Memory</dt><dd>32 GB</dd><dt>Storage</dt><dd>512 GB NVMe</dd><dt>Uptime</dt><dd>2 days, 4 hours</dd></dl>`)}
+    ${card("Hardware", `<dl class="rows"><dt>Model</dt><dd>${S.eos === "macos" ? "MacBook Pro 14-inch (M3, 2023)" : S.eos === "linux" ? "Lenovo ThinkPad T14 Gen 4" : "Dell Latitude 7450"}</dd><dt>Serial number</dt><dd class="mono sel">7HQX2M3</dd><dt>Processor</dt><dd>${S.eos === "macos" ? "Apple M3 (8 cores)" : "Intel Core Ultra 7 165U (14 threads)"}</dd><dt>Graphics</dt><dd>${S.eos === "macos" ? "Apple M3 (10-core GPU)" : "Intel Arc Graphics"}</dd><dt>Memory</dt><dd>32 GB</dd><dt>Storage</dt><dd>512 GB NVMe</dd><dt>Uptime</dt><dd>2 h 39 min (since 08:09)</dd></dl>`)}
+    ${powerCard()}
     ${card(`${ic("network")}Network`, `<dl class="rows"><dt>IP address</dt><dd class="mono">192.168.1.58</dd><dt>Connection</dt><dd>Wi-Fi “Contoso-Staff” · LAN</dd><dt>MAC</dt><dd class="mono">3C:22:FB:9A:41:0E</dd><dt>Last check-in</dt><dd>1 minute ago</dd></dl>`)}
     ${card(`${ic("users")}Users on this device`, `<table class="t"><tbody>${DEV_USERS.map(([u, n, st, on]) => `<tr><td style="width:10px"><span style="color:${on === "on" ? "var(--good)" : on === "disc" ? "var(--warn)" : "var(--ink-3)"}">●</span></td><td><b style="font-weight:500">${esc(n)}</b> <span class="muted mono" style="font-size:11.5px">${u}</span><div class="muted" style="font-size:11.5px">${st}</div></td><td class="num" style="white-space:nowrap">${on !== "off" ? `<button class="btn sm" data-uconn="${u}|live">Connect</button>` : `<button class="btn sm" data-uconn="${u}|bg" title="Signs in on a hidden desktop">Sign in as</button>`} <button class="btn sm ghost" data-uconn="${u}|shell" title="Remote shell as this user">${ic("terminal")}</button></td></tr>`).join("")}</tbody></table>
       <p class="muted" style="font-size:11.5px;margin:8px 0 0">Connect joins that user's own session (they see the red bar). Sign in as starts a hidden desktop as that user; local accounts use the password IT keeps for them, odadmin uses LAPS. All in the Audit Log.</p>`, { flush: false })}
@@ -556,7 +568,7 @@ function endpointPage() {
     ${card(`${ic("shield-check")}Security and compliance`, `<dl class="rows"><dt>Compliance</dt><dd><span class="good">Compliant</span> · 14 of 14 settings</dd><dt>Disk encryption</dt><dd class="good">${S.eos === "macos" ? "FileVault" : S.eos === "linux" ? "LUKS" : "BitLocker"} on (recovery key escrowed)</dd><dt>Firewall</dt><dd class="good">On</dd><dt>Updates</dt><dd>Up to date · last installed yesterday</dd><dt>Local admins</dt><dd>odadmin (LAPS)</dd></dl>`)}
     ${card(`${ic("key-round")}Local admin password (LAPS)`, can("read_laps") ? (S.laps ? `<div class="code"><span class="mono">k7Q#vD2m!xR9pT4w</span><button class="btn sm" data-copy="k7Q#vD2m!xR9pT4w">${ic("copy")}Copy</button></div><p class="muted" style="font-size:12px;margin:8px 0 0">Account odadmin · viewed by you just now (logged). It rotates 8 hours after it's viewed.</p>` : `<dl class="rows"><dt>Account</dt><dd>odadmin</dd><dt>Rotated</dt><dd>12 days ago · next in 18 days</dd>${odVisRow()}</dl><div class="row" style="margin-top:12px"><button class="btn" data-act="laps-show">${ic("eye")}Show password</button><button class="btn ghost" data-act="laps-rotate">Rotate now</button></div>`)
       : `<dl class="rows"><dt>Account</dt><dd>odadmin</dd><dt>Rotated</dt><dd>12 days ago</dd><dt>Sign-in screen</dt><dd>${S.odvis === "always" || S.odShow ? "Visible" : "Hidden"}</dd></dl><div class="row" style="margin-top:12px">${lockBtn("read_laps", "Show password")}</div>`)}
-    ${card(`${ic("user-check")}End-user experience`, `<dl class="rows"><dt>Signed in</dt><dd>Avery Chen (achen) since 08:12</dd><dt>Agent</dt><dd>${S.agentVis === "visible" ? "Visible (tray icon)" : "Hidden (no icon or window)"}${S.avisOverride ? " · set on this endpoint" : " · from Group Policy"} · <button class="link" data-act="avis-compare">Compare</button> · <button class="link" data-avis="${S.agentVis === "visible" ? "hidden" : "visible"}">Make ${S.agentVis === "visible" ? "hidden" : "visible"}</button></dd><dt>Live sessions</dt><dd>${ACTION[consentFor().action][0]} · <a class="acc" href="#remote-rules">${consentFor().rule}</a></dd><dt>Temporary admin</dt><dd>IT approves</dd><dt>Camera &amp; mic</dt><dd>Always shows a live indicator (can't be turned off)</dd><dt>Notice</dt><dd>Acknowledged by achen on 2 Dec</dd></dl>`)}
+    ${card(`${ic("user-check")}End-user experience`, `<dl class="rows"><dt>Signed in</dt><dd>Avery Chen (achen) since 08:12</dd><dt>Agent</dt><dd>${S.agentVis === "visible" ? "Visible (tray icon)" : "Hidden (no icon or window)"}${S.avisOverride ? " · set on this endpoint" : " · from Group Policy"} · <button class="link" data-act="avis-compare">Compare</button> · <button class="link" data-avis="${S.agentVis === "visible" ? "hidden" : "visible"}">Make ${S.agentVis === "visible" ? "hidden" : "visible"}</button></dd><dt>Live sessions</dt><dd>${ACTION[consentFor().action][0]} · <a class="acc" href="#remote-rules">${consentFor().rule}</a></dd><dt>Temporary admin</dt><dd>IT approves</dd><dt>Notifications</dt><dd>${NOTIF_LV.find((x) => x[0] === S.agentNotif)[1]}${S.notifOverride ? " · set on this endpoint" : " · from Group Policy"} · <button class="link" data-act="notif-open">Change</button></dd><dt>Camera &amp; mic</dt><dd>Always shows a live indicator (can't be turned off)</dd><dt>Notice</dt><dd>Acknowledged by achen on 2 Dec</dd></dl>`)}
   </div></div>`;
   if (t === "manage") body = manageView();
   if (t === "policy") body = card("Resultant Set of Policy", `<div class="mbar">${sbox("Search settings or GPOs")}</div><table class="t"><thead><tr><th>Setting</th><th>From GPO</th><th>Status</th></tr></thead><tbody>${[["Screen lock after 10 minutes", "Baseline Security"], ["Disk encryption required (maintenance window)", "Laptop Encryption"], ["Endpoint Agent visibility: Visible", "Staff Defaults"], ["Remote session consent: Ask", "Staff Defaults"], ["Temporary admin: IT approves", "Staff Defaults"], ["Local admin password rotation (30 days)", "Baseline Security"], ["Wi-Fi “Contoso-Staff” (WPA3-Enterprise)", "Office Network"]].map(([a, b]) => `<tr><td>${a}</td><td class="muted">${b}</td><td><span class="pill good">Applied</span></td></tr>`).join("")}</tbody></table>`,
@@ -702,7 +714,7 @@ function sessionView() {
   if (live && s.phase === "waiting") return `<div class="sess"><div class="sbar"><b>${ic("monitor-play")}Live session · ${host}</b><span style="flex:1"></span><button class="btn sm" data-act="sess-end">Cancel</button></div>
     <div class="sbody" style="display:grid;place-items:center"><div class="card" style="padding:24px;text-align:center;max-width:380px"><div class="ei" style="margin:0 auto 10px;width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent)"><span class="spin"></span></div><h3 style="margin:0 0 6px">Waiting for Avery to allow it</h3><p class="muted">Avery sees “${S.role === "tech" ? "Riley Park" : "Jordan Smith"} from IT wants to see your screen” with Allow and Decline. The request expires in <b>52 s</b>.</p><button class="btn sm" data-act="live-allowed">Mockup: Avery allows</button> <button class="btn sm" data-act="live-declined">Mockup: Avery declines</button></div></div></div>`;
   return `<div class="sess"><div class="sbar"><b>${ic(live ? "monitor-play" : "eye-off")}${live ? "Live session" : "Background session"} · ${host}</b>
-    <span class="pill ${live ? "bad" : "acc"}">${live ? "Avery sees: IT is connected" : "Hidden from Avery · Session 2 as " + (S.eos === "windows" ? "SYSTEM" : "root")}</span>
+    <span class="pill ${live ? "bad" : "acc"}">${live ? `${s.user && s.user !== "achen" ? esc(devUser(s.user)[1]) : "Avery"} sees: IT is connected` : "Hidden from Avery · as " + (s.user && s.user !== "system" ? esc(devUser(s.user)[1]) : SYS_ACCT())}</span>${blkBtn(s)}
     ${userSel(s)}<span class="muted" style="font-size:12px"><span id="sesslat">18 ms</span> · 1920×1200 · H.264</span><span style="flex:1"></span>
     <select class="in" style="width:auto;height:26px" aria-label="Quality"><option>Auto quality</option><option>Best quality</option><option>Low bandwidth</option></select>
     ${live ? `<select class="in" style="width:auto;height:26px" aria-label="Display"><option>Display 1</option><option>Display 2</option><option>Both</option></select>` : ""}
@@ -715,8 +727,8 @@ function sessionView() {
         <div class="cursor" style="left:34%;top:44%"></div>`
       : `<div class="rwin" style="left:10%;top:10%;width:52%;height:60%"><div class="rt">Task Manager</div><div style="padding:10px;font-size:11px;color:#333;font-family:var(--mono)">Processes 142 · CPU 23% · Memory 35%<br><br>spoolsv.exe ··· 0.3%<br>MsMpEng.exe ··· 1.1%<br>od-agent.exe ··· 0.2%</div></div>
         <div class="rwin" style="left:46%;top:38%;width:40%;height:42%"><div class="rt">Administrator: PowerShell</div><div style="padding:10px;font-size:11px;background:#012456;color:#eee;height:calc(100% - 22px);font-family:var(--mono)">PS C:\\&gt; Restart-Service Spooler<br>PS C:\\&gt; ▌</div></div>
-        <div style="position:absolute;right:12px;bottom:34px;color:rgb(255 255 255 / .55);font-size:12px">Background session · Avery's screen is untouched</div>`}
-      <div class="rtask"></div></div></div>${drawer()}</div></div>`;
+        <div style="position:absolute;right:12px;bottom:34px;color:rgb(255 255 255 / .55);font-size:12px">Background session · ${S.blk ? "Avery's monitor is blacked out" : "Avery's screen is untouched"}</div>`}
+      ${blkPreview()}<div class="rtask"></div></div></div>${drawer()}</div></div>`;
 }
 function prompt() {
   const s = S.sess, admin = s.as === "admin", un = s.as === "user" ? "achen" : s.as;
@@ -776,7 +788,7 @@ function helpdeskPage() {
   </div>`;
 }
 /* Audit Log: every sign-in, change and remote action. [when, who, from, action, target, details, result, category] */
-const AUDIT_CATS = [["signin", "Sign-in", "log-in"], ["remote", "Remote access", "monitor-play"], ["camera", "Camera & mic", "video"], ["config", "Settings changes", "settings-2"], ["directory", "Directory", "users"], ["privileged", "Privileged access", "key-round"], ["helpdesk", "Help Desk", "ticket"], ["data", "Data and exports", "database"], ["system", "System and agents", "server"]];
+const AUDIT_CATS = [["signin", "Sign-in", "log-in"], ["remote", "Remote access", "monitor-play"], ["camera", "Camera & mic", "video"], ["config", "Settings changes", "settings-2"], ["directory", "Directory", "users"], ["privileged", "Privileged access", "key-round"], ["endpoint", "Endpoint events", "monitor"], ["helpdesk", "Help Desk", "ticket"], ["data", "Data and exports", "database"], ["system", "System and agents", "server"]];
 const AUDIT = () => { const me = ME(), o = OTHER(); return [
   ["10:48:02", me, "10.0.4.21 · Chrome on Windows", "Signed in", "Admin Center", "Password + authenticator app (TOTP)", "Success", "signin"],
   ["10:47:31", o, "10.0.4.33 · Edge on Windows", "Started a live session", "DT-FRONTDESK", "Consent: Ask first · Kim Lee allowed · red bar shown · still open", "Success", "remote"],
@@ -815,7 +827,25 @@ const AUDIT = () => { const me = ME(), o = OTHER(); return [
   ["Yesterday 14:10", me, "10.0.4.21 · Chrome on Windows", "Exported data", "Endpoints (all, 231 rows)", "CSV download", "Success", "data"],
   ["Yesterday 09:05", me, "10.0.4.21 · Chrome on Windows", "Granted temporary permission", "Riley Park", "Remote shell until 17:00", "Success", "privileged"],
   ["Yesterday 02:00", "System", "Management Server", "Backup finished", "Offsite to Backblaze B2", "4.2 GB · encrypted · verified", "Success", "data"],
-]; };
+  ["10:52:10", me, "10.0.4.21 · Chrome on Windows", "Blacked out the screen", "LT-AVERY-01", "With message “Contoso IT is working on your computer…” · keyboard and mouse blocked · during a background session", "Success", "remote"],
+  ["10:50:30", me, "10.0.4.21 · Chrome on Windows", "Started a packet capture", "LT-AVERY-01 · Wi-Fi", "Filter host 192.168.1.30 and port 9100 · headers only · stops after 5 min", "Success", "remote"],
+  ["10:46:55", "Avery Chen", "LT-AVERY-01 · Windows", "Unlocked the computer", "LT-AVERY-01", "Windows Hello PIN · session 1", "Success", "endpoint"],
+  ["10:30:02", "Avery Chen", "LT-AVERY-01 · Windows", "Locked the computer", "LT-AVERY-01", "Win+L", "Success", "endpoint"],
+  ["09:47:20", "Marco Ruiz", "LT-AVERY-01 · Windows", "Disconnected (switched user)", "LT-AVERY-01", "Session 2 stays signed in · apps keep running", "Success", "endpoint"],
+  ["08:44:13", "Marco Ruiz", "LT-AVERY-01 · Windows", "Signed in at the computer", "LT-AVERY-01", "Password · session 2", "Success", "endpoint"],
+  ["08:12:04", "Avery Chen", "LT-AVERY-01 · Windows", "Signed in at the computer", "LT-AVERY-01", "Windows Hello face · session 1", "Success", "endpoint"],
+  ["08:09:40", "System", "LT-AVERY-01 · Endpoint Agent", "Agent started", "LT-AVERY-01", "0.17.0 · checked in 6 s after boot", "Success", "endpoint"],
+  ["08:09:31", "System", "LT-AVERY-01 · Windows", "Started up", "LT-AVERY-01", "Cold boot · Fast Startup off · boot took 22 s", "Success", "endpoint"],
+  ["08:07:55", "System", "LT-DANA-03 · Windows", "Woke from sleep", "LT-DANA-03", "Lid opened · slept 14 h 40 min", "Success", "endpoint"],
+  ["07:58:12", "System", "TT-POS-02 · Windows", "Shut down unexpectedly", "TT-POS-02", "Power was lost (Kernel-Power 41) · not shut down cleanly", "Failed", "endpoint"],
+  ["Yesterday 18:02", "Avery Chen", "LT-AVERY-01 · Windows", "Shut down", "LT-AVERY-01", "From the Start menu · clean shutdown", "Success", "endpoint"],
+  ["Yesterday 18:01", "Avery Chen", "LT-AVERY-01 · Windows", "Signed out", "LT-AVERY-01", "Session 1", "Success", "endpoint"],
+  ["Yesterday 17:25", "System", "LT-DANA-03 · Windows", "Went to sleep", "LT-DANA-03", "Lid closed · on battery 64%", "Success", "endpoint"],
+  ["Yesterday 13:40", "System", "LT-AVERY-01 · Windows", "Woke from sleep", "LT-AVERY-01", "Power button · slept 38 min", "Success", "endpoint"],
+  ["Yesterday 13:02", "System", "LT-AVERY-01 · Windows", "Went to sleep", "LT-AVERY-01", "Idle 15 min (power plan)", "Success", "endpoint"],
+  ["Yesterday 03:12", "System", "SRV-FILE01 · Windows Server", "Restarted", "SRV-FILE01", "Windows Update KB5048667 · in the maintenance window", "Success", "endpoint"],
+].sort((a, b) => audKey(b[0]) - audKey(a[0])); };
+const audKey = (w) => { const y = w.startsWith("Yesterday"); const [h, m, sec] = w.replace("Yesterday ", "").split(":").map(Number); return (y ? 0 : 1e6) + h * 3600 + m * 60 + (sec || 0); };
 function auditPage() {
   const F = S.audF || (S.audF = { cat: "", res: "" }), all = AUDIT(), catOf = (k) => AUDIT_CATS.find((c) => c[0] === k);
   const rows = all.filter((r) => (!F.cat || r[7] === F.cat) && (!F.res || r[6] === F.res || (F.res === "FD" && (r[6] === "Failed" || r[6] === "Denied"))));
@@ -1753,6 +1783,158 @@ const PAGES = {
   "password-policies": () => listPage("Password Policies", "Length, complexity, history and lockout for directory accounts. Fine-grained policies apply to groups.", ["Policy", "Applies to", "Minimum length", "Lockout", "Max age"], [["Default domain policy", "Everyone", "12", "5 tries, 15 min", "Never (NIST)"], ["Admins", "Domain Admins, Help Desk", "16", "5 tries, 30 min", "Never"], ["Kiosk accounts", "Kiosks", "8", "10 tries, 5 min", "Never"]], { act: NEWBTN("New policy"), rowAct: ro(), noun: "policies" }),
 };
 
+
+/* ---------- blackout, power, notifications ---------- */
+const BLK_MSG = "Contoso IT is working on your computer. Please wait and don't turn it off.";
+const blkBtn = (s) => `<span class="split"><button class="btn sm ${S.blk ? "on" : ""}" data-act="blk-menu" title="Black out the user's physical screen">${ic("square")}${S.blk ? "Screen blacked out" : "Black out"}</button>${s.blkMenu ? `<div class="menu2" role="menu" style="width:330px;color:var(--ink)">
+  <div class="mh">Black out ${s.kind === "live" ? "the user's" : "the physical"} screen</div>
+  <button class="mi2 ${S.blk && S.blk.mode === "black" ? "on" : ""}" data-act="blk-set" data-m="black">${ic("square")}<span><b>Black screen</b><small>Nothing but black on the monitor.</small></span></button>
+  <button class="mi2 ${S.blk && S.blk.mode === "msg" ? "on" : ""}" data-act="blk-set" data-m="msg">${ic("message-square-text")}<span><b>Black screen with a message</b><small>Tells whoever's at the computer to wait.</small></span></button>
+  <div style="padding:4px 10px"><textarea class="in" id="blkmsg2" rows="2" style="height:auto;font-size:12px">${esc(S.blk ? S.blk.msg : BLK_MSG)}</textarea></div>
+  <label class="mi2 radio"><input type="checkbox" id="blkin2" ${!S.blk || S.blk.input ? "checked" : ""}><span><b>Block keyboard and mouse</b><small>Ctrl+Alt+Del still works on Windows.</small></span></label>
+  ${S.blk ? `<button class="mi2" data-act="blk-off">${ic("monitor")}<span><b>Turn off blackout</b></span></button>` : ""}
+  <div class="muted" style="font-size:11.5px;padding:6px 10px">You still see the real screen. ${s.kind === "live" ? "The red “IT is connected” bar stays on top. " : ""}Turns off when the session ends. In the Audit Log.</div></div>` : ""}</span>`;
+const blkPreview = () => S.blk ? `<div style="position:absolute;left:12px;bottom:34px;width:220px;border-radius:8px;overflow:hidden;box-shadow:0 4px 14px rgb(0 0 0 / .5);border:1px solid #444"><div style="font-size:10px;padding:3px 8px;background:#222;color:#bbb">What's on the monitor now</div><div style="aspect-ratio:16/10;background:#000;display:grid;place-items:center;position:relative;color:#ddd;font-size:10px;text-align:center;padding:10px">${S.sess && S.sess.kind === "live" ? `<div style="position:absolute;top:4px;left:50%;transform:translateX(-50%);background:rgb(215 0 21 / .9);color:#fff;font-size:8px;padding:1px 8px;border-radius:6px">IT is connected</div>` : ""}${S.blk.mode === "msg" ? `<div><b style="display:block;font-size:11px;margin-bottom:4px">Contoso IT</b>${esc(S.blk.msg)}</div>` : ""}</div></div>` : "";
+function blkSheet() {
+  const b = S.blk || { mode: "msg", msg: BLK_MSG, input: true };
+  sheet(`<header><h2>Black out screen · LT-AVERY-01</h2><p>Hides what's on the physical monitor while you work, for example during a background session or a script. You still see the real screen in your session.</p></header><div class="bd">
+    <label class="opt2 ${b.mode === "black" ? "on" : ""}"><input type="radio" name="blkm" value="black" ${b.mode === "black" ? "checked" : ""}><span><b>Black screen</b><small>Nothing but black on the monitor.</small></span></label>
+    <label class="opt2 ${b.mode === "msg" ? "on" : ""}" style="margin-top:8px"><input type="radio" name="blkm" value="msg" ${b.mode === "msg" ? "checked" : ""}><span><b>Black screen with a message</b><small>Your organization's name and the message below, centered.</small></span></label>
+    <label class="f" style="margin-top:12px"><span>Message</span><textarea class="in" id="blkmsg" rows="2" style="height:auto">${esc(b.msg)}</textarea></label>
+    <div style="margin-top:10px"><label class="row" style="gap:8px;font-size:13px"><input type="checkbox" id="blkin" ${b.input ? "checked" : ""}> Block keyboard and mouse at the computer</label><p class="muted" style="font-size:12px;margin:4px 0 0 22px">Ctrl+Alt+Del can't be blocked on Windows, so the user can always reach the lock screen.</p></div>
+    <div style="margin-top:12px">${callout("info", "", "The camera/mic live indicator and, during a live session, the red “IT is connected” bar always show on top of the blackout. It turns off when you end the session or turn it off here, and after 4 hours at most. Every start and stop is in the Audit Log.")}</div>
+  </div><footer>${S.blk ? `<button class="btn ghost" data-act="blk-off" style="margin-right:auto">Turn off</button>` : ""}<button class="btn" data-close>Cancel</button><button class="btn pri" data-act="blk-apply">${S.blk ? "Update" : "Black out"}</button></footer>`);
+}
+const powerCard = () => card(`${ic("power")}Power and sign-ins`, `<dl class="rows"><dt>Now</dt><dd><span class="good">On · awake</span> · plugged in</dd><dt>Started</dt><dd>Today 08:09 · cold boot in 22 s</dd><dt>Last shutdown</dt><dd>Yesterday 18:02 · clean, by Avery Chen</dd><dt>Last sleep</dt><dd>Yesterday 13:02 to 13:40 (38 min) · idle</dd><dt>Last restart</dt><dd>8 Dec 03:12 · Windows Update, in the maintenance window</dd><dt>Last unexpected shutdown</dt><dd class="warn">2 Dec 14:20 · power lost, not shut down cleanly</dd><dt>Last sign-in</dt><dd>Marco Ruiz today 08:44 · Avery Chen today 08:12</dd></dl><div class="row" style="margin-top:10px"><button class="link" data-act="aud-ep">Full history in the Audit Log</button></div>`);
+const NOTIF_LV = [
+  ["all", "All notifications", "Ticket replies, restart and update prompts, compliance fixes, tips and the managed-device notice."],
+  ["essential", "Essential only", "Only what needs the user: restart deadlines, required changes, consent prompts. No ticket pings, tips or update toasts."],
+  ["off", "Off (quiet)", "No notifications, prompts or tray balloons. The agent's user-interface process only starts when something below must show. Best for servers, kiosks and shared terminal servers: saves about 25 MB of memory per signed-in user."],
+];
+function notifSheet() {
+  sheet(`<header><h2>Agent notifications · LT-AVERY-01</h2><p>How much the Endpoint Agent shows the people using this computer.</p></header><div class="bd">
+    ${NOTIF_LV.map(([k, l, d]) => `<button class="opt2 optr ${S.agentNotif === k ? "on" : ""}" data-act="notif-set" data-n="${k}" style="width:100%;text-align:left;margin-bottom:8px">${ic(S.agentNotif === k ? "circle-check" : "circle")}<span><b>${l}</b><small>${d}</small></span></button>`).join("")}
+    ${S.agentNotif === "off" ? callout("warn", "With notifications off", "Required restarts happen in the maintenance window without a warning, and live sessions set to Ask first can't ask, so they're declined. Use a Remote Access Rule for this computer if you need to connect.") : ""}
+    <div style="margin-top:12px">${callout("info", "Always shown, whatever this is set to", "The red “IT is connected” bar during a live session, the camera/mic live indicator, and a blackout message you choose. These can't be turned off.")}</div>
+    <p class="muted" style="font-size:12px;margin:12px 0 0">${S.notifOverride ? "Set on this endpoint; overrides Group Policy." : "From Group Policy › Staff Defaults › Endpoint Agent › Notifications."} Server Hardening sets Off for every server by default.${S.notifOverride ? ` <button class="link" data-act="notif-reset">Use Group Policy again</button>` : ""}</p>
+  </div><footer><button class="btn pri" data-close>Done</button></footer>`);
+}
+
+/* ---------- remote session: pick the user ---------- */
+function rdPickSheet() {
+  const k = S.rdK, title = { live: "Live session", obs: "Observe screen (view only)", bg: "Background session" }[k];
+  const users = DEV_USERS.filter((x) => k !== "obs" || x[3] !== "off");
+  const opts = (k === "bg" ? [["system", `${SYS_ACCT()} (no user)`, "A hidden desktop with full control, not tied to anyone's profile.", "sys"]] : []).concat(users);
+  const def = k === "bg" ? "system" : "achen";
+  const sub = (u, st, on) => k === "live" ? (on === "off" ? "Signs in at the computer's screen, so whoever is there sees it." : on === "disc" ? "Connecting brings it back to the screen." : "Joins their session on the screen.") : k === "obs" ? (on === "disc" ? "You'll see their desktop as it was left." : "Watch their screen without control.") : on === "sys" ? st : "Signs in (or opens their session) on a hidden desktop. Nothing shows on screen.";
+  sheet(`<header><h2>${title} · LT-AVERY-01</h2><p>Which user do you want to ${k === "obs" ? "observe" : "be signed in as"}?</p></header><div class="bd">
+    ${opts.map(([u, n, st, on]) => `<label class="opt2" style="margin-bottom:6px"><input type="radio" name="rdu" value="${u}" ${u === def ? "checked" : ""}><span><b>${esc(n)}</b> <span class="muted mono" style="font-size:11.5px">${u === "system" ? "" : u}</span><small>${on === "sys" ? st : `${st}. ${sub(u, st, on)}`}</small></span></label>`).join("")}
+    ${k === "live" ? `<div style="margin-top:12px">${callout("warn", "This will be visible to the user", "A live session happens on the computer's real screen. Whoever is at it sees everything you do, and the red “IT is connected” bar shows the whole time.")}</div>` : ""}
+  </div><footer><button class="btn" data-close>Cancel</button><button class="btn pri" data-act="rd-go">${k === "live" ? "Connect" : "Start"}</button></footer>`);
+}
+
+/* ---------- packet capture ---------- */
+const PCAP0 = () => [
+  { id: 3, name: "Label printer traffic", where: "LT-AVERY-01 · Wi-Fi", filter: "host 192.168.1.30 and port 9100", by: ME(), when: "Today 10:50", size: "1.2 MB · 3,904 packets", st: "Running", snap: "Headers only" },
+  { id: 2, name: "DHCP on the Staff LAN", where: "Staff LAN 192.168.1.0/24 · via od-primary eth0", filter: "port 67 or port 68", by: "Riley Park", when: "Yesterday 15:12", size: "86 KB · 412 packets", st: "Finished", snap: "Full packets" },
+  { id: 1, name: "POS terminal can't reach payment gateway", where: "TT-POS-02 · Ethernet", filter: "host 198.51.100.20", by: "Sam Ito", when: "8 Dec 11:40", size: "4.8 MB · 9,120 packets", st: "Finished", snap: "Headers only" },
+];
+const PKTS = [
+  ["0.000000", "192.168.1.58", "192.168.1.30", "TCP", 66, "51544 → 9100 [SYN] Seq=0 Win=64240 MSS=1460"],
+  ["0.001912", "192.168.1.30", "192.168.1.58", "TCP", 60, "9100 → 51544 [RST, ACK] Seq=1 Ack=1 Win=0"],
+  ["0.503377", "192.168.1.58", "192.168.1.30", "TCP", 66, "[TCP Retransmission] 51544 → 9100 [SYN] Seq=0"],
+  ["0.505021", "192.168.1.30", "192.168.1.58", "TCP", 60, "9100 → 51544 [RST, ACK] Seq=1 Ack=1 Win=0"],
+  ["1.002118", "192.168.1.58", "192.168.1.30", "SNMP", 86, "get-request 1.3.6.1.2.1.25.3.5.1.1.1"],
+  ["1.004660", "192.168.1.30", "192.168.1.58", "SNMP", 91, "get-response hrPrinterStatus = other(1)"],
+  ["2.110340", "192.168.1.58", "192.168.1.30", "TCP", 66, "51545 → 515 [SYN] Seq=0 (LPD)"],
+  ["2.112003", "192.168.1.30", "192.168.1.58", "TCP", 66, "515 → 51545 [SYN, ACK] Seq=0 Ack=1"],
+  ["2.112250", "192.168.1.58", "192.168.1.30", "TCP", 54, "51545 → 515 [ACK] Seq=1 Ack=1"],
+  ["3.400871", "192.168.1.58", "192.168.1.1", "DNS", 78, "Standard query A fluke-label.corp.contoso.example"],
+  ["3.402115", "192.168.1.20", "192.168.1.58", "DNS", 94, "Standard query response A 192.168.1.30"],
+  ["4.001992", "192.168.1.58", "192.168.1.30", "TCP", 66, "51546 → 9100 [SYN] Seq=0"],
+  ["4.003800", "192.168.1.30", "192.168.1.58", "TCP", 60, "9100 → 51546 [RST, ACK] · port 9100 refused"],
+];
+function pcapNewSheet(where) {
+  const w = where || S.pcw || "ep";
+  S.pcw = w;
+  sheet(`<header><h2>New packet capture</h2><p>Records network traffic to a .pcapng file you can open in Wireshark or view here.</p></header><div class="bd">
+    <div class="f"><span>Capture on</span><div class="seg2" style="margin-top:4px">${[["ep", "An endpoint"], ["net", "A network"], ["srv", "This Management Server"]].map(([k, l]) => `<button class="${w === k ? "on" : ""}" data-act="pcap-w" data-w="${k}">${l}</button>`).join("")}</div></div>
+    <div class="grid2" style="gap:12px;margin-top:12px">
+    ${w === "ep" ? `<label class="f"><span>Endpoint</span><select class="in"><option>LT-AVERY-01</option><option>LT-DANA-03</option><option>DT-FRONTDESK</option><option>SRV-FILE01</option><option>TT-POS-02</option></select></label><label class="f"><span>Interface</span><select class="in"><option>Wi-Fi (192.168.1.58)</option><option>Ethernet (not connected)</option><option>All interfaces</option></select></label>`
+      : w === "net" ? `<label class="f"><span>Network</span><select class="in"><option>Staff LAN · 192.168.1.0/24</option><option>Guest Wi-Fi · 192.168.50.0/24</option><option>Branch office · 10.20.0.0/24</option></select></label><label class="f"><span>Capture from</span><select class="in"><option>od-primary eth0 (switch mirror port)</option><option>An endpoint on this network: SRV-FILE01</option></select><small>On a switched network a device only sees its own traffic. To see everything, mirror (SPAN) the switch to the capturing device.</small></label>`
+      : `<label class="f"><span>Interface</span><select class="in"><option>eth0 · 192.168.1.20</option><option>tailscale0 · 100.64.0.1</option><option>any</option></select></label><div></div>`}
+    </div>
+    <label class="f" style="margin-top:12px"><span>Capture filter (BPF)</span><input class="in mono" id="pcf" value="${w === "net" ? "port 67 or port 68" : "host 192.168.1.30 and port 9100"}"><small>Quick: <button class="link" data-act="pcf" data-f="port 53">DNS</button> · <button class="link" data-act="pcf" data-f="port 67 or port 68">DHCP</button> · <button class="link" data-act="pcf" data-f="port 1812 or port 1813">RADIUS</button> · <button class="link" data-act="pcf" data-f="port 389 or port 636">LDAP</button> · <button class="link" data-act="pcf" data-f="port 9100 or port 515 or port 631">Printing</button> · <button class="link" data-act="pcf" data-f="">Everything</button></small></label>
+    <div class="grid3" style="gap:12px;margin-top:12px">
+      <label class="f"><span>Packet contents</span><select class="in"><option>Headers only (first 128 bytes)</option><option>Full packets</option></select></label>
+      <label class="f"><span>Stop after</span><select class="in"><option>5 minutes</option><option>1 minute</option><option>30 minutes</option><option>1 hour</option><option>When I stop it</option></select></label>
+      <label class="f"><span>Size limit</span><select class="in"><option>100 MB</option><option>25 MB</option><option>500 MB</option></select></label>
+    </div>
+    <p class="muted" style="font-size:12px;margin:12px 0 0">Full packets can contain unencrypted content, such as old printer and SNMP traffic. Needs the Packet capture permission. Starting, stopping and downloading are in the Audit Log. Files are stored encrypted on the Management Server for 7 days.</p>
+  </div><footer><button class="btn" data-close>Cancel</button><button class="btn pri" data-act="pcap-start">${ic("play")}Start capture</button></footer>`, true);
+}
+function pcapViewSheet(c) {
+  const run = c.st === "Running";
+  sheet(`<header><h2>${esc(c.name)}</h2><p>${esc(c.where)} · <span class="mono">${esc(c.filter || "all traffic")}</span> · ${c.snap}</p></header><div class="bd">
+    <div class="row" style="margin-bottom:10px">${run ? `<span class="pill bad">● Capturing</span>` : `<span class="pill">Finished</span>`}<span class="muted" style="font-size:12px">${c.size} · started ${c.when} by ${esc(c.by)}</span><span style="flex:1"></span><div class="search2" style="min-width:200px;max-width:260px;height:28px">${ic("filter")}<input placeholder="Display filter, e.g. tcp.flags.reset==1"></div></div>
+    <div class="mscroll" style="max-height:330px"><table class="t dense sticky mono" style="font-size:11.5px"><thead><tr><th class="num">No.</th><th>Time</th><th>Source</th><th>Destination</th><th>Protocol</th><th class="num">Length</th><th>Info</th></tr></thead><tbody>${PKTS.map((r, i) => `<tr class="${/RST/.test(r[5]) ? "bad" : ""}"><td class="num muted">${i + 1}</td><td class="muted">${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td><td class="num">${r[4]}</td><td style="white-space:nowrap">${r[5]}</td></tr>`).join("")}</tbody></table></div>
+    <p class="muted" style="font-size:12px;margin:10px 0 0">${c.id === 3 ? "The printer refuses raw printing on port 9100 but answers LPD on 515: its RAW port is turned off. That matches ticket #1042." : "Showing the first packets. Download the file for the full capture."}</p>
+  </div><footer>${run ? `<button class="btn dng" data-act="pcap-stop" data-id="${c.id}" style="margin-right:auto">${ic("square")}Stop</button>` : ""}<button class="btn" data-act="toast-mock">Attach to a ticket</button><button class="btn" data-act="pcap-dl">${ic("download")}Download .pcapng</button><button class="btn pri" data-close>Close</button></footer>`, true);
+}
+
+/* ---------- network services ---------- */
+function netsvcPage() {
+  const T = S.nstab;
+  const svc = [["dns", "globe", "DNS", "Running", "0.0.0.0:53 · 214 records"], ["dhcp", "network", "DHCP", "Running", "2 scopes · 143 leases"], ["radius", "wifi", "RADIUS", "Running", ":1812 · 3 clients"], ["ldap", "book-user", "LDAP", "Running", ":389 and LDAPS :636"]];
+  const head = `<div class="ph"><div><h1>Network Services</h1><p>DNS, DHCP, RADIUS and LDAP, served by this Management Server, plus packet capture. Replica servers serve DNS, RADIUS and LDAP from their own copy.</p></div><div class="row">${can("packet_capture") ? `<button class="btn" data-act="pcap-new" data-where="srv">${ic("activity")}New packet capture</button>` : ""}</div></div>
+  <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px">${svc.map(([k, i, l, st, d]) => `<button class="card stat" data-act="nstab" data-t="${k}" style="text-align:left;cursor:pointer;border:0;${T === k ? "box-shadow:0 0 0 2px var(--accent)" : ""}"><div class="k">${ic(i, 'style="width:14px;height:14px;vertical-align:-2px"')} ${l}</div><div class="v" style="font-size:15px"><span class="good">● ${st}</span></div><div class="s">${d}</div></button>`).join("")}</div>
+  <div class="tabs" role="tablist">${[["dns", "DNS"], ["dhcp", "DHCP"], ["radius", "RADIUS"], ["ldap", "LDAP"], ["pcap", "Packet capture"]].map(([k, l]) => `<button role="tab" class="${T === k ? "on" : ""}" data-act="nstab" data-t="${k}">${l}</button>`).join("")}</div>`;
+  const tbl = (cols, rows) => `<table class="t"><thead><tr>${cols.map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((v, i) => `<td class="${i === 0 ? "" : "muted"}">${v}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  let body = "";
+  if (T === "dns") body = `<div class="stack">
+    ${card("Settings", `${sw("dnson", true, "<b>DNS server on</b>")}<dl class="rows" style="margin-top:10px"><dt>Listens on</dt><dd class="mono">0.0.0.0:53 (UDP and TCP)</dd><dt>Zone</dt><dd class="mono">corp.contoso.example</dd><dt>Forwarders</dt><dd class="mono">1.1.1.1, 9.9.9.9</dd><dt>Dynamic updates</dt><dd>On · endpoints register their own A records</dd><dt>Default TTL</dt><dd>3600 s</dd></dl><div class="row" style="margin-top:12px"><button class="btn sm" data-act="toast-mock">Edit</button><button class="btn sm ghost" data-act="toast-mock">Flush cache</button></div>`)}
+    ${card(`Records <span class="muted" style="font-weight:400">214</span>`, tbl(["Name", "Type", "Value", "TTL"], [["@", "SOA", "od-primary.corp.contoso.example", "3600"], ["_ldap._tcp", "SRV", "0 100 389 od-primary", "600"], ["_kerberos._tcp", "SRV", "0 100 88 od-primary", "600"], ["od-primary", "A", "192.168.1.20", "3600"], ["od-replica-branch", "A", "10.20.0.5", "3600"], ["lt-avery-01", "A", "192.168.1.58 · dynamic", "1200"], ["fluke-label", "A", "192.168.1.30", "3600"], ["mail", "CNAME", "contoso-example.mail.protection.outlook.com", "3600"]]) + `<div style="padding:10px 18px"><button class="link" data-act="toast-mock">Show all 214</button></div>`, { flush: true, act: `<div class="row">${sbox("Search records")}<button class="btn sm" data-act="toast-mock">${ic("plus")}Add record</button></div>` })}</div>`;
+  if (T === "dhcp") body = `<div class="stack">
+    ${card("Scopes", tbl(["Name", "Network", "Range", "Gateway · DNS", "Lease", "In use"], [["Staff LAN", "192.168.1.0/24", "192.168.1.100 – 192.168.1.250", "192.168.1.1 · 192.168.1.20", "8 h", `<span class="warn">131 of 151 (87%)</span>`], ["Branch office", "10.20.0.0/24", "10.20.0.50 – 10.20.0.200", "10.20.0.1 · 10.20.0.5", "8 h", "12 of 151"]]), { flush: true, act: `<button class="btn sm" data-act="toast-mock">${ic("plus")}Add scope</button>` })}
+    <div class="grid2" style="align-items:start">
+    ${card("Leases", tbl(["IP", "Host", "MAC", "Expires"], [["192.168.1.58", "LT-AVERY-01", "3C:22:FB:9A:41:0E", "in 6 h"], ["192.168.1.61", "LT-DANA-03", "A4:83:E7:10:2C:55", "in 7 h"], ["192.168.1.112", "Avery's iPhone", "random (private)", "in 3 h"], ["192.168.1.140", "—", "F0:9F:C2:7A:00:13", "offered"]]) + `<div style="padding:10px 18px"><button class="link" data-act="toast-mock">Show all 143</button></div>`, { flush: true, act: sbox("Search leases") })}
+    ${card("Reservations", tbl(["IP", "Name", "MAC"], [["192.168.1.30", "Fluke label printer", "00:1B:A9:4C:22:10"], ["192.168.1.31", "Floor 2 Ricoh", "00:26:73:5E:19:8A"], ["192.168.1.40", "Front door controller", "B8:27:EB:11:42:6C"]]), { flush: true, act: `<button class="btn sm" data-act="toast-mock">${ic("plus")}Add</button>` })}</div>
+    ${callout("warn", "Staff LAN is 87% full", "131 of 151 addresses are leased. Widen the range or shorten the lease time before it runs out.")}</div>`;
+  if (T === "radius") body = `<div class="grid2" style="align-items:start">
+    ${card("Settings", `${sw("radon", true, "<b>RADIUS server on</b>")}<dl class="rows" style="margin-top:10px"><dt>Listens on</dt><dd class="mono">0.0.0.0:1812 (auth) · 1813 (accounting)</dd><dt>Used for</dt><dd>Wi-Fi 802.1X (WPA2/WPA3-Enterprise), VPN and switch sign-in with directory accounts</dd></dl>`)}
+    ${card("Clients (access points, VPN, switches)", tbl(["Name", "Address", "Only members of"], [["Office Wi-Fi controller", "192.168.1.2", "Staff"], ["Branch firewall VPN", "10.20.0.1", "VPN Users"], ["Core switch", "192.168.1.3", "Domain Admins"]]), { flush: true, act: `<button class="btn sm" data-act="toast-mock">${ic("plus")}Add client</button>` })}
+    ${card("Recent requests", tbl(["When", "User", "Client", "Result"], [["10:46", "achen", "Office Wi-Fi controller", `<span class="good">Accepted</span>`], ["10:31", "cokafor", "Branch firewall VPN", `<span class="bad">Rejected · not in VPN Users</span>`], ["10:02", "mruiz", "Office Wi-Fi controller", `<span class="good">Accepted</span>`]]), { flush: true })}</div>`;
+  if (T === "ldap") body = `<div class="grid2" style="align-items:start">
+    ${card("Settings", `${sw("ldapon", true, "<b>LDAP server on</b>")}<dl class="rows" style="margin-top:10px"><dt>LDAP</dt><dd class="mono">0.0.0.0:389 (StartTLS required)</dd><dt>LDAPS</dt><dd class="mono">0.0.0.0:636</dd><dt>Base DN</dt><dd class="mono">dc=corp,dc=contoso,dc=example</dd><dt>Anonymous bind</dt><dd>Off</dd></dl><p class="muted" style="font-size:12px;margin:10px 0 0">For apps and appliances that look up users over LDAP, like printers, NAS and Wi-Fi controllers.</p>`)}
+    ${card("Recent binds", tbl(["When", "Bound as", "From", "Result"], [["10:44", "cn=svc-printer", "192.168.1.31", `<span class="good">Success</span>`], ["10:12", "cn=svc-nas", "192.168.1.15", `<span class="good">Success</span>`], ["09:58", "anonymous", "203.0.113.77", `<span class="bad">Refused</span>`]]), { flush: true })}</div>`;
+  if (T === "pcap") {
+    const P = S.pcaps || (S.pcaps = PCAP0());
+    body = can("packet_capture") ? card(`${ic("activity")}Packet captures`, `<table class="t"><thead><tr><th>Name</th><th>Captured on</th><th>Filter</th><th>Started</th><th>Size</th><th></th></tr></thead><tbody>${P.map((c) => `<tr><td><b style="font-weight:500">${esc(c.name)}</b> ${c.st === "Running" ? `<span class="pill bad">● Capturing</span>` : ""}</td><td class="muted">${esc(c.where)}</td><td class="mono muted" style="font-size:11.5px">${esc(c.filter || "all traffic")}</td><td class="muted">${c.when} · ${esc(c.by)}</td><td class="muted">${c.size}</td><td class="num" style="white-space:nowrap"><button class="btn sm" data-act="pcap-view" data-id="${c.id}">View</button> <button class="btn sm ghost" data-act="pcap-dl">${ic("download")}</button></td></tr>`).join("")}</tbody></table>`, { flush: true, act: `<button class="btn sm pri" data-act="pcap-new" data-where="ep">${ic("plus")}New capture</button>` })
+      : callout("info", "Packet capture isn't included in your role", `<button class="link" data-locked="packet_capture">Request temporary access</button>`);
+  }
+  return head + body;
+}
+
+/* ---------- replication & failover ---------- */
+function replPage() {
+  const R = [
+    ["od-primary", "Primary · this server", "https://192.168.1.20:8443", "—", "0.17.0", `<span class="pill good">Online</span>`, ""],
+    ["od-replica-branch", "Replica · read-only", "https://10.20.0.5:8443", "24 s ago", "0.17.0", `<span class="pill good">Online</span>`, "branch"],
+    ["od-replica-cloud", "Replica · read-only", "https://od2.contoso.example", "4 min ago", "0.16.2", `<span class="pill warn">Behind</span>`, "cloud"],
+  ];
+  return `<div class="ph"><div><h1>Replication &amp; Failover</h1><p>Replica servers copy the whole directory from the primary every 60 seconds and serve agents, sign-in, DNS, RADIUS and LDAP from that copy, read-only. If the primary is lost, promote a replica. Agents know every server and fail over on their own.</p></div><div class="row"><button class="btn" data-act="repl-sync">${ic("refresh-cw")}Sync now</button><button class="btn pri" data-act="repl-add">${ic("plus")}Add a replica</button></div></div>
+  <div class="grid3" style="margin-bottom:18px">
+    <div class="card stat"><div class="k">This server</div><div class="v">Primary</div><div class="s">Accepts changes · epoch 3</div></div>
+    <div class="card stat"><div class="k">Replicas online</div><div class="v">2 of 2</div><div class="s">One is behind and on an older version</div></div>
+    <div class="card stat"><div class="k">Agents that can fail over</div><div class="v">229 of 231</div><div class="s">2 haven't checked in since the last replica was added</div></div></div>
+  <div class="stack">
+  ${card("Servers", `<table class="t"><thead><tr><th>Name</th><th>Role</th><th>Address</th><th>Last sync</th><th>Version</th><th>Status</th><th></th></tr></thead><tbody>${R.map(([n, r, a, l, v, st, id]) => `<tr><td><b style="font-weight:500">${n}</b></td><td class="muted">${r}</td><td class="mono muted" style="font-size:12px">${a}</td><td class="muted">${l}</td><td class="${v !== "0.17.0" ? "warn" : "muted"}">${v}</td><td>${st}</td><td class="num" style="white-space:nowrap">${id ? `<button class="btn sm" data-act="repl-promote" data-n="${n}">Promote</button> <button class="btn sm ghost" data-act="toast-mock">Remove</button>` : ""}</td></tr>`).join("")}</tbody></table>`, { flush: true })}
+  ${callout("warn", "od-replica-cloud is behind", "Its last copy was 4 minutes ago (it normally syncs every 60 seconds) and it runs 0.16.2. Update it to 0.17.0 from About and updates on that server; until then it keeps serving its last copy.")}
+  <div class="grid2" style="align-items:start">
+  ${card("How failover works", `<ol style="margin:0;padding-left:18px;display:grid;gap:8px;font-size:13px"><li>Every agent knows the address of every server. If the primary doesn't answer, it uses a replica within a minute, so policies, LAPS and remote access keep working.</li><li>Replicas are read-only. Sign-in, DNS, RADIUS and LDAP work as usual; changes in the Admin Center have to wait for the primary.</li><li>If the primary is gone for good, promote a replica. The epoch goes up, agents switch to the new primary, and if the old one comes back it sees it was replaced and stops accepting changes.</li></ol>`)}
+  ${card("Recent replication events", `<table class="t dense"><tbody>${[["10:51", "od-replica-branch copied the directory", "1.4 MB · 0.6 s"], ["10:47", "od-replica-cloud missed 3 syncs", "connection timed out"], ["Yesterday 14:02", "od-replica-cloud joined", "added by Jordan Smith"], ["4 Dec 09:10", "Epoch 2 → 3", "od-primary rebuilt after a disk failure; promoted from od-replica-branch's copy"]].map(([w, a, b]) => `<tr><td class="muted" style="white-space:nowrap">${w}</td><td>${a}<div class="muted" style="font-size:11.5px">${b}</div></td></tr>`).join("")}</tbody></table>`, { flush: true })}</div></div>`;
+}
+
 /* ---------- backups ---------- */
 function backupsPage() {
   const head = `<div class="ph"><div><h1>Backup &amp; Restore</h1><p>The whole configuration (directory, GPOs, scripts, keys and certificate) in one compressed, encrypted file, on a schedule, to each destination you choose.</p></div><div class="row"><button class="btn" data-act="bk-now">${ic("download")}Back up now</button><button class="btn pri" data-act="plan">${ic("plus")}New backup plan</button></div></div>`;
@@ -1868,7 +2050,7 @@ function render() {
   $("#states").innerHTML = ["normal", "empty", "loading", "error"].map((k) => `<button class="${S.state === k ? "on" : ""}" data-state="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join("");
   $("#themes").innerHTML = [["system", "System"], ["light", "Light"], ["dark", "Dark"]].map(([k, l]) => `<button class="${S.theme === k ? "on" : ""}" data-theme-set="${k}">${l}</button>`).join("");
   const r = S.route;
-  const page = r === "security" ? securityPage() : r === "linked-devices" ? devicesPage() : r === "endpoint" ? endpointPage() : r === "endpoints" ? endpointsPage() : r === "overview" ? overviewPage() : r === "users" ? usersPage() : r === "helpdesk" ? helpdeskPage() : r === "audit" ? auditPage() : r === "profile" ? profilePage() : r === "tickets" ? ticketsPage() : r === "orgs" ? orgsPage() : r === "user" ? userPage() : r === "notif" ? notifPage() : r === "reports" ? reportsPage() : r === "calendar" ? calendarPage() : r === "billing" ? billingPage() : r === "kb" || r === "docs" ? docsPage() : r === "passwords" ? passwordsPage() : r === "company" ? companyPage() : r === "remote-rules" ? rulesPage() : r === "learn" ? learnPage() : PAGES[r] ? PAGES[r]() : r === "updates" ? updatesPage() : r === "appearance" ? appearancePage() : r === "backups" ? backupsPage() : r === "mobile-app" ? mobilePage() : null;
+  const page = r === "security" ? securityPage() : r === "linked-devices" ? devicesPage() : r === "endpoint" ? endpointPage() : r === "endpoints" ? endpointsPage() : r === "overview" ? overviewPage() : r === "users" ? usersPage() : r === "helpdesk" ? helpdeskPage() : r === "audit" ? auditPage() : r === "profile" ? profilePage() : r === "tickets" ? ticketsPage() : r === "orgs" ? orgsPage() : r === "user" ? userPage() : r === "notif" ? notifPage() : r === "reports" ? reportsPage() : r === "calendar" ? calendarPage() : r === "billing" ? billingPage() : r === "kb" || r === "docs" ? docsPage() : r === "passwords" ? passwordsPage() : r === "company" ? companyPage() : r === "remote-rules" ? rulesPage() : r === "learn" ? learnPage() : PAGES[r] ? PAGES[r]() : r === "updates" ? updatesPage() : r === "appearance" ? appearancePage() : r === "backups" ? backupsPage() : r === "mobile-app" ? mobilePage() : r === "netsvc" ? netsvcPage() : r === "replication" ? replPage() : null;
   const adminOnly = ["notif", "billing", "security", "linked-devices", "updates", "backups", "remote-rules", "gpos", "ous", "delegation", "patches", "enroll", "recycle", "password-policies"].includes(r) && S.role === "tech";
   $("#app").innerHTML = page === null ? signinPage() : shell(adminOnly ? deniedPage() : page);
   collapseLists();
@@ -1893,6 +2075,7 @@ document.addEventListener("input", (e) => {
   const t = e.target;
   if ("tsearch" in t.dataset) { tfilter(t); return; }
   if ("dchk" in t.dataset) { const dd = DOCS.find((x) => x.id === S.doc); if (dd) { let n = -1; dd.body = dd.body.replace(/^- \[( |x)\] /gm, (m) => (++n === +t.dataset.dchk ? (t.checked ? "- [x] " : "- [ ] ") : m)); dd.upd = "Just now by " + ME(); } return; }
+  if ("suser" in t.dataset && S.sess && t.value === "system") { S.sess.user = "system"; renderSession(); toast(`Background session now runs as ${SYS_ACCT()}.`); return; }
   if ("suser" in t.dataset && S.sess) { const u = t.value, x = devUser(u); S.sess.user = u; if (x[3] === "off" && S.sess.kind !== "bg") S.sess.kind = "bg"; renderSession(); toast(x[3] === "off" ? `${x[1]} isn't signed in, so this became a background session signed in as ${x[1]}. Nothing shows on screen.` : `Switched to ${x[1]}'s session${S.sess.kind === "live" ? "; they see the red bar" : ""}.`); return; }
   if ("odshow" in t.dataset) { S.odShow = t.checked; render(); toast(t.checked ? "odadmin will show on LT-AVERY-01's sign-in screen at the next check-in" : "odadmin will be hidden on LT-AVERY-01 at the next check-in"); return; }
   if ("audres" in t.dataset) { S.audF = { ...(S.audF || {}), res: t.value }; render(); return; }
@@ -2134,6 +2317,34 @@ document.addEventListener("click", (e) => {
       <table class="t"><tbody>${PERMS.map(([k, l, ok]) => `<tr><td>${l}</td><td class="num">${ok || S.access.includes(k) ? `<span class="good">✓ Yes</span>` : `<span class="muted">✕ No</span>`}</td></tr>`).join("")}</tbody></table></div><footer><button class="btn pri" data-close>Done</button></footer>`, true),
     "perm-req-send": () => { closeSheet(); toast("Request sent to Domain Admins. You'll get a notification."); },
     "perm-req-grant": () => { const k = d.k; S.access.push(k); closeSheet(); render(); toast(`Mockup: Jordan approved ${permName(k)} until 15:00`); },
+    "rd-pick": () => { S.rdK = d.k; S.menu2 = null; render(); rdPickSheet(); },
+    "rd-go": () => { const u = (document.querySelector("input[name=rdu]:checked") || {}).value || "achen", k = S.rdK, x = u === "system" ? null : devUser(u); closeSheet();
+      if (k === "live") { const c = consentFor(), ask = c.action === "ask" && x && x[3] === "on"; S.sess = { kind: "live", phase: ask ? "waiting" : "on", user: u }; render(); renderSession(); if (!ask) toast(x && x[3] === "off" ? `Signing in as ${x[1]} on the computer's screen. Anyone there sees the red “IT is connected” bar.` : `Connected to ${x[1]}'s session. They see “IT is connected”.`); }
+      else if (k === "obs") { S.sess = { kind: "obs", user: u }; render(); renderSession(); toast(`Observing ${x[1]}'s screen (view only). Recorded in the Audit Log.`); }
+      else { S.sess = { kind: "bg", user: u }; render(); renderSession(); toast(`Background session as ${x ? x[1] : SYS_ACCT()}. Nothing shows on screen.`); } },
+    "ep-more": () => { S.menu2 = S.menu2 === "epmore" ? null : "epmore"; render(); },
+    "blk-open": () => { S.menu2 = null; render(); blkSheet(); },
+    "blk-apply": () => { const m = (document.querySelector("input[name=blkm]:checked") || {}).value || "msg"; S.blk = { mode: m, msg: ($("#blkmsg") || {}).value || BLK_MSG, input: !!($("#blkin") || {}).checked, since: "10:52" }; closeSheet(); render(); renderSession(); toast(m === "msg" ? "LT-AVERY-01's screen is black with your message. Recorded in the Audit Log." : "LT-AVERY-01's screen is black. Recorded in the Audit Log."); },
+    "blk-menu": () => { if (S.sess) { S.sess.blkMenu = !S.sess.blkMenu; renderSession(); } },
+    "blk-set": () => { S.blk = { mode: d.m, msg: ($("#blkmsg2") || {}).value || BLK_MSG, input: !!($("#blkin2") || {}).checked, since: "10:52" }; if (S.sess) S.sess.blkMenu = false; renderSession(); toast(d.m === "msg" ? "Screen blacked out with your message" : "Screen blacked out"); },
+    "blk-off": () => { S.blk = null; if (S.sess) S.sess.blkMenu = false; closeSheet(); render(); renderSession(); toast("Blackout off. The screen is back."); },
+    "pwr": () => { S.menu2 = null; render(); const P = { restart: ["Restart", "rotate-ccw"], shutdown: ["Shut down", "power"], sleep: ["Sleep", "moon"] }[d.p]; S.pwrK = d.p; sheet(`<header><h2>${P[0]} LT-AVERY-01?</h2><p>Avery Chen and Marco Ruiz are signed in. Unsaved work can be lost.</p></header><div class="bd"><label class="opt2" style="margin-bottom:6px"><input type="radio" name="pwrw" checked><span><b>Warn them first</b><small>A 5-minute countdown with “${P[0]} now” and “Save my work”. ${S.agentNotif === "off" ? "Notifications are off on this computer, so no warning can show." : ""}</small></span></label><label class="opt2"><input type="radio" name="pwrw"><span><b>Right away</b></span></label>${d.p === "shutdown" ? `<p class="muted" style="font-size:12px;margin:10px 0 0">You can turn it back on with Wake-on-LAN from another endpoint on the same network.</p>` : ""}</div><footer><button class="btn" data-close>Cancel</button><button class="btn pri" data-act="pwr-go">${P[0]}</button></footer>`); },
+    "pwr-go": () => { closeSheet(); toast(`${{ restart: "Restart", shutdown: "Shutdown", sleep: "Sleep" }[S.pwrK]} sent to LT-AVERY-01. Recorded in the Audit Log.`); },
+    "aud-ep": () => { S.audF = { cat: "endpoint", res: "" }; S.audRow = null; go("audit"); },
+    "notif-open": () => notifSheet(),
+    "notif-set": () => { S.agentNotif = d.n; S.notifOverride = true; notifSheet(); render(); toast(`Agent notifications on LT-AVERY-01: ${NOTIF_LV.find((x) => x[0] === d.n)[1]}. Applies at the next check-in.`); },
+    "notif-reset": () => { S.agentNotif = "all"; S.notifOverride = false; notifSheet(); render(); },
+    "nstab": () => { S.nstab = d.t; render(); },
+    "pcap-new": () => { S.menu2 = null; render(); pcapNewSheet(d.where); },
+    "pcap-w": () => pcapNewSheet(d.w),
+    "pcf": () => { const f = $("#pcf"); if (f) f.value = d.f; },
+    "pcap-start": () => { const P = S.pcaps || (S.pcaps = PCAP0()); const f = ($("#pcf") || {}).value || ""; const c = { id: P.length + 1, name: S.pcw === "net" ? "Staff LAN capture" : S.pcw === "srv" ? "od-primary eth0 capture" : "LT-AVERY-01 capture", where: S.pcw === "net" ? "Staff LAN 192.168.1.0/24 · via od-primary eth0" : S.pcw === "srv" ? "od-primary · eth0" : "LT-AVERY-01 · Wi-Fi", filter: f, by: ME(), when: "Just now", size: "0 KB · 0 packets", st: "Running", snap: "Headers only" }; P.unshift(c); closeSheet(); render(); pcapViewSheet(c); toast("Capture started. Recorded in the Audit Log."); },
+    "pcap-view": () => { const c = (S.pcaps || PCAP0()).find((x) => x.id === +d.id); if (c) pcapViewSheet(c); },
+    "pcap-stop": () => { const c = (S.pcaps || []).find((x) => x.id === +d.id); if (c) { c.st = "Finished"; c.size = c.size.startsWith("0 KB") ? "212 KB · 1,108 packets" : c.size; } closeSheet(); render(); toast("Capture stopped. The file is ready to download."); },
+    "pcap-dl": () => toast("Downloading the .pcapng file (mockup). Recorded in the Audit Log."),
+    "repl-sync": () => toast("Asked both replicas to copy the directory now"),
+    "repl-add": () => sheet(`<header><h2>Add a replica</h2><p>Install OpenDirectory on the new server, then run this there. The code works once and expires in 1 hour.</p></header><div class="bd"><div class="code"><span class="mono" style="font-size:12px">sudo opendirectory-server join --primary https://192.168.1.20:8443 --code 4KQZ-9TMB-2XHD</span><button class="btn sm" data-copy="sudo opendirectory-server join --primary https://192.168.1.20:8443 --code 4KQZ-9TMB-2XHD">${ic("copy")}Copy</button></div><p class="muted" style="font-size:12px;margin:10px 0 0">The replica copies the directory, including the secret key, over TLS. Keep it as protected as the primary. Agents learn about it at their next check-in.</p></div><footer><button class="btn pri" data-close>Done</button></footer>`),
+    "repl-promote": () => sheet(`<header><h2>Promote ${esc(d.n)} to primary?</h2><p>Only do this if the primary is gone and won't be back soon.</p></header><div class="bd">${callout("warn", "", `${esc(d.n)} starts accepting changes and the epoch goes from 3 to 4. Agents switch to it within a minute. If od-primary comes back, it sees it was replaced and turns read-only. Changes made on od-primary since ${esc(d.n)}'s last copy (${d.n === "od-replica-cloud" ? "4 min ago" : "24 s ago"}) are lost.`)}<label class="f" style="margin-top:12px"><span>Type the server name to confirm</span><input class="in mono" placeholder="${esc(d.n)}"></label></div><footer><button class="btn" data-close>Cancel</button><button class="btn dng" data-act="toast-mock">Promote</button></footer>`),
     "rd-menu": () => { S.menu2 = S.menu2 === "rd" ? null : "rd"; render(); },
     "sh-menu": () => { S.menu2 = S.menu2 === "sh" ? null : "sh"; render(); },
     "live-start": () => { S.menu2 = null; const c = consentFor(); S.sess = { kind: "live", phase: c.action === "ask" ? "waiting" : "on" }; render(); renderSession(); if (c.action !== "ask") toast(`Connected without asking (rule “${c.rule}”). Avery sees “IT is connected”.`); },
