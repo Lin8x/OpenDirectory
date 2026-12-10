@@ -85,7 +85,7 @@ function agentWin() {
 function chatWin() {
   const msgs = S.chat.map((m) => `<div class="m ${m.it ? "" : "me"}">${esc(m.text)}<div class="meta">${esc(m.who)} · ${m.at}</div></div>`).join("");
   const tabs = S.mode === "visible" ? `<div class="ctabs">${[["chat", "Chat"], ["tickets", "My tickets"]].map(([k, l]) => `<button class="${S.ctab === k ? "on" : ""}" data-ctab="${k}">${l}${k === "tickets" ? ` <span class="cnt">${S.utickets.filter((t) => !["Solved", "Closed"].includes(t.status)).length}</span>` : ""}</button>`).join("")}</div>` : "";
-  if (S.mode === "visible" && S.ctab === "tickets") return winFrame("chat", "Contact IT", "right:4%;top:6%;width:min(420px,90%);height:min(560px,84%)", `<div class="chat"><header><h1>Contact IT</h1>${tabs}</header>${ticketsBody()}</div>`);
+  if (S.mode === "visible" && (S.ctab === "tickets" || typeof S.utk === "number")) return winFrame("chat", "Contact IT", "right:4%;top:6%;width:min(420px,90%);height:min(560px,84%)", `<div class="chat"><header><h1>Contact IT</h1>${tabs}</header>${ticketsBody()}</div>`);
   return winFrame("chat", "Contact IT", "right:4%;top:6%;width:min(420px,90%);height:min(560px,84%)",
     `<div class="chat"><header><h1>Contact IT</h1>${tabs}<p>IT can see your messages and this device's name.</p></header>
     ${S.chat.some((m) => m.it) ? `<div style="display:flex;gap:10px;align-items:center;padding:10px 14px;border-bottom:.5px solid var(--line);background:#f6f6f8">
@@ -273,7 +273,7 @@ const setHash = () => { try { history.replaceState(null, "", `#${S.os}-${S.mode}
 document.addEventListener("submit", (e) => {
   e.preventDefault();
   const f = e.target.dataset.form;
-  if (f === "utk-new") { const body = ($("#un-body").value || "My second monitor went black after I plugged into the dock this morning").trim(); const first = body.split(/[.\n!?]/)[0].trim(); const subj = first.length > 48 ? first.slice(0, 48).replace(/\s+\S*$/, "") + "…" : first; S.nt = { cat: null, imp: "slow", shot: true, text: "" }; S.utickets.unshift({ id: 1051, subj, status: "New", upd: "Just now", who: "Service Desk", thread: [["You", body, "10:48", "screenshot.png"]] }); S.utk = 1051; toast({ title: "Ticket #1051 sent to IT", text: "You'll get a notification when someone replies.", icon: "ticket" }); render(); return; }
+  if (f === "utk-new") { const body = ($("#un-body").value || "My second monitor went black after I plugged into the dock this morning").trim(); const first = body.split(/[.\n!?]/)[0].trim(); const subj = first.length > 48 ? first.slice(0, 48).replace(/\s+\S*$/, "") + "…" : first; S.nt = { cat: null, imp: "slow", shot: true, text: "" }; S.utickets.unshift({ id: 1051, subj, status: "New", upd: "Just now", who: "Service Desk", thread: [["You", body, "10:48", "screenshot.png"]] }); S.utk = 1051; S.ctab = "chat"; toast({ title: "Ticket #1051 sent to IT", text: "You'll get a notification when someone replies.", icon: "ticket" }); render(); return; }
   if (f === "utk-reply") { const v = ($("#ur").value || "").trim(); if (!v) return; const t = S.utickets.find((x) => x.id === S.utk); t.thread.push(["You", v, "10:49"]); if (t.status === "Solved") t.status = "Open"; render(); return; }
   const t = $("#ct"); if (!t || !t.value.trim()) return;
   S.chat.push({ it: false, who: "You", text: t.value.trim(), at: "10:43" }); render();
@@ -294,7 +294,7 @@ document.addEventListener("click", (e) => {
   if (d.ntc) { keep(); S.nt.cat = S.nt.cat === d.ntc ? null : d.ntc; render(); const b = $("#un-body"); if (b) b.focus(); return; }
   if (d.nti) { keep(); S.nt.imp = d.nti; render(); return; }
   if (d.ntshot) { keep(); S.nt.shot = d.ntshot === "1"; render(); return; }
-  if (d.utk !== undefined) { S.utk = d.utk === "" ? null : d.utk === "new" ? "new" : +d.utk; render(); return; }
+  if (d.utk !== undefined) { S.utk = d.utk === "" ? null : d.utk === "new" ? "new" : +d.utk; S.ctab = typeof S.utk === "number" ? "chat" : "tickets"; render(); return; }
   if (d.os) { S.os = d.os; setHash(); render(); return; }
   if (d.mode) { S.mode = d.mode; S.menu = null; S.explain = null; setHash(); render(); return; }
   if (d.consent) { S.consent = d.consent; render(); return; }
@@ -303,7 +303,7 @@ document.addEventListener("click", (e) => {
   if (d.sim) { sim(d.sim); return; }
   if (d.close) { S.win[d.close] = false; render(); return; }
   if (d.tabset) { S.tab = d.tabset; render(); return; }
-  if (d.toast !== undefined) { const ts = S.toasts[+d.toast]; S.toasts.splice(+d.toast, 1); if (ts && ts.open === "chat") { S.win.chat = true; S.ctab = "chat"; S.utk = null; } if (ts && ts.open === "ticket") { S.win.chat = true; S.ctab = "tickets"; S.utk = 1042; } if (ts && ts.open === "agent" && S.mode === "visible") { S.win.agent = true; S.tab = "status"; } render(); return; }
+  if (d.toast !== undefined) { const ts = S.toasts[+d.toast]; S.toasts.splice(+d.toast, 1); if (ts && ts.open === "chat") { S.win.chat = true; S.ctab = "chat"; S.utk = null; } if (ts && ts.open === "ticket") { S.win.chat = true; S.ctab = "chat"; S.utk = 1042; } if (ts && ts.open === "agent" && S.mode === "visible") { S.win.agent = true; S.tab = "status"; } render(); return; }
   const a = d.act; if (!a) return;
   const acts = {
     noop: () => {},
