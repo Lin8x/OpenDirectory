@@ -537,3 +537,5 @@ body.stabs-on .app, body.stabs-on .sess, body.stabs-on .sp-scrim { top: 74px; } 
 .stabmenu-f { display: grid; gap: 6px; padding: 8px 10px 4px; border-top: 1px solid var(--line); margin-top: 4px; font-size: 11.5px; }
 .aud-c { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: var(--fill); color: var(--ink-2); margin-right: 6px; vertical-align: middle; } .aud-c svg { width: 13px; height: 13px; }
 @media (max-width: 1100px) { .stabs-hint .hint-t { display: none; } }
+.sw2 { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; } .sw2.dis { opacity: .55; cursor: not-allowed; }
+.opt2 { display: grid; gap: 2px; text-align: left; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); font: inherit; cursor: pointer; } .opt2 span { font-size: 12px; } .opt2.on { border-color: var(--accent); background: var(--accent-soft); }

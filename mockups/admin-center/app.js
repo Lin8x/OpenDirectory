@@ -10,7 +10,7 @@ const SCREENS = [
   ["updates", "About and updates"], ["appearance", "Appearance"], ["backups", "Backup & Restore"], ["mobile-app", "Mobile app"],
 ];
 const S = {
-  route: "sign-in", state: "normal", theme: "light", role: "admin", etab: "overview", req: true, laps: false, rd: null, access: [],
+  route: "sign-in", state: "normal", theme: "light", role: "admin", etab: "overview", req: true, laps: false, odvis: "hidden", odShow: false, rd: null, access: [],
   signin: { step: "password", tries: 0, wait: 0, keep: true, remember: true, setup: false, local: false },
   mfa: true, codesLeft: 8, codesShown: false,
   sessions: [
@@ -465,6 +465,20 @@ function sessTabs() {
 
 /* ---------- endpoint page ---------- */
 const SHELLS = { windows: ["PowerShell 7", "Windows PowerShell 5.1", "Command Prompt"], macos: ["zsh", "bash"], linux: ["bash", "sh", "zsh"] };
+/* Managed admin account (odadmin) on the sign-in screen: hidden by default. S.odvis is the org-wide default, S.odShow the per-endpoint override. */
+const OD_VIS = [["hidden", "Hidden (recommended)", "Hidden from the sign-in screen on every computer. A technician can show it on a single endpoint when needed."], ["new", "Visible on newly enrolled computers", "Computers enrolled from now on show it. Existing computers keep their current setting, and each endpoint can still be switched."], ["always", "Always visible", "Shown on every computer's sign-in screen. The per-endpoint switch is turned off."]];
+const odHowHidden = () => S.eos === "windows" ? "Not shown on the Windows sign-in screen or in Settings › Accounts. To use it, choose Other user and type .\\odadmin." : S.eos === "macos" ? "Not shown in the macOS login window or Users & Groups. To use it, choose Other… and type odadmin." : "Not listed by the sign-in greeter (GDM, SDDM). To use it, choose Not listed? and type odadmin.";
+function odVisRow() {
+  const always = S.odvis === "always", shown = always || S.odShow;
+  return `<dt>Sign-in screen</dt><dd><label class="sw2 ${always ? "dis" : ""}" title="${always ? "Turned off because the default is Always visible" : ""}"><input type="checkbox" data-odshow ${shown ? "checked" : ""} ${always ? "disabled" : ""}><span>${shown ? "Visible on this computer" : "Hidden"}</span></label>
+    <div class="muted" style="font-size:11.5px;margin-top:3px">${shown ? (always ? "Can't be hidden on one computer while the default is Always visible." : "Shown on this computer only (override). Turn off to hide it again.") : odHowHidden()} <button class="link" data-act="odvis-open">Default: ${OD_VIS.find((x) => x[0] === S.odvis)[1].replace(" (recommended)", "")}</button></div></dd>`;
+}
+function odVisSheet() {
+  sheet(`<header><h2>odadmin on the sign-in screen</h2><p>The managed local admin account (LAPS). It always exists and IT can always use it; this only decides whether people see it on the sign-in screen.</p></header>
+    <div class="bd" style="display:grid;gap:8px">${OD_VIS.map(([k, l, d]) => `<button class="opt2 ${S.odvis === k ? "on" : ""}" data-odvis="${k}"><b>${l}</b><span class="muted">${d}</span></button>`).join("")}
+    <p class="muted" style="font-size:12px;margin:6px 0 0">It's still listed in local user management (lusrmgr, dscl, /etc/passwd), as any managed admin account is. Changes apply at the next check-in and are recorded in the Audit Log. Can be set per organization.</p></div>
+    <footer><button class="btn pri" data-close>Done</button></footer>`);
+}
 const ADMIN_NAME = () => S.eos === "windows" ? "Administrator (SYSTEM)" : "Administrator (root)";
 function endpointPage() {
   const tech = S.role === "tech";
@@ -523,8 +537,8 @@ function endpointPage() {
     ${card(`${ic("network")}Network`, `<dl class="rows"><dt>IP address</dt><dd class="mono">192.168.1.58</dd><dt>Connection</dt><dd>Wi-Fi “Contoso-Staff” · LAN</dd><dt>MAC</dt><dd class="mono">3C:22:FB:9A:41:0E</dd><dt>Last check-in</dt><dd>1 minute ago</dd></dl>`)}
   </div><div class="stack">
     ${card(`${ic("shield-check")}Security and compliance`, `<dl class="rows"><dt>Compliance</dt><dd><span class="good">Compliant</span> · 14 of 14 settings</dd><dt>Disk encryption</dt><dd class="good">${S.eos === "macos" ? "FileVault" : S.eos === "linux" ? "LUKS" : "BitLocker"} on (recovery key escrowed)</dd><dt>Firewall</dt><dd class="good">On</dd><dt>Updates</dt><dd>Up to date · last installed yesterday</dd><dt>Local admins</dt><dd>odadmin (LAPS)</dd></dl>`)}
-    ${card(`${ic("key-round")}Local admin password (LAPS)`, can("read_laps") ? (S.laps ? `<div class="code"><span class="mono">k7Q#vD2m!xR9pT4w</span><button class="btn sm" data-copy="k7Q#vD2m!xR9pT4w">${ic("copy")}Copy</button></div><p class="muted" style="font-size:12px;margin:8px 0 0">Account odadmin · viewed by you just now (logged). It rotates 8 hours after it's viewed.</p>` : `<dl class="rows"><dt>Account</dt><dd>odadmin</dd><dt>Rotated</dt><dd>12 days ago · next in 18 days</dd></dl><div class="row" style="margin-top:12px"><button class="btn" data-act="laps-show">${ic("eye")}Show password</button><button class="btn ghost" data-act="laps-rotate">Rotate now</button></div>`)
-      : `<dl class="rows"><dt>Account</dt><dd>odadmin</dd><dt>Rotated</dt><dd>12 days ago</dd></dl><div class="row" style="margin-top:12px">${lockBtn("read_laps", "Show password")}</div>`)}
+    ${card(`${ic("key-round")}Local admin password (LAPS)`, can("read_laps") ? (S.laps ? `<div class="code"><span class="mono">k7Q#vD2m!xR9pT4w</span><button class="btn sm" data-copy="k7Q#vD2m!xR9pT4w">${ic("copy")}Copy</button></div><p class="muted" style="font-size:12px;margin:8px 0 0">Account odadmin · viewed by you just now (logged). It rotates 8 hours after it's viewed.</p>` : `<dl class="rows"><dt>Account</dt><dd>odadmin</dd><dt>Rotated</dt><dd>12 days ago · next in 18 days</dd>${odVisRow()}</dl><div class="row" style="margin-top:12px"><button class="btn" data-act="laps-show">${ic("eye")}Show password</button><button class="btn ghost" data-act="laps-rotate">Rotate now</button></div>`)
+      : `<dl class="rows"><dt>Account</dt><dd>odadmin</dd><dt>Rotated</dt><dd>12 days ago</dd><dt>Sign-in screen</dt><dd>${S.odvis === "always" || S.odShow ? "Visible" : "Hidden"}</dd></dl><div class="row" style="margin-top:12px">${lockBtn("read_laps", "Show password")}</div>`)}
     ${card(`${ic("user-check")}End-user experience`, `<dl class="rows"><dt>Signed in</dt><dd>Avery Chen (achen) since 08:12</dd><dt>Agent</dt><dd>Visible (tray icon)</dd><dt>Live sessions</dt><dd>${ACTION[consentFor().action][0]} · <a class="acc" href="#remote-rules">${consentFor().rule}</a></dd><dt>Temporary admin</dt><dd>IT approves</dd><dt>Camera &amp; mic</dt><dd>Always shows a live indicator (can't be turned off)</dd><dt>Notice</dt><dd>Acknowledged by achen on 2 Dec</dd></dl>`)}
   </div></div>`;
   if (t === "manage") body = manageView();
@@ -769,6 +783,7 @@ const AUDIT = () => { const me = ME(), o = OTHER(); return [
   ["09:44:02", "Riley Park", "10.0.4.33 · Edge on Windows", "Unlocked an account", "Casey Okafor (cokafor)", "Locked after 5 bad passwords at 09:31", "Success", "directory"],
   ["09:40:19", "Riley Park", "10.0.4.33 · Edge on Windows", "Reset a password", "Eli Novak (enovak)", "Must change at next sign-in", "Success", "directory"],
   ["09:30:00", o, "10.0.4.33 · Edge on Windows", "Changed group membership", "Finance Share Users", "Added Casey Okafor", "Success", "directory"],
+  ["09:20:41", me, "10.0.4.21 · Chrome on Windows", "Changed a setting", "LT-DANA-03 › odadmin on sign-in screen", "Hidden → Visible on this computer", "Success", "config"],
   ["09:12:26", o, "10.0.4.33 · Edge on Windows", "Changed a setting", "Settings › Sign-in & security", "Session timeout: 8 h → 4 h", "Success", "config"],
   ["09:05:00", o, "10.0.4.33 · Edge on Windows", "Changed a Remote Access Rule", "Shipping and warehouse", "Consent: Ask first → No prompt (business hours)", "Success", "config"],
   ["08:31:00", "System", "Management Server", "Applied a policy", "128 endpoints", "Staff Defaults · 126 succeeded, 2 pending restart", "Success", "system"],
@@ -1833,6 +1848,7 @@ function pwCheck(el) {
 document.addEventListener("input", (e) => {
   const t = e.target;
   if ("tsearch" in t.dataset) { tfilter(t); return; }
+  if ("odshow" in t.dataset) { S.odShow = t.checked; render(); toast(t.checked ? "odadmin will show on LT-AVERY-01's sign-in screen at the next check-in" : "odadmin will be hidden on LT-AVERY-01 at the next check-in"); return; }
   if ("audres" in t.dataset) { S.audF = { ...(S.audF || {}), res: t.value }; render(); return; }
   if (t.id === "orgq") { S.orgq = t.value; render(); const q2 = $("#orgq"); q2.focus(); q2.setSelectionRange(q2.value.length, q2.value.length); return; }
   if (t.id === "dq") { S.dq = t.value; render(); const q2 = $("#dq"); q2.focus(); q2.setSelectionRange(q2.value.length, q2.value.length); return; }
@@ -1916,11 +1932,12 @@ document.addEventListener("click", (e) => {
   if (S.pop && !e.target.closest(".pv-wrap")) { S.pop = null; S.popq = ""; render(); }
   if (e.target.dataset && e.target.dataset.msel !== undefined) { const id = +e.target.dataset.msel; S.msel = e.target.checked ? [...S.msel, id] : S.msel.filter((x) => x !== id); render(); return; }
   if (e.target.closest(".menu2 label")) return;
-  const t = e.target.closest("button, a, [data-stab], [data-audrow], [data-audf], [data-sw], [data-ph], [data-close], [data-go], [data-hd], [data-tk], [data-kpi], [data-org], [data-hit], [data-tknav], [data-user], [data-cev], [data-calday], [data-pick], [data-popk], [data-company], [data-pw], [data-doc], .drop");
+  const t = e.target.closest("button, a, [data-odvis], [data-stab], [data-audrow], [data-audf], [data-sw], [data-ph], [data-close], [data-go], [data-hd], [data-tk], [data-kpi], [data-org], [data-hit], [data-tknav], [data-user], [data-cev], [data-calday], [data-pick], [data-popk], [data-company], [data-pw], [data-doc], .drop");
   if (!t) return;
   const d = t.dataset;
   if ("close" in d && (t.classList.contains("scrim") ? e.target === t : true)) { if (t.classList.contains("scrim") && e.target !== t) return; closeSheet(); return; }
   const sx = e.target.closest(".stx"); if (sx) d.stabx = sx.dataset.stabx;
+  if (d.odvis) { S.odvis = d.odvis; odVisSheet(); render(); toast(`odadmin default: ${OD_VIS.find((x) => x[0] === d.odvis)[1].replace(" (recommended)", "")}. Applies at the next check-in.`); return; }
   if (d.audf !== undefined) { const [c, r] = d.audf.split("|"); S.audF = { cat: c, res: r }; S.audRow = null; render(); return; }
   if (d.audrow !== undefined) { S.audRow = +d.audrow; render(); return; }
   if (d.stabx !== undefined) { const i = +d.stabx, k = S.sessions[i].kind; S.sessions.splice(i, 1); if (S.view === i) S.view = null; else if (S.view > i) S.view--; renderSession(); toast(k === "shell" ? "Shell closed" : "Session ended"); return; }
@@ -2054,6 +2071,7 @@ document.addEventListener("click", (e) => {
     "toast-svc": () => toast("Restarting Print Spooler"), "toast-script": () => toast("Clear print queue finished in 2 s (exit 0)"), "toast-reply": () => toast("Sent to Avery"), "toast-cad": () => toast("Sent Ctrl+Alt+Del"),
     "msg-user": () => sheet(`<header><h2>Message the user at LT-AVERY-01</h2><p>Shown to Avery as a notification.</p></header><div class="bd"><label class="f"><span>Title</span><input class="in" value="Message from IT"></label><label class="f" style="margin-top:12px"><span>Message</span><textarea class="in" rows="3">Please save your work; I'll restart the print service in 5 minutes.</textarea></label></div><footer><button class="btn" data-close>Cancel</button><button class="btn pri" data-act="msg-ok">Send</button></footer>`),
     "msg-ok": () => { closeSheet(); toast("Message sent to Avery"); },
+    "odvis-open": () => odVisSheet(),
     "laps-show": () => { S.laps = true; render(); toast("Password shown. This view is in the Audit Log."); },
     "laps-rotate": () => toast("odadmin's password will rotate at the next check-in"),
     "req-approve": () => { S.req = false; render(); toast("Approved. Avery's installer is starting as administrator."); },
