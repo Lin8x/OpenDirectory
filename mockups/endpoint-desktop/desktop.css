@@ -153,6 +153,11 @@ dl.rows dt { color: var(--ink-3); } dl.rows dd { margin: 0; }
 .os-macos .sessbar { top: 34px; }
 .sessbar .btn { height: 24px; background: #fff; color: var(--bad); box-shadow: none; }
 .rec { width: 8px; height: 8px; border-radius: 50%; background: #fff; animation: blink 1.4s infinite; }
+.cambanner { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 46; display: flex; align-items: center; gap: 10px; max-width: 480px; padding: 7px 15px; border-radius: 20px; background: rgb(215 0 21 / .95); color: #fff; font-size: 12px; box-shadow: 0 6px 20px rgb(0 0 0 / .35), 0 0 0 3px rgb(215 0 21 / .18); }
+.os-macos .cambanner { top: 34px; }
+.cambanner .camdot { width: 9px; height: 9px; border-radius: 50%; background: #fff; animation: blink 1.4s infinite; flex: none; }
+.cambanner b { font-weight: 600; } .cambanner .camfine { opacity: .85; font-size: 11px; }
+.cambanner .i { width: 15px; height: 15px; vertical-align: -3px; }
 .ghostnote { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 15; background: rgb(0 0 0 / .45); color: #fff; padding: 12px 16px; border-radius: 12px; font-size: 12px; max-width: 360px; text-align: center; backdrop-filter: blur(6px); pointer-events: none; }
 @keyframes pop { from { transform: scale(.97); opacity: 0; } }
 @keyframes pop2 { from { transform: translate(-50%, -48%) scale(.97); opacity: 0; } }

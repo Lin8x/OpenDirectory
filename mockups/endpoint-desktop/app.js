@@ -8,7 +8,7 @@ const icons = () => { try { window.lucide && lucide.createIcons({ attrs: { class
 
 const S = {
   os: "windows", mode: "visible", consent: "ask",
-  menu: null, win: { agent: false, chat: false }, tab: "status", dlg: null, toasts: [], session: false, ghost: null,
+  menu: null, win: { agent: false, chat: false }, tab: "status", dlg: null, toasts: [], session: false, camlive: null, ghost: null,
   issue: false, version: "0.17.0", ctab: "chat", utk: null,
   utickets: [
     { id: 1042, subj: "Floor 2 printer offline again", status: "Open", upd: "10:43", who: "Riley Park", thread: [["You", "The printer on floor 2 says offline again. I need to print shipping labels before the 11:00 pickup.", "09:58", "printer-error.png"], ["Riley Park (IT)", "Thanks Avery, looking at it now. I can see the label printer driver is missing on your laptop.", "10:01"], ["You", "I tried installing the driver but it asks for an admin password.", "10:43"]] },
@@ -30,7 +30,7 @@ const OS_NAME = { windows: "Windows 11", macos: "macOS", linux: "Linux (KDE Plas
 /* ---------- desktop chrome ---------- */
 function trayIcon() {
   if (S.mode !== "visible") return "";
-  return `<button class="tb agent-ic ${S.menu === "tray" ? "on" : ""}" data-act="tray" title="OpenDirectory Agent: managed by Contoso IT" aria-label="OpenDirectory Agent">${ic("network")}<span class="badge" style="background:${S.issue ? "#ff9f0a" : S.session ? "#ff453a" : "#30d158"}"></span></button>`;
+  return `<button class="tb agent-ic ${S.menu === "tray" ? "on" : ""}" data-act="tray" title="OpenDirectory Agent: managed by Contoso IT" aria-label="OpenDirectory Agent">${ic("network")}<span class="badge" style="background:${S.issue ? "#ff9f0a" : (S.session || S.camlive) ? "#ff453a" : "#30d158"}"></span></button>`;
 }
 function chrome() {
   const clock = NOW[S.os].split("\n").map(esc).join("<br>");
@@ -146,6 +146,7 @@ const SIMS = [
   ["notice", "user-check", "Avery signs in", "Managed-device notice (Consent notice policy)"],
   ["remote", "monitor", "IT opens Remote Desktop", "Follows the Remote session consent policy"],
   ["background", "ghost", "IT starts a background session", "Hidden desktop for maintenance"],
+  ["camera", "video", "IT turns on camera & mic", "Always shows a live indicator — even when hidden"],
   ["newchat", "message-square-plus", "Avery starts a new chat", "Before anyone from IT has picked it up"],
   ["ticket", "ticket", "Avery opens a ticket", "From the tray: New ticket (visible agent only)"],
   ["itreply", "reply", "IT replies to Avery's ticket", "Appears in the ticket thread and as a notification"],
@@ -180,11 +181,18 @@ function panel() {
   <tr><td>Managed-device notice</td><td colspan="2">Shown in both, if the policy is set</td></tr>
   <tr><td>Remote desktop</td><td>Consent policy + red “IT is connected” bar</td><td>Consent policy only</td></tr>
   <tr><td>Background session</td><td>Nothing on screen; listed in Activity</td><td>Nothing at all</td></tr>
+  <tr><td>Camera &amp; microphone</td><td colspan="2">Always on: a live indicator the user can't turn off. There is no hidden camera or microphone mode.</td></tr>
   <tr><td>Compliance problems</td><td>The agent fixes them; status and a notice when the user must act</td><td>The agent fixes them; only IT sees status</td></tr>
   <tr><td>Temporary admin</td><td>User requests it from the tray; IT approves</td><td>IT grants it from the Admin Center; user is notified</td></tr>
   <tr><td>Restart prompts</td><td colspan="2">Shown in both (can be set to restart outside work hours instead)</td></tr>
   </tbody></table>
   <p style="margin-top:10px">Set per OU in Group Policy: <b>Endpoint Agent → Visibility</b> (Visible or Hidden), next to the existing Remote session consent and Consent notice settings.</p>`;
+}
+
+function camBanner() {
+  const c = S.camlive, what = c === "cam" ? "Camera" : c === "mic" ? "Microphone" : "Camera & microphone";
+  const onWord = c === "mic" ? "microphone is" : c === "cam" ? "camera is" : "camera or microphone is";
+  return `<div class="cambanner" role="status"><span class="camdot"></span><span>${ic("video")} <b>${what} in use</b> by Contoso IT</span><span class="camfine">Shown whenever your ${onWord} on — it can't be turned off.</span></div>`;
 }
 
 /* ---------- render ---------- */
@@ -198,6 +206,7 @@ function render() {
     + (S.win.agent && S.mode === "visible" ? agentWin() : "") + (S.win.chat ? chatWin() : "")
     + (S.menu === "tray" && S.mode === "visible" ? trayMenu() : "")
     + (S.session && S.mode === "visible" ? `<div class="sessbar"><span class="rec"></span>Jordan Smith from IT is connected to this screen<button class="btn" data-act="end">End session</button></div>` : "")
+    + (S.camlive ? camBanner() : "")
     + (S.ghost ? `<div class="ghostnote">${S.ghost}</div>` : "")
     + dialog() + toasts();
   $("#panel").innerHTML = panel(); if (S.req && !S._reqShown) { $("#panel").scrollTop = 0; S._reqShown = true; } if (!S.req) S._reqShown = false;
@@ -238,6 +247,10 @@ function sim(k) {
   if (k === "expire") { if (!S.elev || S.elev === "pending") explain("No admin access to end", "Grant temporary admin first."); else endElev("Your admin access ended", "Your account is a standard user again."); }
   if (k === "script") { ghost("Nothing appears. The script runs as a background service."); if (vis) log("terminal", "IT ran “Clear print queue”", "Finished in 2 s"); explain("Script", vis ? "Runs silently, then shows in the Activity tab." : "Runs silently; only the Admin Center shows the output."); }
   if (k === "update") { S.version = "0.18.0"; if (vis) log("download", "OpenDirectory Agent updated to 0.18.0", "Signature matched the official key"); ghost("Nothing appears. The agent updated itself, checked the signature, and restarted its service in about 3 seconds."); explain("Agent update", vis ? "Silent. The Activity tab and About show the new version." : "Silent. Nothing visible."); }
+  if (k === "camera") {
+    if (S.camlive) { S.camlive = null; toast({ title: "Camera & microphone off", text: "Contoso IT ended the camera and microphone session.", icon: "video-off" }); explain("Ended by IT", "The indicator disappears only when the camera and microphone are actually off. IT ends it from the Admin Center; the user is never left watched with the indicator hidden."); }
+    else { S.camlive = "cammic"; toast({ title: "Camera & microphone on", text: "Jordan Smith from IT turned on this device's camera and microphone.", icon: "video" }); log("video", "Camera & microphone used by IT", "Jordan Smith · live indicator shown"); explain("Camera & microphone", "A live indicator always appears while the camera or microphone is on — in both visible and hidden modes — and it can't be turned off. Unlike a background screen session, there is no silent camera or microphone mode: the user sees it the whole time, and the open is in the Audit Log. Play this again to end it.", "New"); }
+  }
   render();
 }
 function grantElev() { S.elev = { until: "11:42" }; log("key-round", "Temporary admin access for 1 hour", "Approved by Jordan Smith: Install the Fluke label printer driver"); toast({ title: "You're an administrator until 11:42", text: "Approved by Jordan Smith. Everything you do as an administrator is logged.", icon: "key-round", open: "agent" }); explain("Admin access granted", "Avery's account is in the local Administrators group until 11:42. The agent removes it on time even if the computer is offline, and the Admin Center lists every grant."); }
