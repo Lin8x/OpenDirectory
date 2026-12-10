@@ -57,9 +57,6 @@ function trayMenu() {
     <button class="mi" data-act="newtk" role="menuitem">${ic("ticket")}New ticket…</button>
     <button class="mi" data-act="mytk" role="menuitem">${ic("inbox")}My tickets<small>${S.utickets.filter((t) => !["Solved", "Closed"].includes(t.status)).length} open</small></button>
     ${S.elevPolicy !== "off" && !S.elev ? `<button class="mi" data-act="elev-ask" role="menuitem">${ic("key-round")}Request admin access…</button>` : S.elev === "pending" ? `<button class="mi" role="menuitem">${ic("key-round")}Admin access requested<small>Waiting for IT</small></button>` : ""}
-    <button class="mi" data-act="agent" data-tab="status" role="menuitem">${ic("shield-check")}Device status<small>${S.issue ? "1 issue" : "All good"}</small></button>
-    <button class="mi" data-act="agent" data-tab="activity" role="menuitem">${ic("history")}What IT did recently</button>
-    <button class="mi" data-act="agent" data-tab="privacy" role="menuitem">${ic("eye")}What IT can see and do</button>
     <hr><button class="mi" data-act="checkin" role="menuitem">${ic("refresh-cw")}Check in now</button>
     <button class="mi" data-act="agent" data-tab="about" role="menuitem">${ic("info")}About<small>v${S.version}</small></button>
   </div>`;
