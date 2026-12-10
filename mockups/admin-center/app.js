@@ -450,6 +450,8 @@ function endpointPage() {
       <button class="mi2" data-act="live-start" role="menuitem">${ic("monitor-play")}<span><b>Live session</b><small>${consentFor().action === "connect" ? `Connects without asking (rule “${consentFor().rule}”).` : "Avery is asked first."} Avery sees a red “IT is connected” bar the whole time.</small></span></button>
       ${can("background_session") ? `<button class="mi2" data-act="obs-start" role="menuitem">${ic("eye")}<span><b>Observe screen (view only)</b><small>Watch Avery's real screen to see the problem without interrupting. No control — clicks and keystrokes aren't sent. Follows the Remote session consent policy; with No prompt (or a Remote Access Rule) on a hidden endpoint, nothing shows on Avery's screen. Always in the Audit Log.</small></span></button>`
         : `<button class="mi2" data-locked="background_session" role="menuitem">${ic("lock")}<span><b>Observe screen (view only)</b><small>Not included in your role.</small></span></button>`}
+      ${can("background_session") ? `<button class="mi2" data-act="shot-take" role="menuitem">${ic("camera")}<span><b>Take screenshot</b><small>Captures Avery's screen right now, silently: nothing shows on Avery's screen and Avery isn't asked. Attach it to a ticket as an internal note or download it. Always in the Audit Log.</small></span></button>`
+        : `<button class="mi2" data-locked="background_session" role="menuitem">${ic("lock")}<span><b>Take screenshot</b><small>Not included in your role.</small></span></button>`}
       ${can("background_session") ? `<button class="mi2" data-act="bg-start" role="menuitem">${ic("eye-off")}<span><b>Background session</b><small>A separate, hidden desktop as ${S.eos === "windows" ? "SYSTEM" : "root"}. Avery keeps working and sees nothing. For maintenance while someone's using the computer.</small></span></button>`
         : `<button class="mi2" data-locked="background_session" role="menuitem">${ic("lock")}<span><b>Background session</b><small>Not included in your role.</small></span></button>`}
     </div>` : "";
@@ -506,7 +508,7 @@ function endpointPage() {
     <div style="background:var(--panel-2);border-radius:12px;padding:8px 12px;max-width:75%">The printer on floor 2 says offline again.<div class="muted" style="font-size:11px">Avery · 09:58</div></div>
     <div style="background:var(--accent);color:var(--accent-ink);border-radius:12px;padding:8px 12px;max-width:75%;margin-left:auto">Thanks Avery, looking at it now.<div style="font-size:11px;opacity:.75">${tech ? "You" : "Riley Park"} · 10:01</div></div>
     <div class="row" style="flex-wrap:nowrap"><input class="in" placeholder="Reply to Avery…"><button class="btn pri" data-act="toast-reply">Send</button></div></div>`);
-  if (t === "activity") body = card("Activity on this endpoint", `<div class="mbar">${sbox("Search activity")}</div><table class="t"><tbody>${[["10:43", "Avery Chen", "Asked to run Fluke Label Printer Setup as administrator"], ["10:32", "Jordan Smith", "Camera and microphone, 3 minutes (Avery allowed; indicator shown)"], ["10:28", "Jordan Smith", "Observed the screen (view only), 4 minutes"], ["10:20", "Jordan Smith", "Background session, 6 minutes"], ["10:01", "Riley Park", "Replied in Help Desk ticket #1042"], ["08:31", "System", "Applied 7 policy settings"], ["Yesterday 22:05", "System", "Installed 2 updates"], ["2 Dec", "Avery Chen", "Acknowledged the managed-device notice"]].map(([a, b, c]) => `<tr><td class="muted" style="white-space:nowrap">${a}</td><td>${b}</td><td>${c}</td></tr>`).join("")}</tbody></table>`, { flush: true });
+  if (t === "activity") body = card("Activity on this endpoint", `<div class="mbar">${sbox("Search activity")}</div><table class="t"><tbody>${[["10:43", "Avery Chen", "Asked to run Fluke Label Printer Setup as administrator"], ["10:36", "Jordan Smith", "Took a screenshot (silent) · attached to ticket #1042"], ["10:32", "Jordan Smith", "Camera and microphone, 3 minutes (Avery allowed; indicator shown)"], ["10:28", "Jordan Smith", "Observed the screen (view only), 4 minutes"], ["10:20", "Jordan Smith", "Background session, 6 minutes"], ["10:01", "Riley Park", "Replied in Help Desk ticket #1042"], ["08:31", "System", "Applied 7 policy settings"], ["Yesterday 22:05", "System", "Installed 2 updates"], ["2 Dec", "Avery Chen", "Acknowledged the managed-device notice"]].map(([a, b, c]) => `<tr><td class="muted" style="white-space:nowrap">${a}</td><td>${b}</td><td>${c}</td></tr>`).join("")}</tbody></table>`, { flush: true });
   return head + body;
 }
 function spark(arr, max, color) {
@@ -713,7 +715,7 @@ function helpdeskPage() {
   </div>`;
 }
 function auditPage() {
-  const rows = [["10:43:12", "Avery Chen", "LT-AVERY-01", "Requested to run Fluke Label Printer Setup as administrator", "Request"], ["10:32:50", "Jordan Smith", "LT-AVERY-01", "Opened camera and microphone (3 min) · Avery allowed · live indicator shown", "Remote"], ["10:28:11", "Jordan Smith", "LT-AVERY-01", "Observed the screen, view only (4 min) · consent policy: No prompt", "Remote"], ["10:20:03", "Jordan Smith", "LT-AVERY-01", "Started a background session (6 min)", "Remote"], ["10:12:47", "Jordan Smith", "LT-AVERY-01", "Remote shell as SYSTEM: Restart-Service Spooler", "Remote"], ["10:01:30", "Riley Park", "LT-AVERY-01", "Replied in Help Desk ticket #1042", "Help Desk"], ["09:44:02", "Riley Park", "Casey Okafor", "Unlocked the account", "Directory"], ["08:31:00", "System", "128 endpoints", "Applied Staff Defaults", "Policy"], ["Yesterday 16:20", "Jordan Smith", "SRV-FILE01", "Viewed the LAPS password", "LAPS"], ["Yesterday 09:05", "Jordan Smith", "Riley Park", "Granted Remote shell until 17:00 (temporary)", "Delegation"]];
+  const rows = [["10:43:12", "Avery Chen", "LT-AVERY-01", "Requested to run Fluke Label Printer Setup as administrator", "Request"], ["10:36:40", "Jordan Smith", "LT-AVERY-01", "Took a screenshot (silent, not shown to the user) · attached to ticket #1042 as an internal note", "Remote"], ["10:32:50", "Jordan Smith", "LT-AVERY-01", "Opened camera and microphone (3 min) · Avery allowed · live indicator shown", "Remote"], ["10:28:11", "Jordan Smith", "LT-AVERY-01", "Observed the screen, view only (4 min) · consent policy: No prompt", "Remote"], ["10:20:03", "Jordan Smith", "LT-AVERY-01", "Started a background session (6 min)", "Remote"], ["10:12:47", "Jordan Smith", "LT-AVERY-01", "Remote shell as SYSTEM: Restart-Service Spooler", "Remote"], ["10:01:30", "Riley Park", "LT-AVERY-01", "Replied in Help Desk ticket #1042", "Help Desk"], ["09:44:02", "Riley Park", "Casey Okafor", "Unlocked the account", "Directory"], ["08:31:00", "System", "128 endpoints", "Applied Staff Defaults", "Policy"], ["Yesterday 16:20", "Jordan Smith", "SRV-FILE01", "Viewed the LAPS password", "LAPS"], ["Yesterday 09:05", "Jordan Smith", "Riley Park", "Granted Remote shell until 17:00 (temporary)", "Delegation"]];
   return `<div class="ph"><div><h1>Audit Log</h1><p>Everything admins, technicians and the system did. ${S.role === "tech" ? "You see entries for your scope and your own actions." : "Kept for 1 year; export to your SIEM in Integrations."}</p></div><button class="btn" data-act="toast-export">${ic("download")}Export CSV</button></div>
   <section class="card"><div class="mbar" style="padding-top:14px">${sbox("Search by person, endpoint or action")}<select class="in" style="width:auto"><option>All types</option><option>Remote</option><option>LAPS</option><option>Directory</option><option>Policy</option><option>Delegation</option></select><select class="in" style="width:auto"><option>Last 24 hours</option><option>Last 7 days</option><option>Last 30 days</option></select></div>
   <table class="t"><thead><tr><th>When</th><th>Who</th><th>Target</th><th>What</th><th>Type</th></tr></thead><tbody>${rows.map((r) => `<tr><td class="muted mono" style="white-space:nowrap;font-size:12px">${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td><td><span class="pill">${r[4]}</span></td></tr>`).join("")}</tbody></table></section>`;
@@ -1320,6 +1322,18 @@ function newTicketModal() {
 }
 
 /* ---------- time entry (from and to) ---------- */
+function shotModal() {
+  const m = S.shot; if (!m) return "";
+  return `<div class="scrim" data-act="shot-close"></div><div class="ntm" style="width:min(640px,94vw)" role="dialog" aria-label="Screenshot">
+    <div class="nthead"><b>Screenshot of LT-AVERY-01</b><span class="muted">Avery Chen · today ${m.at} · silent</span><span style="flex:1"></span><button class="btn sm ghost iconb" data-act="shot-close" aria-label="Close">${ic("x")}</button></div>
+    <div style="padding:14px 18px;display:grid;gap:10px">
+      <div style="border-radius:8px;overflow:hidden;border:1px solid var(--line);aspect-ratio:16/9;background:linear-gradient(180deg,#1f4e8c 0 6%,#eef2f8 6% 100%);position:relative">
+        <div style="position:absolute;left:8%;top:16%;width:52%;height:60%;background:#fff;border-radius:6px;box-shadow:0 4px 16px rgb(0 0 0 / .2);padding:10px;font-size:11px;color:#222"><b>Printers &amp; scanners</b><div style="margin-top:8px;padding:6px;border:1px solid #ddd;border-radius:4px">Floor 2 Label Printer <span style="color:#c00">· Offline · driver missing</span></div><div style="margin-top:6px;padding:6px;border:1px solid #ddd;border-radius:4px">Microsoft Print to PDF</div></div>
+        <div style="position:absolute;right:6%;top:24%;width:28%;height:40%;background:#fff;border-radius:6px;box-shadow:0 4px 16px rgb(0 0 0 / .2);padding:8px;font-size:10.5px;color:#222"><b>User Account Control</b><div style="margin-top:6px">Enter an administrator user name and password to continue.</div></div>
+      </div>
+      <p class="muted" style="font-size:12px;margin:0">Nothing showed on Avery's screen and Avery wasn't asked. Shows Avery's actual desktop as it was at ${m.at}. Recorded in the Audit Log; any screenshot that's kept is subject to retention (Settings › Backup &amp; Restore).</p></div>
+    <div class="ntfoot"><button class="btn sm" data-act="shot-take">${ic("refresh-cw")} Take another</button><span style="flex:1"></span><button class="btn sm" data-act="toast-mock">${ic("download")} Download</button>${m.attached ? `<span class="pill good">Attached to #1042</span>` : `<button class="btn sm pri" data-act="shot-attach">${ic("paperclip")} Attach to ticket #1042 (internal note)</button>`}</div></div>`;
+}
 function timeModal() {
   const m = S.tm; if (!m) return "";
   const mins = (() => { const [a, b] = [m.from, m.to].map((x) => { const [h, mm] = x.split(":").map(Number); return h * 60 + mm; }); return Math.max(0, b - a); })();
@@ -1336,7 +1350,7 @@ function timeModal() {
 }
 function overlays() {
   let el = $("#overlays"); if (!el) { el = document.createElement("div"); el.id = "overlays"; document.body.appendChild(el); }
-  el.innerHTML = sidePanel() + newTicketModal() + timeModal(); icons();
+  el.innerHTML = sidePanel() + newTicketModal() + timeModal() + shotModal(); icons();
   const pq = $("#popq"); if (pq && S.pop && S.pop.startsWith("nt|")) { pq.focus(); pq.setSelectionRange(pq.value.length, pq.value.length); }
 }
 
@@ -1926,6 +1940,9 @@ document.addEventListener("click", (e) => {
     "live-allowed": () => { S.sess.phase = "on"; renderSession(); },
     "live-declined": () => { S.sess = null; renderSession(); toast("Avery declined the live session"); },
     "bg-start": () => { S.menu2 = null; S.sess = { kind: "bg" }; render(); renderSession(); },
+    "shot-take": () => { S.menu2 = null; S.shot = { at: "10:52", attached: false }; render(); },
+    "shot-attach": () => { S.shot.attached = true; render(); toast("Screenshot attached to ticket #1042 as an internal note. Avery wasn't notified; recorded in the Audit Log."); },
+    "shot-close": () => { S.shot = null; render(); },
     "obs-start": () => { S.menu2 = null; S.sess = { kind: "obs" }; render(); renderSession(); toast("Observing Avery's screen (view only). Nothing shows on Avery's screen; recorded in the Audit Log."); },
     "cam-menu": () => { S.menu2 = S.menu2 === "cam" ? null : "cam"; render(); },
     "cammic-open": () => { const cap = (document.querySelector("input[name=capk]:checked") || {}).value || "cammic"; const con = (document.querySelector("input[name=capc]:checked") || {}).value || "ask"; S.menu2 = null; S.sess = { kind: "cap", cap, phase: con === "ask" ? "waiting" : "on", ai: false }; render(); renderSession(); if (con !== "ask") toast(`${capLabel(cap)} started. Avery sees the camera/mic indicator — it can't be turned off.`); },

@@ -177,6 +177,7 @@ const SIMS = [
   ["remote", "monitor", "IT opens Remote Desktop", "Follows the Remote session consent policy"],
   ["background", "ghost", "IT starts a background session", "Hidden desktop for maintenance"],
   ["observe", "eye", "IT observes the screen (view only)", "Pick how it starts:"],
+  ["screenshot", "camera", "IT takes a screenshot", "Silent: nothing shows, Avery isn't asked"],
   ["camera", "video", "IT turns on camera & mic", "Pick how it starts (the live indicator always shows):"],
   ["newchat", "message-square-plus", "Avery starts a new chat", "Before anyone from IT has picked it up"],
   ["ticket", "ticket", "Avery opens a ticket", "From the tray: New ticket (visible agent only)"],
@@ -288,6 +289,7 @@ function sim(k, how) {
   if (k === "expire") { if (!S.elev || S.elev === "pending") explain("No admin access to end", "Grant temporary admin first."); else endElev("Your admin access ended", "Your account is a standard user again."); }
   if (k === "script") { ghost("Nothing appears. The script runs as a background service."); if (vis) log("terminal", "IT ran “Clear print queue”", "Finished in 2 s"); explain("Script", vis ? "Runs silently, then shows in the Activity tab." : "Runs silently; only the Admin Center shows the output."); }
   if (k === "update") { S.version = "0.18.0"; if (vis) log("download", "OpenDirectory Agent updated to 0.18.0", "Signature matched the official key"); ghost("Nothing appears. The agent updated itself, checked the signature, and restarted its service in about 3 seconds."); explain("Agent update", vis ? "Silent. The Activity tab and About show the new version." : "Silent. Nothing visible."); }
+  if (k === "screenshot") { ghost("Nothing appears. IT captured this screen silently; Avery isn't asked or told."); if (vis) log("camera", "IT took a screenshot", "Jordan Smith · attached to ticket #1042"); explain("Silent screenshot", "IT can take a screenshot any time from the Admin Center (Remote desktop › Take screenshot). No prompt, no notification, nothing on screen, whatever the consent policy. Always in the Audit Log." + (vis ? " A visible agent lists it afterwards in its Activity tab." : " With a hidden agent, Avery sees nothing at all."), "New"); render(); return; }
   if (k === "observe") {
     const h = how || (S.consent === "ask" ? "ask" : S.consent === "notify" ? "notify" : "silent");
     if (h === "ask") { S.askFor = "observe"; S.dlg = "ask"; startCountdown(); explain("Observe: ask first", "Avery gets a prompt and decides. If she allows it, a bar shows while IT is viewing. Used when the Remote session consent policy is Ask, or when the technician picks Ask first."); }
