@@ -11,9 +11,9 @@ const S = {
   menu: null, win: { agent: false, chat: false }, tab: "status", dlg: null, toasts: [], session: false, camlive: null, ghost: null,
   issue: false, version: "0.17.0", ctab: "chat", utk: null, nt: { cat: null, imp: "slow", shot: true, text: "" },
   utickets: [
-    { id: 1042, subj: "Floor 2 printer offline again", status: "Open", upd: "10:43", who: "Riley Park", thread: [["You", "The printer on floor 2 says offline again. I need to print shipping labels before the 11:00 pickup.", "09:58", "printer-error.png"], ["Riley Park (IT)", "Thanks Avery, looking at it now. I can see the label printer driver is missing on your laptop.", "10:01"], ["You", "I tried installing the driver but it asks for an admin password.", "10:43"]] },
-    { id: 1022, subj: "Outlook keeps asking for password", status: "Solved", upd: "Yesterday", who: "Riley Park", thread: [["You", "Outlook keeps asking for my password every few minutes.", "Mon 14:02"], ["Riley Park (IT)", "I've reset your Outlook profile. It should stop asking now. Reply here if it comes back.", "Mon 14:40"]] },
-    { id: 998, subj: "Label printer error 0x0000011b", status: "Closed", upd: "12 Nov", who: "Jordan Smith", thread: [["You", "Getting error 0x0000011b when printing labels.", "12 Nov 09:10"], ["Jordan Smith (IT)", "Fixed by reinstalling the driver.", "12 Nov 09:45"]] },
+    { id: 1042, subj: "Floor 2 printer offline again", status: "In progress", prio: "I can't work", cat: "Printer", opened: "Today 09:58", upd: "10:43", who: "Riley Park", title: "IT Support Technician", ext: "4105", thread: [["You", "The printer on floor 2 says offline again. I need to print shipping labels before the 11:00 pickup.", "09:58", "printer-error.png"], ["*", "Ticket created · status New", "09:58"], ["*", "Riley Park picked this up · status In progress", "10:00"], ["Riley Park (IT)", "Thanks Avery, looking at it now. I can see the label printer driver is missing on your laptop.", "10:01"], ["You", "I tried installing the driver but it asks for an admin password.", "10:43"]] },
+    { id: 1022, subj: "Outlook keeps asking for password", status: "Pending", prio: "Slowing me down", cat: "Email", opened: "Mon 14:02", upd: "Yesterday", who: "Riley Park", title: "IT Support Technician", ext: "4105", thread: [["You", "Outlook keeps asking for my password every few minutes.", "Mon 14:02"], ["*", "Riley Park picked this up · status In progress", "Mon 14:05"], ["Riley Park (IT)", "I've reset your Outlook profile. It should stop asking now. Reply here if it comes back.", "Mon 14:40"], ["*", "Status Waiting for you · Riley thinks this is fixed", "Mon 14:40"]] },
+    { id: 998, subj: "Label printer error 0x0000011b", status: "Closed", prio: "Slowing me down", cat: "Printer", opened: "12 Nov 09:10", upd: "12 Nov", who: "Jordan Smith", title: "IT Support Technician", ext: "4102", thread: [["You", "Getting error 0x0000011b when printing labels.", "12 Nov 09:10"], ["*", "Jordan Smith picked this up · status In progress", "12 Nov 09:20"], ["Jordan Smith (IT)", "Fixed by reinstalling the driver.", "12 Nov 09:45"], ["*", "Closed by Jordan Smith", "12 Nov 09:46"]] },
   ], elev: null, elevPolicy: "approve", enforce: "window",
   chat: [{ it: false, who: "You", text: "The printer on floor 2 says offline again.", at: "09:58" }, { it: true, who: "Jordan Smith (IT)", text: "Thanks Avery, looking at it now.", at: "10:01" }],
   activity: [
@@ -55,7 +55,7 @@ function trayMenu() {
     ${S.elev && S.elev !== "pending" ? `<button class="mi" data-act="elev-end" role="menuitem">${ic("key-round")}You're an administrator<small>until ${S.elev.until} · End now</small></button><hr>` : ""}
     <button class="mi" data-act="chat" role="menuitem">${ic("life-buoy")}Chat with IT…</button>
     <button class="mi" data-act="newtk" role="menuitem">${ic("ticket")}New ticket…</button>
-    <button class="mi" data-act="mytk" role="menuitem">${ic("inbox")}My tickets<small>${S.utickets.filter((t) => !["Solved", "Closed"].includes(t.status)).length} open</small></button>
+    <button class="mi" data-act="mytk" role="menuitem">${ic("inbox")}My tickets<small>${S.utickets.filter((t) => !isClosed(t)).length} open</small></button>
     ${S.elevPolicy !== "off" && !S.elev ? `<button class="mi" data-act="elev-ask" role="menuitem">${ic("key-round")}Request admin access…</button>` : S.elev === "pending" ? `<button class="mi" role="menuitem">${ic("key-round")}Admin access requested<small>Waiting for IT</small></button>` : ""}
     <hr><button class="mi" data-act="checkin" role="menuitem">${ic("refresh-cw")}Check in now</button>
     <button class="mi" data-act="agent" data-tab="about" role="menuitem">${ic("info")}About<small>v${S.version}</small></button>
@@ -84,7 +84,7 @@ function agentWin() {
 }
 function chatWin() {
   const msgs = S.chat.map((m) => `<div class="m ${m.it ? "" : "me"}">${esc(m.text)}<div class="meta">${esc(m.who)} · ${m.at}</div></div>`).join("");
-  const tabs = S.mode === "visible" ? `<div class="ctabs">${[["chat", "Chat"], ["tickets", "My tickets"]].map(([k, l]) => `<button class="${S.ctab === k ? "on" : ""}" data-ctab="${k}">${l}${k === "tickets" ? ` <span class="cnt">${S.utickets.filter((t) => !["Solved", "Closed"].includes(t.status)).length}</span>` : ""}</button>`).join("")}</div>` : "";
+  const tabs = S.mode === "visible" ? `<div class="ctabs">${[["chat", "Chat"], ["tickets", "My tickets"]].map(([k, l]) => `<button class="${S.ctab === k ? "on" : ""}" data-ctab="${k}">${l}${k === "tickets" ? ` <span class="cnt">${S.utickets.filter((t) => !isClosed(t)).length}</span>` : ""}</button>`).join("")}</div>` : "";
   if (S.mode === "visible" && (S.ctab === "tickets" || typeof S.utk === "number")) return winFrame("chat", "Contact IT", "right:4%;top:6%;width:min(420px,90%);height:min(560px,84%)", `<div class="chat"><header><h1>Contact IT</h1>${tabs}</header>${ticketsBody()}</div>`);
   return winFrame("chat", "Contact IT", "right:4%;top:6%;width:min(420px,90%);height:min(560px,84%)",
     `<div class="chat"><header><h1>Contact IT</h1>${tabs}<p>IT can see your messages and this device's name.</p></header>
@@ -96,8 +96,9 @@ function chatWin() {
     : `<div style="padding:10px 14px;border-bottom:.5px solid var(--line);background:#f6f6f8;font-size:12px;color:var(--ink-2)"><b style="color:var(--ink)">Waiting for someone from IT</b><br>You'll see who's helping you here once they pick it up. Urgent? it-help@contoso.example · ext. 4100</div>`}
     <main id="msgs">${msgs}</main><form data-form="chat"><textarea id="ct" placeholder="Describe the problem…" aria-label="Message"></textarea><button>Send</button></form></div>`);
 }
+const isClosed = (t) => ["Closed", "Closed (silent)"].includes(t.status);
 function ticketsBody() {
-  const st = (x) => `<span class="tpill ${x === "Open" || x === "New" ? "o" : x === "Pending" ? "p" : "d"}">${x === "Pending" ? "Waiting for you" : x}</span>`;
+  const st = (x) => `<span class="tpill ${["Open", "New", "In progress"].includes(x) ? "o" : x === "Pending" ? "p" : "d"}">${x === "Pending" ? "Waiting for you" : x}</span>`;
   if (S.utk === "new") {
     const n = S.nt;
     const chips = [["printer", "Printer"], ["wifi", "Wi-Fi or internet"], ["mail", "Email"], ["key-round", "Password or sign-in"], ["download", "Install an app"], ["monitor", "Screen or hardware"]];
@@ -113,11 +114,15 @@ function ticketsBody() {
     <div class="nt-foot"><button type="button" class="btn" data-utk="">Cancel</button><button class="btn pri">Send to IT</button></div></form></main>`;
   }
   if (S.utk) {
-    const t = S.utickets.find((x) => x.id === S.utk); const done = ["Solved", "Closed"].includes(t.status);
-    return `<div style="padding:8px 14px;border-bottom:.5px solid var(--line);background:#f6f6f8;font-size:12px"><button class="linkb" data-utk="">‹ My tickets</button><div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px"><b style="font-size:13px">#${t.id} ${esc(t.subj)}</b>${st(t.status)}</div><div style="color:var(--ink-3)">${t.who} is helping you · ext. 4105</div></div>
-      <main id="msgs">${t.thread.map(([w, x, at, att]) => `<div class="m ${w === "You" ? "me" : ""}">${esc(x)}${att ? `<div class="meta">📎 ${att}</div>` : ""}<div class="meta">${esc(w)} · ${at}</div></div>`).join("")}${done ? `<div class="sep2">Marked ${t.status.toLowerCase()} · reply to reopen it</div>` : ""}</main>
-      ${t.status === "Solved" ? `<div style="display:flex;gap:6px;justify-content:center;padding:8px;background:#f6f6f8;border-top:.5px solid var(--line);font-size:12px">Did this fix it? <button class="btn sm" data-act="utk-ok">Yes, thanks</button><button class="btn sm" data-act="utk-reopen">No, still a problem</button></div>` : ""}
-      ${t.status === "Closed" ? "" : `<form data-form="utk-reply"><textarea id="ur" placeholder="Reply to IT…" aria-label="Reply"></textarea><button>Send</button></form>`}`;
+    const t = S.utickets.find((x) => x.id === S.utk); const done = isClosed(t);
+    const STEPS = ["New", "In progress", "Waiting for you", "Closed"]; const cur = t.status === "Pending" ? 2 : done ? 3 : STEPS.indexOf(t.status);
+    return `<div class="tkhead"><button class="linkb" data-utk="">‹ My tickets</button>
+      <div class="tkt"><b>#${t.id} ${esc(t.subj)}</b>${st(t.status)}</div>
+      <ol class="tksteps">${STEPS.map((x, k) => `<li class="${k < cur ? "done" : k === cur ? "cur" : ""}">${x}</li>`).join("")}</ol>
+      <dl class="tkmeta"><dt>Helping you</dt><dd>${t.who} · ${t.title} · ext. ${t.ext}</dd><dt>Priority</dt><dd>${t.prio}</dd><dt>Topic</dt><dd>${t.cat}</dd><dt>Opened</dt><dd>${t.opened} · updated ${t.upd}</dd></dl></div>
+      <main id="msgs">${t.thread.map(([w, x, at, att]) => w === "*" ? `<div class="sep2">${esc(x)} · ${at}</div>` : `<div class="m ${w === "You" ? "me" : ""}">${esc(x)}${att ? `<div class="meta">📎 ${att}</div>` : ""}<div class="meta">${esc(w)} · ${at}</div></div>`).join("")}</main>
+      ${t.status === "Pending" && !done ? `<div class="tkask">${t.who.split(" ")[0]} thinks this is fixed. Did it work? <button class="btn sm" data-act="utk-ok">Yes, close it</button><button class="btn sm" data-act="utk-reopen">No, still a problem</button></div>` : ""}
+      ${done ? `<div class="tkclosed">${ic("lock")}<div><b>This ticket is closed</b><span>You can't reply to a closed ticket. Still having trouble?</span></div><button class="btn sm pri" data-act="utk-follow">New ticket about this</button></div>` : `<form data-form="utk-reply"><textarea id="ur" placeholder="Reply to ${t.who.split(" ")[0]}…" aria-label="Reply"></textarea><button>Send</button></form>`}`;
   }
   return `<main style="padding:10px 12px;background:#fff;gap:8px"><button class="btn pri" data-utk="new" style="align-self:stretch">${ic("plus")}New ticket</button>
     ${S.utickets.map((t) => `<button class="utk" data-utk="${t.id}"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(t.subj)}</b>${st(t.status)}</div><div style="color:var(--ink-3);font-size:11.5px">#${t.id} · ${t.who} · updated ${t.upd}</div></button>`).join("")}
@@ -273,8 +278,8 @@ const setHash = () => { try { history.replaceState(null, "", `#${S.os}-${S.mode}
 document.addEventListener("submit", (e) => {
   e.preventDefault();
   const f = e.target.dataset.form;
-  if (f === "utk-new") { const body = ($("#un-body").value || "My second monitor went black after I plugged into the dock this morning").trim(); const first = body.split(/[.\n!?]/)[0].trim(); const subj = first.length > 48 ? first.slice(0, 48).replace(/\s+\S*$/, "") + "…" : first; S.nt = { cat: null, imp: "slow", shot: true, text: "" }; S.utickets.unshift({ id: 1051, subj, status: "New", upd: "Just now", who: "Service Desk", thread: [["You", body, "10:48", "screenshot.png"]] }); S.utk = 1051; S.ctab = "chat"; toast({ title: "Ticket #1051 sent to IT", text: "You'll get a notification when someone replies.", icon: "ticket" }); render(); return; }
-  if (f === "utk-reply") { const v = ($("#ur").value || "").trim(); if (!v) return; const t = S.utickets.find((x) => x.id === S.utk); t.thread.push(["You", v, "10:49"]); if (t.status === "Solved") t.status = "Open"; render(); return; }
+  if (f === "utk-new") { const body = ($("#un-body").value || "My second monitor went black after I plugged into the dock this morning").trim(); const first = body.split(/[.\n!?]/)[0].trim(); const subj = first.length > 48 ? first.slice(0, 48).replace(/\s+\S*$/, "") + "…" : first; const pr = { low: "Minor", slow: "Slowing me down", stop: "I can't work" }[S.nt.imp]; const cat = S.nt.cat || "Not set yet"; S.nt = { cat: null, imp: "slow", shot: true, text: "" }; S.utickets.unshift({ id: 1051, subj, status: "New", prio: pr, cat, opened: "Today 10:48", upd: "Just now", who: "Service Desk", title: "Waiting for a technician", ext: "4100", thread: [["You", body, "10:48", "screenshot.png"], ["*", "Ticket created · status New", "10:48"]] }); S.utk = 1051; S.ctab = "chat"; toast({ title: "Ticket #1051 sent to IT", text: "You'll get a notification when someone replies.", icon: "ticket" }); render(); return; }
+  if (f === "utk-reply") { const v = ($("#ur").value || "").trim(); if (!v) return; const t = S.utickets.find((x) => x.id === S.utk); t.thread.push(["You", v, "10:49"]); if (isClosed(t)) return; if (t.status === "Pending") { t.status = "In progress"; t.thread.push(["*", "You replied · status In progress", "10:49"]); } render(); return; }
   const t = $("#ct"); if (!t || !t.value.trim()) return;
   S.chat.push({ it: false, who: "You", text: t.value.trim(), at: "10:43" }); render();
   setTimeout(() => { S.chat.push({ it: true, who: "Jordan Smith (IT)", text: "Got it, thanks. I'll take a look in a few minutes.", at: "10:44" }); if (S.win.chat) render(); }, 1500);
@@ -309,8 +314,9 @@ document.addEventListener("click", (e) => {
     noop: () => {},
     newtk: () => { S.menu = null; S.win.chat = true; S.ctab = "tickets"; S.utk = "new"; },
     mytk: () => { S.menu = null; S.win.chat = true; S.ctab = "tickets"; S.utk = null; },
-    "utk-ok": () => { const t = S.utickets.find((x) => x.id === S.utk); t.status = "Closed"; toast({ title: "Thanks!", text: "Ticket closed.", icon: "ticket" }); },
-    "utk-reopen": () => { const t = S.utickets.find((x) => x.id === S.utk); t.status = "Open"; },
+    "utk-ok": () => { const t = S.utickets.find((x) => x.id === S.utk); t.status = "Closed"; t.thread.push(["*", "You confirmed it's fixed · Closed", "10:49"]); toast({ title: "Thanks!", text: `Ticket #${t.id} closed.`, icon: "ticket" }); },
+    "utk-reopen": () => { const t = S.utickets.find((x) => x.id === S.utk); t.status = "In progress"; t.thread.push(["*", "You said it's still a problem · status In progress", "10:49"]); },
+    "utk-follow": () => { const t = S.utickets.find((x) => x.id === S.utk); S.nt = { cat: t.cat === "Email" ? "Email" : t.cat, imp: "slow", shot: true, text: `Follow-up to #${t.id} (${t.subj}): ` }; S.utk = "new"; S.ctab = "tickets"; },
     tray: () => { S.menu = S.menu === "tray" ? null : "tray"; },
     chat: () => { S.win.chat = true; S.menu = null; S.ctab = "chat"; S.utk = null; },
     chatwin: () => { S.win.chat = true; S.menu = null; },

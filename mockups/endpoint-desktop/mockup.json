@@ -49,6 +49,7 @@
     "Dan, 2026-12-08: the managed-device notice should be short and calm but still legally clear. It's now a brief acceptable-use acknowledgement, with the details one click away ('What IT can see and do'). Have counsel review the final wording.",
     "Dan, 2026-12-08: users with a visible agent can create tickets, see their own, and reply in a long thread. Hidden agents get replies by email only.",
     "Dan, 2026-12-10: the New ticket prompt was too much work for end users. Now it's message-first: users describe it in their own words, and IT (or AI triage) sets the category and subject.",
-    "Dan, 2026-12-10: the tray menu shouldn't list Device status, What IT did recently, or What IT can see and do. Those stay as tabs in the agent window (opened from About), and the managed-device notice still links to What IT can see and do."
+    "Dan, 2026-12-10: the tray menu shouldn't list Device status, What IT did recently, or What IT can see and do. Those stay as tabs in the agent window (opened from About), and the managed-device notice still links to What IT can see and do.",
+    "Dan, 2026-12-10: a ticket's conversation opens in the Chat tab and shows its status (New, In progress, Waiting for you, Closed progress bar), priority, topic, who's helping, and when it was opened. Status changes appear as lines in the thread. Closed tickets are read-only: no reply box, just 'New ticket about this', which starts a follow-up that references the old number. 'Solved' was replaced by 'Waiting for you', in line with the Closed / Closed (silent) statuses."
   ]
 }
