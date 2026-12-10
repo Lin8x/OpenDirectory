@@ -1551,9 +1551,9 @@ function companyPage() {
 /* ================= documentation ================= */
 const DOCS = [
   { id: "d1", org: "contoso", cat: "Printing", title: "Floor 2 label printer (Fluke)", pinned: true, upd: "Today by Riley Park", tags: ["printing", "shipping"], vis: "Internal", body: "# Floor 2 label printer (Fluke)\n\nUsed by Shipping for parcel labels. **Pickups at 11:00 and 16:00** – fix this first.\n\n## Details\n- Model: Fluke LP-400, IP `192.168.1.62`\n- Driver: signed package on `\\\\fs01\\drivers\\fluke` (v3.2.1)\n- Admin web page: {{password:Fluke LP-400 admin}}\n- Attached to [[asset:LT-AVERY-01]] and DT-SHIP-01\n\n## Fix: error 0x0000011b\n1. Approve **Fluke Label Printer Setup.exe** for the user (app only)\n2. Reinstall the driver from the share\n3. Print a test label\n\n- [x] Works on Windows 11 24H2\n- [ ] Add to the software catalog\n\nSeen in [[#1042]] and [[#998]]." },
-  { id: "d2", org: "contoso", cat: "Network", title: "Network overview", pinned: true, upd: "2 Dec by Jordan Smith", tags: ["network"], vis: "Internal", body: "# Network overview\n\n| Site | Subnet | Gateway |\n|---|---|---|\n| HQ | 192.168.1.0/24 | 192.168.1.1 |\n| Warehouse | 192.168.20.0/24 | 192.168.20.1 |\n\nFirewall: {{password:HQ firewall admin}}. ISP: {{password:Fiber ISP portal}}.\n\nSee also [[doc:VPN for remote staff]]." },
+  { id: "d2", org: "contoso", cat: "Network", title: "Network overview", pinned: true, rev: "overdue", upd: "2 Dec by Jordan Smith", tags: ["network"], vis: "Internal", body: "# Network overview\n\n| Site | Subnet | Gateway |\n|---|---|---|\n| HQ | 192.168.1.0/24 | 192.168.1.1 |\n| Warehouse | 192.168.20.0/24 | 192.168.20.1 |\n\nFirewall: {{password:HQ firewall admin}}. ISP: {{password:Fiber ISP portal}}.\n\nSee also [[doc:VPN for remote staff]]." },
   { id: "d3", org: "contoso", cat: "Onboarding", title: "New starter checklist (Contoso)", pinned: true, upd: "20 Nov by Jordan Smith", tags: ["onboarding"], vis: "Shared with Contoso", body: "# New starter checklist\n\n- [ ] Create the account in Staff OU (template user: _template.staff_)\n- [ ] Add to Staff, VPN Users and the department group\n- [ ] Order a Dell Latitude 7450 (see [[doc:Hardware standards]])\n- [ ] Enroll with token **Branch office laptops**\n- [ ] Send the welcome email from Macros" },
-  { id: "d4", org: "contoso", cat: "Network", title: "VPN for remote staff", upd: "12 Nov by Riley Park", tags: ["vpn"], vis: "Shared with Contoso", body: "# VPN for remote staff\n\nWireGuard through the OpenDirectory gateway. Users install from the agent's Software page." },
+  { id: "d4", org: "contoso", cat: "Network", title: "VPN for remote staff", rev: "due", upd: "12 Nov by Riley Park", tags: ["vpn"], vis: "Shared with Contoso", body: "# VPN for remote staff\n\nWireGuard through the OpenDirectory gateway. Users install from the agent's Software page." },
   { id: "d5", org: "fabrikam", cat: "Servers", title: "FB-SRV-01 file server", pinned: true, upd: "Yesterday by Jordan Smith", tags: ["server"], vis: "Internal", body: "# FB-SRV-01\n\nWindows Server 2025, D: data volume 2 TB. Cleanup job runs Sundays 02:00.\n\nLocal admin: {{password:FB-SRV-01 local admin (LAPS)}}" },
   { id: "d6", org: "tailspin", cat: "Hardware", title: "POS terminal swap", pinned: true, upd: "5 Nov by Sam Ito", tags: ["pos"], vis: "Internal", body: "# POS terminal swap\n\n1. Spare terminals are in the back office cabinet\n2. Enroll with token **Tailspin POS**\n3. Sign in to the POS vendor portal: {{password:POS vendor portal}}" },
   { id: "g1", org: "global", cat: "Procedures", title: "Standard: handling a P1 outage", pinned: true, upd: "1 Dec by Jordan Smith", tags: ["sop"], vis: "Internal (all technicians)", body: "# Handling a P1 outage\n\n1. Set priority **Urgent** and type **Incident**\n2. Post in #it-desk and call the primary contact\n3. Update the ticket every 30 minutes\n4. After: write a problem record and link it" },
@@ -1561,7 +1561,8 @@ const DOCS = [
   { id: "g3", org: "global", cat: "Templates", title: "Template: New starter checklist", upd: "3 Oct", tags: ["template"], vis: "Template", body: "# New starter checklist\n\n- [ ] Account\n- [ ] Groups\n- [ ] Hardware" },
   { id: "g4", org: "global", cat: "Knowledge base", title: "Reset your password (for end users)", upd: "28 Nov", tags: ["kb", "accounts"], vis: "Public KB (all companies)", body: "# Reset your password\n\nOpen **My tickets** on your computer, or go to the sign-in page and choose **Forgot password**." },
 ];
-function md(src) {
+function md(src, live) {
+  let chk = 0;
   const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/_(.+?)_/g, "<i>$1</i>").replace(/`(.+?)`/g, "<code>$1</code>")
     .replace(/\{\{password:(.+?)\}\}/g, (m, n) => `<button class="lchip pw" data-pwname="${n}">${ic("key-round", 'style="width:11px;height:11px"')}${n}</button>`)
     .replace(/\[\[#(\d+)\]\]/g, (m, n) => `<button class="lchip" data-tk="${n}">${ic("ticket", 'style="width:11px;height:11px"')}#${n}</button>`)
@@ -1573,8 +1574,8 @@ function md(src) {
   for (const l of lines) {
     if (l.startsWith("|")) { close(); table.push(l); continue; } flushT();
     let m;
-    if ((m = l.match(/^(#{1,3}) (.*)/))) { close(); out += `<h${m[1].length + 1}>${inline(m[2])}</h${m[1].length + 1}>`; }
-    else if ((m = l.match(/^- \[( |x)\] (.*)/))) { if (list !== "ul") { close(); out += `<ul class="chk">`; list = "ul"; } out += `<li><input type="checkbox" ${m[1] === "x" ? "checked" : ""} disabled> ${inline(m[2])}</li>`; }
+    if ((m = l.match(/^(#{1,3}) (.*)/))) { close(); if (live && m[1] === "#") continue; out += `<h${m[1].length + 1}>${inline(m[2])}</h${m[1].length + 1}>`; }
+    else if ((m = l.match(/^- \[( |x)\] (.*)/))) { if (list !== "ul") { close(); out += `<ul class="chk">`; list = "ul"; } out += `<li><input type="checkbox" ${m[1] === "x" ? "checked" : ""} ${live ? `data-dchk="${chk++}"` : "disabled"}> ${inline(m[2])}</li>`; }
     else if ((m = l.match(/^- (.*)/))) { if (list !== "ul") { close(); out += "<ul>"; list = "ul"; } out += `<li>${inline(m[1])}</li>`; }
     else if ((m = l.match(/^\d+\. (.*)/))) { if (list !== "ol") { close(); out += "<ol>"; list = "ol"; } out += `<li>${inline(m[1])}</li>`; }
     else if (!l.trim()) close();
@@ -1582,31 +1583,55 @@ function md(src) {
   }
   close(); flushT(); return out;
 }
+function docsHome(inScope, revChip) {
+  const ds = DOCS.filter(inScope), row = (d) => `<button class="dhit" data-doc="${d.id}"><b>${d.pinned ? "📌 " : ""}${esc(d.title)}</b><span class="muted" style="font-size:11.5px">${d.org === "global" ? "Global" : orgOf2(d.org).name} › ${d.cat} · ${d.upd}</span></button>`;
+  const box = (icon, title, list, extra) => `<section class="card"><div class="ph3">${ic(icon)} ${title}<span class="muted" style="margin-left:6px">${list.length}</span></div><div class="dhl">${list.map(row).join("") || `<p class="muted" style="padding:6px 12px;margin:0;font-size:12px">Nothing here.</p>`}</div>${extra || ""}</section>`;
+  return `<div class="dhome">
+    ${box("pin", "Pinned", ds.filter((d) => d.pinned && d.org !== "global").slice(0, 6))}
+    ${box("history", "Recently updated", ds.slice().sort((a, b) => (b.upd.startsWith("Today") ? 2 : b.upd.startsWith("Yesterday") ? 1 : 0) - (a.upd.startsWith("Today") ? 2 : a.upd.startsWith("Yesterday") ? 1 : 0)).slice(0, 5))}
+    ${box("clock-alert", "Needs review", ds.filter((d) => d.rev), `<p class="muted" style="font-size:11.5px;padding:0 12px 10px;margin:0">Owners are reminded when a review is due (set per document).</p>`)}
+    ${box("book-open", "Knowledge base for end users", ds.filter((d) => d.vis.startsWith("Public") || d.vis.startsWith("Shared")), `<p class="muted" style="font-size:11.5px;padding:0 12px 10px;margin:0">Shown to contacts in Contact IT and the portal.</p>`)}
+    <section class="card" style="grid-column:1 / -1"><div class="ph3">${ic("layout-template")} Start from a template</div><div class="tplrow">${DOCS.filter((d) => d.cat === "Templates").map((d) => `<button class="tpl" data-act="doc-new"><b>${esc(d.title.replace("Template: ", ""))}</b><span class="muted">Template</span></button>`).join("")}<button class="tpl" data-act="doc-new"><b>Blank document</b><span class="muted">Markdown</span></button></div></section>
+  </div>`;
+}
 function docsPage() {
   const q = (S.dq || "").toLowerCase();
   const scope = S.dscope || (allOrgs() ? "all" : S.org);
   const inScope = (d) => scope === "all" || d.org === scope || d.org === "global";
+  const home = !S.doc || S.doc === "home";
   const doc = DOCS.find((d) => d.id === S.doc) || DOCS[0];
   const results = q ? DOCS.filter((d) => inScope(d) && (d.title + " " + d.body + " " + d.tags.join(" ")).toLowerCase().includes(q)) : null;
   const tree = [["global", "Global (all technicians)"], ...(scope === "all" ? ORGS.map((o) => [o.id, o.name]) : [[scope, orgOf2(scope).name]])];
-  const mode = S.dmode || "split";
+  const mode = S.dmode || "view";
+  const revChip = (d) => d.rev === "overdue" ? `<span class="pill bad">${ic("clock-alert", 'style="width:11px;height:11px"')}Review overdue</span>` : d.rev === "due" ? `<span class="pill warn">Review due this month</span>` : `<span class="pill good">${ic("badge-check", 'style="width:11px;height:11px"')}Reviewed</span>`;
+  const heads = (doc.body.match(/^#{2,3} .*/gm) || []).map((h) => [h.startsWith("###") ? 2 : 1, h.replace(/^#+ /, "").replace(/[*_`]/g, "")]);
   const back = DOCS.filter((d) => d.body.includes(`[[doc:${doc.title}]]`));
   const tks = (doc.body.match(/\[\[#(\d+)\]\]/g) || []).map((x) => +x.slice(3, -2));
   const pws = (doc.body.match(/\{\{password:(.+?)\}\}/g) || []).map((x) => x.slice(11, -2));
-  return `<div class="lhead"><h1>Documentation</h1><span class="muted">${scope === "all" ? "All organizations" : orgOf2(scope).name} · ${DOCS.length} documents shown of 3,482</span><span style="flex:1"></span><button class="btn sm" data-act="toast-mock">${ic("upload")}Import (Markdown, IT Glue, Hudu, Confluence)</button><button class="btn sm pri" data-act="doc-new">${ic("plus")}New document</button></div>
+  return `<div class="lhead ${home && !results ? "" : ""}"><h1>Documentation</h1><span class="muted">${scope === "all" ? "All organizations" : orgOf2(scope).name} · ${DOCS.length} documents shown of 3,482</span><span style="flex:1"></span><button class="btn sm" data-act="toast-mock">${ic("upload")}Import (Markdown, IT Glue, Hudu, Confluence)</button><button class="btn sm pri" data-act="doc-new">${ic("plus")}New document</button></div>
   <div class="docs">
     <aside class="dtree card">
       <div class="search2" style="margin:10px">${ic("search")}<input id="dq" value="${esc(S.dq || "")}" placeholder="Search all docs…" autocomplete="off"></div>
+      <button class="tdoc dhomeb ${home && !results ? "on" : ""}" data-doc="home">${ic("house", 'style="width:13px;height:13px"')}Documentation home</button>
       <div style="padding:0 10px 8px"><select class="in fchip" data-dscope style="width:100%"><option value="all" ${scope === "all" ? "selected" : ""}>All organizations</option>${ORGS.map((o) => `<option value="${o.id}" ${scope === o.id ? "selected" : ""}>${o.name}</option>`).join("")}</select></div>
-      ${tree.map(([oid, label]) => { const ds = DOCS.filter((d) => d.org === oid); const cats = [...new Set(ds.map((d) => d.cat))]; return `<div class="tgrp"><div class="tgh">${oid === "global" ? ic("globe") : `<span class="olog" style="width:16px;height:16px;font-size:8px">${initials(label)}</span>`}${esc(label)}<span class="muted">${ds.length}</span></div>${cats.map((c) => `<div class="tcat">${ic("folder", 'style="width:12px;height:12px"')}${c}</div>${ds.filter((d) => d.cat === c).map((d) => `<button class="tdoc ${d.id === doc.id ? "on" : ""}" data-doc="${d.id}">${d.pinned ? "📌 " : ""}${esc(d.title)}</button>`).join("")}`).join("")}</div>`; }).join("")}
+      ${tree.map(([oid, label]) => { const ds = DOCS.filter((d) => d.org === oid); const cats = [...new Set(ds.map((d) => d.cat))]; return `<div class="tgrp"><div class="tgh">${oid === "global" ? ic("globe") : `<span class="olog" style="width:16px;height:16px;font-size:8px">${initials(label)}</span>`}${esc(label)}<span class="muted">${ds.length}</span></div>${cats.map((c) => `<div class="tcat">${ic("folder", 'style="width:12px;height:12px"')}${c}</div>${ds.filter((d) => d.cat === c).map((d) => `<button class="tdoc ${!home && d.id === doc.id ? "on" : ""}" data-doc="${d.id}">${d.pinned ? "📌 " : ""}${esc(d.title)}${d.rev === "overdue" ? `<i class="tdot" title="Review overdue"></i>` : ""}</button>`).join("")}`).join("")}</div>`; }).join("")}
     </aside>
     ${results ? `<section class="card dres"><div class="ph3">${results.length} results for “${esc(S.dq)}” ${scope === "all" ? "across all organizations" : "in " + orgOf2(scope).name}</div>${results.map((d) => { const i = (d.title + " " + d.body).toLowerCase().indexOf(q); const snip = (d.title + " — " + d.body.replace(/[#*`\[\]{}|]/g, "")).slice(Math.max(0, i - 40), i + 90); return `<button class="dhit" data-doc="${d.id}"><b>${esc(d.title)}</b><span class="muted" style="font-size:11.5px">${d.org === "global" ? "Global" : orgOf2(d.org).name} › ${d.cat} · ${d.vis}</span><span class="snip">…${esc(snip).replace(new RegExp(esc(S.dq).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "ig"), (m2) => `<mark>${m2}</mark>`)}…</span></button>`; }).join("") || `<p class="muted" style="padding:14px">Nothing found. Try fewer words.</p>`}</section>`
-    : `<section class="card dedit">
-      <div class="dmeta"><span class="muted">${doc.org === "global" ? "Global" : orgOf2(doc.org).name} › ${doc.cat}</span><span class="lbl">${doc.vis}</span>${doc.tags.map((t2) => `<span class="lbl">#${t2}</span>`).join("")}<span style="flex:1"></span><span class="muted" style="font-size:11.5px">Updated ${doc.upd}</span><div class="seg2 small">${[["edit", "Edit"], ["split", "Split"], ["view", "Preview"]].map(([k, l]) => `<button class="${mode === k ? "on" : ""}" data-dmode="${k}">${l}</button>`).join("")}</div></div>
-      ${mode !== "view" ? `<div class="mdbar">${[["heading", "Heading", "## "], ["bold", "Bold", "**bold**"], ["italic", "Italic", "_italic_"], ["list", "List", "- "], ["list-checks", "Checklist", "- [ ] "], ["list-ordered", "Numbered", "1. "], ["code", "Code", "`code`"], ["table", "Table", "| A | B |\n|---|---|\n|  |  |"], ["link", "Link a doc, ticket or asset", "[[doc:]]"], ["key-round", "Insert a password reference", "{{password:}}"], ["image", "Image", "![]()"]].map(([i2, l, ins]) => `<button class="btn sm ghost iconb" data-mdins="${esc(ins)}" title="${l}">${ic(i2)}</button>`).join("")}<span style="flex:1"></span><span class="muted" style="font-size:11.5px">Markdown · autosaved</span></div>` : ""}
-      <div class="dpanes ${mode}">${mode !== "view" ? `<textarea id="dbody" class="mdsrc" spellcheck="true">${esc(doc.body)}</textarea>` : ""}${mode !== "edit" ? `<div class="mdview" id="dview">${md(doc.body)}</div>` : ""}</div>
+    : home ? docsHome(inScope, revChip) : `<section class="card dedit ${mode}">
+      <div class="dhead">
+        <div class="muted dcrumb">${doc.org === "global" ? "Global" : orgOf2(doc.org).name} › ${doc.cat}</div>
+        <div class="spread" style="align-items:flex-start;gap:12px"><h2 class="dtitle">${esc(doc.title)}</h2>
+          <div class="row" style="flex:none">${mode === "view" ? `<button class="btn sm pri" data-dmode="split">${ic("pencil")}Edit</button>` : `<div class="seg2 small">${[["edit", "Markdown"], ["split", "Side by side"]].map(([k, l]) => `<button class="${mode === k ? "on" : ""}" data-dmode="${k}">${l}</button>`).join("")}</div><button class="btn sm pri" data-dmode="view">${ic("check")}Done</button>`}
+          <button class="btn sm ghost iconb" data-act="toast-mock" title="Copy link">${ic("link")}</button><button class="btn sm ghost iconb" data-act="toast-mock" title="Export to PDF">${ic("file-down")}</button><button class="btn sm ghost iconb" data-act="toast-mock" title="Favorite">${ic("star")}</button></div></div>
+        <div class="dsub">${avatar(doc.upd.split(" by ")[1] || "", 18)}<span class="muted">Updated ${doc.upd}</span>${revChip(doc)}<span class="lbl">${doc.vis}</span>${doc.tags.map((t2) => `<span class="lbl">#${t2}</span>`).join("")}</div>
+        ${doc.rev === "overdue" && mode === "view" ? `<div class="callout warn" style="margin-top:10px;font-size:12.5px">This document hasn't been reviewed in over 6 months and may be out of date. <button class="link" data-act="doc-reviewed">Mark as reviewed</button></div>` : ""}
+      </div>
+      ${mode !== "view" ? `<div class="mdbar">${[["heading", "Heading", "## "], ["bold", "Bold", "**bold**"], ["italic", "Italic", "_italic_"], ["list", "List", "- "], ["list-checks", "Checklist", "- [ ] "], ["list-ordered", "Numbered", "1. "], ["code", "Code", "`code`"], ["table", "Table", "| A | B |\n|---|---|\n|  |  |"], ["link", "Link a doc, ticket or asset", "[[doc:]]"], ["key-round", "Insert a password reference", "{{password:}}"], ["image", "Image", "![]()"]].map(([i2, l, ins]) => `<button class="btn sm ghost iconb" data-mdins="${esc(ins)}" title="${l}">${ic(i2)}</button>`).join("")}<span style="flex:1"></span><span class="muted" style="font-size:11.5px">Markdown · autosaved · Riley Park sees that you're editing</span></div>` : ""}
+      <div class="dpanes ${mode}">${mode !== "view" ? `<textarea id="dbody" class="mdsrc" spellcheck="true">${esc(doc.body)}</textarea>` : ""}${mode !== "edit" ? `<div class="mdview" id="dview">${md(doc.body, mode === "view")}</div>` : ""}</div>
+      ${mode === "view" ? `<div class="dfoot muted">Was this useful? <button class="btn sm ghost" data-act="toast-mock">${ic("thumbs-up")}</button><button class="btn sm ghost" data-act="toast-mock">${ic("thumbs-down")}</button><span style="flex:1"></span>Viewed 41 times · used in 14 tickets</div>` : ""}
     </section>`}
-    <aside class="dside">
+    ${home && !results ? "" : `<aside class="dside">
+      ${heads.length && mode === "view" ? `<section class="card"><div class="ph3">On this page</div><div style="padding:0 8px 10px;display:grid">${heads.map(([lv, h], i) => `<button class="toc ${lv === 2 ? "sub" : ""}" data-dtoc="${i}">${esc(h)}</button>`).join("")}</div></section>` : ""}
       <section class="card"><div class="ph3">Linked to this document</div><div style="padding:0 12px 12px;display:grid;gap:6px">
         ${tks.map((n) => `<button class="lchip" data-tk="${n}">${ic("ticket", 'style="width:11px;height:11px"')}#${n} ${esc((S.tickets.find((x) => x.id === n) || { subj: "Closed ticket" }).subj)}</button>`).join("")}
         ${pws.map((n) => `<button class="lchip pw" data-pwname="${esc(n)}">${ic("key-round", 'style="width:11px;height:11px"')}${esc(n)}</button>`).join("")}
@@ -1618,7 +1643,7 @@ function docsPage() {
         <label class="f"><span>Review every</span><select class="in"><option>6 months</option><option>Year</option><option>Never</option></select></label>
         <div class="muted">Viewed 41 times · used in 14 tickets</div></div></section>
       <section class="card"><div class="ph3">History</div><div style="padding:0 12px 12px;font-size:12px;display:grid;gap:5px">${[["Today 10:44", "Riley Park", "+3 lines"], ["2 Dec", "Jordan Smith", "Added fix steps"], ["12 Nov", "Jordan Smith", "Created from template"]].map(([a2, b2, c2]) => `<div class="spread"><span>${b2} · <span class="muted">${c2}</span></span><span class="muted">${a2}</span></div>`).join("")}<button class="btn sm ghost" data-act="toast-mock">Compare versions</button></div></section>
-    </aside>
+    </aside>`}
   </div>`;
 }
 
@@ -1848,6 +1873,7 @@ function pwCheck(el) {
 document.addEventListener("input", (e) => {
   const t = e.target;
   if ("tsearch" in t.dataset) { tfilter(t); return; }
+  if ("dchk" in t.dataset) { const dd = DOCS.find((x) => x.id === S.doc); if (dd) { let n = -1; dd.body = dd.body.replace(/^- \[( |x)\] /gm, (m) => (++n === +t.dataset.dchk ? (t.checked ? "- [x] " : "- [ ] ") : m)); dd.upd = "Just now by " + ME(); } return; }
   if ("odshow" in t.dataset) { S.odShow = t.checked; render(); toast(t.checked ? "odadmin will show on LT-AVERY-01's sign-in screen at the next check-in" : "odadmin will be hidden on LT-AVERY-01 at the next check-in"); return; }
   if ("audres" in t.dataset) { S.audF = { ...(S.audF || {}), res: t.value }; render(); return; }
   if (t.id === "orgq") { S.orgq = t.value; render(); const q2 = $("#orgq"); q2.focus(); q2.setSelectionRange(q2.value.length, q2.value.length); return; }
@@ -1932,7 +1958,7 @@ document.addEventListener("click", (e) => {
   if (S.pop && !e.target.closest(".pv-wrap")) { S.pop = null; S.popq = ""; render(); }
   if (e.target.dataset && e.target.dataset.msel !== undefined) { const id = +e.target.dataset.msel; S.msel = e.target.checked ? [...S.msel, id] : S.msel.filter((x) => x !== id); render(); return; }
   if (e.target.closest(".menu2 label")) return;
-  const t = e.target.closest("button, a, [data-odvis], [data-stab], [data-audrow], [data-audf], [data-sw], [data-ph], [data-close], [data-go], [data-hd], [data-tk], [data-kpi], [data-org], [data-hit], [data-tknav], [data-user], [data-cev], [data-calday], [data-pick], [data-popk], [data-company], [data-pw], [data-doc], .drop");
+  const t = e.target.closest("button, a, [data-dtoc], [data-odvis], [data-stab], [data-audrow], [data-audf], [data-sw], [data-ph], [data-close], [data-go], [data-hd], [data-tk], [data-kpi], [data-org], [data-hit], [data-tknav], [data-user], [data-cev], [data-calday], [data-pick], [data-popk], [data-company], [data-pw], [data-doc], .drop");
   if (!t) return;
   const d = t.dataset;
   if ("close" in d && (t.classList.contains("scrim") ? e.target === t : true)) { if (t.classList.contains("scrim") && e.target !== t) return; closeSheet(); return; }
@@ -1955,7 +1981,8 @@ document.addEventListener("click", (e) => {
   if (d.company) { S.cid = d.company; S.ctab = "overview"; S.menu2 = null; go("company"); return; }
   if (d.ctab) { S.ctab = d.ctab; render(); return; }
   if (d.pin) { S.pinned = S.pinned.includes(d.pin) ? S.pinned.filter((x) => x !== d.pin) : [...S.pinned, d.pin]; render(); toast(S.pinned.includes(d.pin) ? "Pinned to the organization switcher" : "Unpinned"); return; }
-  if (d.doc) { S.doc = d.doc; S.dq = ""; closeSheet(); S.panel = null; go("docs"); render(); return; }
+  if (d.dtoc !== undefined) { const h = [...document.querySelectorAll("#dview h3, #dview h4")][+d.dtoc]; if (h) h.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+  if (d.doc) { S.doc = d.doc; S.dmode = "view"; S.dq = ""; closeSheet(); S.panel = null; go("docs"); render(); return; }
   if (d.docname) { const dd = DOCS.find((x) => x.title === d.docname); if (dd) { S.doc = dd.id; render(); } else toast("Not in this mockup"); return; }
   if (d.dmode) { S.dmode = d.dmode; render(); return; }
   if (d.mdins !== undefined) { const ta = $("#dbody"); if (ta) { const p0 = ta.selectionStart; ta.value = ta.value.slice(0, p0) + d.mdins + ta.value.slice(ta.selectionEnd); ta.focus(); ta.selectionStart = ta.selectionEnd = p0 + d.mdins.length; ta.dispatchEvent(new Event("input", { bubbles: true })); } return; }
@@ -2192,7 +2219,8 @@ document.addEventListener("click", (e) => {
     "tt-commit": () => { const t = S.tickets.find((x) => x.id === S.tk); const min = Math.max(1, Math.round(S.tt.secs / 60)); actFor(t).push({ k: "time", who: ME(), t: "now", from: "10:40", to: `10:${String(40 + Math.min(min, 19)).padStart(2, "0")}`, min, work: "Remote support", bill: true, note: "From the timer" }); S.tt.secs = 0; render(); toast(`Saved ${fmtM(min)} from the timer`); },
     "tt-add": () => { S.tm = { who: ME(), from: "10:37", to: "10:52", work: "Remote support", bill: true, note: "" }; render(); },
     "tk-filter-contact": () => { S.tkF.contact = d.v; S.tk = null; S.tkTab = "all"; render(); },
-    "doc-new": () => { const id = "d" + (DOCS.length + 10); DOCS.unshift({ id, org: allOrgs() ? "global" : S.org, cat: "Procedures", title: "Untitled document", upd: "Just now", tags: [], vis: "Internal", body: "# Untitled document\n\nStart typing. Use [[ to link a ticket, document or asset, and {{password:Name}} to reference a password." }); S.doc = id; S.dq = ""; S.dmode = "split"; go("docs"); render(); setTimeout(() => { const ta = $("#dbody"); if (ta) ta.focus(); }, 0); },
+    "doc-reviewed": () => { const dd = DOCS.find((x) => x.id === S.doc); if (dd) dd.rev = null; render(); toast("Marked as reviewed. Next review in 6 months."); },
+    "doc-new": () => { S.dmode = "split"; const id = "d" + (DOCS.length + 10); DOCS.unshift({ id, org: allOrgs() ? "global" : S.org, cat: "Procedures", title: "Untitled document", upd: "Just now", tags: [], vis: "Internal", body: "# Untitled document\n\nStart typing. Use [[ to link a ticket, document or asset, and {{password:Name}} to reference a password." }); S.doc = id; S.dq = ""; S.dmode = "split"; go("docs"); render(); setTimeout(() => { const ta = $("#dbody"); if (ta) ta.focus(); }, 0); },
     "pw-new": () => sheet(`<header><h2>New password</h2><p>${allOrgs() ? "Pick the organization" : orgOf2(S.org).name}'s vault</p></header><div class="bd"><div class="grid2" style="gap:12px"><label class="f"><span>Name</span><input class="in" placeholder="Firewall admin"></label><label class="f"><span>Folder</span><select class="in"><option>Network</option><option>Servers</option><option>Cloud</option><option>Vendors</option><option>Printers</option></select></label><label class="f"><span>Username</span><input class="in mono"></label><label class="f"><span>URL</span><input class="in mono" placeholder="https://"></label></div><label class="f" style="margin-top:12px"><span>Password</span><div class="code"><span class="mono">tK8#pZ2!wQe7-Rn4vX</span><button class="btn sm" data-act="pw-gen">${ic("refresh-cw")}Generate</button></div><small>20 characters, symbols on · strength: strong · not found in known breaches</small></label><div class="grid2" style="gap:12px;margin-top:12px"><label class="f"><span>One-time codes (TOTP secret)</span><input class="in mono" placeholder="Optional"></label><label class="f"><span>Linked asset</span><input class="in" placeholder="e.g. FW-HQ"></label><label class="f"><span>Who can see it</span><select class="in"><option>All technicians on this organization</option><option>Infrastructure team</option><option>Domain Admins only</option></select></label><label class="f"><span>Remind me to rotate</span><select class="in"><option>Every 90 days</option><option>Every year</option><option>Never</option></select></label></div></div><footer><button class="btn" data-close>Cancel</button><button class="btn pri" data-act="pw-saved">Save</button></footer>`, true),
     "pw-saved": () => { closeSheet(); toast("Saved to the vault"); },
     "pw-gen": () => toast("New password generated (20 characters)"),

@@ -539,3 +539,19 @@ body.stabs-on .app, body.stabs-on .sess, body.stabs-on .sp-scrim { top: 74px; } 
 @media (max-width: 1100px) { .stabs-hint .hint-t { display: none; } }
 .sw2 { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; } .sw2.dis { opacity: .55; cursor: not-allowed; }
 .opt2 { display: grid; gap: 2px; text-align: left; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); font: inherit; cursor: pointer; } .opt2 span { font-size: 12px; } .opt2.on { border-color: var(--accent); background: var(--accent-soft); }
+
+/* documentation: preview-first reading view and home */
+.dhead { padding: 14px 18px 12px; border-bottom: 1px solid var(--line); }
+.dcrumb { font-size: 12px; } .dtitle { margin: 4px 0 8px; font-size: 22px; line-height: 1.25; }
+.dsub { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; }
+.dedit.view .mdview { padding: 12px 26px 26px; max-width: 780px; font-size: 14.5px; }
+.dedit.view .dpanes { min-height: 0; }
+.mdview ul.chk input:not([disabled]) { cursor: pointer; }
+.dfoot { display: flex; align-items: center; gap: 6px; padding: 10px 18px; border-top: 1px solid var(--line); font-size: 12px; }
+.toc { text-align: left; border: 0; background: none; color: var(--ink-2); font: inherit; font-size: 12.5px; padding: 4px 8px; border-radius: 6px; cursor: pointer; } .toc:hover { background: var(--fill); color: var(--ink); } .toc.sub { padding-left: 20px; font-size: 12px; }
+.dhomeb { display: flex; align-items: center; gap: 6px; margin: 0 10px 8px !important; width: calc(100% - 20px); }
+.tdot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--bad); margin-left: 6px; vertical-align: middle; }
+.dhome { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; grid-column: 2 / -1; align-content: start; }
+.dhl { display: grid; padding: 0 4px 6px; }
+.tplrow { display: flex; gap: 10px; flex-wrap: wrap; padding: 0 12px 12px; }
+.tpl { display: grid; gap: 2px; text-align: left; min-width: 170px; padding: 12px; border: 1px dashed var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); font: inherit; font-size: 12.5px; cursor: pointer; } .tpl:hover { border-color: var(--accent); background: var(--accent-soft); }
