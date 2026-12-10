@@ -465,10 +465,10 @@ function endpointPage() {
       <label class="mi2 radio"><input type="radio" name="capk" value="cam" checked><span><b>Camera</b><small>The endpoint's webcam.</small></span></label>
       <label class="mi2 radio"><input type="radio" name="capk" value="mic"><span><b>Microphone</b><small>The endpoint's microphone.</small></span></label>
       <label class="mi2 radio"><input type="radio" name="capk" value="cammic"><span><b>Camera and microphone</b></span></label>
-      <div class="mh">Consent</div>
+      <div class="mh">How it starts (view only — no control)</div>
       <label class="mi2 radio"><input type="radio" name="capc" value="ask" checked><span><b>Ask Avery first</b><small>Avery sees Allow or Decline. Nothing starts without an answer.</small></span></label>
-      <label class="mi2 radio"><input type="radio" name="capc" value="start"><span><b>Start now</b><small>For company-owned endpoints where the organization has set consent.</small></span></label>
-      <div class="mi2" style="cursor:default;align-items:flex-start;gap:8px;border-top:1px solid var(--line);margin-top:4px">${ic("video")}<span><b style="color:rgb(215 0 21)">A camera/mic indicator always shows on the endpoint</b><small>While the camera or microphone is live, Avery always sees a glowing indicator. It can't be turned off — even on a hidden endpoint. There is no silent camera or microphone mode.</small></span></div>
+      <label class="mi2 radio"><input type="radio" name="capc" value="start"><span><b>Observe without asking</b><small>Starts right away, no Allow or Decline — for company endpoints where the organization has set consent. The live indicator still shows.</small></span></label>
+      <div class="mi2" style="cursor:default;align-items:flex-start;gap:8px;border-top:1px solid var(--line);margin-top:4px">${ic("video")}<span><b style="color:rgb(215 0 21)">A camera/mic indicator always shows on the endpoint</b><small>Unlike Observe screen, camera and mic can't run silently: while they're live, Avery always sees a glowing indicator that can't be turned off — even on a hidden endpoint, and even when you start without asking. There is no silent camera or microphone mode, because they capture the person and anyone nearby.</small></span></div>
       <div style="padding:8px 10px 4px;display:flex;justify-content:flex-end"><button class="btn pri sm" data-act="cammic-open">Start</button></div>
     </div>` : "";
   const head = `<div class="muted" style="font-size:12px;margin-bottom:6px"><a class="acc" href="#endpoints">Endpoints</a> › Staff › Laptops</div>
