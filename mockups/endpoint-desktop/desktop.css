@@ -220,3 +220,12 @@ dl.rows dt { color: var(--ink-3); } dl.rows dd { margin: 0; }
 .tkclosed { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 10px 14px 12px; border-top: .5px solid var(--line); background: #f6f6f8; font-size: 12px; }
 .tkclosed b { display: block; } .tkclosed span { color: var(--ink-3); font-size: 11.5px; } .tkclosed > i, .tkclosed > svg { width: 16px; height: 16px; color: var(--ink-3); }
 .tkbtns { display: flex; flex-direction: column; gap: 4px; }
+.tkwarn { display: grid; gap: 8px; padding: 10px 14px 12px; border-top: 2px solid var(--warn); background: var(--warn-soft); font-size: 12px; }
+.chat form.tkwarn { display: grid; border-top: 2px solid var(--warn); background: var(--warn-soft); padding: 10px 14px 12px; }
+.tkwarn-h { display: flex; gap: 6px; align-items: center; color: var(--warn); font-size: 13px; } .tkwarn-h svg, .tkwarn-h i { width: 16px; height: 16px; }
+.tkwarn ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; color: var(--ink-2); }
+.tkwarn label { display: grid; gap: 4px; font-weight: 600; } .tkwarn label span { font-weight: 400; color: var(--ink-3); }
+.chat .tkwarn textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font: inherit; background: #fff; height: auto; min-height: 44px; }
+.tkbtns2 { display: flex; gap: 6px; justify-content: flex-end; }
+.chat .tkwarn .tkbtns2 button { height: 26px; padding: 0 10px; border-radius: 7px; font-weight: 500; font-size: 12px; background: #fff; color: inherit; box-shadow: 0 0 0 .5px rgb(0 0 0 / .18); }
+.chat .tkwarn .tkbtns2 button.warn { background: var(--warn); color: #fff; box-shadow: none; font-weight: 600; }
