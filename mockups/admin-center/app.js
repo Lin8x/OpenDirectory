@@ -505,6 +505,7 @@ function endpointPage() {
     <button class="btn" data-act="toast-agent">${ic("rotate-cw")}Restart agent</button>
     ${tech ? "" : `<button class="btn ghost dng" data-act="other">${ic("trash-2")}Retire</button>`}
   </div>
+  ${epBanner(host)}
   ${S.req ? requestCard() + `<div style="height:16px"></div>` : ""}
   <div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" class="${S.etab === k ? "on" : ""}" data-etab="${k}">${k === "scripts" && !can("run_scripts") ? "🔒 " : ""}${l}</button>`).join("")}</div>`;
   let body = "";
@@ -703,6 +704,7 @@ function renderSession() {
   let el = $("#session"); if (!el) { el = document.createElement("div"); el.id = "session"; document.body.appendChild(el); }
   document.body.classList.toggle("stabs-on", S.sessions.length > 0);
   el.innerHTML = sessTabs() + sessionView(); icons();
+  if (S.view == null && $("#app") && $("#app").innerHTML) render();
   const ti = $("#tin"); if (ti && !(S.sess && S.sess.drawer)) { ti.focus(); const t = $("#term"); t.scrollTop = t.scrollHeight; }
 }
 
@@ -928,6 +930,15 @@ function shell(content) {
 }
 
 /* ---------- Overview: my work ---------- */
+function activeNow() {
+  const eps = [...new Set([...S.sessions.map((x) => x.host), ...Object.keys(EP_OTHERS())])].flatMap((h) => epActive(h).map((x) => ({ ...x, h })));
+  const tks = Object.entries(TK_PRES()).flatMap(([id, l]) => l.map(([who, what]) => ({ id: +id, who, what }))).filter((x) => S.tickets.some((t) => t.id === x.id && inOrg(t)));
+  return `<section class="card actnow"><header><h3>${ic("radio")}Active now</h3><span class="muted" style="font-size:12px">${eps.length} sessions · ${tks.length + (S.tt.running ? 1 : 0)} tickets being worked on</span></header><table class="t"><tbody>
+    ${eps.map((x) => `<tr class="click" ${x.mine ? `data-stab="${x.i}"` : `data-go="endpoint"`}><td>${x.mine ? `<span class="me-dot">You</span>` : avatar(x.who, 20)}</td><td><b style="font-weight:500">${x.h}</b> · ${SESS_LABEL[x.kind]}<div class="muted" style="font-size:11.5px">${x.mine ? "You · open in a tab" : esc(x.who) + (x.since ? ` · since ${x.since}` : "")}${userSees(x.kind) ? ` · <span class="bad">user sees it</span>` : ""}</div></td><td class="num">${x.mine ? `<span class="pill acc">Switch</span>` : ""}</td></tr>`).join("")}
+    ${S.tt.running && S.tk ? `<tr class="click" data-tk="${S.tk}"><td><span class="me-dot">You</span></td><td><b style="font-weight:500">#${S.tk}</b> · timer running</td><td></td></tr>` : ""}
+    ${tks.map((x) => `<tr class="click" data-tk="${x.id}"><td>${avatar(x.who, 20)}</td><td><b style="font-weight:500">#${x.id}</b> ${esc(S.tickets.find((t) => t.id === x.id).subj)}<div class="muted" style="font-size:11.5px">${esc(x.who)} · ${esc(x.what)}</div></td><td></td></tr>`).join("")}
+  </tbody></table></section>`;
+}
 function overviewPage() {
   const tech = S.role === "tech", me = tech ? "Riley Park" : "Jordan Smith";
   const mine = S.tickets.filter((t) => inOrg(t) && t.who === me && OPEN.includes(t.status));
@@ -937,6 +948,7 @@ function overviewPage() {
   const org = allOrgs();
   return `<div class="ph"><div><h1>My work</h1><p>${org ? `All ${ORGS.length} organizations` : orgOf(S.org).name} · ${tech ? "Help Desk Tier 1" : "Domain Admin"}</p></div><div class="row"><a class="btn sm" href="#tickets">Open the queue</a></div></div>
   <div class="kpis">${kpi(mine.length, "My open tickets", `${mine.filter((t) => t.slaT === "warn").length} due soon`, "mine")}${kpi(breached.length, "SLA breached", "Needs action now", "risk", breached.length ? "bad" : "")}${kpi(unassigned.length, "Unassigned", "In my teams", "unassigned", unassigned.length ? "warn" : "")}${kpi(2, "Approvals", "Admin rights requests", "approvals")}${kpi(org ? 6 : 3, "Alerts", "Endpoints and backups", "alerts")}</div>
+  ${activeNow()}<div style="height:16px"></div>
   <div class="grid2" style="grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)"><div class="stack">
     <section class="card"><header><h3>${ic("ticket")}My tickets</h3><div class="row">${sbox("Search my tickets")}</div></header>
       <table class="t"><thead><tr><th>Ticket</th><th>Contact</th>${org ? "<th>Company</th>" : ""}<th>Status</th><th>SLA</th></tr></thead><tbody>${mine.map((t) => `<tr class="click" data-tk="${t.id}"><td><span class="muted mono">#${t.id}</span> ${esc(t.subj)}</td><td>${t.contact}</td>${org ? `<td class="muted">${orgOf(t.org).name}</td>` : ""}<td>${statPill(t.status)}</td><td class="${t.slaT}" style="font-size:12px">${t.sla}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">Nothing assigned to you.</td></tr>`}</tbody></table></section>
@@ -959,7 +971,7 @@ function endpointsPage() {
   if (S.state === "error") return head + errorBox("endpoints");
   if (!list.length) return head + card(`${ic("monitor")}Endpoints`, `<div class="empty"><div class="ei">${ic("monitor")}</div><h4>No endpoints yet</h4><p>Install the Endpoint Agent with an enrollment token to add one.</p></div>`);
   return head + `<section class="card"><div class="mbar" style="padding-top:12px">${sbox("Search by name, user, OS or OU")}<select class="in" style="width:auto"><option>All operating systems</option><option>Windows</option><option>macOS</option><option>Linux</option></select><select class="in" style="width:auto"><option>Any status</option><option>Online</option><option>Offline</option><option>Needs attention</option></select><span class="muted" style="font-size:12px"><span data-tcount>${list.length}</span> endpoints</span></div>
-    <table class="t sticky"><thead><tr><th><input type="checkbox" aria-label="Select all"></th><th>Name</th>${allOrgs() ? "<th>Company</th>" : ""}<th>OS</th><th>OU</th><th>User</th><th>Compliance</th><th class="num">Last seen</th></tr></thead><tbody>${list.map((e) => `<tr class="click" data-go="endpoint"><td style="width:28px"><input type="checkbox" aria-label="Select ${e.n}" onclick="event.stopPropagation()"></td><td><span style="color:${e.online ? "var(--good)" : "var(--ink-3)"}">●</span> <b style="font-weight:500">${e.n}</b></td>${allOrgs() ? `<td class="muted">${orgOf(e.org).name}</td>` : ""}<td class="muted">${e.os}</td><td class="muted">${e.ou}</td><td>${e.user}</td><td>${e.ok ? `<span class="pill good">Compliant</span>` : `<span class="pill warn">1 issue</span>`}</td><td class="num muted">${e.online ? "Online" : e.seen}</td></tr>`).join("")}</tbody></table></section>`;
+    <table class="t sticky"><thead><tr><th><input type="checkbox" aria-label="Select all"></th><th>Name</th>${allOrgs() ? "<th>Company</th>" : ""}<th>OS</th><th>OU</th><th>User</th><th>Compliance</th><th class="num">Last seen</th></tr></thead><tbody>${list.map((e) => `<tr class="click" data-go="endpoint"><td style="width:28px"><input type="checkbox" aria-label="Select ${e.n}" onclick="event.stopPropagation()"></td><td><span style="color:${e.online ? "var(--good)" : "var(--ink-3)"}">●</span> <b style="font-weight:500">${e.n}</b> ${epActive(e.n).map(sessChip).join("")}</td>${allOrgs() ? `<td class="muted">${orgOf(e.org).name}</td>` : ""}<td class="muted">${e.os}</td><td class="muted">${e.ou}</td><td>${e.user}</td><td>${e.ok ? `<span class="pill good">Compliant</span>` : `<span class="pill warn">1 issue</span>`}</td><td class="num muted">${e.online ? "Online" : e.seen}</td></tr>`).join("")}</tbody></table></section>`;
 }
 
 /* ---------- organizations page ---------- */
@@ -1155,6 +1167,34 @@ function billingPage() {
 }
 /* ================= service desk, Linear-style ================= */
 const ME = () => (S.role === "tech" ? "Riley Park" : "Jordan Smith");
+/* ---------- live activity: who's working on what right now ----------
+   Mockup data for other technicians; your own sessions come from the session tabs. The real product gets this from live presence on the Management Server. */
+const OTHER = () => (ME() === "Riley Park" ? "Jordan Smith" : "Riley Park");
+const TK_PRES = () => ({ 1042: [[OTHER(), "viewing"]], 1043: [[OTHER(), "typing a reply"]], 3115: [["Sam Ito", "working · timer 0:24"]] });
+const EP_OTHERS = () => ({ "LT-AVERY-01": [["Sam Ito", "shell", "10:41"]], "DT-FRONTDESK": [[OTHER(), "live", "10:47"]], "SRV-FILE01": [["Sam Ito", "bg", "09:58"]], "TT-POS-02": [["Sam Ito", "obs", "10:30"]] });
+const SESS_LABEL = { live: "Live session", obs: "Observing screen", bg: "Background session", shell: "Remote shell", cap: "Camera & mic" };
+const userSees = (k) => k === "live" || k === "cap";
+function epActive(name) {
+  const mine = S.sessions.map((x, i) => ({ who: "You", kind: x.kind, mine: true, i, host: x.host })).filter((x) => x.host === name);
+  return [...mine, ...(EP_OTHERS()[name] || []).map(([who, kind, since]) => ({ who, kind, since }))];
+}
+function tkActive(t) {
+  const out = (TK_PRES()[t.id] || []).map(([who, what]) => ({ txt: `${who.split(" ")[0]} ${what}`, who }));
+  if (S.tt.running && (S.tk === t.id || S.tkLast === t.id)) out.unshift({ txt: "Your timer is running", mine: true });
+  epActive(t.dev).forEach((x) => out.push({ txt: `${x.mine ? "You" : x.who.split(" ")[0]} · ${{ live: "live session", obs: "observing", bg: "background", shell: "shell", cap: "camera/mic" }[x.kind]}`, red: userSees(x.kind), mine: x.mine }));
+  return out;
+}
+const actChip = (a) => `<span class="actv ${a.red ? "red" : ""} ${a.mine ? "mine" : ""}" title="${esc(a.txt)} · happening now"><i class="pulse"></i>${esc(a.txt)}</span>`;
+const sessChip = (x) => actChip({ txt: `${x.mine ? "You" : x.who.split(" ")[0]} · ${SESS_LABEL[x.kind]}`, red: userSees(x.kind), mine: x.mine });
+function epBanner(host) {
+  const a = epActive(host); if (!a.length) return "";
+  return `<div class="presbar">${ic("radio")}<b>Open on ${host} right now</b>${a.map((x) => `<span class="presi">${x.mine ? `<span class="me-dot">You</span>` : avatar(x.who, 18)}<span>${x.mine ? "You" : esc(x.who)} · ${SESS_LABEL[x.kind]}${x.since ? ` since ${x.since}` : ""}${userSees(x.kind) ? ` · <span class="bad">Avery sees it</span>` : ""}</span>${x.mine ? `<button class="btn sm" data-stab="${x.i}">Switch to it</button>` : ""}</span>`).join("")}</div>`;
+}
+function tkBanner(t) {
+  const p = TK_PRES()[t.id] || [], ss = epActive(t.dev);
+  if (!p.length && !ss.length) return "";
+  return `<div class="presbar">${ic("radio")}${p.map(([who, what]) => `<span class="presi">${avatar(who, 18)}<span><b>${esc(who)}</b> is ${what === "viewing" ? "also viewing this ticket" : what.startsWith("typing") ? "also here, typing a reply" : what}</span></span>`).join("")}${ss.map((x) => `<span class="presi">${ic(x.kind === "shell" ? "terminal" : x.kind === "cap" ? "video" : "monitor-play")}<span>${x.mine ? "You" : esc(x.who)} · ${SESS_LABEL[x.kind]} on ${t.dev}, open now</span>${x.mine ? `<button class="btn sm" data-stab="${x.i}">Switch to it</button>` : ""}</span>`).join("")}</div>`;
+}
 const initials = (n) => n.split(/[\s(]+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 const avatar = (n, sz = 20) => n ? `<span class="av2" style="width:${sz}px;height:${sz}px;font-size:${sz * 0.42}px;background:hsl(${[...n].reduce((a, c) => a + c.charCodeAt(0), 0) % 360} 55% 48%)" title="${esc(n)}">${initials(n)}</span>` : `<span class="av2 empty" style="width:${sz}px;height:${sz}px" title="Unassigned"></span>`;
 const PRI_ICON = { Urgent: `<span class="pico urg" title="Urgent">!</span>`, High: `<span class="pico" title="High"><i></i><i></i><i></i></span>`, Normal: `<span class="pico" title="Normal"><i></i><i></i><i class="off"></i></span>`, Low: `<span class="pico" title="Low"><i></i><i class="off"></i><i class="off"></i></span>` };
@@ -1216,7 +1256,7 @@ function ticketsPage() {
       <span style="flex:1"></span><label class="muted" style="font-size:12px">Group by <select class="in fchip" data-group>${[["status", "Status"], ["who", "Assignee"], ["org", "Company"], ["pri", "Priority"], ["none", "Nothing"]].map(([k, l]) => `<option value="${k}" ${S.group === k ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>
     ${bulk}
     <section class="card tlist">${list.length ? gnames.map((g) => `<div class="ghead">${S.group === "status" ? stIcon(g) : S.group === "who" ? avatar(g === "Unassigned" ? "" : g, 18) : S.group === "pri" ? PRI_ICON[g] : ""}<b>${esc(g)}</b><span class="muted">${groups[g].length}</span><span style="flex:1"></span><button class="btn sm ghost iconb" data-act="nt-open" aria-label="New ticket in ${esc(g)}">${ic("plus")}</button></div>
-      ${groups[g].map((t) => { const i = S._flat.indexOf(t.id); return `<div class="trow ${S.kf === i ? "kf" : ""} ${S.tkSel.includes(t.id) ? "sel" : ""}" data-tk="${t.id}"><input type="checkbox" data-tksel="${t.id}" ${S.tkSel.includes(t.id) ? "checked" : ""} aria-label="Select #${t.id}">${PRI_ICON[t.pri]}<span class="mono muted tid">${t.id}</span>${stIcon(t.status)}<span class="ttl">${esc(t.subj)}</span>${t.tags.slice(0, 2).map((x) => `<span class="lbl">${x}</span>`).join("")}<span class="tmeta">${esc(t.contact)} · ${orgOf(t.org).name}</span><span class="sla ${t.slaT}">${t.slaT === "bad" ? "Overdue" : t.slaT === "warn" ? t.sla.replace("Respond in ", "") : t.status.startsWith("Closed") ? "" : t.due}</span>${avatar(t.who)}<span class="muted tupd">${t.upd}</span></div>`; }).join("")}`).join("")
+      ${groups[g].map((t) => { const i = S._flat.indexOf(t.id); return `<div class="trow ${S.kf === i ? "kf" : ""} ${S.tkSel.includes(t.id) ? "sel" : ""}" data-tk="${t.id}"><input type="checkbox" data-tksel="${t.id}" ${S.tkSel.includes(t.id) ? "checked" : ""} aria-label="Select #${t.id}">${PRI_ICON[t.pri]}<span class="mono muted tid">${t.id}</span>${stIcon(t.status)}<span class="ttl">${esc(t.subj)}</span>${t.tags.slice(0, 2).map((x) => `<span class="lbl">${x}</span>`).join("")}<span class="tmeta">${esc(t.contact)} · ${orgOf(t.org).name}</span><span class="sla ${t.slaT}">${t.slaT === "bad" ? "Overdue" : t.slaT === "warn" ? t.sla.replace("Respond in ", "") : t.status.startsWith("Closed") ? "" : t.due}</span>${tkActive(t).slice(0, 2).map(actChip).join("")}${avatar(t.who)}<span class="muted tupd">${t.upd}</span></div>`; }).join("")}`).join("")
       : `<div class="empty"><div class="ei">${ic("inbox")}</div><h4>No tickets here</h4><p>Change the view or clear the filters.</p><button class="btn sm pri" data-act="nt-open">New ticket</button></div>`}</section>
     <p class="muted" style="font-size:11.5px;margin-top:8px">Keys: <kbd class="kb">J</kbd>/<kbd class="kb">K</kbd> move · <kbd class="kb">Enter</kbd> open · <kbd class="kb">X</kbd> select · <kbd class="kb">C</kbd> new ticket · <kbd class="kb">/</kbd> search</p>`;
 }
@@ -1279,6 +1319,7 @@ function ticketPage(t) {
       <span class="split"><button class="btn sm ghost iconb" data-act="more-menu" aria-label="More">${ic("ellipsis")}</button>${S.menu2 === "more" ? `<div class="menu2" style="right:0;left:auto;width:220px">${[["git-merge", "Merge into…"], ["split", "Split"], ["calendar-plus", "Schedule"], ["git-branch", "Link to problem"], ["copy", "Copy link"], ["printer", "Print"]].map(([i2, l]) => `<button class="mi2" data-act="toast-mock">${ic(i2)}<span><b style="font-weight:500">${l}</b></span></button>`).join("")}</div>` : ""}</span></div>
   <div class="tview">
     <div class="tmain">
+      ${tkBanner(t)}
       <textarea class="ttitle" data-tfield="subj" rows="1" aria-label="Title">${esc(t.subj)}</textarea>
       <div class="tdesc">${esc(acts[0] && acts[0].k === "msg" ? acts[0].body : "")}</div>
       <div class="tquick"><button class="btn sm" data-act="tk-take">${ic("user-check")}${t.who === ME() ? "Assigned to you" : "Assign to me"}</button><button class="btn sm" data-act="tm-new">${ic("timer")}Log time</button><button class="btn sm" data-act="tk-rd">${ic("monitor-play")}Connect to ${t.dev || "device"}</button><button class="btn sm" data-act="fb-send">${ic("smile")}Send feedback form</button></div>
@@ -1812,7 +1853,7 @@ document.addEventListener("click", (e) => {
   if (S.pop && !e.target.closest(".pv-wrap")) { S.pop = null; S.popq = ""; render(); }
   if (e.target.dataset && e.target.dataset.msel !== undefined) { const id = +e.target.dataset.msel; S.msel = e.target.checked ? [...S.msel, id] : S.msel.filter((x) => x !== id); render(); return; }
   if (e.target.closest(".menu2 label")) return;
-  const t = e.target.closest("button, a, [data-sw], [data-ph], [data-close], [data-go], [data-hd], [data-tk], [data-kpi], [data-org], [data-hit], [data-tknav], [data-user], [data-cev], [data-calday], [data-pick], [data-popk], [data-company], [data-pw], [data-doc], .drop");
+  const t = e.target.closest("button, a, [data-stab], [data-sw], [data-ph], [data-close], [data-go], [data-hd], [data-tk], [data-kpi], [data-org], [data-hit], [data-tknav], [data-user], [data-cev], [data-calday], [data-pick], [data-popk], [data-company], [data-pw], [data-doc], .drop");
   if (!t) return;
   const d = t.dataset;
   if ("close" in d && (t.classList.contains("scrim") ? e.target === t : true)) { if (t.classList.contains("scrim") && e.target !== t) return; closeSheet(); return; }

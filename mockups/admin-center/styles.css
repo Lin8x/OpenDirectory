@@ -514,3 +514,16 @@ select.in.fchip, .bulkbar select.in { width: auto; }
 .stab .stx { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; color: #999; } .stab .stx:hover { background: #4a4a50; color: #fff; } .stab .stx svg { width: 12px; height: 12px; pointer-events: none; }
 .stabs-hint { margin-left: auto; align-self: center; font-size: 11px; color: #77777f; }
 body.stabs-on .app, body.stabs-on .sess, body.stabs-on .sp-scrim { top: 74px; } body.stabs-on .spanel { top: 74px; }
+
+/* live activity: who's working on what right now */
+.actv { max-width: 190px; overflow: hidden; text-overflow: ellipsis; display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 500; padding: 1px 8px 1px 6px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; margin-right: 4px; }
+.actv.mine { background: color-mix(in srgb, var(--good) 14%, transparent); color: var(--good); }
+.actv.red { background: color-mix(in srgb, var(--bad) 13%, transparent); color: var(--bad); }
+.actv .pulse, .presbar > svg { flex: none; }
+.actv .pulse { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: pulse 1.6s infinite; }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 currentColor; } 70% { box-shadow: 0 0 0 5px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+.presbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 12px; margin: 0 0 14px; border-radius: 10px; background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); font-size: 12.5px; }
+.presbar > svg { width: 15px; height: 15px; color: var(--accent); }
+.presi { display: inline-flex; align-items: center; gap: 6px; } .presi svg { width: 14px; height: 14px; color: var(--ink-2); }
+.me-dot { display: inline-grid; place-items: center; height: 18px; padding: 0 6px; border-radius: 9px; background: var(--good); color: #fff; font-size: 10px; font-weight: 600; }
+.actnow tbody { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); } .actnow tr { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--line); } .actnow td { border: 0; padding: 0; } .actnow td:nth-child(2) { flex: 1; min-width: 0; }
