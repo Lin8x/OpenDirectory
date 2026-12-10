@@ -83,7 +83,8 @@ function agentWin() {
     `<div class="aw-head"><div class="logo" style="width:40px;height:40px;border-radius:10px">${ic("network")}</div><div><h1>${S.os === "macos" ? "AVERY-MBP" : "LT-AVERY-01"}</h1><p>Managed by Contoso IT · Avery Chen</p></div></div>
     <div class="aw-tabs">${tabs.map(([k, l]) => `<button class="${S.tab === k ? "on" : ""}" data-tabset="${k}">${l}</button>`).join("")}</div><div class="aw-body">${b}</div>`);
 }
-function techCard(t) {
+function techCard(t, slim) {
+  if (t && slim) return `<div class="techc slim"><div class="av">${t.who.split(" ").map((x) => x[0]).join("")}</div><div><b>${t.who}</b> helped you · ${t.title} · ext. ${t.ext}</div></div>`;
   if (!t) return `<div class="techc wait"><div class="av">${ic("clock")}</div><div><b>Waiting for someone from IT</b><div class="sub">You'll see who's helping you here once they pick it up.</div><div class="sub">Urgent? it-help@contoso.example · ext. 4100</div></div></div>`;
   const ini = t.who.split(" ").map((x) => x[0]).join(""), mail = t.who.toLowerCase().replace(" ", ".") + "@contoso.example";
   return `<div class="techc"><div class="av">${ini}</div><div style="flex:1"><div><b>${t.who}</b> is helping you <span style="color:var(--good)">● Online</span></div><div class="sub">${t.title} · Contoso IT</div><div>${mail} · ext. ${t.ext}</div><div class="sub">Mon–Fri 8:00–17:00 · usually replies within 15 min</div></div><button class="btn sm" data-copy-contact title="Copy contact details">${ic("copy")}</button></div>`;
@@ -96,6 +97,21 @@ function chatWin() {
     `<div class="chat"><header><h1>Contact IT</h1>${tabs}<p>IT can see your messages and this device's name.</p></header>
     ${techCard(S.chat.some((m) => m.it) ? { who: "Jordan Smith", title: "IT Support Technician", ext: "4102" } : null)}
     <main id="msgs">${msgs}</main><form data-form="chat"><textarea id="ct" placeholder="Message IT…" aria-label="Message"></textarea><button>Send</button></form></div>`);
+}
+/* ---------- things IT can do inside a ticket chat ---------- */
+const FACES = ["😞", "🙁", "😐", "🙂", "😀"];
+function itCard(kind, at, st, i) {
+  const by = `<div class="itc-by">Riley Park (IT) · ${at}</div>`, btn = (a, l, pri) => `<button class="btn sm ${pri ? "pri" : ""}" data-card="${i}:${a}">${l}</button>`;
+  const done = (txt) => `<div class="itc-done">${ic("check")} ${txt}</div>`;
+  let h = "", b = "";
+  if (kind === "survey") { h = `${ic("smile")} How did we do?`; b = st.v ? done(`Thanks! You rated it ${FACES[st.v - 1]}${st.c ? ` and said “${esc(st.c)}”` : ""}.`) : `<p>Riley closed “Floor 2 printer offline again”. How was the help you got?</p><div class="faces">${FACES.map((f, k) => `<button class="${st.pick === k + 1 ? "on" : ""}" data-card="${i}:face${k + 1}" aria-label="Rating ${k + 1} of 5">${f}</button>`).join("")}</div>${st.pick ? `<textarea id="sv-c" rows="2" placeholder="Anything to add? (optional)"></textarea><div class="itc-acts">${btn("send", "Send feedback", 1)}</div>` : `<p class="fine">One tap. Your rating goes to Contoso IT's service desk lead.</p>`}`; }
+  if (kind === "shot") { h = `${ic("camera")} Riley asked for a screenshot`; b = st.v === "yes" ? done("Screenshot sent (screenshot-10-52.png).") : st.v === "no" ? done("You said not now. Riley was told.") : `<p>“Can you send me what the printer window shows right now?”</p><div class="nt-thumb" style="width:100%;height:70px"></div><p class="fine">Only this screen is captured, and only when you tap Send. You'll see it before it goes.</p><div class="itc-acts">${btn("no", "Not now")}${btn("yes", "Send screenshot", 1)}</div>`; }
+  if (kind === "fix") { h = `${ic("wand-sparkles")} Riley sent you a fix to run`; b = st.v === "run" ? done("Clear print queue ran · finished in 4 s · the printer is back online.") : st.v === "running" ? `<p>${ic("loader")} Running “Clear print queue”…</p>` : `<p><b>Clear print queue</b><br>Stops the print spooler, deletes stuck jobs, and starts it again. Takes a few seconds; you don't need admin rights.</p><div class="itc-acts">${btn("skip", "Not now")}${btn("run", "Run it", 1)}</div>`; if (st.v === "skip") b = done("You skipped the fix. Riley can run it later."); }
+  if (kind === "connect") { h = `${ic("monitor")} Riley would like to connect`; b = st.v === "yes" ? done("You allowed it. The red “IT is connected” bar is at the top of your screen; end it any time.") : st.v === "no" ? done("You declined. Riley was told.") : `<p>Riley wants to see and control your screen to install the driver. You'll see a red bar the whole time and can end it any time.</p><div class="itc-acts">${btn("no", "Decline")}${btn("yes", "Allow", 1)}</div>`; }
+  if (kind === "book") { const slots = ["Today 14:00", "Today 15:30", "Tomorrow 09:00", "Tomorrow 11:00"]; h = `${ic("calendar-clock")} Riley wants to book a time`; b = st.v ? done(`Booked: ${st.v} (30 min). Added to your calendar; Riley will call ext. 2231.`) : `<p>“The fix needs a restart, so let's pick a time that won't interrupt you.”</p><div class="slots">${slots.map((x, k) => `<button data-card="${i}:slot${k}">${x}</button>`).join("")}</div>`; }
+  if (kind === "kb") { h = `${ic("book-open")} Riley shared a help article`; b = `<a class="kb" href="javascript:void 0"><b>Add the Floor 2 printer on your laptop</b><span>Contoso IT help · 2 min read</span></a>${st.v === "helped" ? done("You said this helped.") : `<div class="itc-acts">${btn("helped", "This helped")}</div>`}`; }
+  if (kind === "ask") { h = `${ic("list-checks")} Riley has a few questions`; b = st.v ? done("Answers sent: Building 2 · Asset tag CT-04417 · Yes, it worked last week.") : `<form class="askf" data-form="card-ask" data-i="${i}"><label>Which building are you in?<select><option>Building 2</option><option>Building 1</option><option>Remote</option></select></label><label>Asset tag (sticker under the laptop)<input value="CT-04417"></label><label>Did it work before?<select><option>Yes, it worked last week</option><option>No, never</option></select></label><div class="itc-acts"><button class="btn sm pri">Send answers</button></div></form>`; }
+  return `<div class="itc"><div class="itc-h">${h}</div>${b}${by}</div>`;
 }
 const isClosed = (t) => ["Closed", "Closed (silent)"].includes(t.status);
 function ticketsBody() {
@@ -121,8 +137,8 @@ function ticketsBody() {
       <div class="tkt"><b>#${t.id} ${esc(t.subj)}</b>${st(t.status)}</div>
       <ol class="tksteps">${STEPS.map((x, k) => `<li class="${k < cur ? "done" : k === cur ? "cur" : ""}">${x}</li>`).join("")}</ol>
       <div class="tkline">Priority <b>${t.prio}</b> · ${t.cat} · opened ${t.opened} · updated ${t.upd}</div></div>
-      ${techCard(t.who === "Service Desk" ? null : t)}
-      <main id="msgs">${t.thread.map(([w, x, at, att]) => w === "*" ? `<div class="sep2">${esc(x)} · ${at}</div>` : `<div class="m ${w === "You" ? "me" : ""}">${esc(x)}${att ? `<div class="meta">📎 ${att}</div>` : ""}<div class="meta">${esc(w)} · ${at}</div></div>`).join("")}</main>
+      ${techCard(t.who === "Service Desk" ? null : t, done)}
+      <main id="msgs">${t.thread.map(([w, x, at, att], i) => w === "#" ? itCard(x, at, att, i) : w === "*" ? `<div class="sep2">${esc(x)} · ${at}</div>` : `<div class="m ${w === "You" ? "me" : ""}">${esc(x)}${att ? `<div class="meta">📎 ${att}</div>` : ""}<div class="meta">${esc(w)} · ${at}</div></div>`).join("")}</main>
       ${t.status === "Pending" && !done ? `<div class="tkask">${t.who.split(" ")[0]} thinks this is fixed. Did it work? <button class="btn sm" data-act="utk-ok">Yes, close it</button><button class="btn sm" data-act="utk-reopen">No, still a problem</button></div>` : ""}
       ${done && S.reopenAsk === t.id ? `<form data-form="utk-reopen" class="tkwarn"><div class="tkwarn-h">${ic("triangle-alert")}<b>Reopen #${t.id}?</b></div>
         <ul><li>Only reopen it if it's <b>the same problem</b> coming back. For anything new, start a new ticket so it reaches the right person.</li><li>${t.who} will be notified, and the ticket's status changes to <b>Reopened</b>.</li><li>You can reopen it until ${t.reopenUntil}, 14 days after it was closed.</li><li>Reopening is recorded on the ticket and IT can see it.</li></ul>
@@ -156,7 +172,7 @@ function toasts() {
 }
 
 /* ---------- side panel ---------- */
-const SIMOPTS = { observe: [["ask", "Ask first"], ["notify", "Notify"], ["silent", "Silent"]], camera: [["ask", "Ask first"], ["start", "No prompt"]] };
+const SIMOPTS = { itchat: [["survey", "Feedback survey"], ["shot", "Ask for a screenshot"], ["fix", "Send a fix to run"], ["connect", "Ask to connect"], ["book", "Book a time"], ["kb", "Share a help article"], ["ask", "Ask questions"]], observe: [["ask", "Ask first"], ["notify", "Notify"], ["silent", "Silent"]], camera: [["ask", "Ask first"], ["start", "No prompt"]] };
 const SIMS = [
   ["notice", "user-check", "Avery signs in", "Managed-device notice (Consent notice policy)"],
   ["remote", "monitor", "IT opens Remote Desktop", "Follows the Remote session consent policy"],
@@ -165,6 +181,7 @@ const SIMS = [
   ["camera", "video", "IT turns on camera & mic", "Pick how it starts (the live indicator always shows):"],
   ["newchat", "message-square-plus", "Avery starts a new chat", "Before anyone from IT has picked it up"],
   ["ticket", "ticket", "Avery opens a ticket", "From the tray: New ticket (visible agent only)"],
+  ["itchat", "message-square-more", "IT does something in a ticket chat", "Shows up in ticket #1042's chat:"],
   ["itreply", "reply", "IT replies to Avery's ticket", "Appears in the ticket thread and as a notification"],
   ["message", "message-circle", "IT replies in Help Desk", "Notification, then the Contact IT chat"],
   ["restart", "rotate-ccw", "A patch needs a restart", "Restart prompt with a deadline (new)"],
@@ -246,6 +263,15 @@ function sim(k, how) {
   }
   if (k === "background") { ghost("Nothing changes on this screen. IT is working in a separate, hidden desktop session; the user keeps working undisturbed."); if (vis) log("ghost", "Background maintenance session", "Jordan Smith from IT, 6 minutes"); explain("Background session", vis ? "Nothing on screen while it runs. Afterwards it's listed in the agent's Activity tab, so the user can see IT was there. (Proposal: listing it is new.)" : "Nothing on screen and nothing listed. Needs Remote desktop and Background sessions allowed by policy; always in the Audit Log.", vis ? "New" : ""); }
   if (k === "ticket") { if (!vis) { explain("Tickets need the visible agent", "In hidden mode there's no tray menu or ticket list. Avery can still chat through the Contact IT shortcut, and IT can turn a chat into a ticket."); } else { S.win.chat = true; S.ctab = "tickets"; S.utk = "new"; explain("New ticket", "Message-first: one box to describe it in their own words, optional quick-pick topics, a three-button \"how bad is it\", and a screenshot already attached (removable). No subject line or category dropdown: the subject comes from the first sentence, and IT (or AI triage) sets the category. Computer details ride along automatically. It lands in the Tickets queue in the Admin Center (and syncs to ServiceNow or Jira if connected).", "New"); } }
+  if (k === "itchat") {
+    if (!vis) { explain("Needs the visible agent", "In hidden mode there's no ticket chat; IT reaches the user by email instead."); render(); return; }
+    const t = S.utickets.find((x) => x.id === 1042); S.win.chat = true; S.ctab = "chat"; S.utk = 1042;
+    if (how === "survey") { t.status = "Closed"; t.reopenUntil = "24 Dec"; t.closedOn = "10 Dec"; t.thread.push(["*", "Closed by Riley Park", "10:52"]); }
+    t.thread.push(["#", how, "10:52", {}]);
+    toast({ title: "Riley Park · #1042", text: { survey: "How did we do? Rate the help you got.", shot: "Can you send me a screenshot?", fix: "I sent you a fix to run.", connect: "Can I connect to your computer?", book: "Let's book a time for the restart.", kb: "Here's a help article.", ask: "I have a few quick questions." }[how], icon: "ticket", open: "ticket" });
+    explain("In the ticket chat", { survey: "After closing, the feedback survey appears right in the chat (and by email if the agent is hidden). One tap to rate, an optional comment, and the rating goes to the team lead. Low ratings can open a follow-up for the lead (Admin Center › Notifications and feedback › Feedback survey).", shot: "IT asks; the user sees a preview and decides. Nothing is captured until they tap Send.", fix: "IT sends a pre-approved script from the Script Library as a button. It runs with the agent's rights, so no admin password is needed, and the result is posted back to the ticket.", connect: "The same consent as Remote Desktop, but asked inside the chat. Allowing it starts the session with the red bar.", book: "IT offers time slots from their calendar; the user's pick is added to both calendars.", kb: "A link to the Documentation article; 'This helped' is tracked for deflection reporting.", ask: "A short form built in the Admin Center (or from a request template). Answers land in the ticket's fields, not just as text." }[how], "New");
+    render(); return;
+  }
   if (k === "itreply") { const t = S.utickets[0]; t.thread.push(["Riley Park (IT)", "I've approved the label printer installer for you. Try installing it again now; it'll run as administrator just this once.", "10:47"]); t.upd = "10:47"; toast({ title: "Riley Park replied to #1042", text: "I've approved the label printer installer for you…", icon: "ticket", open: "ticket" }); explain("Ticket reply", vis ? "A notification, and the reply in My tickets. Avery replies in the same thread, like a long conversation. Internal notes from IT never show here." : "Hidden mode: Avery gets the reply by email only."); }
   if (k === "newchat") { S.chat = [{ it: false, who: "You", text: "My second monitor stopped working after the update.", at: "10:42" }]; S.win.chat = true; S.ctab = "chat"; S.utk = null; explain("Waiting for IT", "Until a technician picks it up, the chat shows the team's general contacts. Once someone replies, their name, title, email, extension and hours appear at the top, from their profile in the Admin Center.", "New"); }
   if (k === "message") { const rt = S.chat[0] && S.chat[0].text.includes("monitor") ? "Hi Avery, I'm Jordan. I've rolled back the display driver from this morning's update. Can you unplug the monitor and plug it back in?" : rt; S.chat.push({ it: true, who: "Jordan Smith (IT)", text: rt, at: "10:42" }); toast({ title: "Jordan Smith from IT", text: rt, icon: "message-circle", open: "chat" }); explain("Help Desk reply", "A notification in both modes. Clicking it opens the Contact IT chat (the same window the agent opens today). Hidden mode still allows chat; only the tray icon is gone."); }
@@ -289,6 +315,7 @@ document.addEventListener("submit", (e) => {
   e.preventDefault();
   const f = e.target.dataset.form;
   if (f === "utk-new") { const body = ($("#un-body").value || "My second monitor went black after I plugged into the dock this morning").trim(); const first = body.split(/[.\n!?]/)[0].trim(); const subj = first.length > 48 ? first.slice(0, 48).replace(/\s+\S*$/, "") + "…" : first; const pr = { low: "Minor", slow: "Slowing me down", stop: "I can't work" }[S.nt.imp]; const cat = S.nt.cat || "Not set yet"; S.nt = { cat: null, imp: "slow", shot: true, text: "" }; S.utickets.unshift({ id: 1051, subj, status: "New", prio: pr, cat, opened: "Today 10:48", upd: "Just now", who: "Service Desk", title: "Waiting for a technician", ext: "4100", thread: [["You", body, "10:48", "screenshot.png"], ["*", "Ticket created · status New", "10:48"]] }); S.utk = 1051; S.ctab = "chat"; toast({ title: "Ticket #1051 sent to IT", text: "You'll get a notification when someone replies.", icon: "ticket" }); render(); return; }
+  if (f === "card-ask") { const t = S.utickets.find((x) => x.id === S.utk); t.thread[+e.target.dataset.i][3].v = true; render(); return; }
   if (f === "utk-reopen") { const why = ($("#ro-why").value || "").trim(); if (!why) { $("#ro-why").focus(); return; } const t = S.utickets.find((x) => x.id === S.utk); S.reopenAsk = null; t.status = "Reopened"; t.upd = "Just now"; t.thread.push(["*", `You reopened this ticket · status Reopened · ${t.who} was notified`, "10:50"], ["You", why, "10:50"]); toast({ title: `Ticket #${t.id} reopened`, text: `${t.who} was notified and will see your note.`, icon: "ticket" }); render(); return; }
   if (f === "utk-reply") { const v = ($("#ur").value || "").trim(); if (!v) return; const t = S.utickets.find((x) => x.id === S.utk); t.thread.push(["You", v, "10:49"]); if (isClosed(t)) return; if (t.status === "Pending") { t.status = "In progress"; t.thread.push(["*", "You replied · status In progress", "10:49"]); } render(); return; }
   const t = $("#ct"); if (!t || !t.value.trim()) return;
@@ -316,6 +343,14 @@ document.addEventListener("click", (e) => {
   if (d.consent) { S.consent = d.consent; render(); return; }
   if (d.enforce) { S.enforce = d.enforce; render(); return; }
   if (d.elevpol) { S.elevPolicy = d.elevpol; if (d.elevpol === "off" && S.elev === "pending") S.elev = null; render(); return; }
+  if (d.card) { const [i, a] = d.card.split(":"); const t = S.utickets.find((x) => x.id === S.utk); const m = t && t.thread[+i]; if (!m) return; const st = m[3];
+    if (a.startsWith("face")) st.pick = +a.slice(4);
+    else if (a === "send") { st.v = st.pick; st.c = ($("#sv-c") || {}).value || ""; toast({ title: "Thanks for the feedback", text: "Contoso IT got your rating.", icon: "smile" }); }
+    else if (a.startsWith("slot")) st.v = ["Today 14:00", "Today 15:30", "Tomorrow 09:00", "Tomorrow 11:00"][+a.slice(4)];
+    else if (a === "run") { st.v = "running"; render(); setTimeout(() => { st.v = "run"; t.thread.push(["*", "Clear print queue ran on AVERY-LT · success", "10:53"]); render(); }, 1500); return; }
+    else if (a === "yes" && m[1] === "connect") { st.v = "yes"; startSession(); }
+    else st.v = a;
+    render(); return; }
   if (d.sim) { sim(d.sim, d.how); return; }
   if (d.close) { S.win[d.close] = false; render(); return; }
   if (d.tabset) { S.tab = d.tabset; render(); return; }

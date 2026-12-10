@@ -218,7 +218,7 @@ dl.rows dt { color: var(--ink-3); } dl.rows dd { margin: 0; }
 .tkmeta { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; } .tkmeta dt { color: var(--ink-3); } .tkmeta dd { margin: 0; }
 .tkask { display: flex; gap: 6px; justify-content: center; align-items: center; flex-wrap: wrap; padding: 8px; background: var(--warn-soft); border-top: .5px solid var(--line); font-size: 12px; }
 .tkclosed { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 10px 14px 12px; border-top: .5px solid var(--line); background: #f6f6f8; font-size: 12px; }
-.tkclosed b { display: block; } .tkclosed span { color: var(--ink-3); font-size: 11.5px; } .tkclosed > i, .tkclosed > svg { width: 16px; height: 16px; color: var(--ink-3); }
+.tkclosed > div > b { display: block; } .tkclosed span { color: var(--ink-3); font-size: 11.5px; } .tkclosed > i, .tkclosed > svg { width: 16px; height: 16px; color: var(--ink-3); }
 .tkbtns { display: flex; flex-direction: column; gap: 4px; }
 .tkwarn { display: grid; gap: 8px; padding: 10px 14px 12px; border-top: 2px solid var(--warn); background: var(--warn-soft); font-size: 12px; }
 .chat form.tkwarn { display: grid; border-top: 2px solid var(--warn); background: var(--warn-soft); padding: 10px 14px 12px; }
@@ -242,3 +242,17 @@ dl.rows dt { color: var(--ink-3); } dl.rows dd { margin: 0; }
 .techc.wait .av { background: #e3e3e8; color: var(--ink-3); } .techc.wait .av svg, .techc.wait .av i { width: 18px; height: 18px; }
 .tkhead { border-bottom: 0; padding-bottom: 6px; }
 .tkline { color: var(--ink-3); font-size: 11.5px; } .tkline b { color: var(--ink-2); font-weight: 600; }
+/* IT action cards inside a ticket chat */
+.itc { align-self: flex-start; width: 86%; border: 1px solid var(--line); border-radius: 14px; background: #fff; padding: 10px 12px; margin-bottom: 8px; font-size: 12.5px; display: grid; gap: 7px; box-shadow: 0 1px 2px rgb(0 0 0 / .05); }
+.itc p { margin: 0; } .itc .fine { color: var(--ink-3); font-size: 11px; }
+.itc-h { display: flex; gap: 6px; align-items: center; font-weight: 600; font-size: 13px; } .itc-h svg, .itc-h i { width: 15px; height: 15px; color: var(--accent); }
+.itc-by { color: var(--ink-3); font-size: 10.5px; }
+.itc-acts { display: flex; gap: 6px; justify-content: flex-end; }
+.itc-done { display: flex; gap: 6px; align-items: flex-start; color: var(--good); background: var(--good-soft); border-radius: 8px; padding: 6px 8px; } .itc-done svg, .itc-done i { width: 14px; height: 14px; flex: none; margin-top: 1px; }
+.itc .faces { display: flex; justify-content: space-between; }
+.itc .faces button { font-size: 24px; border: 0; background: none; cursor: pointer; border-radius: 10px; padding: 2px 6px; opacity: .75; } .itc .faces button:hover, .itc .faces button.on { opacity: 1; background: #e6f0ff; }
+.itc textarea, .itc input, .itc select { width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font: inherit; background: #fff; }
+.itc .slots { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .itc .slots button { border: 1px solid var(--accent); color: var(--accent); background: #fff; border-radius: 8px; padding: 6px; cursor: pointer; font: inherit; } .itc .slots button:hover { background: var(--accent); color: #fff; }
+.itc .kb { display: grid; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; text-decoration: none; color: var(--accent); } .itc .kb span { color: var(--ink-3); font-size: 11px; }
+.itc .askf { display: grid; gap: 6px; } .itc .askf label { display: grid; gap: 3px; font-weight: 500; }
+.techc.slim { padding: 6px 14px; } .techc.slim .av { width: 24px; height: 24px; font-size: 10px; }
