@@ -553,3 +553,6 @@ body.stabs-on .app, body.stabs-on .sess, body.stabs-on .sp-scrim { top: 74px; } 
 .dhome { grid-column: 2 / -1; padding: 6px 0 10px; align-self: start; }
 .hsec { padding: 14px 16px 6px; font-size: 11.5px; font-weight: 600; color: var(--ink-3); text-transform: uppercase; letter-spacing: .04em; }
 .hrow { display: flex; justify-content: space-between; gap: 12px; width: 100%; text-align: left; padding: 9px 16px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--ink); font: inherit; font-size: 13.5px; cursor: pointer; } .hrow:hover { background: var(--fill); } .hrow .muted { font-size: 12px; white-space: nowrap; }
+.avbtn { display: inline-flex; align-items: center; gap: 3px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 10px; padding: 0 8px; font: inherit; font-size: 12px; cursor: pointer; } .avbtn svg { width: 12px; height: 12px; }
+.compare2 td:first-child { font-weight: 500; white-space: nowrap; } .compare2 .cur { background: var(--accent-soft); } .compare2 th.cur { color: var(--accent); }
+.phsub { margin: 4px 0 0; color: var(--ink-2); font-size: 13px; }

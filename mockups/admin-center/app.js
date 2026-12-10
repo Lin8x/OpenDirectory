@@ -10,7 +10,7 @@ const SCREENS = [
   ["updates", "About and updates"], ["appearance", "Appearance"], ["backups", "Backup & Restore"], ["mobile-app", "Mobile app"],
 ];
 const S = {
-  route: "sign-in", state: "normal", theme: "light", role: "admin", etab: "overview", req: true, laps: false, odvis: "hidden", odShow: false, rd: null, access: [],
+  route: "sign-in", state: "normal", theme: "light", role: "admin", etab: "overview", req: true, laps: false, agentVis: "visible", avisOverride: false, odvis: "hidden", odShow: false, rd: null, access: [],
   signin: { step: "password", tries: 0, wait: 0, keep: true, remember: true, setup: false, local: false },
   mfa: true, codesLeft: 8, codesShown: false,
   sessions: [
@@ -439,6 +439,7 @@ Object.assign(S, { mtab: "apps", q: "", sortK: "name", sortD: 1, mfilter: "all",
 S.sessions = []; S.view = null; let sessSeq = 0;
 delete S.sess;
 Object.defineProperty(S, "sess", { get() { return S.view == null ? null : S.sessions[S.view] || null; }, set(v) { if (v && S.sessions.length >= SESS_LIMIT) { setTimeout(() => toast(`You have ${SESS_LIMIT} sessions open, the most allowed. End one first (More › End).`), 0); return; } if (v) { v.id = ++sessSeq; v.host = S.eos === "macos" ? "AVERY-MBP" : "LT-AVERY-01"; S.sessions.push(v); S.view = S.sessions.length - 1; } else if (S.view != null) { S.sessions.splice(S.view, 1); S.view = null; } } });
+const userSel = (s) => `<select class="in" style="width:auto;height:26px" data-suser aria-label="User session">${DEV_USERS.map(([u, n, st, on]) => `<option value="${u}" ${(s.user || "achen") === u ? "selected" : ""}>${on === "off" ? "Sign in as " : ""}${esc(n)}${on === "on" ? " · console" : on === "disc" ? " · disconnected" : ""}</option>`).join("")}</select>`;
 function sessMeta(s) {
   if (s.kind === "shell") return { icon: "terminal", label: `${s.shell.replace("Windows PowerShell 5.1", "PowerShell 5.1")}`, dot: "", tip: "Remote shell" };
   if (s.kind === "cap") return { icon: s.cap === "mic" ? "mic" : "video", label: capLabel(s.cap), dot: "bad", tip: "Avery sees the camera/mic indicator" };
@@ -457,7 +458,7 @@ function sessTabs() {
     <div class="stabmenu-f"><button class="btn sm" data-act="stab-endothers">End all except the one in front</button><span class="muted">Idle sessions end after 30 min. Limit ${SESS_LIMIT} per technician (Settings › Remote access).</span></div></div>` : "";
   return `<div class="stabs" role="tablist" aria-label="Open sessions">
     <button role="tab" class="stab home ${S.view == null ? "on" : ""}" data-stab="home">${ic("layout-dashboard")}<span>Admin Center</span></button>
-    ${S.sessions.map((x, i) => { if (!shown.has(i)) return ""; const m = sessMeta(x); return `<button role="tab" class="stab ${S.view === i ? "on" : ""}" data-stab="${i}" title="${m.tip}">${ic(m.icon)}<span>${esc(m.label)} · ${x.host}</span>${m.dot ? `<i class="sdot ${m.dot}" aria-label="${m.tip}"></i>` : ""}${x.phase === "waiting" ? `<small>waiting</small>` : ""}<span class="stx" data-stabx="${i}" aria-label="End this session" title="End session">${ic("x")}</span></button>`; }).join("")}
+    ${S.sessions.map((x, i) => { if (!shown.has(i)) return ""; const m = sessMeta(x); return `<button role="tab" class="stab ${S.view === i ? "on" : ""}" data-stab="${i}" title="${m.tip}">${ic(m.icon)}<span>${esc(m.label)} · ${x.host}${x.user && x.user !== "achen" ? " · " + x.user : ""}</span>${m.dot ? `<i class="sdot ${m.dot}" aria-label="${m.tip}"></i>` : ""}${x.phase === "waiting" ? `<small>waiting</small>` : ""}<span class="stx" data-stabx="${i}" aria-label="End this session" title="End session">${ic("x")}</span></button>`; }).join("")}
     ${moreBtn}${menu}
     <span class="stabs-hint">${S.sessions.length >= 8 ? `<span style="color:#ffcc66">${S.sessions.length} of ${SESS_LIMIT} open</span> · ` : ""}<span class="hint-t">Ctrl+\` switches · </span><button class="link" data-act="stab-demo" style="color:#8ab4ff">Mockup: open more sessions</button></span>
   </div>`;
@@ -465,6 +466,17 @@ function sessTabs() {
 
 /* ---------- endpoint page ---------- */
 const SHELLS = { windows: ["PowerShell 7", "Windows PowerShell 5.1", "Command Prompt"], macos: ["zsh", "bash"], linux: ["bash", "sh", "zsh"] };
+/* Agent visibility per endpoint (overrides the Group Policy default) and the users on the device. */
+const AVIS_ROWS = [["Tray / menu bar icon", "Yes, with a status dot", "No"], ["Agent window", "Status, Activity, Privacy, About", "No"], ["Tickets", "Create, follow and reply from the tray", "Replies by email only"], ["Contact IT", "Tray menu and shortcut", "Shortcut only (policy can remove it)"], ["Managed-device notice", "Shown in both if the policy is set", "="], ["Live session", "Consent policy + red “IT is connected” bar", "Consent policy + red bar"], ["Observe screen and screenshots", "Follows the consent policy; screenshots are silent", "="], ["Background session and shell", "Nothing on screen; listed in Activity", "Nothing at all"], ["Camera & mic", "Live indicator the user can't turn off, in both", "="], ["Compliance problems", "Agent fixes them; a notice when the user must act", "Agent fixes them; only IT sees status"], ["Temporary admin", "User requests it from the tray", "IT grants it here; user is notified"], ["Restart prompts", "Shown in both (or restart outside work hours)", "="]];
+const DEV_USERS = [["achen", "Avery Chen", "Console · active since 08:12", "on"], ["mruiz", "Marco Ruiz", "Disconnected (switch user) · idle 2 h", "disc"], ["kiosk", "Shipping kiosk", "Not signed in · local account", "off"], ["odadmin", "odadmin (LAPS)", "Not signed in · managed admin", "off"]];
+const devUser = (u) => DEV_USERS.find((x) => x[0] === u) || DEV_USERS[0];
+function avisSheet() {
+  const v = S.agentVis;
+  sheet(`<header><h2>Visible vs hidden agent</h2><p>What Avery sees on LT-AVERY-01 either way. This endpoint is <b>${v === "visible" ? "Visible" : "Hidden"}</b>${S.avisOverride ? " (set here, overrides Group Policy)" : " (from Group Policy › Staff Defaults)"}.</p></header>
+    <div class="bd"><table class="t compare2"><thead><tr><th></th><th class="${v === "visible" ? "cur" : ""}">Visible</th><th class="${v === "hidden" ? "cur" : ""}">Hidden</th></tr></thead><tbody>${AVIS_ROWS.map(([a, b, c]) => c === "=" ? `<tr><td>${a}</td><td colspan="2" class="muted">${b}</td></tr>` : `<tr><td>${a}</td><td class="${v === "visible" ? "cur" : ""}">${b}</td><td class="${v === "hidden" ? "cur" : ""}">${c}</td></tr>`).join("")}</tbody></table>
+    <p class="muted" style="font-size:12px;margin:10px 0 0">Switching takes effect at the next check-in (about a minute) without a restart. Open tickets carry on: by email when hidden, in the tray when visible.</p></div>
+    <footer>${S.avisOverride ? `<button class="btn ghost" data-act="avis-reset">Use Group Policy (Visible)</button>` : ""}<span style="flex:1"></span><button class="btn" data-close>Close</button><button class="btn pri" data-avis="${v === "visible" ? "hidden" : "visible"}">Make it ${v === "visible" ? "hidden" : "visible"}</button></footer>`, true);
+}
 /* Managed admin account (odadmin) on the sign-in screen: hidden by default. S.odvis is the org-wide default, S.odShow the per-endpoint override. */
 const OD_VIS = [["hidden", "Hidden (recommended)", "Hidden from the sign-in screen on every computer. A technician can show it on a single endpoint when needed."], ["new", "Visible on newly enrolled computers", "Computers enrolled from now on show it. Existing computers keep their current setting, and each endpoint can still be switched."], ["always", "Always visible", "Shown on every computer's sign-in screen. The per-endpoint switch is turned off."]];
 const odHowHidden = () => S.eos === "windows" ? "Not shown on the Windows sign-in screen or in Settings › Accounts. To use it, choose Other user and type .\\odadmin." : S.eos === "macos" ? "Not shown in the macOS login window or Users & Groups. To use it, choose Other… and type odadmin." : "Not listed by the sign-in greeter (GDM, SDDM). To use it, choose Not listed? and type odadmin.";
@@ -498,7 +510,7 @@ function endpointPage() {
   const shMenu = S.menu2 === "sh" ? `<div class="menu2" role="menu" style="width:330px">
       <div class="mh">Shell</div>${SHELLS[S.eos].map((x, i) => `<label class="mi2 radio"><input type="radio" name="shk" value="${x}" ${i === 0 ? "checked" : ""}><span><b>${x}</b></span></label>`).join("")}
       <div class="mh">Run as</div>
-      <label class="mi2 radio"><input type="radio" name="sha" value="user"><span><b>Avery (achen)</b><small>The signed-in user's own rights. Good for checking their settings and mapped drives.</small></span></label>
+      ${DEV_USERS.map(([u, n, st]) => `<label class="mi2 radio"><input type="radio" name="sha" value="${u}"><span><b>${esc(n)} (${u})</b><small>${st}. That user's own rights, profile and mapped drives.</small></span></label>`).join("")}
       <label class="mi2 radio"><input type="radio" name="sha" value="admin" checked><span><b>${ADMIN_NAME()}</b><small>Full control of the computer. Every command goes into the Audit Log.</small></span></label>
       <div style="padding:8px 10px 4px;display:flex;justify-content:flex-end"><button class="btn pri sm" data-act="sh-open">Open shell</button></div>
     </div>` : "";
@@ -515,7 +527,10 @@ function endpointPage() {
     </div>` : "";
   const head = `<div class="muted" style="font-size:12px;margin-bottom:6px"><a class="acc" href="#endpoints">Endpoints</a> › Staff › Laptops</div>
   <div class="ph"><div><h1 style="display:flex;align-items:center;gap:10px">${host} <span class="pill good">● Online</span></h1>
-    <p>${osName} · Avery Chen signed in · Staff/Laptops · Endpoint Agent 0.17.0 (visible)</p></div>
+    <div class="phsub">${osName} · ${DEV_USERS.filter((x) => x[3] !== "off").length} users signed in (Avery Chen, Marco Ruiz) · Staff/Laptops · Endpoint Agent 0.17.0 · <span class="split" style="display:inline-block"><button class="avbtn" data-act="avis-menu">Agent ${S.agentVis === "visible" ? "visible" : "hidden"} ${ic("chevron-down")}</button>${S.menu2 === "avis" ? `<div class="menu2" style="width:330px">
+      ${[["visible", "Visible", "Tray icon and window; tickets from the tray."], ["hidden", "Hidden", "No icon or window; replies by email. Today's headless behavior."]].map(([k, l, d]) => `<button class="mi2 ${S.agentVis === k ? "on" : ""}" data-avis="${k}">${ic(S.agentVis === k ? "circle-check" : "circle")}<span><b>${l}</b><small>${d}</small></span></button>`).join("")}
+      <button class="mi2" data-act="avis-compare">${ic("columns-2")}<span><b>Compare visible and hidden</b></span></button>
+      <div class="muted" style="font-size:11.5px;padding:6px 10px">${S.avisOverride ? "Set on this endpoint; overrides Group Policy (Staff Defaults: Visible)." : "From Group Policy › Staff Defaults. Choosing here overrides it for this endpoint only."}</div></div>` : ""}</span></div></div>
     <div class="row"><span class="muted" style="font-size:11px">Mockup OS</span><div class="tabs" style="margin:0">${[["windows", "Windows"], ["macos", "macOS"], ["linux", "Linux"]].map(([k, l]) => `<button class="${S.eos === k ? "on" : ""}" data-eos="${k}">${l}</button>`).join("")}</div></div></div>
   <div class="row" style="margin:-6px 0 16px;position:relative">
     <span class="split"><button class="btn pri" data-act="rd-menu" aria-haspopup="menu">${ic("monitor-play")}Remote desktop ${ic("chevron-down")}</button>${rdMenu}</span>
@@ -535,11 +550,13 @@ function endpointPage() {
   if (t === "overview") body = `${perfCard()}<div style="height:18px"></div><div class="grid2"><div class="stack">
     ${card("Hardware", `<dl class="rows"><dt>Model</dt><dd>${S.eos === "macos" ? "MacBook Pro 14-inch (M3, 2023)" : S.eos === "linux" ? "Lenovo ThinkPad T14 Gen 4" : "Dell Latitude 7450"}</dd><dt>Serial number</dt><dd class="mono sel">7HQX2M3</dd><dt>Processor</dt><dd>${S.eos === "macos" ? "Apple M3 (8 cores)" : "Intel Core Ultra 7 165U (14 threads)"}</dd><dt>Graphics</dt><dd>${S.eos === "macos" ? "Apple M3 (10-core GPU)" : "Intel Arc Graphics"}</dd><dt>Memory</dt><dd>32 GB</dd><dt>Storage</dt><dd>512 GB NVMe</dd><dt>Uptime</dt><dd>2 days, 4 hours</dd></dl>`)}
     ${card(`${ic("network")}Network`, `<dl class="rows"><dt>IP address</dt><dd class="mono">192.168.1.58</dd><dt>Connection</dt><dd>Wi-Fi “Contoso-Staff” · LAN</dd><dt>MAC</dt><dd class="mono">3C:22:FB:9A:41:0E</dd><dt>Last check-in</dt><dd>1 minute ago</dd></dl>`)}
+    ${card(`${ic("users")}Users on this device`, `<table class="t"><tbody>${DEV_USERS.map(([u, n, st, on]) => `<tr><td style="width:10px"><span style="color:${on === "on" ? "var(--good)" : on === "disc" ? "var(--warn)" : "var(--ink-3)"}">●</span></td><td><b style="font-weight:500">${esc(n)}</b> <span class="muted mono" style="font-size:11.5px">${u}</span><div class="muted" style="font-size:11.5px">${st}</div></td><td class="num" style="white-space:nowrap">${on !== "off" ? `<button class="btn sm" data-uconn="${u}|live">Connect</button>` : `<button class="btn sm" data-uconn="${u}|bg" title="Signs in on a hidden desktop">Sign in as</button>`} <button class="btn sm ghost" data-uconn="${u}|shell" title="Remote shell as this user">${ic("terminal")}</button></td></tr>`).join("")}</tbody></table>
+      <p class="muted" style="font-size:11.5px;margin:8px 0 0">Connect joins that user's own session (they see the red bar). Sign in as starts a hidden desktop as that user; local accounts use the password IT keeps for them, odadmin uses LAPS. All in the Audit Log.</p>`, { flush: false })}
   </div><div class="stack">
     ${card(`${ic("shield-check")}Security and compliance`, `<dl class="rows"><dt>Compliance</dt><dd><span class="good">Compliant</span> · 14 of 14 settings</dd><dt>Disk encryption</dt><dd class="good">${S.eos === "macos" ? "FileVault" : S.eos === "linux" ? "LUKS" : "BitLocker"} on (recovery key escrowed)</dd><dt>Firewall</dt><dd class="good">On</dd><dt>Updates</dt><dd>Up to date · last installed yesterday</dd><dt>Local admins</dt><dd>odadmin (LAPS)</dd></dl>`)}
     ${card(`${ic("key-round")}Local admin password (LAPS)`, can("read_laps") ? (S.laps ? `<div class="code"><span class="mono">k7Q#vD2m!xR9pT4w</span><button class="btn sm" data-copy="k7Q#vD2m!xR9pT4w">${ic("copy")}Copy</button></div><p class="muted" style="font-size:12px;margin:8px 0 0">Account odadmin · viewed by you just now (logged). It rotates 8 hours after it's viewed.</p>` : `<dl class="rows"><dt>Account</dt><dd>odadmin</dd><dt>Rotated</dt><dd>12 days ago · next in 18 days</dd>${odVisRow()}</dl><div class="row" style="margin-top:12px"><button class="btn" data-act="laps-show">${ic("eye")}Show password</button><button class="btn ghost" data-act="laps-rotate">Rotate now</button></div>`)
       : `<dl class="rows"><dt>Account</dt><dd>odadmin</dd><dt>Rotated</dt><dd>12 days ago</dd><dt>Sign-in screen</dt><dd>${S.odvis === "always" || S.odShow ? "Visible" : "Hidden"}</dd></dl><div class="row" style="margin-top:12px">${lockBtn("read_laps", "Show password")}</div>`)}
-    ${card(`${ic("user-check")}End-user experience`, `<dl class="rows"><dt>Signed in</dt><dd>Avery Chen (achen) since 08:12</dd><dt>Agent</dt><dd>Visible (tray icon)</dd><dt>Live sessions</dt><dd>${ACTION[consentFor().action][0]} · <a class="acc" href="#remote-rules">${consentFor().rule}</a></dd><dt>Temporary admin</dt><dd>IT approves</dd><dt>Camera &amp; mic</dt><dd>Always shows a live indicator (can't be turned off)</dd><dt>Notice</dt><dd>Acknowledged by achen on 2 Dec</dd></dl>`)}
+    ${card(`${ic("user-check")}End-user experience`, `<dl class="rows"><dt>Signed in</dt><dd>Avery Chen (achen) since 08:12</dd><dt>Agent</dt><dd>${S.agentVis === "visible" ? "Visible (tray icon)" : "Hidden (no icon or window)"}${S.avisOverride ? " · set on this endpoint" : " · from Group Policy"} · <button class="link" data-act="avis-compare">Compare</button> · <button class="link" data-avis="${S.agentVis === "visible" ? "hidden" : "visible"}">Make ${S.agentVis === "visible" ? "hidden" : "visible"}</button></dd><dt>Live sessions</dt><dd>${ACTION[consentFor().action][0]} · <a class="acc" href="#remote-rules">${consentFor().rule}</a></dd><dt>Temporary admin</dt><dd>IT approves</dd><dt>Camera &amp; mic</dt><dd>Always shows a live indicator (can't be turned off)</dd><dt>Notice</dt><dd>Acknowledged by achen on 2 Dec</dd></dl>`)}
   </div></div>`;
   if (t === "manage") body = manageView();
   if (t === "policy") body = card("Resultant Set of Policy", `<div class="mbar">${sbox("Search settings or GPOs")}</div><table class="t"><thead><tr><th>Setting</th><th>From GPO</th><th>Status</th></tr></thead><tbody>${[["Screen lock after 10 minutes", "Baseline Security"], ["Disk encryption required (maintenance window)", "Laptop Encryption"], ["Endpoint Agent visibility: Visible", "Staff Defaults"], ["Remote session consent: Ask", "Staff Defaults"], ["Temporary admin: IT approves", "Staff Defaults"], ["Local admin password rotation (30 days)", "Baseline Security"], ["Wi-Fi “Contoso-Staff” (WPA3-Enterprise)", "Office Network"]].map(([a, b]) => `<tr><td>${a}</td><td class="muted">${b}</td><td><span class="pill good">Applied</span></td></tr>`).join("")}</tbody></table>`,
@@ -649,7 +666,7 @@ function sessionView() {
   const host = S.eos === "macos" ? "AVERY-MBP" : "LT-AVERY-01";
   if (s.kind === "shell") {
     const admin = s.as === "admin";
-    return `<div class="sess"><div class="sbar"><b>${ic("terminal")}${esc(s.shell)} · ${host}</b><span class="pill ${admin ? "warn" : ""}">${admin ? ADMIN_NAME() : "Avery (achen) · standard user"}</span><span class="muted" style="font-size:12px">Every command is in the Audit Log</span><span style="flex:1"></span>
+    return `<div class="sess"><div class="sbar"><b>${ic("terminal")}${esc(s.shell)} · ${host}</b><span class="pill ${admin ? "warn" : ""}">${admin ? ADMIN_NAME() : `${devUser(s.as === "user" ? "achen" : s.as)[1]} (${s.as === "user" ? "achen" : s.as}) · ${s.as === "odadmin" ? "local admin" : "standard user"}`}</span><span class="muted" style="font-size:12px">Every command is in the Audit Log</span><span style="flex:1"></span>
       <button class="btn sm" data-act="sh-clear">Clear</button><button class="btn sm" data-act="drawer-files">${ic("folder-sync")}Files</button><button class="btn sm dngf" data-act="sess-end">End session</button></div>
       <div style="flex:1;display:flex;min-height:0"><div class="term" id="term">${s.lines.map((l) => `<div>${esc(l)}</div>`).join("")}<div class="tline"><span>${esc(prompt())}</span><input id="tin" autocomplete="off" spellcheck="false" aria-label="Command"></div></div>${drawer()}</div></div>`;
   }
@@ -671,7 +688,7 @@ function sessionView() {
   if (s.kind === "obs") {
     return `<div class="sess"><div class="sbar"><b>${ic("eye")}Observe screen · ${host}</b>
       <span class="pill acc">View only · Avery isn't interrupted</span>
-      <span class="muted" style="font-size:12px"><span id="sesslat">18 ms</span> · 1920×1200 · H.264</span><span style="flex:1"></span>
+      ${userSel(s)}<span class="muted" style="font-size:12px"><span id="sesslat">18 ms</span> · 1920×1200 · H.264</span><span style="flex:1"></span>
       <select class="in" style="width:auto;height:26px" aria-label="Display"><option>Display 1</option><option>Display 2</option><option>Both</option></select>
       <button class="btn sm" data-act="toast-shot">${ic("camera")}</button>
       <button class="btn sm dngf" data-act="sess-end">End</button></div>
@@ -686,7 +703,7 @@ function sessionView() {
     <div class="sbody" style="display:grid;place-items:center"><div class="card" style="padding:24px;text-align:center;max-width:380px"><div class="ei" style="margin:0 auto 10px;width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent)"><span class="spin"></span></div><h3 style="margin:0 0 6px">Waiting for Avery to allow it</h3><p class="muted">Avery sees “${S.role === "tech" ? "Riley Park" : "Jordan Smith"} from IT wants to see your screen” with Allow and Decline. The request expires in <b>52 s</b>.</p><button class="btn sm" data-act="live-allowed">Mockup: Avery allows</button> <button class="btn sm" data-act="live-declined">Mockup: Avery declines</button></div></div></div>`;
   return `<div class="sess"><div class="sbar"><b>${ic(live ? "monitor-play" : "eye-off")}${live ? "Live session" : "Background session"} · ${host}</b>
     <span class="pill ${live ? "bad" : "acc"}">${live ? "Avery sees: IT is connected" : "Hidden from Avery · Session 2 as " + (S.eos === "windows" ? "SYSTEM" : "root")}</span>
-    <span class="muted" style="font-size:12px"><span id="sesslat">18 ms</span> · 1920×1200 · H.264</span><span style="flex:1"></span>
+    ${userSel(s)}<span class="muted" style="font-size:12px"><span id="sesslat">18 ms</span> · 1920×1200 · H.264</span><span style="flex:1"></span>
     <select class="in" style="width:auto;height:26px" aria-label="Quality"><option>Auto quality</option><option>Best quality</option><option>Low bandwidth</option></select>
     ${live ? `<select class="in" style="width:auto;height:26px" aria-label="Display"><option>Display 1</option><option>Display 2</option><option>Both</option></select>` : ""}
     <button class="btn sm" data-act="toast-cad">Ctrl+Alt+Del</button><button class="btn sm ${S.sess && S.sess.drawer === "clip" ? "on" : ""}" data-act="drawer-clip">${ic("clipboard")}Clipboard</button><button class="btn sm" data-act="drawer-files">${ic("folder-sync")}Files</button>${live ? `<button class="btn sm" data-act="toast-reply">${ic("message-square")}Chat</button>` : ""}<button class="btn sm" data-act="toast-shot">${ic("camera")}</button>
@@ -702,10 +719,10 @@ function sessionView() {
       <div class="rtask"></div></div></div>${drawer()}</div></div>`;
 }
 function prompt() {
-  const s = S.sess, admin = s.as === "admin";
-  if (S.eos === "windows") return s.shell === "Command Prompt" ? (admin ? "C:\\Windows\\system32>" : "C:\\Users\\achen>") : (admin ? "PS C:\\Windows\\system32> " : "PS C:\\Users\\achen> ");
+  const s = S.sess, admin = s.as === "admin", un = s.as === "user" ? "achen" : s.as;
+  if (S.eos === "windows") return s.shell === "Command Prompt" ? (admin ? "C:\\Windows\\system32>" : `C:\\Users\\${un}>`) : (admin ? "PS C:\\Windows\\system32> " : `PS C:\\Users\\${un}> `);
   const host = S.eos === "macos" ? "AVERY-MBP" : "lt-avery-01";
-  return admin ? `root@${host}:~# ` : `achen@${host}:~$ `;
+  return admin ? `root@${host}:~# ` : `${s.as === "user" ? "achen" : s.as}@${host}:~$ `;
 }
 function runCmd(cmd) {
   const s = S.sess, c = cmd.trim(), lc = c.toLowerCase(), admin = s.as === "admin";
@@ -783,6 +800,8 @@ const AUDIT = () => { const me = ME(), o = OTHER(); return [
   ["09:44:02", "Riley Park", "10.0.4.33 · Edge on Windows", "Unlocked an account", "Casey Okafor (cokafor)", "Locked after 5 bad passwords at 09:31", "Success", "directory"],
   ["09:40:19", "Riley Park", "10.0.4.33 · Edge on Windows", "Reset a password", "Eli Novak (enovak)", "Must change at next sign-in", "Success", "directory"],
   ["09:30:00", o, "10.0.4.33 · Edge on Windows", "Changed group membership", "Finance Share Users", "Added Casey Okafor", "Success", "directory"],
+  ["09:22:05", me, "10.0.4.21 · Chrome on Windows", "Changed a setting", "LT-BLAKE-02 › Endpoint Agent visibility", "Visible → Hidden (overrides Group Policy)", "Success", "config"],
+  ["09:21:30", o, "10.0.4.33 · Edge on Windows", "Switched user in a session", "LT-AVERY-01", "Background session: Avery Chen → Marco Ruiz (disconnected session)", "Success", "remote"],
   ["09:20:41", me, "10.0.4.21 · Chrome on Windows", "Changed a setting", "LT-DANA-03 › odadmin on sign-in screen", "Hidden → Visible on this computer", "Success", "config"],
   ["09:12:26", o, "10.0.4.33 · Edge on Windows", "Changed a setting", "Settings › Sign-in & security", "Session timeout: 8 h → 4 h", "Success", "config"],
   ["09:05:00", o, "10.0.4.33 · Edge on Windows", "Changed a Remote Access Rule", "Shipping and warehouse", "Consent: Ask first → No prompt (business hours)", "Success", "config"],
@@ -1874,6 +1893,7 @@ document.addEventListener("input", (e) => {
   const t = e.target;
   if ("tsearch" in t.dataset) { tfilter(t); return; }
   if ("dchk" in t.dataset) { const dd = DOCS.find((x) => x.id === S.doc); if (dd) { let n = -1; dd.body = dd.body.replace(/^- \[( |x)\] /gm, (m) => (++n === +t.dataset.dchk ? (t.checked ? "- [x] " : "- [ ] ") : m)); dd.upd = "Just now by " + ME(); } return; }
+  if ("suser" in t.dataset && S.sess) { const u = t.value, x = devUser(u); S.sess.user = u; if (x[3] === "off" && S.sess.kind !== "bg") S.sess.kind = "bg"; renderSession(); toast(x[3] === "off" ? `${x[1]} isn't signed in, so this became a background session signed in as ${x[1]}. Nothing shows on screen.` : `Switched to ${x[1]}'s session${S.sess.kind === "live" ? "; they see the red bar" : ""}.`); return; }
   if ("odshow" in t.dataset) { S.odShow = t.checked; render(); toast(t.checked ? "odadmin will show on LT-AVERY-01's sign-in screen at the next check-in" : "odadmin will be hidden on LT-AVERY-01 at the next check-in"); return; }
   if ("audres" in t.dataset) { S.audF = { ...(S.audF || {}), res: t.value }; render(); return; }
   if (t.id === "orgq") { S.orgq = t.value; render(); const q2 = $("#orgq"); q2.focus(); q2.setSelectionRange(q2.value.length, q2.value.length); return; }
@@ -1958,11 +1978,13 @@ document.addEventListener("click", (e) => {
   if (S.pop && !e.target.closest(".pv-wrap")) { S.pop = null; S.popq = ""; render(); }
   if (e.target.dataset && e.target.dataset.msel !== undefined) { const id = +e.target.dataset.msel; S.msel = e.target.checked ? [...S.msel, id] : S.msel.filter((x) => x !== id); render(); return; }
   if (e.target.closest(".menu2 label")) return;
-  const t = e.target.closest("button, a, [data-dtoc], [data-odvis], [data-stab], [data-audrow], [data-audf], [data-sw], [data-ph], [data-close], [data-go], [data-hd], [data-tk], [data-kpi], [data-org], [data-hit], [data-tknav], [data-user], [data-cev], [data-calday], [data-pick], [data-popk], [data-company], [data-pw], [data-doc], .drop");
+  const t = e.target.closest("button, a, [data-avis], [data-uconn], [data-dtoc], [data-odvis], [data-stab], [data-audrow], [data-audf], [data-sw], [data-ph], [data-close], [data-go], [data-hd], [data-tk], [data-kpi], [data-org], [data-hit], [data-tknav], [data-user], [data-cev], [data-calday], [data-pick], [data-popk], [data-company], [data-pw], [data-doc], .drop");
   if (!t) return;
   const d = t.dataset;
   if ("close" in d && (t.classList.contains("scrim") ? e.target === t : true)) { if (t.classList.contains("scrim") && e.target !== t) return; closeSheet(); return; }
   const sx = e.target.closest(".stx"); if (sx) d.stabx = sx.dataset.stabx;
+  if (d.avis) { const was = S.agentVis; S.agentVis = d.avis; S.avisOverride = d.avis !== "visible" || S.avisOverride; S.menu2 = null; closeSheet(); render(); if (was !== d.avis) toast(d.avis === "hidden" ? "LT-AVERY-01's agent will be hidden at the next check-in. The tray icon and window go away; Avery's tickets continue by email." : "LT-AVERY-01's agent will be visible at the next check-in. Avery gets the tray icon and can follow tickets there."); return; }
+  if (d.uconn) { const [u, k] = d.uconn.split("|"); if (k === "shell") { S.sess = { kind: "shell", shell: SHELLS[S.eos][0], as: u, user: u, lines: [`${SHELLS[S.eos][0]} on ${S.eos === "macos" ? "AVERY-MBP" : "LT-AVERY-01"} · ${devUser(u)[1]} (${u}) · type help for mockup commands`, ""] }; } else { S.sess = { kind: k, phase: "on", user: u }; } render(); renderSession(); toast(k === "live" ? `Connected to ${devUser(u)[1]}'s session. They see the red “IT is connected” bar.` : k === "bg" ? `Signed in as ${devUser(u)[1]} on a hidden desktop. Nothing shows on screen.` : `Shell as ${devUser(u)[1]}.`); return; }
   if (d.odvis) { S.odvis = d.odvis; odVisSheet(); render(); toast(`odadmin default: ${OD_VIS.find((x) => x[0] === d.odvis)[1].replace(" (recommended)", "")}. Applies at the next check-in.`); return; }
   if (d.audf !== undefined) { const [c, r] = d.audf.split("|"); S.audF = { cat: c, res: r }; S.audRow = null; render(); return; }
   if (d.audrow !== undefined) { S.audRow = +d.audrow; render(); return; }
@@ -2099,6 +2121,9 @@ document.addEventListener("click", (e) => {
     "msg-user": () => sheet(`<header><h2>Message the user at LT-AVERY-01</h2><p>Shown to Avery as a notification.</p></header><div class="bd"><label class="f"><span>Title</span><input class="in" value="Message from IT"></label><label class="f" style="margin-top:12px"><span>Message</span><textarea class="in" rows="3">Please save your work; I'll restart the print service in 5 minutes.</textarea></label></div><footer><button class="btn" data-close>Cancel</button><button class="btn pri" data-act="msg-ok">Send</button></footer>`),
     "msg-ok": () => { closeSheet(); toast("Message sent to Avery"); },
     "odvis-open": () => odVisSheet(),
+    "avis-menu": () => { S.menu2 = S.menu2 === "avis" ? null : "avis"; render(); },
+    "avis-compare": () => { S.menu2 = null; render(); avisSheet(); },
+    "avis-reset": () => { S.agentVis = "visible"; S.avisOverride = false; closeSheet(); render(); toast("Back to Group Policy: Visible"); },
     "laps-show": () => { S.laps = true; render(); toast("Password shown. This view is in the Audit Log."); },
     "laps-rotate": () => toast("odadmin's password will rotate at the next check-in"),
     "req-approve": () => { S.req = false; render(); toast("Approved. Avery's installer is starting as administrator."); },
@@ -2128,7 +2153,7 @@ document.addEventListener("click", (e) => {
     "cap-allowed": () => { S.sess.phase = "on"; renderSession(); },
     "cap-declined": () => { S.sess = null; renderSession(); toast("Avery declined camera and microphone access"); },
     "cap-ai": () => { S.sess.ai = !S.sess.ai; renderSession(); },
-    "sh-open": () => { const shell = (document.querySelector("input[name=shk]:checked") || {}).value || SHELLS[S.eos][0]; const as = (document.querySelector("input[name=sha]:checked") || {}).value || "admin"; S.menu2 = null; S.sess = { kind: "shell", shell, as, lines: [`${shell} on ${S.eos === "macos" ? "AVERY-MBP" : "LT-AVERY-01"} · ${as === "admin" ? ADMIN_NAME() : "Avery (achen)"} · type help for mockup commands`, ""] }; render(); renderSession(); },
+    "sh-open": () => { const shell = (document.querySelector("input[name=shk]:checked") || {}).value || SHELLS[S.eos][0]; const as = (document.querySelector("input[name=sha]:checked") || {}).value || "admin"; S.menu2 = null; S.sess = { kind: "shell", shell, as, lines: [`${shell} on ${S.eos === "macos" ? "AVERY-MBP" : "LT-AVERY-01"} · ${as === "admin" ? ADMIN_NAME() : `${devUser(as)[1]} (${as})`} · type help for mockup commands`, ""] }; render(); renderSession(); },
     "sess-end": () => { const k = S.sess && S.sess.kind; S.sess = null; renderSession(); toast(k === "shell" ? "Shell closed" : "Session ended"); },
     "sh-clear": () => { S.sess.lines = []; renderSession(); },
     "all-procs": () => { S.etab = "manage"; S.mtab = "processes"; S.q = ""; S.mfilter = "all"; S.sortK = "cpu"; S.sortD = -1; render(); },
