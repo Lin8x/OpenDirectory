@@ -83,19 +83,19 @@ function agentWin() {
     `<div class="aw-head"><div class="logo" style="width:40px;height:40px;border-radius:10px">${ic("network")}</div><div><h1>${S.os === "macos" ? "AVERY-MBP" : "LT-AVERY-01"}</h1><p>Managed by Contoso IT · Avery Chen</p></div></div>
     <div class="aw-tabs">${tabs.map(([k, l]) => `<button class="${S.tab === k ? "on" : ""}" data-tabset="${k}">${l}</button>`).join("")}</div><div class="aw-body">${b}</div>`);
 }
+function techCard(t) {
+  if (!t) return `<div class="techc wait"><div class="av">${ic("clock")}</div><div><b>Waiting for someone from IT</b><div class="sub">You'll see who's helping you here once they pick it up.</div><div class="sub">Urgent? it-help@contoso.example · ext. 4100</div></div></div>`;
+  const ini = t.who.split(" ").map((x) => x[0]).join(""), mail = t.who.toLowerCase().replace(" ", ".") + "@contoso.example";
+  return `<div class="techc"><div class="av">${ini}</div><div style="flex:1"><div><b>${t.who}</b> is helping you <span style="color:var(--good)">● Online</span></div><div class="sub">${t.title} · Contoso IT</div><div>${mail} · ext. ${t.ext}</div><div class="sub">Mon–Fri 8:00–17:00 · usually replies within 15 min</div></div><button class="btn sm" data-copy-contact title="Copy contact details">${ic("copy")}</button></div>`;
+}
 function chatWin() {
   const msgs = S.chat.map((m) => `<div class="m ${m.it ? "" : "me"}">${esc(m.text)}<div class="meta">${esc(m.who)} · ${m.at}</div></div>`).join("");
   const tabs = S.mode === "visible" ? `<div class="ctabs">${[["chat", "Chat"], ["tickets", "My tickets"]].map(([k, l]) => `<button class="${S.ctab === k ? "on" : ""}" data-ctab="${k}">${l}${k === "tickets" ? ` <span class="cnt">${S.utickets.filter((t) => !isClosed(t)).length}</span>` : ""}</button>`).join("")}</div>` : "";
-  if (S.mode === "visible" && (S.ctab === "tickets" || typeof S.utk === "number")) return winFrame("chat", "Contact IT", "right:4%;top:6%;width:min(420px,90%);height:min(560px,84%)", `<div class="chat"><header><h1>Contact IT</h1>${tabs}</header>${ticketsBody()}</div>`);
+  if (S.mode === "visible" && (S.ctab === "tickets" || typeof S.utk === "number")) return winFrame("chat", "Contact IT", "right:4%;top:6%;width:min(420px,90%);height:min(560px,84%)", `<div class="chat"><header><h1>Contact IT</h1>${tabs}${typeof S.utk === "number" ? `<p>IT can see your messages and this device's name.</p>` : ""}</header>${ticketsBody()}</div>`);
   return winFrame("chat", "Contact IT", "right:4%;top:6%;width:min(420px,90%);height:min(560px,84%)",
     `<div class="chat"><header><h1>Contact IT</h1>${tabs}<p>IT can see your messages and this device's name.</p></header>
-    ${S.chat.some((m) => m.it) ? `<div style="display:flex;gap:10px;align-items:center;padding:10px 14px;border-bottom:.5px solid var(--line);background:#f6f6f8">
-      <div style="width:38px;height:38px;border-radius:50%;background:linear-gradient(160deg,#7ed957,#3aa64a);color:#fff;display:grid;place-items:center;font-weight:600;flex:none">JS</div>
-      <div style="flex:1;font-size:12px;line-height:1.35"><div><b>Jordan Smith</b> is helping you <span style="color:var(--good)">● Online</span></div><div style="color:var(--ink-3)">IT Support Technician · Contoso IT</div>
-      <div style="color:var(--ink-2)">jordan.smith@contoso.example · ext. 4102</div><div style="color:var(--ink-3)">Mon–Fri 8:00–17:00 · usually replies within 15 min</div></div>
-      <button class="btn sm" data-copy-contact title="Copy Jordan's contact details">${ic("copy")}</button></div>`
-    : `<div style="padding:10px 14px;border-bottom:.5px solid var(--line);background:#f6f6f8;font-size:12px;color:var(--ink-2)"><b style="color:var(--ink)">Waiting for someone from IT</b><br>You'll see who's helping you here once they pick it up. Urgent? it-help@contoso.example · ext. 4100</div>`}
-    <main id="msgs">${msgs}</main><form data-form="chat"><textarea id="ct" placeholder="Describe the problem…" aria-label="Message"></textarea><button>Send</button></form></div>`);
+    ${techCard(S.chat.some((m) => m.it) ? { who: "Jordan Smith", title: "IT Support Technician", ext: "4102" } : null)}
+    <main id="msgs">${msgs}</main><form data-form="chat"><textarea id="ct" placeholder="Message IT…" aria-label="Message"></textarea><button>Send</button></form></div>`);
 }
 const isClosed = (t) => ["Closed", "Closed (silent)"].includes(t.status);
 function ticketsBody() {
@@ -120,14 +120,15 @@ function ticketsBody() {
     return `<div class="tkhead"><button class="linkb" data-utk="">‹ My tickets</button>
       <div class="tkt"><b>#${t.id} ${esc(t.subj)}</b>${st(t.status)}</div>
       <ol class="tksteps">${STEPS.map((x, k) => `<li class="${k < cur ? "done" : k === cur ? "cur" : ""}">${x}</li>`).join("")}</ol>
-      <dl class="tkmeta"><dt>Helping you</dt><dd>${t.who} · ${t.title} · ext. ${t.ext}</dd><dt>Priority</dt><dd>${t.prio}</dd><dt>Topic</dt><dd>${t.cat}</dd><dt>Opened</dt><dd>${t.opened} · updated ${t.upd}</dd></dl></div>
+      <div class="tkline">Priority <b>${t.prio}</b> · ${t.cat} · opened ${t.opened} · updated ${t.upd}</div></div>
+      ${techCard(t.who === "Service Desk" ? null : t)}
       <main id="msgs">${t.thread.map(([w, x, at, att]) => w === "*" ? `<div class="sep2">${esc(x)} · ${at}</div>` : `<div class="m ${w === "You" ? "me" : ""}">${esc(x)}${att ? `<div class="meta">📎 ${att}</div>` : ""}<div class="meta">${esc(w)} · ${at}</div></div>`).join("")}</main>
       ${t.status === "Pending" && !done ? `<div class="tkask">${t.who.split(" ")[0]} thinks this is fixed. Did it work? <button class="btn sm" data-act="utk-ok">Yes, close it</button><button class="btn sm" data-act="utk-reopen">No, still a problem</button></div>` : ""}
       ${done && S.reopenAsk === t.id ? `<form data-form="utk-reopen" class="tkwarn"><div class="tkwarn-h">${ic("triangle-alert")}<b>Reopen #${t.id}?</b></div>
         <ul><li>Only reopen it if it's <b>the same problem</b> coming back. For anything new, start a new ticket so it reaches the right person.</li><li>${t.who} will be notified, and the ticket's status changes to <b>Reopened</b>.</li><li>You can reopen it until ${t.reopenUntil}, 14 days after it was closed.</li><li>Reopening is recorded on the ticket and IT can see it.</li></ul>
         <label><div>What's still wrong? <span>(required)</span></div><textarea id="ro-why" rows="2" required placeholder="e.g. The same error came back this morning"></textarea></label>
         <div class="tkbtns2"><button type="button" class="btn sm" data-act="utk-reopen-cancel">Cancel</button><button type="button" class="btn sm" data-act="utk-follow">New ticket instead</button><button class="btn sm warn">Reopen ticket</button></div></form>`
-      : done ? `<div class="tkclosed">${ic("lock")}${t.reopenUntil ? `<div><b>This ticket is closed</b><span>Replies are off. Same problem back? You can reopen it until <b>${t.reopenUntil}</b>. Something new? Start a new ticket.</span></div><div class="tkbtns"><button class="btn sm" data-act="utk-reopen-closed">Reopen ticket</button><button class="btn sm pri" data-act="utk-follow">New ticket</button></div>` : `<div><b>This ticket is closed</b><span>It was closed on ${t.closedOn || "an earlier date"}, and tickets can only be reopened within 14 days. If it's happening again, start a new ticket; it will link back to #${t.id}.</span></div><div class="tkbtns"><button class="btn sm pri" data-act="utk-follow">New ticket</button></div>`}</div>` : `<form data-form="utk-reply"><textarea id="ur" placeholder="Reply to ${t.who.split(" ")[0]}…" aria-label="Reply"></textarea><button>Send</button></form>`}`;
+      : done ? `<div class="tkclosed">${ic("lock")}${t.reopenUntil ? `<div><b>This ticket is closed</b><span>Replies are off. Same problem back? You can reopen it until <b>${t.reopenUntil}</b>. Something new? Start a new ticket.</span></div><div class="tkbtns"><button class="btn sm" data-act="utk-reopen-closed">Reopen ticket</button><button class="btn sm pri" data-act="utk-follow">New ticket</button></div>` : `<div><b>This ticket is closed</b><span>It was closed on ${t.closedOn || "an earlier date"}, and tickets can only be reopened within 14 days. If it's happening again, start a new ticket; it will link back to #${t.id}.</span></div><div class="tkbtns"><button class="btn sm pri" data-act="utk-follow">New ticket</button></div>`}</div>` : `<form data-form="utk-reply"><textarea id="ur" placeholder="Message IT…" aria-label="Message"></textarea><button>Send</button></form>`}`;
   }
   return `<main style="padding:10px 12px;background:#fff;gap:8px"><button class="btn pri" data-utk="new" style="align-self:stretch">${ic("plus")}New ticket</button>
     ${S.utickets.map((t) => `<button class="utk" data-utk="${t.id}"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(t.subj)}</b>${st(t.status)}</div><div style="color:var(--ink-3);font-size:11.5px">#${t.id} · ${t.who} · updated ${t.upd}</div></button>`).join("")}
@@ -297,7 +298,7 @@ document.addEventListener("submit", (e) => {
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") { S.menu = null; render(); }
   if (e.target.id === "un-body" && e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.target.form.requestSubmit(); }
-  if (e.target.id === "ct" && e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.target.form.requestSubmit(); }
+  if ((e.target.id === "ct" || e.target.id === "ur") && e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.target.form.requestSubmit(); }
 });
 document.addEventListener("click", (e) => {
   const t = e.target.closest("button, [data-close], [data-toast]");

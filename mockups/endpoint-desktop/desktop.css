@@ -235,3 +235,10 @@ dl.rows dt { color: var(--ink-3); } dl.rows dd { margin: 0; }
 .simopts { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
 .sim .simopts button { display: inline-block; padding: 3px 10px; border-radius: 12px; font-size: 11.5px; box-shadow: 0 0 0 1px var(--accent) inset; color: var(--accent); background: #fff; }
 .sim .simopts button:hover { background: var(--accent); color: #fff; }
+/* Shared technician card (general chat and ticket chats) */
+.techc { display: flex; gap: 10px; align-items: center; padding: 10px 14px; border-bottom: .5px solid var(--line); background: #f6f6f8; font-size: 12px; line-height: 1.35; color: var(--ink-2); }
+.techc b { color: var(--ink); } .techc .sub { color: var(--ink-3); }
+.techc .av { width: 38px; height: 38px; border-radius: 50%; background: linear-gradient(160deg, #7ed957, #3aa64a); color: #fff; display: grid; place-items: center; font-weight: 600; flex: none; }
+.techc.wait .av { background: #e3e3e8; color: var(--ink-3); } .techc.wait .av svg, .techc.wait .av i { width: 18px; height: 18px; }
+.tkhead { border-bottom: 0; padding-bottom: 6px; }
+.tkline { color: var(--ink-3); font-size: 11.5px; } .tkline b { color: var(--ink-2); font-weight: 600; }
