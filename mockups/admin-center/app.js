@@ -434,6 +434,26 @@ const STARTUP = [["OneDrive", "achen", "High", "Enabled"], ["Microsoft Teams", "
 S.perf = { cpu: [], ram: [], gpu: [], disk: [], net: [] };
 for (let i = 0; i < 40; i++) { S.perf.cpu.push(18 + rng() * 14); S.perf.ram.push(34 + rng() * 3); S.perf.gpu.push(4 + rng() * 6); S.perf.disk.push(rng() * 8); S.perf.net.push(rng() * 4); }
 Object.assign(S, { mtab: "apps", q: "", sortK: "name", sortD: 1, mfilter: "all", msel: [], sess: null, menu2: null, eos: "windows" });
+// Sessions open as tabs next to the Admin Center: S.sessions holds every open one, S.view is the tab in front (null = Admin Center).
+// S.sess stays the "session in front" so the rest of the code doesn't change; setting it starts a new tab, setting null ends the one in front.
+S.sessions = []; S.view = null; let sessSeq = 0;
+delete S.sess;
+Object.defineProperty(S, "sess", { get() { return S.view == null ? null : S.sessions[S.view] || null; }, set(v) { if (v) { v.id = ++sessSeq; v.host = S.eos === "macos" ? "AVERY-MBP" : "LT-AVERY-01"; S.sessions.push(v); S.view = S.sessions.length - 1; } else if (S.view != null) { S.sessions.splice(S.view, 1); S.view = null; } } });
+function sessMeta(s) {
+  if (s.kind === "shell") return { icon: "terminal", label: `${s.shell.replace("Windows PowerShell 5.1", "PowerShell 5.1")}`, dot: "", tip: "Remote shell" };
+  if (s.kind === "cap") return { icon: s.cap === "mic" ? "mic" : "video", label: capLabel(s.cap), dot: "bad", tip: "Avery sees the camera/mic indicator" };
+  if (s.kind === "obs") return { icon: "eye", label: "Observe", dot: "", tip: "View only" };
+  if (s.kind === "live") return { icon: "monitor-play", label: "Live session", dot: "bad", tip: "Avery sees “IT is connected”" };
+  return { icon: "eye-off", label: "Background", dot: "", tip: "Hidden from Avery" };
+}
+function sessTabs() {
+  if (!S.sessions.length) return "";
+  return `<div class="stabs" role="tablist" aria-label="Open sessions">
+    <button role="tab" class="stab home ${S.view == null ? "on" : ""}" data-stab="home">${ic("layout-dashboard")}<span>Admin Center</span></button>
+    ${S.sessions.map((x, i) => { const m = sessMeta(x); return `<button role="tab" class="stab ${S.view === i ? "on" : ""}" data-stab="${i}" title="${m.tip}">${ic(m.icon)}<span>${esc(m.label)} · ${x.host}</span>${m.dot ? `<i class="sdot ${m.dot}" aria-label="${m.tip}"></i>` : ""}${x.phase === "waiting" ? `<small>waiting</small>` : ""}<span class="stx" data-stabx="${i}" aria-label="End this session" title="End session">${ic("x")}</span></button>`; }).join("")}
+    <span class="stabs-hint">Sessions keep running when you switch tabs · Ctrl+\` switches</span>
+  </div>`;
+}
 
 /* ---------- endpoint page ---------- */
 const SHELLS = { windows: ["PowerShell 7", "Windows PowerShell 5.1", "Command Prompt"], macos: ["zsh", "bash"], linux: ["bash", "sh", "zsh"] };
@@ -681,7 +701,8 @@ function runCmd(cmd) {
 }
 function renderSession() {
   let el = $("#session"); if (!el) { el = document.createElement("div"); el.id = "session"; document.body.appendChild(el); }
-  el.innerHTML = sessionView(); icons();
+  document.body.classList.toggle("stabs-on", S.sessions.length > 0);
+  el.innerHTML = sessTabs() + sessionView(); icons();
   const ti = $("#tin"); if (ti && !(S.sess && S.sess.drawer)) { ti.focus(); const t = $("#term"); t.scrollTop = t.scrollHeight; }
 }
 
@@ -1785,6 +1806,7 @@ document.addEventListener("submit", (e) => {
   if (f === "setup") { s.setup = false; if (S.state === "empty") S.state = "normal"; toast("Admin account created"); mfaSetupSheet(1); return; }
   render();
 });
+document.addEventListener("keydown", (e) => { if (e.ctrlKey && e.key === "`" && S.sessions.length) { e.preventDefault(); const n = S.sessions.length + 1, cur = S.view == null ? 0 : S.view + 1, nx = (cur + 1) % n; S.view = nx === 0 ? null : nx - 1; renderSession(); } });
 document.addEventListener("click", (e) => {
   if (S.menu2 && !e.target.closest(".split, .orgbtn, .menu2")) { S.menu2 = null; render(); }
   if (S.pop && !e.target.closest(".pv-wrap")) { S.pop = null; S.popq = ""; render(); }
@@ -1794,7 +1816,10 @@ document.addEventListener("click", (e) => {
   if (!t) return;
   const d = t.dataset;
   if ("close" in d && (t.classList.contains("scrim") ? e.target === t : true)) { if (t.classList.contains("scrim") && e.target !== t) return; closeSheet(); return; }
-  if (d.go) { go(d.go); return; }
+  const sx = e.target.closest(".stx"); if (sx) d.stabx = sx.dataset.stabx;
+  if (d.stabx !== undefined) { const i = +d.stabx, k = S.sessions[i].kind; S.sessions.splice(i, 1); if (S.view === i) S.view = null; else if (S.view > i) S.view--; renderSession(); toast(k === "shell" ? "Shell closed" : "Session ended"); return; }
+  if (d.stab !== undefined) { S.view = d.stab === "home" ? null : +d.stab; S.menu2 = null; renderSession(); render(); return; }
+  if (d.go) { if (S.view != null) { S.view = null; renderSession(); } go(d.go); return; }
   if (d.role) { S.role = d.role; S.rd = null; if (S.route === "sign-in" || (S.role === "tech" && ["security", "linked-devices", "updates", "backups"].includes(S.route))) go("endpoint"); else render(); return; }
   if (d.locked) { const k = d.locked; sheet(`<header><h2>Request temporary access</h2><p>Your role, Help Desk Tier 1, doesn't include “${esc(permName(k))}”. A Domain Admin can give it to you for a while; it ends on its own.</p></header><div class="bd"><dl class="rows"><dt>Permission</dt><dd>${esc(permName(k))}</dd><dt>Endpoint</dt><dd>LT-AVERY-01</dd></dl><label class="f" style="margin-top:12px"><span>Why?</span><input class="in" value="Ticket #1042: printer driver needs reinstalling"></label><label class="f" style="margin-top:12px"><span>For</span><select class="in"><option>1 hour</option><option>Until end of day</option></select></label></div><footer><button class="btn" data-close>Cancel</button><button class="btn" data-act="perm-req-grant" data-k="${k}">Mockup: admin approves</button><button class="btn pri" data-act="perm-req-send">Send request</button></footer>`); return; }
   if (e.target.closest(".drop") && !e.target.closest("input")) { const f = $("#fup"); if (f) { f.click(); } return; }
