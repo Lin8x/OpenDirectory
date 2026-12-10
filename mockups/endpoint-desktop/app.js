@@ -9,14 +9,14 @@ const icons = () => { try { window.lucide && lucide.createIcons({ attrs: { class
 const S = {
   os: "windows", mode: "visible", consent: "ask",
   menu: null, win: { agent: false, chat: false }, tab: "status", dlg: null, toasts: [], session: false, camlive: null, ghost: null,
-  issue: false, version: "0.17.0", ctab: "chat", utk: null, reopenAsk: null, nt: { cat: null, imp: "slow", shot: true, text: "" },
+  issue: false, version: "0.17.0", ctab: "chat", chatTk: 1042, utk: null, reopenAsk: null, nt: { cat: null, imp: "slow", shot: true, text: "" },
   utickets: [
     { id: 1042, subj: "Floor 2 printer offline again", status: "In progress", prio: "I can't work", cat: "Printer", opened: "Today 09:58", upd: "10:43", who: "Riley Park", title: "IT Support Technician", ext: "4105", thread: [["You", "The printer on floor 2 says offline again. I need to print shipping labels before the 11:00 pickup.", "09:58", "printer-error.png"], ["*", "Ticket created · status New", "09:58"], ["*", "Riley Park picked this up · status In progress", "10:00"], ["Riley Park (IT)", "Thanks Avery, looking at it now. I can see the label printer driver is missing on your laptop.", "10:01"], ["You", "I tried installing the driver but it asks for an admin password.", "10:43"]] },
     { id: 1022, subj: "Outlook keeps asking for password", status: "Pending", prio: "Slowing me down", cat: "Email", opened: "Mon 14:02", upd: "Yesterday", who: "Riley Park", title: "IT Support Technician", ext: "4105", thread: [["You", "Outlook keeps asking for my password every few minutes.", "Mon 14:02"], ["*", "Riley Park picked this up · status In progress", "Mon 14:05"], ["Riley Park (IT)", "I've reset your Outlook profile. It should stop asking now. Reply here if it comes back.", "Mon 14:40"], ["*", "Status Waiting for you · Riley thinks this is fixed", "Mon 14:40"]] },
     { id: 1031, subj: "VPN won't connect from home", status: "Closed", closedOn: "3 Dec", reopenUntil: "17 Dec", prio: "I can't work", cat: "Wi-Fi or internet", opened: "2 Dec 18:20", upd: "3 Dec", who: "Jordan Smith", title: "IT Support Technician", ext: "4102", thread: [["You", "VPN says 'connection failed' when I'm working from home.", "2 Dec 18:20"], ["*", "Jordan Smith picked this up · status In progress", "3 Dec 08:05"], ["Jordan Smith (IT)", "Your VPN certificate had expired. I've pushed a new one; reconnect and it should work.", "3 Dec 08:30"], ["*", "Closed by Jordan Smith", "3 Dec 08:31"]] },
     { id: 998, subj: "Label printer error 0x0000011b", status: "Closed", closedOn: "12 Nov", reopenUntil: null, prio: "Slowing me down", cat: "Printer", opened: "12 Nov 09:10", upd: "12 Nov", who: "Jordan Smith", title: "IT Support Technician", ext: "4102", thread: [["You", "Getting error 0x0000011b when printing labels.", "12 Nov 09:10"], ["*", "Jordan Smith picked this up · status In progress", "12 Nov 09:20"], ["Jordan Smith (IT)", "Fixed by reinstalling the driver.", "12 Nov 09:45"], ["*", "Closed by Jordan Smith", "12 Nov 09:46"]] },
   ], elev: null, elevPolicy: "approve", enforce: "window",
-  chat: [{ it: false, who: "You", text: "The printer on floor 2 says offline again.", at: "09:58" }, { it: true, who: "Jordan Smith (IT)", text: "Thanks Avery, looking at it now.", at: "10:01" }],
+  chat: [{ it: false, who: "You", text: "The printer on floor 2 says offline again.", at: "09:58" }, { it: true, who: "Riley Park (IT)", text: "Thanks Avery, looking at it now.", at: "10:01" }],
   activity: [
     ["refresh-cw", "Policies applied", "Screen lock after 10 minutes, Wi-Fi “Contoso-Staff”, firewall on", "Today 08:31"],
     ["download", "2 updates installed", "Security update for the OS, browser update", "Yesterday 22:05"],
@@ -89,13 +89,22 @@ function techCard(t, slim) {
   const ini = t.who.split(" ").map((x) => x[0]).join(""), mail = t.who.toLowerCase().replace(" ", ".") + "@contoso.example";
   return `<div class="techc"><div class="av">${ini}</div><div style="flex:1"><div><b>${t.who}</b> is helping you <span style="color:var(--good)">● Online</span></div><div class="sub">${t.title} · Contoso IT</div><div>${mail} · ext. ${t.ext}</div><div class="sub">Mon–Fri 8:00–17:00 · usually replies within 15 min</div></div><button class="btn sm" data-copy-contact title="Copy contact details">${ic("copy")}</button></div>`;
 }
+function chatTicket() {
+  const t = S.utickets.find((x) => x.id === S.chatTk);
+  if (!t) return `<div class="chattk none">${ic("ticket")}<span>Send a message and it becomes a new ticket, so you can follow it in My tickets.</span></div>`;
+  const pill = `<span class="tpill ${isClosed(t) ? "d" : t.status === "Pending" ? "p" : "o"}">${t.status === "Pending" ? "Waiting for you" : t.status}</span>`;
+  const inner = `${ic("ticket")}<span><b>About ticket #${t.id}</b> · ${esc(t.subj)}</span>${pill}`;
+  return S.mode === "visible" ? `<button class="chattk" data-utk="${t.id}" title="Open ticket #${t.id}">${inner}${ic("chevron-right")}</button>` : `<div class="chattk">${inner}</div>`;
+}
 function chatWin() {
+  const ctk = S.utickets.find((x) => x.id === S.chatTk);
   const msgs = S.chat.map((m) => `<div class="m ${m.it ? "" : "me"}">${esc(m.text)}<div class="meta">${esc(m.who)} · ${m.at}</div></div>`).join("");
   const tabs = S.mode === "visible" ? `<div class="ctabs">${[["chat", "Chat"], ["tickets", "My tickets"]].map(([k, l]) => `<button class="${S.ctab === k ? "on" : ""}" data-ctab="${k}">${l}${k === "tickets" ? ` <span class="cnt">${S.utickets.filter((t) => !isClosed(t)).length}</span>` : ""}</button>`).join("")}</div>` : "";
   if (S.mode === "visible" && (S.ctab === "tickets" || typeof S.utk === "number")) return winFrame("chat", "Contact IT", "right:4%;top:6%;width:min(420px,90%);height:min(560px,84%)", `<div class="chat"><header><h1>Contact IT</h1>${tabs}${typeof S.utk === "number" ? `<p>IT can see your messages and this device's name.</p>` : ""}</header>${ticketsBody()}</div>`);
   return winFrame("chat", "Contact IT", "right:4%;top:6%;width:min(420px,90%);height:min(560px,84%)",
     `<div class="chat"><header><h1>Contact IT</h1>${tabs}<p>IT can see your messages and this device's name.</p></header>
-    ${techCard(S.chat.some((m) => m.it) ? { who: "Jordan Smith", title: "IT Support Technician", ext: "4102" } : null)}
+    ${chatTicket()}
+    ${techCard(S.chat.some((m) => m.it) && ctk && ctk.who !== "Service Desk" ? ctk : null)}
     <main id="msgs">${msgs}</main><form data-form="chat"><textarea id="ct" placeholder="Message IT…" aria-label="Message"></textarea><button>Send</button></form></div>`);
 }
 /* ---------- things IT can do inside a ticket chat ---------- */
@@ -273,7 +282,7 @@ function sim(k, how) {
     render(); return;
   }
   if (k === "itreply") { const t = S.utickets[0]; t.thread.push(["Riley Park (IT)", "I've approved the label printer installer for you. Try installing it again now; it'll run as administrator just this once.", "10:47"]); t.upd = "10:47"; toast({ title: "Riley Park replied to #1042", text: "I've approved the label printer installer for you…", icon: "ticket", open: "ticket" }); explain("Ticket reply", vis ? "A notification, and the reply in My tickets. Avery replies in the same thread, like a long conversation. Internal notes from IT never show here." : "Hidden mode: Avery gets the reply by email only."); }
-  if (k === "newchat") { S.chat = [{ it: false, who: "You", text: "My second monitor stopped working after the update.", at: "10:42" }]; S.win.chat = true; S.ctab = "chat"; S.utk = null; explain("Waiting for IT", "Until a technician picks it up, the chat shows the team's general contacts. Once someone replies, their name, title, email, extension and hours appear at the top, from their profile in the Admin Center.", "New"); }
+  if (k === "newchat") { S.chat = [{ it: false, who: "You", text: "My second monitor stopped working after the update.", at: "10:42" }]; if (!S.utickets.some((x) => x.id === 1052)) S.utickets.unshift({ id: 1052, subj: "My second monitor stopped working after the update", status: "New", prio: "Slowing me down", cat: "Not set yet", opened: "Today 10:42", upd: "Just now", who: "Service Desk", title: "Waiting for a technician", ext: "4100", thread: [["You", "My second monitor stopped working after the update.", "10:42"], ["*", "Ticket created from chat · status New", "10:42"]] }); S.chatTk = 1052; S.win.chat = true; S.ctab = "chat"; S.utk = null; explain("Waiting for IT", "Until a technician picks it up, the chat shows the team's general contacts. Once someone replies, their name, title, email, extension and hours appear at the top, from their profile in the Admin Center.", "New"); }
   if (k === "message") { const rt = S.chat[0] && S.chat[0].text.includes("monitor") ? "Hi Avery, I'm Jordan. I've rolled back the display driver from this morning's update. Can you unplug the monitor and plug it back in?" : rt; S.chat.push({ it: true, who: "Jordan Smith (IT)", text: rt, at: "10:42" }); toast({ title: "Jordan Smith from IT", text: rt, icon: "message-circle", open: "chat" }); explain("Help Desk reply", "A notification in both modes. Clicking it opens the Contact IT chat (the same window the agent opens today). Hidden mode still allows chat; only the tray icon is gone."); }
   if (k === "restart") { S.dlg = "restart"; explain("Restart prompt", "Shown in both modes, with snoozes and a deadline set in Patch Management. Alternative per policy: restart quietly outside working hours instead of asking.", "New"); }
   if (k === "compliance") { S.issue = true;
@@ -320,8 +329,9 @@ document.addEventListener("submit", (e) => {
   if (f === "utk-reopen") { const why = ($("#ro-why").value || "").trim(); if (!why) { $("#ro-why").focus(); return; } const t = S.utickets.find((x) => x.id === S.utk); S.reopenAsk = null; t.status = "Reopened"; t.upd = "Just now"; t.thread.push(["*", `You reopened this ticket · status Reopened · ${t.who} was notified`, "10:50"], ["You", why, "10:50"]); toast({ title: `Ticket #${t.id} reopened`, text: `${t.who} was notified and will see your note.`, icon: "ticket" }); render(); return; }
   if (f === "utk-reply") { const v = ($("#ur").value || "").trim(); if (!v) return; const t = S.utickets.find((x) => x.id === S.utk); t.thread.push(["You", v, "10:49"]); if (isClosed(t)) return; if (t.status === "Pending") { t.status = "In progress"; t.thread.push(["*", "You replied · status In progress", "10:49"]); } render(); return; }
   const t = $("#ct"); if (!t || !t.value.trim()) return;
-  S.chat.push({ it: false, who: "You", text: t.value.trim(), at: "10:43" }); render();
-  setTimeout(() => { S.chat.push({ it: true, who: "Jordan Smith (IT)", text: "Got it, thanks. I'll take a look in a few minutes.", at: "10:44" }); if (S.win.chat) render(); }, 1500);
+  const txt = t.value.trim(); if (!S.chatTk) { const id = 1053; S.utickets.unshift({ id, subj: txt.split(/[.\n!?]/)[0].slice(0, 48), status: "New", prio: "Slowing me down", cat: "Not set yet", opened: "Today 10:43", upd: "Just now", who: "Service Desk", title: "Waiting for a technician", ext: "4100", thread: [["You", txt, "10:43"], ["*", "Ticket created from chat · status New", "10:43"]] }); S.chatTk = id; } else { const tk = S.utickets.find((x) => x.id === S.chatTk); tk.thread.push(["You", txt, "10:43"]); tk.upd = "Just now"; }
+  S.chat.push({ it: false, who: "You", text: txt, at: "10:43" }); render();
+  setTimeout(() => { const tk = S.utickets.find((x) => x.id === S.chatTk); if (tk && tk.who === "Service Desk") Object.assign(tk, { who: "Jordan Smith", title: "IT Support Technician", ext: "4102", status: "In progress" }); const who = (tk ? tk.who : "Jordan Smith") + " (IT)"; S.chat.push({ it: true, who, text: "Got it, thanks. I'll take a look in a few minutes.", at: "10:44" }); if (tk) tk.thread.push([who, "Got it, thanks. I'll take a look in a few minutes.", "10:44"]); if (S.win.chat) render(); }, 1500);
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") { S.menu = null; render(); }
