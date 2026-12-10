@@ -450,8 +450,6 @@ function endpointPage() {
       <button class="mi2" data-act="live-start" role="menuitem">${ic("monitor-play")}<span><b>Live session</b><small>${consentFor().action === "connect" ? `Connects without asking (rule “${consentFor().rule}”).` : "Avery is asked first."} Avery sees a red “IT is connected” bar the whole time.</small></span></button>
       ${can("background_session") ? `<button class="mi2" data-act="obs-start" role="menuitem">${ic("eye")}<span><b>Observe screen (view only)</b><small>Watch Avery's real screen to see the problem without interrupting. No control — clicks and keystrokes aren't sent. Follows the Remote session consent policy; with No prompt (or a Remote Access Rule) on a hidden endpoint, nothing shows on Avery's screen. Always in the Audit Log.</small></span></button>`
         : `<button class="mi2" data-locked="background_session" role="menuitem">${ic("lock")}<span><b>Observe screen (view only)</b><small>Not included in your role.</small></span></button>`}
-      ${can("background_session") ? `<button class="mi2" data-act="shot-take" role="menuitem">${ic("camera")}<span><b>Take screenshot</b><small>Captures Avery's screen right now, silently: nothing shows on Avery's screen and Avery isn't asked. Attach it to a ticket as an internal note or download it. Always in the Audit Log.</small></span></button>`
-        : `<button class="mi2" data-locked="background_session" role="menuitem">${ic("lock")}<span><b>Take screenshot</b><small>Not included in your role.</small></span></button>`}
       ${can("background_session") ? `<button class="mi2" data-act="bg-start" role="menuitem">${ic("eye-off")}<span><b>Background session</b><small>A separate, hidden desktop as ${S.eos === "windows" ? "SYSTEM" : "root"}. Avery keeps working and sees nothing. For maintenance while someone's using the computer.</small></span></button>`
         : `<button class="mi2" data-locked="background_session" role="menuitem">${ic("lock")}<span><b>Background session</b><small>Not included in your role.</small></span></button>`}
     </div>` : "";
@@ -481,6 +479,7 @@ function endpointPage() {
     <span class="split"><button class="btn pri" data-act="rd-menu" aria-haspopup="menu">${ic("monitor-play")}Remote desktop ${ic("chevron-down")}</button>${rdMenu}</span>
     <span class="split">${can("remote_shell") ? `<button class="btn" data-act="sh-menu" aria-haspopup="menu">${ic("terminal")}Remote shell ${ic("chevron-down")}</button>` : lockBtn("remote_shell", "Remote shell")}${shMenu}</span>
     <span class="split">${can("camera_mic") ? `<button class="btn" data-act="cam-menu" aria-haspopup="menu">${ic("video")}Camera &amp; mic ${ic("chevron-down")}</button>` : lockBtn("camera_mic", "Camera & mic")}${camMenu}</span>
+    ${can("background_session") ? `<button class="btn" data-act="shot-take" title="Captures Avery's screen right now, silently. Nothing shows on Avery's screen. Always in the Audit Log.">${ic("camera")}Take screenshot</button>` : lockBtn("background_session", "Take screenshot")}
     <button class="btn" data-act="toast-refresh">${ic("refresh-cw")}Refresh inventory</button>
     <button class="btn" data-act="msg-user">${ic("message-square")}Message user</button>
     <button class="btn" data-act="toast-agent">${ic("rotate-cw")}Restart agent</button>
