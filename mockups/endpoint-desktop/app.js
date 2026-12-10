@@ -9,7 +9,7 @@ const icons = () => { try { window.lucide && lucide.createIcons({ attrs: { class
 const S = {
   os: "windows", mode: "visible", consent: "ask",
   menu: null, win: { agent: false, chat: false }, tab: "status", dlg: null, toasts: [], session: false, camlive: null, ghost: null,
-  issue: false, version: "0.17.0", ctab: "chat", utk: null,
+  issue: false, version: "0.17.0", ctab: "chat", utk: null, nt: { cat: null, imp: "slow", shot: true, text: "" },
   utickets: [
     { id: 1042, subj: "Floor 2 printer offline again", status: "Open", upd: "10:43", who: "Riley Park", thread: [["You", "The printer on floor 2 says offline again. I need to print shipping labels before the 11:00 pickup.", "09:58", "printer-error.png"], ["Riley Park (IT)", "Thanks Avery, looking at it now. I can see the label printer driver is missing on your laptop.", "10:01"], ["You", "I tried installing the driver but it asks for an admin password.", "10:43"]] },
     { id: 1022, subj: "Outlook keeps asking for password", status: "Solved", upd: "Yesterday", who: "Riley Park", thread: [["You", "Outlook keeps asking for my password every few minutes.", "Mon 14:02"], ["Riley Park (IT)", "I've reset your Outlook profile. It should stop asking now. Reply here if it comes back.", "Mon 14:40"]] },
@@ -101,14 +101,20 @@ function chatWin() {
 }
 function ticketsBody() {
   const st = (x) => `<span class="tpill ${x === "Open" || x === "New" ? "o" : x === "Pending" ? "p" : "d"}">${x === "Pending" ? "Waiting for you" : x}</span>`;
-  if (S.utk === "new") return `<main style="padding:14px;background:#fff"><form data-form="utk-new" class="tform">
-    <label>What's the problem?<input id="un-subj" class="btn" placeholder="e.g. Second monitor not working" required></label>
-    <label>What's it about?<select class="btn"><option>Something isn't working</option><option>I need software installed</option><option>Access to a share or app</option><option>New equipment</option><option>Account or password</option><option>Something else</option></select></label>
-    <label>How much is this affecting you?<select class="btn"><option>I can still work</option><option>It's slowing me down</option><option>I can't work</option></select></label>
-    <label>Details<textarea id="un-body" class="btn" rows="4" placeholder="What happened, and what were you trying to do?"></textarea></label>
-    <label class="ck"><input type="checkbox" checked> Attach a screenshot of my screen</label>
-    <label class="ck"><input type="checkbox" checked> Include this computer's details (name, OS, recent errors)</label>
-    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px"><button type="button" class="btn" data-utk="">Cancel</button><button class="btn pri">Send to IT</button></div></form></main>`;
+  if (S.utk === "new") {
+    const n = S.nt;
+    const chips = [["printer", "Printer"], ["wifi", "Wi-Fi or internet"], ["mail", "Email"], ["key-round", "Password or sign-in"], ["download", "Install an app"], ["monitor", "Screen or hardware"]];
+    const imp = [["low", "Minor"], ["slow", "Slowing me down"], ["stop", "I can't work"]];
+    return `<main style="padding:14px;background:#fff"><form data-form="utk-new" class="nt">
+    <div class="nt-h"><b>What's going on?</b><span>Write it like a message to a coworker. IT sorts out the rest.</span></div>
+    <div class="nt-chips">${chips.map(([i, l]) => `<button type="button" class="chip ${n.cat === l ? "on" : ""}" data-ntc="${l}">${ic(i)}${l}</button>`).join("")}</div>
+    <textarea id="un-body" class="nt-box" rows="5" placeholder="e.g. My second monitor went black after I plugged into the dock this morning" aria-label="Describe the problem">${esc(n.text)}</textarea>
+    <div class="nt-lbl">How much is it affecting you?</div>
+    <div class="nt-seg" role="radiogroup">${imp.map(([k, l]) => `<button type="button" role="radio" aria-checked="${n.imp === k}" class="${n.imp === k ? "on " + k : ""}" data-nti="${k}">${l}</button>`).join("")}</div>
+    ${n.shot ? `<div class="nt-att"><div class="nt-thumb"></div><div><b>Screenshot attached</b><span>Taken when you opened this. Shows IT what you see.</span></div><button type="button" class="linkb" data-ntshot="0">Remove</button></div>` : `<button type="button" class="linkb" data-ntshot="1" style="justify-self:start">${ic("image")} Add a screenshot</button>`}
+    <p class="nt-fine">${ic("info")} Your computer's name and recent errors are included, so IT won't need to ask.</p>
+    <div class="nt-foot"><button type="button" class="btn" data-utk="">Cancel</button><button class="btn pri">Send to IT</button></div></form></main>`;
+  }
   if (S.utk) {
     const t = S.utickets.find((x) => x.id === S.utk); const done = ["Solved", "Closed"].includes(t.status);
     return `<div style="padding:8px 14px;border-bottom:.5px solid var(--line);background:#f6f6f8;font-size:12px"><button class="linkb" data-utk="">‹ My tickets</button><div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px"><b style="font-size:13px">#${t.id} ${esc(t.subj)}</b>${st(t.status)}</div><div style="color:var(--ink-3)">${t.who} is helping you · ext. 4105</div></div>
@@ -230,7 +236,7 @@ function sim(k) {
     else { startSession(); if (!vis) ghost("Nothing appears. Policy is No prompt and the agent is hidden: IT sees the screen without the user being told."); explain("No prompt", vis ? "Policy is No prompt, but a visible agent still shows the red “IT is connected” bar so the user knows. (Proposal: this bar is new.)" : "Policy is No prompt and the agent is hidden: nothing on screen. The session is still recorded in the Audit Log.", vis ? "New" : ""); }
   }
   if (k === "background") { ghost("Nothing changes on this screen. IT is working in a separate, hidden desktop session; the user keeps working undisturbed."); if (vis) log("ghost", "Background maintenance session", "Jordan Smith from IT, 6 minutes"); explain("Background session", vis ? "Nothing on screen while it runs. Afterwards it's listed in the agent's Activity tab, so the user can see IT was there. (Proposal: listing it is new.)" : "Nothing on screen and nothing listed. Needs Remote desktop and Background sessions allowed by policy; always in the Audit Log.", vis ? "New" : ""); }
-  if (k === "ticket") { if (!vis) { explain("Tickets need the visible agent", "In hidden mode there's no tray menu or ticket list. Avery can still chat through the Contact IT shortcut, and IT can turn a chat into a ticket."); } else { S.win.chat = true; S.ctab = "tickets"; S.utk = "new"; explain("New ticket", "A short form: what's wrong, how much it's affecting them, details, and optionally a screenshot and the computer's details. It lands in the Tickets queue in the Admin Center (and syncs to ServiceNow or Jira if connected).", "New"); } }
+  if (k === "ticket") { if (!vis) { explain("Tickets need the visible agent", "In hidden mode there's no tray menu or ticket list. Avery can still chat through the Contact IT shortcut, and IT can turn a chat into a ticket."); } else { S.win.chat = true; S.ctab = "tickets"; S.utk = "new"; explain("New ticket", "Message-first: one box to describe it in their own words, optional quick-pick topics, a three-button \"how bad is it\", and a screenshot already attached (removable). No subject line or category dropdown: the subject comes from the first sentence, and IT (or AI triage) sets the category. Computer details ride along automatically. It lands in the Tickets queue in the Admin Center (and syncs to ServiceNow or Jira if connected).", "New"); } }
   if (k === "itreply") { const t = S.utickets[0]; t.thread.push(["Riley Park (IT)", "I've approved the label printer installer for you. Try installing it again now; it'll run as administrator just this once.", "10:47"]); t.upd = "10:47"; toast({ title: "Riley Park replied to #1042", text: "I've approved the label printer installer for you…", icon: "ticket", open: "ticket" }); explain("Ticket reply", vis ? "A notification, and the reply in My tickets. Avery replies in the same thread, like a long conversation. Internal notes from IT never show here." : "Hidden mode: Avery gets the reply by email only."); }
   if (k === "newchat") { S.chat = [{ it: false, who: "You", text: "My second monitor stopped working after the update.", at: "10:42" }]; S.win.chat = true; explain("Waiting for IT", "Until a technician picks it up, the chat shows the team's general contacts. Once someone replies, their name, title, email, extension and hours appear at the top, from their profile in the Admin Center.", "New"); }
   if (k === "message") { const rt = S.chat[0] && S.chat[0].text.includes("monitor") ? "Hi Avery, I'm Jordan. I've rolled back the display driver from this morning's update. Can you unplug the monitor and plug it back in?" : rt; S.chat.push({ it: true, who: "Jordan Smith (IT)", text: rt, at: "10:42" }); toast({ title: "Jordan Smith from IT", text: rt, icon: "message-circle", open: "chat" }); explain("Help Desk reply", "A notification in both modes. Clicking it opens the Contact IT chat (the same window the agent opens today). Hidden mode still allows chat; only the tray icon is gone."); }
@@ -270,7 +276,7 @@ const setHash = () => { try { history.replaceState(null, "", `#${S.os}-${S.mode}
 document.addEventListener("submit", (e) => {
   e.preventDefault();
   const f = e.target.dataset.form;
-  if (f === "utk-new") { const subj = ($("#un-subj").value || "Second monitor not working").trim(); const body = ($("#un-body").value || subj).trim(); S.utickets.unshift({ id: 1051, subj, status: "New", upd: "Just now", who: "Service Desk", thread: [["You", body, "10:48", "screenshot.png"]] }); S.utk = 1051; toast({ title: "Ticket #1051 sent to IT", text: "You'll get a notification when someone replies.", icon: "ticket" }); render(); return; }
+  if (f === "utk-new") { const body = ($("#un-body").value || "My second monitor went black after I plugged into the dock this morning").trim(); const first = body.split(/[.\n!?]/)[0].trim(); const subj = first.length > 48 ? first.slice(0, 48).replace(/\s+\S*$/, "") + "…" : first; S.nt = { cat: null, imp: "slow", shot: true, text: "" }; S.utickets.unshift({ id: 1051, subj, status: "New", upd: "Just now", who: "Service Desk", thread: [["You", body, "10:48", "screenshot.png"]] }); S.utk = 1051; toast({ title: "Ticket #1051 sent to IT", text: "You'll get a notification when someone replies.", icon: "ticket" }); render(); return; }
   if (f === "utk-reply") { const v = ($("#ur").value || "").trim(); if (!v) return; const t = S.utickets.find((x) => x.id === S.utk); t.thread.push(["You", v, "10:49"]); if (t.status === "Solved") t.status = "Open"; render(); return; }
   const t = $("#ct"); if (!t || !t.value.trim()) return;
   S.chat.push({ it: false, who: "You", text: t.value.trim(), at: "10:43" }); render();
@@ -278,6 +284,7 @@ document.addEventListener("submit", (e) => {
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") { S.menu = null; render(); }
+  if (e.target.id === "un-body" && e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.target.form.requestSubmit(); }
   if (e.target.id === "ct" && e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.target.form.requestSubmit(); }
 });
 document.addEventListener("click", (e) => {
@@ -286,6 +293,10 @@ document.addEventListener("click", (e) => {
   const d = t.dataset;
   if ("copyContact" in d) { try { navigator.clipboard.writeText("Jordan Smith, IT Support Technician, jordan.smith@contoso.example, ext. 4102").catch(() => {}); } catch (x) { /* ignore */ } toast({ title: "Copied", text: "Jordan Smith's contact details", icon: "copy" }); render(); return; }
   if (d.ctab) { S.ctab = d.ctab; S.utk = null; render(); return; }
+  const keep = () => { const b = $("#un-body"); if (b) S.nt.text = b.value; };
+  if (d.ntc) { keep(); S.nt.cat = S.nt.cat === d.ntc ? null : d.ntc; render(); const b = $("#un-body"); if (b) b.focus(); return; }
+  if (d.nti) { keep(); S.nt.imp = d.nti; render(); return; }
+  if (d.ntshot) { keep(); S.nt.shot = d.ntshot === "1"; render(); return; }
   if (d.utk !== undefined) { S.utk = d.utk === "" ? null : d.utk === "new" ? "new" : +d.utk; render(); return; }
   if (d.os) { S.os = d.os; setHash(); render(); return; }
   if (d.mode) { S.mode = d.mode; S.menu = null; S.explain = null; setHash(); render(); return; }

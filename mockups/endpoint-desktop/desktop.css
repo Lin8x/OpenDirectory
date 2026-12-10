@@ -181,8 +181,30 @@ dl.rows dt { color: var(--ink-3); } dl.rows dd { margin: 0; }
 .utk:hover { border-color: var(--accent); }
 .tpill { font-size: 10.5px; font-weight: 600; padding: 1px 7px; border-radius: 8px; white-space: nowrap; }
 .tpill.o { background: #e6f0ff; color: var(--accent); } .tpill.p { background: var(--warn-soft); color: var(--warn); } .tpill.d { background: var(--good-soft); color: var(--good); }
-.tform { display: grid; gap: 10px; font-size: 12px; font-weight: 500; }
-.tform label { display: grid; gap: 4px; } .tform .btn { width: 100%; text-align: left; justify-content: flex-start; font-weight: 400; }
-.tform textarea.btn { height: auto; padding: 8px 10px; } .tform .ck { display: flex; gap: 6px; align-items: center; font-weight: 400; }
 .linkb { border: 0; background: none; color: var(--accent); padding: 0; cursor: pointer; font: inherit; }
 .sep2 { align-self: center; color: var(--ink-3); font-size: 11px; margin: 6px 0; }
+/* New ticket: message-first form */
+.chat form.nt { display: grid; gap: 10px; font-size: 12.5px; padding: 0; border: 0; background: none; }
+.chat .nt .nt-h b { display: block; font-size: 15px; } .chat .nt .nt-h span { color: var(--ink-3); font-size: 12px; }
+.chat .nt .nt-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chat .nt .nt-chips .chip { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); background: #fff; border-radius: 14px; padding: 4px 10px; font-size: 12px; cursor: pointer; color: inherit; }
+.chat .nt .nt-chips .chip svg, .chat .nt .nt-chips .chip i { width: 13px; height: 13px; }
+.chat .nt .nt-chips .chip:hover { border-color: var(--accent); } .chat .nt .nt-chips .chip.on { background: #e6f0ff; border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.chat .nt .nt-box { width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font: inherit; font-size: 13.5px; resize: vertical; min-height: 96px; }
+.chat .nt .nt-box:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+.chat .nt .nt-lbl { font-weight: 600; font-size: 12px; margin-bottom: -4px; }
+.chat .nt .nt-seg { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+.chat .nt .nt-seg button { border: 0; background: #fff; padding: 7px 4px; font-size: 12px; cursor: pointer; color: inherit; } .chat .nt .nt-seg button + button { border-left: 1px solid var(--line); }
+.chat .nt .nt-seg button.on { background: #e6f0ff; color: var(--accent); font-weight: 600; } .chat .nt .nt-seg button.on.stop { background: var(--warn-soft); color: var(--warn); }
+.chat .nt .nt-att { display: grid; grid-template-columns: 54px 1fr auto; gap: 10px; align-items: center; border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; background: #f8f8fa; }
+.chat .nt .nt-att b { display: block; font-size: 12px; } .chat .nt .nt-att span { color: var(--ink-3); font-size: 11px; }
+.chat .nt .nt-thumb { width: 54px; height: 34px; border-radius: 4px; border: 1px solid var(--line); background: linear-gradient(180deg, #2b5797 0 22%, #e9eef6 22% 100%); }
+.chat .nt .nt-fine { margin: 0; color: var(--ink-3); font-size: 11px; display: flex; gap: 5px; align-items: center; } .chat .nt .nt-fine svg, .chat .nt .nt-fine i { width: 12px; height: 12px; }
+.chat .nt .nt-foot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 2px; }
+.chat .nt button { height: auto; border-radius: 0; font-weight: 400; color: inherit; background: #fff; }
+.chat .nt .nt-chips .chip { border-radius: 14px; }
+.chat .nt .nt-seg button.on { background: #e6f0ff; color: var(--accent); font-weight: 600; } .chat .nt .nt-seg button.on.stop { background: var(--warn-soft); color: var(--warn); }
+.chat .nt .nt-chips .chip.on { background: #e6f0ff; color: var(--accent); font-weight: 600; }
+.chat .nt .linkb { background: none; padding: 0; color: var(--accent); display: inline-flex; gap: 4px; align-items: center; } .chat .nt .nt-foot .btn { height: 32px; padding: 0 14px; border-radius: 8px; }
+.chat .nt .nt-foot .btn.pri { background: var(--accent); color: #fff; font-weight: 600; }
+.chat .nt .nt-foot { position: sticky; bottom: -14px; background: #fff; padding: 8px 0 10px; margin-bottom: -10px; border-top: .5px solid var(--line); }
