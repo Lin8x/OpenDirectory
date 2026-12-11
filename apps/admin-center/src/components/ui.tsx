@@ -120,8 +120,20 @@ export function StatusDot({ online }: { online: boolean }) {
 
 export function Spinner({ className }: { className?: string }) { return <Loader2 className={cx("size-4 animate-spin text-ink-3", className)} />; }
 
-export function Loading({ label = "Loading…" }: { label?: string }) {
-  return <div className="flex items-center justify-center gap-2 py-16 text-sm text-ink-3"><Spinner />{label}</div>;
+/**
+ * A loading placeholder. Most loads finish in well under a quarter second, so
+ * the spinner only appears after a short delay: a fast page change shows
+ * nothing instead of a spinner that blinks on and off. The space is reserved
+ * either way so the page doesn't jump.
+ */
+export function Loading({ label = "Loading…", delay = 250 }: { label?: string; delay?: number }) {
+  const [show, setShow] = useState(delay <= 0);
+  useEffect(() => { if (delay <= 0) return; const t = setTimeout(() => setShow(true), delay); return () => clearTimeout(t); }, [delay]);
+  return (
+    <div role="status" aria-busy="true" className={cx("flex items-center justify-center gap-2 py-16 text-sm text-ink-3 transition-opacity duration-150", show ? "opacity-100" : "opacity-0")}>
+      <Spinner />{label}
+    </div>
+  );
 }
 
 export function ErrorNote({ message, onRetry }: { message: string; onRetry?: () => void }) {

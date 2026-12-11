@@ -6,7 +6,7 @@
 // deployed (the Management Server was updated), the new worker waits and the
 // page shows "Update ready, reload"; reloading switches to it.
 const CACHE = "od-shell-v1";
-const SHELL = ["/", "/index.html", "/manifest.webmanifest", "/logo.svg", "/icon-192.png", "/icon-512.png"];
+const SHELL = ["/", "/index.html", "/theme-boot.js", "/manifest.webmanifest", "/logo.svg", "/icon-192.png", "/icon-512.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).catch(() => {}));

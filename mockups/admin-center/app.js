@@ -138,8 +138,17 @@ function toast(msg) {
   const t = document.createElement("div"); t.className = "toast"; t.innerHTML = `${ic("circle-check")}<span>${esc(msg)}</span>`;
   document.body.appendChild(t); icons(); setTimeout(() => t.remove(), 3200);
 }
+// Redraws replace whole blocks of HTML. Without this, every click while a menu,
+// sheet or side panel is open would replay its entrance animation and flicker.
+// Anything that was already on screen before the redraw stays still.
+const ANIM = ".scrim, .sheet, .sp-scrim, .spanel, .ntm, .menu2, .stabmenu, .sess";
+function redraw(el, html) {
+  const before = new Set([...el.querySelectorAll(ANIM)].map((x) => x.className.split(" ")[0]));
+  el.innerHTML = html;
+  if (before.size) el.querySelectorAll(ANIM).forEach((x) => { if (before.has(x.className.split(" ")[0])) x.style.animation = "none"; });
+}
 function sheet(html, wide) {
-  $("#layer").innerHTML = `<div class="scrim" data-close><div class="sheet ${wide ? "wide" : ""}" role="dialog" aria-modal="true">${html}</div></div>`;
+  redraw($("#layer"), `<div class="scrim" data-close><div class="sheet ${wide ? "wide" : ""}" role="dialog" aria-modal="true">${html}</div></div>`);
   icons(); const f = $("#layer input, #layer button.pri"); f && f.focus();
 }
 const closeSheet = () => { $("#layer").innerHTML = ""; clearInterval(S._timer); };
@@ -628,7 +637,7 @@ setInterval(() => {
   Object.values(P).forEach((a) => a.length > 40 && a.shift());
   PROCS.forEach((p) => { p.cpu = Math.max(0, p.cpu + (Math.random() - .5) * (p.cpu > 2 ? 3 : .3)); });
   if (S.route === "endpoint" && S.etab === "overview" && $("#perf")) { $("#perf").innerHTML = perfRows(); }
-  if (S.route === "endpoint" && S.etab === "manage" && S.mtab === "processes" && S.live !== false && $("#mbody")) { $("#mbody").innerHTML = manageRows(); if (!S.q) collapseLists($("#mbody").closest("section")); }
+  if (S.route === "endpoint" && S.etab === "manage" && S.mtab === "processes" && S.live !== false && $("#mbody")) { $("#mbody").innerHTML = manageRows(); icons(); if (!S.q) collapseLists($("#mbody").closest("section")); }
   if (S.sess && S.sess.kind !== "shell" && $("#sesslat")) $("#sesslat").textContent = (14 + Math.round(Math.random() * 9)) + " ms";
 }, 2000);
 
@@ -776,9 +785,9 @@ function runCmd(cmd) {
 function renderSession() {
   let el = $("#session"); if (!el) { el = document.createElement("div"); el.id = "session"; document.body.appendChild(el); }
   document.body.classList.toggle("stabs-on", !!S._in);
-  el.innerHTML = S._in ? sessTabs() + sessionView() : ""; icons();
-  // Only fade a session in when it comes to the front, not on every redraw (opening a menu, a timer).
-  const vk = S.sess ? S.sess.id : null, sv = el.querySelector(".sess"); if (sv && vk === S._vk) sv.style.animation = "none"; S._vk = vk;
+  // A session fades in only when it comes to the front, not on every redraw.
+  const vk = S.sess ? S.sess.id : null, same = vk === S._vk; S._vk = vk;
+  if (same) redraw(el, S._in ? sessTabs() + sessionView() : ""); else el.innerHTML = S._in ? sessTabs() + sessionView() : ""; icons();
   if (S.view == null && $("#app") && $("#app").innerHTML) render();
   const ti = $("#tin"); if (ti && !(S.sess && S.sess.drawer)) { ti.focus(); const t = $("#term"); t.scrollTop = t.scrollHeight; }
 }
@@ -1561,7 +1570,7 @@ function timeModal() {
 }
 function overlays() {
   let el = $("#overlays"); if (!el) { el = document.createElement("div"); el.id = "overlays"; document.body.appendChild(el); }
-  el.innerHTML = sidePanel() + newTicketModal() + timeModal() + shotModal(); icons();
+  redraw(el, sidePanel() + newTicketModal() + timeModal() + shotModal()); icons();
   const pq = $("#popq"); if (pq && S.pop && S.pop.startsWith("nt|")) { pq.focus(); pq.setSelectionRange(pq.value.length, pq.value.length); }
 }
 
@@ -2138,7 +2147,7 @@ function render() {
   const page = r === "security" ? securityPage() : r === "linked-devices" ? devicesPage() : r === "endpoint" ? endpointPage() : r === "endpoints" ? endpointsPage() : r === "overview" ? overviewPage() : r === "users" ? usersPage() : r === "helpdesk" ? helpdeskPage() : r === "audit" ? auditPage() : r === "profile" ? profilePage() : r === "tickets" ? ticketsPage() : r === "orgs" ? orgsPage() : r === "user" ? userPage() : r === "notif" ? notifPage() : r === "reports" ? reportsPage() : r === "calendar" ? calendarPage() : r === "billing" ? billingPage() : r === "kb" || r === "docs" ? docsPage() : r === "passwords" ? passwordsPage() : r === "company" ? companyPage() : r === "remote-rules" ? rulesPage() : r === "learn" ? learnPage() : PAGES[r] ? PAGES[r]() : r === "replicas" ? replicasPage() : r === "remote-access" ? remoteAccessPage() : r === "updates" ? updatesPage() : r === "appearance" ? appearancePage() : r === "backups" ? backupsPage() : r === "mobile-app" ? mobilePage() : r === "netsvc" ? netsvcPage() : r === "replication" ? replPage() : null;
   const m0 = $("#main"), keepTop = m0 && S._rr === r ? m0.scrollTop : 0; S._rr = r; // same page: stay where you are
   const adminOnly = ["notif", "billing", "security", "linked-devices", "updates", "backups", "remote-rules", "remote-access", "gpos", "ous", "delegation", "patches", "enroll", "recycle", "password-policies"].includes(r) && S.role === "tech";
-  $("#app").innerHTML = page === null ? signinPage() : shell(adminOnly ? deniedPage() : page);
+  redraw($("#app"), page === null ? signinPage() : shell(adminOnly ? deniedPage() : page));
   const wasIn = S._in; S._in = page !== null;
   if (S._in !== wasIn || (S._in && !$("#session .stabs"))) { let el = $("#session"); if (!el) { el = document.createElement("div"); el.id = "session"; document.body.appendChild(el); } document.body.classList.toggle("stabs-on", S._in); el.innerHTML = S._in ? sessTabs() + sessionView() : ""; }
   collapseLists();
@@ -2178,7 +2187,7 @@ document.addEventListener("input", (e) => {
   if (t.id === "nttitle") { S.nt.title = t.value; return; }
   if (t.id === "ntdesc") { S.nt.desc = t.value; return; }
   if (t.id === "gq") { S.gq = t.value; render(); const g = $("#gq"); if (g) { g.focus(); g.setSelectionRange(g.value.length, g.value.length); } return; }
-  if (t.id === "mq") { S.q = t.value; S.msel = []; $("#mbody").innerHTML = manageRows(); collapseLists($("#mbody").closest("section")); const { rows, total } = mData(); $("#mcount").textContent = rows.length === total ? `${total} ${S.mtab}` : `${rows.length} of ${total}`; return; }
+  if (t.id === "mq") { S.q = t.value; S.msel = []; $("#mbody").innerHTML = manageRows(); icons(); collapseLists($("#mbody").closest("section")); const { rows, total } = mData(); $("#mcount").textContent = rows.length === total ? `${total} ${S.mtab}` : `${rows.length} of ${total}`; return; }
   if (t.dataset.cc || (t.dataset.ch && /^#[0-9a-f]{6}$/i.test(t.value))) { const k = t.dataset.cc || t.dataset.ch; const cm = S.cmode || (isDark() ? "dark" : "light"); const P = S.custom[cm]; P[k] = t.value.toLowerCase(); if (P.wallKind) P.wall = wallFor(P.wallKind, P, cm === "dark"); S.preset = "custom"; if (S.theme === "system" || S.theme !== cm) S.theme = cm; saveLook(); applyLook(); clearTimeout(S._ct); S._ct = setTimeout(() => { const f = document.activeElement && document.activeElement.dataset.ch; render(); if (f) { const el = $(`[data-ch="${f}"]`); if (el) { el.focus(); el.setSelectionRange(9, 9); } } }, t.dataset.cc ? 250 : 600); return; }
   if (t.dataset.pw) pwCheck(t);
   if (t.dataset.pw2) { const a = $(`[data-pw="${t.dataset.pw2}"]`), x = $("#pwx-" + t.dataset.pw2); if (x) x.innerHTML = !t.value ? "" : t.value === a.value ? `<span class="good">Matches</span>` : `<span class="bad">Doesn't match yet</span>`; }
