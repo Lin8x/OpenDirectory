@@ -82,8 +82,9 @@
     "Linking: tickets, documents, passwords and assets link both ways; Link button on tickets and documents; inline links in Markdown",
     "MSP scale: 148 sample organizations; switcher with search, pinned and recent; Organizations list with filters, health and pinning; company hub with overview, contacts, sites, assets, tickets, documentation, passwords and contracts",
     "Replication & Failover at scale: 100 replicas, the Servers card shows the 5 that need attention first, with search and Show all; All replica servers page with Needs attention / Online filter and search",
-    "Packet capture: every capture stops on its own (default 5 minutes, longest 60, both set in Settings › Remote access), +5 minutes and Stop now; opens as a full page, or inline in the endpoint's Captures tab",
-    "Settings › Remote access: remote sessions end automatically after 2 hours by default (30 min to 8 hours, or no limit); sessions show the time left and warn at 5 minutes"
+    "Settings › Remote access: remote sessions end automatically after 2 hours by default (30 min to 8 hours, or no limit); sessions show the time left and warn at 5 minutes",
+    "Packet capture: every capture stops on its own (default 5 minutes, longest 60, both in Settings › Remote access) and opens in its own tab in the session tab bar, like a remote session, with +5 minutes, Stop now and Download",
+    "Session tab bar: always shown once signed in (Admin Center tab plus open sessions), with a + button for a quick new tab: remote shell, live session, background session or packet capture"
   ],
   "notes": [
     "Built from the current Admin Center screens (Settings, Backups, Mfa) and design tokens in apps/admin-center/src/index.css.",
@@ -119,6 +120,7 @@
     "Dan, 2026-12-10: Black out screen can be plain black or black with a message ('Contoso IT is working on your computer. Please wait…'), and can also block keyboard and mouse. Ctrl+Alt+Del can't be blocked on Windows. It's available from the session bar (live and background) and the endpoint ⋯ menu. The session shows a 'What's on the monitor now' preview. The red 'IT is connected' bar and the camera/mic indicator stay on top of it. It ends with the session or after 4 hours at most, and is in the Audit Log.",
     "Dan, 2026-12-10: Agent notifications can be All, Essential only, or Off (quiet), per endpoint or through Group Policy. Off is the default for servers through Server Hardening, and saves memory on terminal servers. Off can't suppress the red 'IT is connected' bar, the camera/mic live indicator or a blackout message. With Off, Ask-first live sessions are declined and required restarts happen without warning.",
     "Endpoint toolbar: Refresh inventory, Restart agent, Retire, power (Restart, Shut down, Sleep with an optional 5-minute warning), Packet capture and Black out screen moved into a ⋯ menu.",
-    "2026-12-10: Dan asked for replicas to scale to ~100 (5 shown, search, expandable, full list page), packet captures with a time limit (5 min default, configurable) shown as a full page or an endpoint tab, remote sessions ending after 2 hours (configurable), and for clicks no longer to jump the page to the top (the mockup now keeps the scroll position on the same page)."
+    "2026-12-10: Dan asked for replicas to scale to ~100 (5 shown, search, expandable, full list page), packet captures with a time limit (5 min default, configurable) shown as a full page or an endpoint tab, remote sessions ending after 2 hours (configurable), and for clicks no longer to jump the page to the top (the mockup now keeps the scroll position on the same page).",
+    "Dan, 2026-12-11: packet captures open in their own tab like remote sessions (not a page); the tab bar is always visible so adding a tab doesn't shift the page; a + button opens a new tab quickly."
   ]
 }

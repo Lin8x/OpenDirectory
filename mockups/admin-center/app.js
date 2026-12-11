@@ -7,7 +7,7 @@ const icons = () => { try { window.lucide && lucide.createIcons({ attrs: { class
 
 const SCREENS = [
   ["sign-in", "Sign-in page"], ["overview", "Overview"], ["endpoint", "Manage an endpoint"], ["tickets", "Tickets"], ["calendar", "Calendar"], ["user", "User details"], ["reports", "Reports"], ["notif", "Notifications"], ["billing", "Billing"], ["docs", "Documentation"], ["passwords", "Passwords"], ["orgs", "Organizations"], ["company", "Company page"], ["remote-rules", "Remote Access Rules"], ["learn", "Learn"], ["profile", "My profile"], ["endpoints", "Endpoints"], ["users", "Users"], ["helpdesk", "Help Desk chat"], ["audit", "Audit Log"], ["gpos", "Group Policy"], ["groups", "Security Groups"], ["ous", "OUs"], ["delegation", "Delegation"], ["scripts", "Script Library"], ["patches", "Patches"], ["enroll", "Enrollment"], ["mobile", "Mobile Devices"], ["recycle", "Recycle Bin"], ["password-policies", "Password Policies"], ["security", "Sign-in & security"], ["linked-devices", "Linked devices"],
-  ["updates", "About and updates"], ["appearance", "Appearance"], ["backups", "Backup & Restore"], ["mobile-app", "Mobile app"], ["netsvc", "Network Services"], ["replication", "Replication & Failover"], ["replicas", "All replica servers"], ["pcap", "Packet capture (full page)"], ["remote-access", "Remote access settings"],
+  ["updates", "About and updates"], ["appearance", "Appearance"], ["backups", "Backup & Restore"], ["mobile-app", "Mobile app"], ["netsvc", "Network Services"], ["replication", "Replication & Failover"], ["replicas", "All replica servers"], ["remote-access", "Remote access settings"],
 ];
 const S = {
   route: "sign-in", state: "normal", theme: "light", role: "admin", etab: "overview", req: true, laps: false, agentVis: "visible", avisOverride: false, agentNotif: "all", notifOverride: false, blk: null, nstab: "dns", pcaps: null, pcapId: 3, pcapDef: 5, pcapMax: 60, sessMax: 120, rq: "", rf: "all", odvis: "hidden", odShow: false, rd: null, access: [],
@@ -442,6 +442,7 @@ Object.defineProperty(S, "sess", { get() { return S.view == null ? null : S.sess
 const SYS_ACCT = () => S.eos === "windows" ? "SYSTEM" : "root";
 const userSel = (s) => `<select class="in" style="width:auto;height:26px" data-suser aria-label="User session">${s.kind === "bg" ? `<option value="system" ${(s.user || "system") === "system" ? "selected" : ""}>${SYS_ACCT()} (no user)</option>` : ""}${DEV_USERS.filter((x) => s.kind !== "obs" || x[3] !== "off").map(([u, n, st, on]) => `<option value="${u}" ${(s.user || (s.kind === "bg" ? "system" : "achen")) === u ? "selected" : ""}>${on === "off" ? "Sign in as " : ""}${esc(n)}${on === "on" ? " · signed in" : on === "disc" ? " · disconnected" : ""}</option>`).join("")}</select>`;
 function sessMeta(s) {
+  if (s.kind === "pcap") { const c = pcaps().find((x) => x.id === s.pcapId) || {}; return { icon: "activity", label: c.name || "Packet capture", dot: "", tip: c.st === "Running" ? "Packet capture · capturing" : "Packet capture · finished", rec: c.st === "Running" }; }
   if (s.kind === "shell") return { icon: "terminal", label: `${s.shell.replace("Windows PowerShell 5.1", "PowerShell 5.1")}`, dot: "", tip: "Remote shell" };
   if (s.kind === "cap") return { icon: s.cap === "mic" ? "mic" : "video", label: capLabel(s.cap), dot: "bad", tip: "Avery sees the camera/mic indicator" };
   if (s.kind === "obs") return { icon: "eye", label: "Observe", dot: "", tip: "View only" };
@@ -450,8 +451,19 @@ function sessMeta(s) {
 }
 const sessEnds = (x) => { if (!S.sessMax) return ""; const end = (x.t0 || Date.now()) + S.sessMax * 60000, left = Math.ceil((end - Date.now()) / 60000); return `<span class="muted" style="font-size:12px;white-space:nowrap" title="Remote sessions end automatically at the time limit (Settings › Remote access). Reconnect to start a new one.">${ic("timer")}${left <= 5 ? `<b style="color:#ffcc66">Ends in ${left} min</b>` : `Ends in ${fmtMin(left)}`}</span>`; };
 const SESS_LIMIT = 10, TAB_MAX = () => Math.max(2, Math.min(6, Math.floor((innerWidth - 380) / 175))); // per-technician limit (Settings › Remote access) and how many tabs show before "More"
+/** The "+" quick-tab menu: start something in a new tab on the endpoint you're on. */
+function plusMenu() {
+  const host = S.eos === "macos" ? "AVERY-MBP" : "LT-AVERY-01";
+  const item = (act, icon, t, sub, extra = "") => `<button class="mi2" data-act="${act}" ${extra} role="menuitem">${ic(icon)}<span><b>${t}</b><small>${sub}</small></span></button>`;
+  return `<div class="stabmenu plusmenu" role="menu"><div class="mh">New tab on ${host}</div>
+    ${can("remote_shell") ? item("plus-shell", "terminal", "Remote shell", `${SHELLS[S.eos][0]} as ${ADMIN_NAME()}`) : ""}
+    ${item("rd-pick", "monitor-play", "Live session", "Pick the user, then connect", `data-k="live"`)}
+    ${can("background_session") ? item("rd-pick", "eye-off", "Background session", "A separate, hidden desktop", `data-k="bg"`) : ""}
+    ${can("packet_capture") ? item("pcap-new", "activity", "Packet capture", `Stops on its own after ${fmtMin(S.pcapDef)}`, `data-where="ep"`) : ""}
+    <div class="stabmenu-f"><span class="muted">For another computer, open it from Endpoints first. ${S.sessions.length} of ${SESS_LIMIT} tabs open.</span></div></div>`;
+}
 function sessTabs() {
-  if (!S.sessions.length) return "";
+  // The bar is always there once signed in, so opening the first tab doesn't shift the page.
   // Show the tab in front plus the most recent ones; the rest go under "More".
   const order = S.sessions.map((x, i) => i), shown = new Set(order.slice(-TAB_MAX())); if (S.view != null) { if (!shown.has(S.view)) { shown.delete([...shown][0]); shown.add(S.view); } }
   const hidden = order.filter((i) => !shown.has(i)), redHidden = hidden.some((i) => userSees(S.sessions[i].kind));
@@ -460,8 +472,9 @@ function sessTabs() {
     <div class="stabmenu-f"><button class="btn sm" data-act="stab-endothers">End all except the one in front</button><span class="muted">Sessions end after ${S.sessMax ? fmtMin(S.sessMax) : "no time limit"}, or 30 min idle. Limit ${SESS_LIMIT} per technician. <a class="acc" href="#remote-access">Settings › Remote access</a></span></div></div>` : "";
   return `<div class="stabs" role="tablist" aria-label="Open sessions">
     <button role="tab" class="stab home ${S.view == null ? "on" : ""}" data-stab="home">${ic("layout-dashboard")}<span>Admin Center</span></button>
-    ${S.sessions.map((x, i) => { if (!shown.has(i)) return ""; const m = sessMeta(x); return `<button role="tab" class="stab ${S.view === i ? "on" : ""}" data-stab="${i}" title="${m.tip}">${ic(m.icon)}<span>${esc(m.label)} · ${x.host}${x.user && x.user !== "achen" ? " · " + x.user : ""}</span>${m.dot ? `<i class="sdot ${m.dot}" aria-label="${m.tip}"></i>` : ""}${x.phase === "waiting" ? `<small>waiting</small>` : ""}<span class="stx" data-stabx="${i}" aria-label="End this session" title="End session">${ic("x")}</span></button>`; }).join("")}
+    ${S.sessions.map((x, i) => { if (!shown.has(i)) return ""; const m = sessMeta(x); return `<button role="tab" class="stab ${S.view === i ? "on" : ""}" data-stab="${i}" title="${m.tip}">${ic(m.icon)}${m.rec ? `<i class="sdot rec" aria-label="Capturing"></i>` : ""}<span>${esc(m.label)} · ${x.host}${x.user && x.user !== "achen" ? " · " + x.user : ""}</span>${m.dot ? `<i class="sdot ${m.dot}" aria-label="${m.tip}"></i>` : ""}${x.phase === "waiting" ? `<small>waiting</small>` : ""}<span class="stx" data-stabx="${i}" aria-label="End this session" title="End session">${ic("x")}</span></button>`; }).join("")}
     ${moreBtn}${menu}
+    <span class="split" style="align-self:center"><button class="stab plus ${S.plusMenu ? "on" : ""}" data-act="stab-plus" aria-haspopup="menu" aria-label="New tab" title="New tab">${ic("plus")}</button>${S.plusMenu ? plusMenu() : ""}</span>
     <span class="stabs-hint">${S.sessions.length >= 8 ? `<span style="color:#ffcc66">${S.sessions.length} of ${SESS_LIMIT} open</span> · ` : ""}<span class="hint-t">Ctrl+\` switches · </span><button class="link" data-act="stab-demo" style="color:#8ab4ff">Mockup: open more sessions</button></span>
   </div>`;
 }
@@ -677,6 +690,13 @@ function manageView() {
 /* ---------- session viewer (full screen) ---------- */
 function sessionView() {
   const s = S.sess; if (!s) return "";
+  if (s.kind === "pcap") {
+    pcapTick();
+    const c = pcaps().find((x) => x.id === s.pcapId) || pcaps()[0];
+    return `<div class="sess"><div class="sbar"><b>${ic("activity")}${esc(c.name)} · ${esc(c.where)}</b><span class="mono muted" style="font-size:12px">${esc(c.filter || "all traffic")}</span><span style="flex:1"></span>
+      <button class="btn sm" data-act="pcap-dl">${ic("download")}Download .pcapng</button><button class="btn sm dngf" data-act="sess-end">Close tab</button></div>
+      <div class="pcapwin"><div class="pcapcard">${pcapDetail(c, true)}</div></div></div>`;
+  }
   const host = S.eos === "macos" ? "AVERY-MBP" : "LT-AVERY-01";
   if (s.kind === "shell") {
     const admin = s.as === "admin";
@@ -755,8 +775,10 @@ function runCmd(cmd) {
 }
 function renderSession() {
   let el = $("#session"); if (!el) { el = document.createElement("div"); el.id = "session"; document.body.appendChild(el); }
-  document.body.classList.toggle("stabs-on", S.sessions.length > 0);
-  el.innerHTML = sessTabs() + sessionView(); icons();
+  document.body.classList.toggle("stabs-on", !!S._in);
+  el.innerHTML = S._in ? sessTabs() + sessionView() : ""; icons();
+  // Only fade a session in when it comes to the front, not on every redraw (opening a menu, a timer).
+  const vk = S.sess ? S.sess.id : null, sv = el.querySelector(".sess"); if (sv && vk === S._vk) sv.style.animation = "none"; S._vk = vk;
   if (S.view == null && $("#app") && $("#app").innerHTML) render();
   const ti = $("#tin"); if (ti && !(S.sess && S.sess.drawer)) { ti.focus(); const t = $("#term"); t.scrollTop = t.scrollHeight; }
 }
@@ -1865,7 +1887,7 @@ const pcaps = () => S.pcaps || (S.pcaps = PCAP0());
 function pcapTick() { pcaps().forEach((c) => { if (c.st === "Running" && c.t0 && Date.now() >= c.t0 + c.mins * 60000) { c.st = "Finished"; c.why = `Stopped automatically after ${fmtMin(c.mins)}`; c.size = c.size.startsWith("0 KB") ? "212 KB · 1,108 packets" : c.size; } }); }
 const pcapLeft = (c) => Math.max(0, Math.ceil((c.t0 + c.mins * 60000 - Date.now()) / 60000));
 const pcapStatus = (c) => c.st === "Running" ? `<span class="pill bad">● Capturing</span> <span class="muted" style="font-size:12px;white-space:nowrap">${ic("timer")}Stops on its own in ${fmtMin(pcapLeft(c))} · limit ${fmtMin(c.mins)}</span>` : `<span class="pill">Finished</span>${c.why ? ` <span class="muted" style="font-size:12px">${esc(c.why)}</span>` : ""}`;
-const pcapTable = (list, inTab) => `<table class="t"><thead><tr><th>Name</th>${inTab ? "" : "<th>Captured on</th>"}<th>Filter</th><th>Started</th><th>Status</th><th>Size</th><th></th></tr></thead><tbody>${list.map((c) => `<tr class="${inTab && S.pcapId === c.id ? "sel" : ""}"><td><b style="font-weight:500">${esc(c.name)}</b></td>${inTab ? "" : `<td class="muted">${esc(c.where)}</td>`}<td class="mono muted" style="font-size:11.5px">${esc(c.filter || "all traffic")}</td><td class="muted">${c.when} · ${esc(c.by)}</td><td>${pcapStatus(c)}</td><td class="muted">${c.size}</td><td class="num" style="white-space:nowrap"><button class="btn sm" data-act="pcap-view" data-id="${c.id}">${inTab ? "Show" : "Open"}</button> <button class="btn sm ghost" data-act="pcap-dl" aria-label="Download">${ic("download")}</button></td></tr>`).join("")}</tbody></table>`;
+const pcapTable = (list, inTab) => `<table class="t"><thead><tr><th>Name</th>${inTab ? "" : "<th>Captured on</th>"}<th>Filter</th><th>Started</th><th>Status</th><th>Size</th><th></th></tr></thead><tbody>${list.map((c) => `<tr class="${inTab && S.pcapId === c.id ? "sel" : ""}"><td><b style="font-weight:500">${esc(c.name)}</b></td>${inTab ? "" : `<td class="muted">${esc(c.where)}</td>`}<td class="mono muted" style="font-size:11.5px">${esc(c.filter || "all traffic")}</td><td class="muted">${c.when} · ${esc(c.by)}</td><td>${pcapStatus(c)}</td><td class="muted">${c.size}</td><td class="num" style="white-space:nowrap"><button class="btn sm" data-act="pcap-view" data-id="${c.id}">${ic("external-link")}Open in a tab</button> <button class="btn sm ghost" data-act="pcap-dl" aria-label="Download">${ic("download")}</button></td></tr>`).join("")}</tbody></table>`;
 function pcapDetail(c, full) {
   const run = c.st === "Running";
   return `<div class="row" style="margin-bottom:10px">${pcapStatus(c)}<span class="muted" style="font-size:12px">${c.size} · started ${c.when} by ${esc(c.by)} · ${c.snap}</span><span style="flex:1"></span>
@@ -1875,21 +1897,19 @@ function pcapDetail(c, full) {
     <div class="mscroll" style="max-height:${full ? "calc(100vh - 330px)" : "360px"}"><table class="t dense sticky mono" style="font-size:11.5px"><thead><tr><th class="num">No.</th><th>Time</th><th>Source</th><th>Destination</th><th>Protocol</th><th class="num">Length</th><th>Info</th></tr></thead><tbody data-limit="1000">${PKTS.map((r, i) => `<tr class="${/RST/.test(r[5]) ? "bad" : ""}"><td class="num muted">${i + 1}</td><td class="muted">${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td><td class="num">${r[4]}</td><td style="white-space:nowrap">${r[5]}</td></tr>`).join("")}</tbody></table></div>
     <p class="muted" style="font-size:12px;margin:10px 0 0">${c.id === 3 ? "The printer refuses raw printing on port 9100 but answers LPD on 515: its RAW port is turned off. That matches ticket #1042." : "Showing the first packets. Download the file for the full capture."}</p>`;
 }
-/** Full page for one capture: #pcap */
-function pcapPage() {
-  pcapTick();
-  const c = pcaps().find((x) => x.id === S.pcapId) || pcaps()[0];
-  return `<div style="margin-bottom:6px"><a class="acc" href="#netsvc" data-act="nstab" data-t="pcap" style="font-size:13px">‹ Packet captures</a></div>
-  <div class="ph"><div><h1>${esc(c.name)}</h1><p>${esc(c.where)}</p></div></div>
-  <section class="card"><div class="bd">${pcapDetail(c, true)}</div></section>`;
-}
 /** The endpoint's own Captures tab. */
+/** Open a capture in its own tab, or bring its tab to the front if it's already open. */
+function openPcapTab(id) {
+  const i = S.sessions.findIndex((x) => x.kind === "pcap" && x.pcapId === id);
+  if (i >= 0) S.view = i;
+  else { const c = pcaps().find((x) => x.id === id), n = S.sessions.length; S.sess = { kind: "pcap", pcapId: id }; if (S.sessions.length > n && c) S.sess.host = c.where.split(" · ")[0]; }
+  S.plusMenu = false; S.stabMore = false; render(); renderSession();
+}
 function pcapTab() {
   pcapTick();
   if (!can("packet_capture")) return callout("info", "Packet capture isn't included in your role", `<button class="link" data-locked="packet_capture">Request temporary access</button>`);
-  const mine = pcaps().filter((c) => c.ep), c = mine.find((x) => x.id === S.pcapId) || mine[0];
-  return `<div class="stack">${card(`${ic("activity")}Packet captures on this endpoint`, pcapTable(mine, true), { flush: true, sub: `New captures stop on their own after ${fmtMin(S.pcapDef)} unless you pick another length.`, act: `<button class="btn sm pri" data-act="pcap-new" data-where="ep">${ic("plus")}New capture</button>` })}
-  ${c ? card(esc(c.name), pcapDetail(c, false), { act: `<button class="btn sm ghost" data-act="pcap-full" data-id="${c.id}">${ic("maximize-2")}Open as full page</button>` }) : ""}</div>`;
+  const mine = pcaps().filter((c) => c.ep);
+  return card(`${ic("activity")}Packet captures on this endpoint`, pcapTable(mine, false), { flush: true, sub: `Each capture opens in its own tab, like a remote session. New captures stop on their own after ${fmtMin(S.pcapDef)} unless you pick another length.`, act: `<button class="btn sm pri" data-act="pcap-new" data-where="ep">${ic("plus")}New capture</button>` });
 }
 function pcapNewSheet(where) {
   const w = where || S.pcw || "ep";
@@ -2115,10 +2135,12 @@ function render() {
   $("#states").innerHTML = ["normal", "empty", "loading", "error"].map((k) => `<button class="${S.state === k ? "on" : ""}" data-state="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join("");
   $("#themes").innerHTML = [["system", "System"], ["light", "Light"], ["dark", "Dark"]].map(([k, l]) => `<button class="${S.theme === k ? "on" : ""}" data-theme-set="${k}">${l}</button>`).join("");
   const r = S.route;
-  const page = r === "security" ? securityPage() : r === "linked-devices" ? devicesPage() : r === "endpoint" ? endpointPage() : r === "endpoints" ? endpointsPage() : r === "overview" ? overviewPage() : r === "users" ? usersPage() : r === "helpdesk" ? helpdeskPage() : r === "audit" ? auditPage() : r === "profile" ? profilePage() : r === "tickets" ? ticketsPage() : r === "orgs" ? orgsPage() : r === "user" ? userPage() : r === "notif" ? notifPage() : r === "reports" ? reportsPage() : r === "calendar" ? calendarPage() : r === "billing" ? billingPage() : r === "kb" || r === "docs" ? docsPage() : r === "passwords" ? passwordsPage() : r === "company" ? companyPage() : r === "remote-rules" ? rulesPage() : r === "learn" ? learnPage() : PAGES[r] ? PAGES[r]() : r === "replicas" ? replicasPage() : r === "pcap" ? pcapPage() : r === "remote-access" ? remoteAccessPage() : r === "updates" ? updatesPage() : r === "appearance" ? appearancePage() : r === "backups" ? backupsPage() : r === "mobile-app" ? mobilePage() : r === "netsvc" ? netsvcPage() : r === "replication" ? replPage() : null;
+  const page = r === "security" ? securityPage() : r === "linked-devices" ? devicesPage() : r === "endpoint" ? endpointPage() : r === "endpoints" ? endpointsPage() : r === "overview" ? overviewPage() : r === "users" ? usersPage() : r === "helpdesk" ? helpdeskPage() : r === "audit" ? auditPage() : r === "profile" ? profilePage() : r === "tickets" ? ticketsPage() : r === "orgs" ? orgsPage() : r === "user" ? userPage() : r === "notif" ? notifPage() : r === "reports" ? reportsPage() : r === "calendar" ? calendarPage() : r === "billing" ? billingPage() : r === "kb" || r === "docs" ? docsPage() : r === "passwords" ? passwordsPage() : r === "company" ? companyPage() : r === "remote-rules" ? rulesPage() : r === "learn" ? learnPage() : PAGES[r] ? PAGES[r]() : r === "replicas" ? replicasPage() : r === "remote-access" ? remoteAccessPage() : r === "updates" ? updatesPage() : r === "appearance" ? appearancePage() : r === "backups" ? backupsPage() : r === "mobile-app" ? mobilePage() : r === "netsvc" ? netsvcPage() : r === "replication" ? replPage() : null;
   const m0 = $("#main"), keepTop = m0 && S._rr === r ? m0.scrollTop : 0; S._rr = r; // same page: stay where you are
   const adminOnly = ["notif", "billing", "security", "linked-devices", "updates", "backups", "remote-rules", "remote-access", "gpos", "ous", "delegation", "patches", "enroll", "recycle", "password-policies"].includes(r) && S.role === "tech";
   $("#app").innerHTML = page === null ? signinPage() : shell(adminOnly ? deniedPage() : page);
+  const wasIn = S._in; S._in = page !== null;
+  if (S._in !== wasIn || (S._in && !$("#session .stabs"))) { let el = $("#session"); if (!el) { el = document.createElement("div"); el.id = "session"; document.body.appendChild(el); } document.body.classList.toggle("stabs-on", S._in); el.innerHTML = S._in ? sessTabs() + sessionView() : ""; }
   collapseLists();
   icons();
   overlays();
@@ -2385,7 +2407,7 @@ document.addEventListener("click", (e) => {
       <table class="t"><tbody>${PERMS.map(([k, l, ok]) => `<tr><td>${l}</td><td class="num">${ok || S.access.includes(k) ? `<span class="good">✓ Yes</span>` : `<span class="muted">✕ No</span>`}</td></tr>`).join("")}</tbody></table></div><footer><button class="btn pri" data-close>Done</button></footer>`, true),
     "perm-req-send": () => { closeSheet(); toast("Request sent to Domain Admins. You'll get a notification."); },
     "perm-req-grant": () => { const k = d.k; S.access.push(k); closeSheet(); render(); toast(`Mockup: Jordan approved ${permName(k)} until 15:00`); },
-    "rd-pick": () => { S.rdK = d.k; S.menu2 = null; render(); rdPickSheet(); },
+    "rd-pick": () => { S.rdK = d.k; S.menu2 = null; if (S.plusMenu) { S.plusMenu = false; renderSession(); } render(); rdPickSheet(); },
     "rd-go": () => { const u = (document.querySelector("input[name=rdu]:checked") || {}).value || "achen", k = S.rdK, x = u === "system" ? null : devUser(u); closeSheet();
       if (k === "live") { const c = consentFor(), ask = c.action === "ask" && x && x[3] === "on"; S.sess = { kind: "live", phase: ask ? "waiting" : "on", user: u }; render(); renderSession(); if (!ask) toast(x && x[3] === "off" ? `Signing in as ${x[1]} on the computer's screen. Anyone there sees the red “IT is connected” bar.` : `Connected to ${x[1]}'s session. They see “IT is connected”.`); }
       else if (k === "obs") { S.sess = { kind: "obs", user: u }; render(); renderSession(); toast(`Observing ${x[1]}'s screen (view only). Recorded in the Audit Log.`); }
@@ -2403,14 +2425,15 @@ document.addEventListener("click", (e) => {
     "notif-set": () => { S.agentNotif = d.n; S.notifOverride = true; notifSheet(); render(); toast(`Agent notifications on LT-AVERY-01: ${NOTIF_LV.find((x) => x[0] === d.n)[1]}. Applies at the next check-in.`); },
     "notif-reset": () => { S.agentNotif = "all"; S.notifOverride = false; notifSheet(); render(); },
     "nstab": () => { S.nstab = d.t; render(); },
-    "pcap-new": () => { S.menu2 = null; render(); pcapNewSheet(d.where); },
+    "pcap-new": () => { S.menu2 = null; if (S.plusMenu) { S.plusMenu = false; renderSession(); } render(); pcapNewSheet(d.where); },
     "pcap-w": () => pcapNewSheet(d.w),
     "pcf": () => { const f = $("#pcf"); if (f) f.value = d.f; },
-    "pcap-start": () => { const P = pcaps(); const f = ($("#pcf") || {}).value || ""; const mins = +(($("#pcm") || {}).value || S.pcapDef); const ep = S.pcw === "ep"; const c = { id: Math.max(...P.map((x) => x.id)) + 1, name: S.pcw === "net" ? "Staff LAN capture" : S.pcw === "srv" ? "od-primary eth0 capture" : "LT-AVERY-01 capture", where: S.pcw === "net" ? "Staff LAN 192.168.1.0/24 · via od-primary eth0" : S.pcw === "srv" ? "od-primary · eth0" : "LT-AVERY-01 · Wi-Fi", filter: f, by: ME(), when: "Just now", size: "0 KB · 0 packets", st: "Running", snap: "Headers only", t0: Date.now(), mins, ep }; P.unshift(c); S.pcapId = c.id; closeSheet(); if (ep && S.route === "endpoint") { S.etab = "captures"; render(); } else go("pcap"); toast(`Capture started. It stops on its own after ${fmtMin(mins)}. Recorded in the Audit Log.`); },
-    "pcap-view": () => { S.pcapId = +d.id; if (S.route === "endpoint") { S.etab = "captures"; render(); } else go("pcap"); },
-    "pcap-full": () => { S.pcapId = +d.id; go("pcap"); },
-    "pcap-ext": () => { const c = pcaps().find((x) => x.id === +d.id); if (c) { c.mins = Math.min(S.pcapMax, c.mins + 5); render(); toast(`Added 5 minutes: the capture now stops after ${fmtMin(c.mins)} in total. Recorded in the Audit Log.`); } },
-    "pcap-stop": () => { const c = pcaps().find((x) => x.id === +d.id); if (c) { c.st = "Finished"; c.why = `Stopped by ${ME()}`; c.size = c.size.startsWith("0 KB") ? "212 KB · 1,108 packets" : c.size; } render(); toast("Capture stopped. The file is ready to download."); },
+    "stab-plus": () => { S.plusMenu = !S.plusMenu; S.stabMore = false; renderSession(); },
+    "plus-shell": () => { const shell = SHELLS[S.eos][0]; S.plusMenu = false; S.sess = { kind: "shell", shell, as: "admin", lines: [`${shell} on ${S.eos === "macos" ? "AVERY-MBP" : "LT-AVERY-01"} · ${ADMIN_NAME()}`, ""] }; render(); renderSession(); },
+    "pcap-start": () => { const P = pcaps(); const f = ($("#pcf") || {}).value || ""; const mins = +(($("#pcm") || {}).value || S.pcapDef); const ep = S.pcw === "ep"; const c = { id: Math.max(...P.map((x) => x.id)) + 1, name: S.pcw === "net" ? "Staff LAN capture" : S.pcw === "srv" ? "od-primary eth0 capture" : "LT-AVERY-01 capture", where: S.pcw === "net" ? "Staff LAN 192.168.1.0/24 · via od-primary eth0" : S.pcw === "srv" ? "od-primary · eth0" : "LT-AVERY-01 · Wi-Fi", filter: f, by: ME(), when: "Just now", size: "0 KB · 0 packets", st: "Running", snap: "Headers only", t0: Date.now(), mins, ep }; P.unshift(c); S.pcapId = c.id; closeSheet(); openPcapTab(c.id); toast(`Capture started. It stops on its own after ${fmtMin(mins)}. Recorded in the Audit Log.`); },
+    "pcap-view": () => openPcapTab(+d.id),
+    "pcap-ext": () => { const c = pcaps().find((x) => x.id === +d.id); if (c) { c.mins = Math.min(S.pcapMax, c.mins + 5); render(); renderSession(); toast(`Added 5 minutes: the capture now stops after ${fmtMin(c.mins)} in total. Recorded in the Audit Log.`); } },
+    "pcap-stop": () => { const c = pcaps().find((x) => x.id === +d.id); if (c) { c.st = "Finished"; c.why = `Stopped by ${ME()}`; c.size = c.size.startsWith("0 KB") ? "212 KB · 1,108 packets" : c.size; } render(); renderSession(); toast("Capture stopped. The file is ready to download."); },
     "pcap-dl": () => toast("Downloading the .pcapng file (mockup). Recorded in the Audit Log."),
     "repl-sync": () => toast(`Asked all ${REPLS.length} replicas to copy the directory now`),
     "rf": () => { S.rf = d.f; render(); },
@@ -2436,7 +2459,7 @@ document.addEventListener("click", (e) => {
     "cap-declined": () => { S.sess = null; renderSession(); toast("Avery declined camera and microphone access"); },
     "cap-ai": () => { S.sess.ai = !S.sess.ai; renderSession(); },
     "sh-open": () => { const shell = (document.querySelector("input[name=shk]:checked") || {}).value || SHELLS[S.eos][0]; const as = (document.querySelector("input[name=sha]:checked") || {}).value || "admin"; S.menu2 = null; S.sess = { kind: "shell", shell, as, lines: [`${shell} on ${S.eos === "macos" ? "AVERY-MBP" : "LT-AVERY-01"} · ${as === "admin" ? ADMIN_NAME() : `${devUser(as)[1]} (${as})`} · type help for mockup commands`, ""] }; render(); renderSession(); },
-    "sess-end": () => { const k = S.sess && S.sess.kind; S.sess = null; renderSession(); toast(k === "shell" ? "Shell closed" : "Session ended"); },
+    "sess-end": () => { const k = S.sess && S.sess.kind; S.sess = null; render(); renderSession(); toast(k === "shell" ? "Shell closed" : k === "pcap" ? "Tab closed. A running capture keeps going until its time limit; reopen it from Packet captures." : "Session ended"); },
     "sh-clear": () => { S.sess.lines = []; renderSession(); },
     "all-procs": () => { S.etab = "manage"; S.mtab = "processes"; S.q = ""; S.mfilter = "all"; S.sortK = "cpu"; S.sortD = -1; render(); },
     mclear: () => { S.q = ""; S.mfilter = "all"; render(); },

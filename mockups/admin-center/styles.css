@@ -561,3 +561,12 @@ label.opt2, .opt2.optr { display: flex; gap: 10px; align-items: flex-start; } .o
 label.opt2:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
 .mi2.on { background: var(--accent-soft); }
 .sbar .menu2 { top: 30px; left: auto; right: 0; }
+
+/* quick-tab "+" and packet capture tabs */
+.stab.plus { min-width: 0; flex: none; width: 28px; height: 26px; padding: 0; justify-content: center; border-radius: 8px; margin-bottom: 2px; }
+.stab .sdot.rec { width: 7px; height: 7px; animation: recpulse 1.4s infinite; }
+@keyframes recpulse { 50% { opacity: .35; } }
+.plusmenu { width: 300px; left: 0; transform: none; }
+.pcapwin { flex: 1; min-height: 0; overflow: auto; padding: 16px; background: var(--bg); color: var(--ink); }
+.pcapcard { background: var(--panel); border-radius: 12px; padding: 14px 16px; box-shadow: 0 0 0 .5px rgb(0 0 0 / .08), 0 1px 3px rgb(0 0 0 / .08); }
+.sess .pcapwin .muted { color: var(--ink-3); }
