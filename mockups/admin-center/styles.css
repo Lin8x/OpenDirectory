@@ -570,3 +570,11 @@ label.opt2:has(input:checked) { border-color: var(--accent); background: var(--a
 .pcapwin { flex: 1; min-height: 0; overflow: auto; padding: 16px; background: var(--bg); color: var(--ink); }
 .pcapcard { background: var(--panel); border-radius: 12px; padding: 14px 16px; box-shadow: 0 0 0 .5px rgb(0 0 0 / .08), 0 1px 3px rgb(0 0 0 / .08); }
 .sess .pcapwin .muted { color: var(--ink-3); }
+
+/* directory: OU tree */
+.outree { display: flex; align-items: center; gap: 7px; width: 100%; height: 30px; border: 0; background: none; border-radius: 7px; color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
+.outree:hover { background: var(--fill, rgb(0 0 0 / .05)); } .outree.on { background: var(--accent); color: var(--accent-ink); }
+.outree svg, .outree i { width: 15px; height: 15px; flex: none; opacity: .8; }
+.outree span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.outree small { font-size: 10px; opacity: .7; } .outree em { font-style: normal; font-size: 11px; opacity: .6; padding-right: 6px; }
+select[multiple].in { height: auto; padding: 4px; }

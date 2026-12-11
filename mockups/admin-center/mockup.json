@@ -37,7 +37,10 @@
     "apps/admin-center/src/components/RemoteShell.tsx",
     "apps/admin-center/src/pages/Replication.tsx",
     "apps/admin-center/src/pages/ReplicaList.tsx",
-    "apps/admin-center/src/components/SessionLimit.tsx"
+    "apps/admin-center/src/components/SessionLimit.tsx",
+    "apps/admin-center/src/pages/Groups.tsx",
+    "apps/admin-center/src/pages/OrgUnits.tsx",
+    "apps/admin-center/src/pages/RecycleBin.tsx"
   ],
   "screens": [
     "Web console sign-in: first-run setup code, password with wrong-try backoff, two-step code, recovery code, local host without password",
@@ -84,7 +87,8 @@
     "Replication & Failover at scale: 100 replicas, the Servers card shows the 5 that need attention first, with search and Show all; All replica servers page with Needs attention / Online filter and search",
     "Settings › Remote access: remote sessions end automatically after 2 hours by default (30 min to 8 hours, or no limit); sessions show the time left and warn at 5 minutes",
     "Packet capture: every capture stops on its own (default 5 minutes, longest 60, both in Settings › Remote access) and opens in its own tab in the session tab bar, like a remote session, with +5 minutes, Stop now and Download",
-    "Session tab bar: always shown once signed in (Admin Center tab plus open sessions), with a + button for a quick new tab: remote shell, live session, background session or packet capture"
+    "Session tab bar: always shown once signed in (Admin Center tab plus open sessions), with a + button for a quick new tab: remote shell, live session, background session or packet capture",
+    "Directory you can change: Users (new user with OU, password and groups; properties with General, Account and Member of; reset password, unlock, enable or disable, move, delete with Undo), Security Groups (new group with type and scope; add and remove members, nested groups; move, delete), Organizational Units (tree, contents, new OU, rename, move, protect from deletion, block inheritance, link and unlink GPOs, delete with contents) and the Recycle Bin (restore or delete for good). Changes last until the page is reloaded."
   ],
   "notes": [
     "Built from the current Admin Center screens (Settings, Backups, Mfa) and design tokens in apps/admin-center/src/index.css.",

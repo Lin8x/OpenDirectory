@@ -2136,6 +2136,261 @@ function mobilePage() {
   ${card("Jump to", `<div class="row">${[["lock", "App lock"], ["servers", "Servers"], ["link", "Link a server"], ["cert", "Certificate changed"]].map(([k, l]) => `<button class="btn sm" data-ph="${k}">${l}</button>`).join("")}</div>`)}</div></div>`;
 }
 
+/* ================= Directory: users, security groups, OUs, recycle bin =================
+ * A working directory you can change: create, edit, move, delete and restore.
+ * Everything lives in S.dir for this browser tab and resets on reload.
+ */
+const DOMAIN = "corp.contoso.example";
+let dirSeq = 100;
+const did = (p) => p + ++dirSeq;
+function dirInit() {
+  if (S.dir) return S.dir;
+  const ous = [
+    { id: "root", name: DOMAIN, parent: null, desc: "The domain", prot: true, gpos: ["Baseline Security"], block: false },
+    { id: "ou-staff", name: "Staff", parent: "root", desc: "Everyone who isn't IT", prot: true, gpos: ["Staff Defaults"], block: false },
+    { id: "ou-ship", name: "Shipping", parent: "ou-staff", desc: "Shipping and warehouse", prot: false, gpos: [], block: false },
+    { id: "ou-sales", name: "Sales", parent: "ou-staff", desc: "", prot: false, gpos: [], block: false },
+    { id: "ou-eng", name: "Engineering", parent: "ou-staff", desc: "", prot: false, gpos: [], block: false },
+    { id: "ou-office", name: "Office", parent: "ou-staff", desc: "Finance, marketing, design", prot: false, gpos: [], block: false },
+    { id: "ou-lap", name: "Laptops", parent: "ou-staff", desc: "Company laptops", prot: false, gpos: ["Laptop Encryption"], block: false },
+    { id: "ou-desk", name: "Desktops", parent: "ou-staff", desc: "", prot: false, gpos: ["Office Network"], block: false },
+    { id: "ou-it", name: "IT", parent: "root", desc: "IT staff and their admin accounts", prot: true, gpos: [], block: false },
+    { id: "ou-srv", name: "Servers", parent: "root", desc: "", prot: true, gpos: ["Server Hardening"], block: true },
+    { id: "ou-kiosk", name: "Kiosks", parent: "root", desc: "Shared front-desk and shipping kiosks", prot: false, gpos: ["Kiosk Lockdown"], block: false },
+    { id: "ou-grp", name: "Groups", parent: "root", desc: "Security and distribution groups", prot: false, gpos: [], block: false },
+    { id: "ou-dis", name: "Disabled", parent: "root", desc: "Leavers, kept for 90 days", prot: false, gpos: [], block: false },
+  ];
+  const ouFor = { Shipping: "ou-ship", Sales: "ou-sales", Engineering: "ou-eng", IT: "ou-it" };
+  const titles = { Shipping: "Shipping Coordinator", Sales: "Account Executive", Finance: "Accountant", Marketing: "Marketing Manager", Engineering: "Software Engineer", Design: "Design Intern", IT: "Systems Administrator" };
+  const users = USERS.map((u, i) => { const [first, ...rest] = u[0].split(" "); return { id: "u" + i, first, last: rest.join(" "), name: u[0], sam: u[1], dept: u[2], title: titles[u[2]] || "", ou: u[4] === "Disabled" ? "ou-dis" : ouFor[u[2]] || "ou-office", status: u[4], last: u[5], mustChange: u[4] === "Password expired" }; });
+  const U = (sam) => ({ k: "u", id: users.find((x) => x.sam === sam).id });
+  const groups = [
+    { id: "g1", name: "Domain Admins", desc: "Full control of the directory", scope: "Global", type: "Security", ou: "ou-grp", prot: true, members: [U("jsmith")] },
+    { id: "g2", name: "Help Desk", desc: "Tier 1 technicians", scope: "Global", type: "Security", ou: "ou-grp", members: [U("rpark")] },
+    { id: "g3", name: "Staff", desc: "Everyone in the Staff OU", scope: "Global", type: "Security", ou: "ou-grp", members: users.filter((x) => x.ou !== "ou-it" && x.ou !== "ou-dis").map((x) => ({ k: "u", id: x.id })) },
+    { id: "g4", name: "Shipping", desc: "Shipping and warehouse", scope: "Global", type: "Security", ou: "ou-grp", members: [U("achen")] },
+    { id: "g5", name: "Engineering", desc: "", scope: "Global", type: "Security", ou: "ou-grp", members: [U("enovak"), U("flund")] },
+    { id: "g6", name: "Finance Share", desc: "Read and write on \\\\SRV-FILE01\\Finance", scope: "Domain local", type: "Security", ou: "ou-grp", members: [U("cokafor"), { k: "g", id: "g7" }] },
+    { id: "g7", name: "Executives", desc: "Leadership", scope: "Global", type: "Security", ou: "ou-grp", members: [U("dweiss")] },
+    { id: "g8", name: "All staff (email)", desc: "Mailing list, not for permissions", scope: "Universal", type: "Distribution", ou: "ou-grp", members: [{ k: "g", id: "g3" }, { k: "g", id: "g2" }] },
+  ];
+  const comps = [["LT-AVERY-01", "ou-lap", "Windows 11"], ["LT-DANA-03", "ou-lap", "Windows 11"], ["AVERY-MBP", "ou-lap", "macOS 15"], ["DT-LAB-07", "ou-desk", "Windows 11"], ["SRV-FILE01", "ou-srv", "Windows Server 2025"], ["od-primary", "ou-srv", "Ubuntu 24.04"], ["DT-FRONTDESK", "ou-kiosk", "Windows 11"]].map(([name, ou, os], i) => ({ id: "c" + i, name, ou, os }));
+  const recycle = [
+    { kind: "user", obj: { id: "u-mc", first: "Mason", last: "Clark", name: "Mason Clark", sam: "mclark", dept: "Sales", title: "Account Executive", ou: "ou-sales", status: "Disabled", last: "Nov", mustChange: false }, from: "ou-sales", by: "Jordan Smith", when: "3 Dec", groups: ["g3"] },
+    { kind: "group", obj: { id: "g-tc", name: "Temp Contractors", desc: "Summer contractors", scope: "Global", type: "Security", ou: "ou-grp", members: [] }, from: "ou-grp", by: "Jordan Smith", when: "28 Nov" },
+  ];
+  S.dir = { ous, users, groups, comps, recycle, ouSel: "ou-staff", ufilt: "all", gTab: "members" };
+  return S.dir;
+}
+const D = () => dirInit();
+const ouById = (id) => D().ous.find((o) => o.id === id);
+const ouPath = (id) => { const p = []; let o = ouById(id); while (o && o.parent) { p.unshift(o.name); o = ouById(o.parent); } return p.length ? p.join("/") : DOMAIN; };
+const ouKids = (id) => D().ous.filter((o) => o.parent === id).sort((a, b) => a.name.localeCompare(b.name));
+const ouDesc = (id) => { const out = []; ouKids(id).forEach((k) => out.push(k.id, ...ouDesc(k.id))); return out; };
+const inOu = (id) => ({ users: D().users.filter((u) => u.ou === id), groups: D().groups.filter((g) => g.ou === id), comps: D().comps.filter((c) => c.ou === id), ous: ouKids(id) });
+const ouCount = (id) => { const x = inOu(id); return x.users.length + x.groups.length + x.comps.length + x.ous.length; };
+const memberName = (m) => m.k === "u" ? (D().users.find((u) => u.id === m.id) || {}).name : (D().groups.find((g) => g.id === m.id) || {}).name;
+// Members whose object is in the Recycle Bin (inside a deleted OU) are hidden until it's restored.
+const live = (g) => g.members.filter((m) => memberName(m));
+const groupsOf = (k, id) => D().groups.filter((g) => g.members.some((m) => m.k === k && m.id === id));
+const userPill = (s) => s === "Active" ? `<span class="pill good">Active</span>` : s === "Disabled" ? `<span class="pill">Disabled</span>` : `<span class="pill ${s === "Locked out" ? "bad" : "warn"}">${s}</span>`;
+const ouOptions = (sel, skip = []) => D().ous.filter((o) => !skip.includes(o.id)).map((o) => [o.id, ouPath(o.id)]).sort((a, b) => a[1].localeCompare(b[1])).map(([id, p]) => `<option value="${id}" ${id === sel ? "selected" : ""}>${esc(p)}</option>`).join("");
+const isTech = () => S.role === "tech";
+const dirMenu = (key, items) => `<span class="split"><button class="btn sm ghost iconb" data-act="d-menu" data-k="${key}" aria-label="More actions" aria-haspopup="menu">${ic("ellipsis")}</button>${S.menu2 === "d:" + key ? `<div class="menu2" role="menu" style="right:0;left:auto;width:220px">${items.filter(Boolean).map(([act, icon, label, extra = "", danger]) => `<button class="mi2" data-act="${act}" ${extra} role="menuitem" ${danger ? 'style="color:var(--bad)"' : ""}>${ic(icon)}<span><b style="font-weight:500">${label}</b></span></button>`).join("")}</div>` : ""}</span>`;
+const fv = (id) => (($("#" + id) || {}).value || "").trim();
+const fc = (id) => !!($("#" + id) || {}).checked;
+const dToast = (msg) => toast(msg + " Recorded in the Audit Log.");
+
+/* ---------- users ---------- */
+function dirUsersPage() {
+  const tech = isTech(), f = D().ufilt;
+  const scope = D().users.filter((u) => !tech || ouPath(u.ou).startsWith("Staff"));
+  const list = scope.filter((u) => f === "all" || u.status === f);
+  const n = (s) => scope.filter((u) => u.status === s).length;
+  return `<div class="ph"><div><h1>Users</h1><p>${tech ? "Accounts in your scope (Staff OU). You can reset passwords and unlock accounts; Domain Admins manage the rest." : "Everyone with a directory account. Changes here apply at the next sign-in or check-in."}</p></div>${tech ? "" : `<button class="btn pri" data-act="d-unew">${ic("plus")}New user</button>`}</div>
+  <section class="card"><div class="mbar" style="padding-top:14px">${sbox("Search by name, user name, department or OU")}<select class="in" style="width:auto" data-dfilt="ufilt">${[["all", "Any status"], ["Active", `Active ${n("Active")}`], ["Locked out", `Locked out ${n("Locked out")}`], ["Password expired", `Password expired ${n("Password expired")}`], ["Disabled", `Disabled ${n("Disabled")}`]].map(([v, l]) => `<option value="${v}" ${f === v ? "selected" : ""}>${l}</option>`).join("")}</select><span class="muted" style="font-size:12px"><span data-tcount>${list.length}</span> users</span></div>
+  <table class="t"><thead><tr><th>Name</th><th>Department</th><th>Organizational unit</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead><tbody>${list.map((u) => {
+    const admin = u.ou === "ou-it" && tech;
+    return `<tr><td><button class="link" data-act="d-uprops" data-id="${u.id}" style="font-weight:500;color:var(--ink)">${esc(u.name)}</button><div class="muted mono" style="font-size:11px">${esc(u.sam)}@${DOMAIN}</div></td><td class="muted">${esc(u.dept || "—")}</td><td class="muted" style="font-size:12px">${esc(ouPath(u.ou))}</td><td>${userPill(u.status)}</td><td class="muted">${esc(u.last || "Never")}</td>
+    <td class="num" style="white-space:nowrap">${u.status === "Locked out" ? `<button class="btn sm" data-act="d-unlock" data-id="${u.id}">Unlock</button> ` : ""}${admin ? `<span class="muted" style="font-size:12px">Admin account</span>` : `<button class="btn sm" data-act="d-reset" data-id="${u.id}">Reset password</button> `}${tech ? "" : dirMenu("u" + u.id, [["d-uprops", "user-pen", "Properties", `data-id="${u.id}"`], ["d-uprops", "users-round", "Add to a group", `data-id="${u.id}" data-tab="groups"`], ["d-move", "folder-input", "Move to another OU", `data-id="${u.id}" data-kind="user"`], u.status === "Disabled" ? ["d-uenable", "user-check", "Enable account", `data-id="${u.id}"`] : ["d-udisable", "user-x", "Disable account", `data-id="${u.id}"`], ["d-delete", "trash-2", "Delete", `data-id="${u.id}" data-kind="user"`, true]])}</td></tr>`;
+  }).join("")}</tbody></table>
+  ${list.length ? "" : `<div class="empty" style="padding:24px">No users ${f === "all" ? "yet" : "with this status"}.</div>`}</section>`;
+}
+function userSheet(u, tab) {
+  const isNew = !u, x = u || { first: "", last: "", name: "", sam: "", dept: "", title: "", ou: D().newOu || "ou-staff", status: "Active", mustChange: true };
+  const t = isNew ? "general" : tab || D().uTab || "general"; D().uTab = t; D().uId = u ? u.id : null;
+  const tabs = isNew ? "" : `<div class="tabs" role="tablist" style="margin:0 0 12px">${[["general", "General"], ["account", "Account"], ["groups", `Member of ${groupsOf("u", x.id).length}`]].map(([k, l]) => `<button role="tab" class="${t === k ? "on" : ""}" data-act="d-utab" data-t="${k}">${l}</button>`).join("")}</div>`;
+  const general = `<div class="grid2" style="gap:12px"><label class="f"><span>First name</span><input class="in" id="duf" value="${esc(x.first)}" data-dauto></label><label class="f"><span>Last name</span><input class="in" id="dul" value="${esc(x.last)}" data-dauto></label>
+    <label class="f"><span>Job title</span><input class="in" id="dut" value="${esc(x.title)}"></label><label class="f"><span>Department</span><input class="in" id="dud" value="${esc(x.dept)}"></label></div>`;
+  const account = `<div class="grid2" style="gap:12px"><label class="f"><span>User name (sign-in)</span><input class="in mono" id="dus" value="${esc(x.sam)}" ${isNew ? "" : "readonly"}><small>${isNew ? "Filled in from the name. Letters, numbers, dots and hyphens." : "Can't be changed after creation; rename creates a new sign-in."}</small></label><label class="f"><span>Sign-in name</span><input class="in mono" id="dupn" value="${esc(x.sam || "")}@${DOMAIN}" readonly></label>
+    <label class="f"><span>Organizational unit</span><select class="in" id="duo">${ouOptions(x.ou)}</select></label><div></div></div>
+    ${isNew ? `<label class="f" style="margin-top:12px"><span>Password</span><div class="row" style="flex-wrap:nowrap"><input class="in mono" id="dupw" value="Harbor-Lantern-58-Mild"><button class="btn sm" data-act="d-pwgen">${ic("refresh-cw")}New</button></div><small>At least 12 characters (Default domain policy).</small></label>` : ""}
+    <div class="stack" style="gap:8px;margin-top:12px"><label class="row"><input type="checkbox" id="dumc" ${x.mustChange ? "checked" : ""}> Must change password at next sign-in</label><label class="row"><input type="checkbox" id="duen" ${x.status !== "Disabled" ? "checked" : ""}> Account enabled</label>${x.status === "Locked out" ? `<div class="row">${userPill(x.status)}<button class="btn sm" data-act="d-unlock" data-id="${x.id}">Unlock now</button></div>` : ""}</div>`;
+  const mine = isNew ? [] : groupsOf("u", x.id);
+  const groupsTab = `<table class="t dense"><tbody>${mine.map((g) => `<tr><td><b style="font-weight:500">${esc(g.name)}</b><div class="muted" style="font-size:11.5px">${g.type} · ${g.scope}</div></td><td class="num"><button class="btn sm ghost" data-act="d-gmrem" data-g="${g.id}" data-k="u" data-id="${x.id}">Remove</button></td></tr>`).join("") || `<tr><td class="muted">Not in any group.</td></tr>`}</tbody></table>
+    <div class="row" style="margin-top:10px;flex-wrap:nowrap"><select class="in" id="dug">${D().groups.filter((g) => !mine.includes(g)).map((g) => `<option value="${g.id}">${esc(g.name)}</option>`).join("")}</select><button class="btn" data-act="d-uaddg" data-id="${x.id}">${ic("plus")}Add to group</button></div>`;
+  const body = isNew ? general + `<div style="height:14px"></div>` + account + `<label class="f" style="margin-top:12px"><span>Add to groups</span><select class="in" id="dung" multiple size="4">${D().groups.map((g) => `<option value="${g.id}" ${g.id === "g3" ? "selected" : ""}>${esc(g.name)}</option>`).join("")}</select><small>Ctrl-click or ⌘-click for more than one.</small></label>`
+    : t === "general" ? general : t === "account" ? account : groupsTab;
+  sheet(`<header><h2>${isNew ? "New user" : esc(x.name)}</h2><p>${isNew ? `Creates a directory account. They can sign in to computers and apps in ${DOMAIN} right away.` : `${esc(x.sam)}@${DOMAIN} · ${esc(ouPath(x.ou))}`}</p></header><div class="bd">${tabs}${body}</div>
+  <footer>${isNew ? `<button class="btn" data-close>Cancel</button><button class="btn pri" data-act="d-ucreate">Create user</button>` : t === "groups" ? `<button class="btn pri" data-close>Done</button>` : `<button class="btn" data-close>Cancel</button><button class="btn pri" data-act="d-usave" data-id="${x.id}">Save</button>`}</footer>`, true);
+}
+
+/* ---------- groups ---------- */
+function dirGroupsPage() {
+  const tech = isTech();
+  return `<div class="ph"><div><h1>Security Groups</h1><p>Groups decide who signs in where, which GPOs apply and who can use which shares. Groups can contain users and other groups.</p></div>${tech ? "" : `<button class="btn pri" data-act="d-gnew">${ic("plus")}New group</button>`}</div>
+  <section class="card"><div class="mbar" style="padding-top:14px">${sbox("Search groups")}<span class="muted" style="font-size:12px"><span data-tcount>${D().groups.length}</span> groups</span></div>
+  <table class="t"><thead><tr><th>Name</th><th>Type</th><th>Scope</th><th class="num">Members</th><th>Description</th><th></th></tr></thead><tbody>${[...D().groups].sort((a, b) => a.name.localeCompare(b.name)).map((g) => `<tr><td><button class="link" data-act="d-gopen" data-id="${g.id}" style="font-weight:500;color:var(--ink)">${esc(g.name)}</button><div class="muted" style="font-size:11px">${esc(ouPath(g.ou))}</div></td><td class="muted">${g.type}</td><td class="muted">${g.scope}</td><td class="num">${live(g).length}</td><td class="muted">${esc(g.desc || "—")}</td>
+    <td class="num" style="white-space:nowrap"><button class="btn sm" data-act="d-gopen" data-id="${g.id}">${tech ? "View" : "Members"}</button> ${tech ? "" : dirMenu("g" + g.id, [["d-gopen", "pencil", "Properties", `data-id="${g.id}" data-tab="props"`], ["d-move", "folder-input", "Move to another OU", `data-id="${g.id}" data-kind="group"`], ["d-delete", "trash-2", "Delete", `data-id="${g.id}" data-kind="group"`, true]])}</td></tr>`).join("")}</tbody></table></section>`;
+}
+function groupSheet(g, tab, draft) {
+  const isNew = !g, x = Object.assign({}, g || { name: "", desc: "", scope: "Global", type: "Security", ou: D().newOu || "ou-grp", members: [] }, draft || {});
+  const t = isNew ? "props" : tab || D().gTab || "members"; D().gTab = t; D().gId = g ? g.id : null;
+  const ro = isTech();
+  const props = `<div class="grid2" style="gap:12px"><label class="f"><span>Group name</span><input class="in" id="dgn" value="${esc(x.name)}" ${ro ? "readonly" : ""}></label><label class="f"><span>Organizational unit</span><select class="in" id="dgo" ${ro ? "disabled" : ""}>${ouOptions(x.ou)}</select></label>
+    <label class="f" style="grid-column:1/-1"><span>Description</span><input class="in" id="dgd" value="${esc(x.desc)}" ${ro ? "readonly" : ""}></label>
+    <div class="f"><span>Group type</span><div class="seg2" style="margin-top:4px">${["Security", "Distribution"].map((k) => `<button class="${x.type === k ? "on" : ""}" data-act="d-gset" data-f="type" data-v="${k}" ${ro ? "disabled" : ""}>${k}</button>`).join("")}</div><small>${x.type === "Security" ? "Can be given permissions and targeted by GPOs." : "Email only. Can't be given permissions."}</small></div>
+    <div class="f"><span>Group scope</span><div class="seg2" style="margin-top:4px">${["Domain local", "Global", "Universal"].map((k) => `<button class="${x.scope === k ? "on" : ""}" data-act="d-gset" data-f="scope" data-v="${k}" ${ro ? "disabled" : ""}>${k}</button>`).join("")}</div><small>${{ "Domain local": "For permissions on resources in this domain.", Global: "For people with the same role. The usual choice.", Universal: "Across every domain in the forest." }[x.scope]}</small></div></div>`;
+  const nonMembers = [...D().users.map((u) => ({ k: "u", id: u.id, name: u.name, sub: u.sam })), ...D().groups.filter((y) => y.id !== x.id).map((y) => ({ k: "g", id: y.id, name: y.name, sub: "group" }))].filter((c) => !x.members.some((m) => m.k === c.k && m.id === c.id));
+  const members = `<table class="t dense"><tbody>${live(x).map((m) => `<tr><td>${ic(m.k === "u" ? "user" : "users-round", 'style="width:14px;height:14px;vertical-align:-2px;color:var(--ink-3)"')} <b style="font-weight:500">${esc(memberName(m) || "(deleted)")}</b> <span class="muted" style="font-size:11.5px">${m.k === "g" ? "group, its members count too" : esc((D().users.find((u) => u.id === m.id) || {}).sam || "")}</span></td><td class="num">${ro ? "" : `<button class="btn sm ghost" data-act="d-gmrem" data-g="${x.id}" data-k="${m.k}" data-id="${m.id}">Remove</button>`}</td></tr>`).join("") || `<tr><td class="muted">No members yet.</td></tr>`}</tbody></table>
+    ${ro ? "" : `<div class="row" style="margin-top:10px;flex-wrap:nowrap"><select class="in" id="dgm">${nonMembers.map((c) => `<option value="${c.k}:${c.id}">${esc(c.name)} (${esc(c.sub)})</option>`).join("")}</select><button class="btn" data-act="d-gmadd" data-g="${x.id}">${ic("plus")}Add member</button></div>`}`;
+  const memberOf = `<table class="t dense"><tbody>${groupsOf("g", x.id).map((p) => `<tr><td><b style="font-weight:500">${esc(p.name)}</b></td><td class="num">${ro ? "" : `<button class="btn sm ghost" data-act="d-gmrem" data-g="${p.id}" data-k="g" data-id="${x.id}">Remove</button>`}</td></tr>`).join("") || `<tr><td class="muted">This group isn't inside another group.</td></tr>`}</tbody></table>`;
+  const tabs = isNew ? "" : `<div class="tabs" role="tablist" style="margin:0 0 12px">${[["members", `Members ${live(x).length}`], ["memberof", "Member of"], ["props", "Properties"]].map(([k, l]) => `<button role="tab" class="${t === k ? "on" : ""}" data-act="d-gtab" data-t="${k}">${l}</button>`).join("")}</div>`;
+  D().gDraft = { type: x.type, scope: x.scope };
+  sheet(`<header><h2>${isNew ? "New security group" : esc(x.name)}</h2><p>${isNew ? "Put people with the same job or access needs together, then use the group in GPOs, shares and delegations." : `${x.type} · ${x.scope} · ${esc(ouPath(x.ou))}`}</p></header><div class="bd">${tabs}${t === "members" ? members : t === "memberof" ? memberOf : props}</div>
+  <footer>${isNew ? `<button class="btn" data-close>Cancel</button><button class="btn pri" data-act="d-gcreate">Create group</button>` : t === "props" && !ro ? `<button class="btn" data-close>Cancel</button><button class="btn pri" data-act="d-gsave" data-id="${x.id}">Save</button>` : `<button class="btn pri" data-close>Done</button>`}</footer>`, true);
+}
+
+/* ---------- organizational units ---------- */
+function ouTree(id, depth) {
+  const o = ouById(id), kids = ouKids(id), sel = D().ouSel === id;
+  return `<button class="outree ${sel ? "on" : ""}" data-act="d-ousel" data-id="${id}" style="padding-left:${8 + depth * 16}px">${ic(id === "root" ? "globe" : kids.length ? "folder-open" : "folder")}<span>${esc(o.name)}</span>${o.block ? `<small title="Blocks inherited GPOs">blocks</small>` : ""}<em>${ouCount(id) || ""}</em></button>${kids.map((k) => ouTree(k.id, depth + 1)).join("")}`;
+}
+function dirOusPage() {
+  const tech = isTech(), o = ouById(D().ouSel) || ouById("root"), x = inOu(o.id);
+  const row = (icon, name, sub, act, extra) => `<tr><td>${ic(icon, 'style="width:14px;height:14px;vertical-align:-2px;color:var(--ink-3)"')} ${act ? `<button class="link" data-act="${act}" ${extra} style="font-weight:500;color:var(--ink)">${esc(name)}</button>` : `<b style="font-weight:500">${esc(name)}</b>`}</td><td class="muted" style="font-size:12px">${sub}</td></tr>`;
+  const contents = [
+    ...x.ous.map((k) => row("folder", k.name, `Organizational unit · ${ouCount(k.id)} items`, "d-ousel", `data-id="${k.id}"`)),
+    ...x.users.map((u) => row("user", u.name, `User · ${u.status}`, "d-uprops", `data-id="${u.id}"`)),
+    ...x.groups.map((g) => row("users-round", g.name, `${g.type} group · ${live(g).length} members`, "d-gopen", `data-id="${g.id}"`)),
+    ...x.comps.map((c) => row("monitor", c.name, `Computer · ${c.os}`, "", "")),
+  ].join("");
+  const inherited = []; let p = ouById(o.parent); while (p && !o.block) { p.gpos.forEach((g) => inherited.push([g, p.name])); if (p.block) break; p = ouById(p.parent); }
+  return `<div class="ph"><div><h1>Organizational Units</h1><p>Where users, groups and computers live. GPOs link to OUs and apply to everything inside; delegations are scoped to them.</p></div>${tech ? "" : `<div class="row"><button class="btn" data-act="d-gnew" data-ou="${o.id}">${ic("users-round")}New group here</button><button class="btn" data-act="d-unew" data-ou="${o.id}">${ic("user-plus")}New user here</button><button class="btn pri" data-act="d-ounew">${ic("folder-plus")}New OU</button></div>`}</div>
+  <div class="grid2" style="grid-template-columns:minmax(220px,300px) minmax(0,1fr);align-items:start">
+    <section class="card"><header><div><h3>${DOMAIN}</h3></div></header><div class="bd flush" style="padding:6px">${ouTree("root", 0)}</div></section>
+    <div class="stack">
+      ${card(`${ic(o.id === "root" ? "globe" : "folder-open")}${esc(o.id === "root" ? DOMAIN : o.name)}`, `<p class="muted" style="margin:0 0 6px;font-size:12.5px">${esc(ouPath(o.id))}${o.desc ? " · " + esc(o.desc) : ""}</p>
+        <div class="row" style="gap:6px">${o.prot ? `<span class="pill">${ic("lock", 'style="width:11px;height:11px"')} Protected from deletion</span>` : ""}${o.block ? `<span class="pill warn">Blocks inherited GPOs</span>` : ""}</div>`,
+        { act: tech || o.id === "root" ? "" : dirMenu("ou" + o.id, [["d-ounew", "folder-plus", "New OU inside"], ["d-ouren", "pencil", "Rename or describe", `data-id="${o.id}"`], ["d-move", "folder-input", "Move", `data-id="${o.id}" data-kind="ou"`], ["d-ouprot", o.prot ? "lock-open" : "lock", o.prot ? "Allow deletion" : "Protect from deletion", `data-id="${o.id}"`], ["d-oublock", "shield-off", o.block ? "Stop blocking inherited GPOs" : "Block inherited GPOs", `data-id="${o.id}"`], ["d-delete", "trash-2", "Delete", `data-id="${o.id}" data-kind="ou"`, true]]) })}
+      ${card(`Contents <span class="muted" style="font-weight:400">${ouCount(o.id)}</span>`, contents ? `<table class="t dense"><tbody>${contents}</tbody></table>` : `<div class="empty" style="padding:20px">This OU is empty.${tech ? "" : ` <button class="link" data-act="d-unew" data-ou="${o.id}">Add a user</button> or <button class="link" data-act="d-ounew">an OU</button>.`}</div>`, { flush: true })}
+      ${card("Group Policy", `<table class="t dense"><tbody>${o.gpos.map((g, i) => `<tr><td><b style="font-weight:500">${esc(g)}</b> <span class="muted" style="font-size:11.5px">linked here · order ${i + 1}</span></td><td class="num">${tech ? "" : `<button class="btn sm ghost" data-act="d-gpounlink" data-g="${esc(g)}">Unlink</button>`}</td></tr>`).join("")}${inherited.map(([g, from]) => `<tr><td>${esc(g)} <span class="muted" style="font-size:11.5px">inherited from ${esc(from)}</span></td><td></td></tr>`).join("")}${!o.gpos.length && !inherited.length ? `<tr><td class="muted">No GPOs apply here.</td></tr>` : ""}</tbody></table>
+        ${tech ? "" : `<div class="row" style="padding:10px 14px;flex-wrap:nowrap"><select class="in" id="dgpo">${["Baseline Security", "Staff Defaults", "Laptop Encryption", "Office Network", "Server Hardening", "Kiosk Lockdown", "Screen Lock 10 min"].filter((g) => !o.gpos.includes(g)).map((g) => `<option>${g}</option>`).join("")}</select><button class="btn" data-act="d-gpolink">${ic("link")}Link a GPO</button></div>`}`, { flush: true })}
+    </div></div>`;
+}
+
+/* ---------- recycle bin ---------- */
+function dirRecyclePage() {
+  const R = D().recycle, tech = isTech();
+  return `<div class="ph"><div><h1>Recycle Bin</h1><p>Deleted users, groups and OUs stay here for 180 days and can be restored with their group memberships and settings.</p></div></div>
+  <section class="card"><div class="mbar" style="padding-top:14px">${sbox("Search the Recycle Bin")}<span class="muted" style="font-size:12px"><span data-tcount>${R.length}</span> items</span></div>
+  <table class="t"><thead><tr><th>Name</th><th>Type</th><th>Was in</th><th>Deleted by</th><th>Deleted</th><th></th></tr></thead><tbody>${R.map((r, i) => `<tr><td><b style="font-weight:500">${esc(r.obj.name)}</b>${r.inside ? `<div class="muted" style="font-size:11.5px">with ${r.inside} items inside</div>` : ""}</td><td class="muted">${{ user: "User", group: "Security group", ou: "Organizational unit" }[r.kind]}</td><td class="muted" style="font-size:12px">${esc(r.path || ouPath(r.from))}</td><td class="muted">${esc(r.by)}</td><td class="muted">${esc(r.when)}</td>
+    <td class="num" style="white-space:nowrap">${tech ? "" : `<button class="btn sm" data-act="d-restore" data-i="${i}">${ic("undo-2")}Restore</button> <button class="btn sm ghost" data-act="d-purge" data-i="${i}">Delete now</button>`}</td></tr>`).join("")}</tbody></table>
+  ${R.length ? "" : `<div class="empty" style="padding:24px">The Recycle Bin is empty.</div>`}</section>`;
+}
+
+/* ---------- actions ---------- */
+function dirDelete(kind, id) {
+  const d = D(), when = "Just now", by = ME();
+  if (kind === "user") { const u = d.users.find((x) => x.id === id); const gs = groupsOf("u", id).map((g) => g.id); d.groups.forEach((g) => { g.members = g.members.filter((m) => !(m.k === "u" && m.id === id)); }); d.users = d.users.filter((x) => x !== u); d.recycle.unshift({ kind, obj: u, from: u.ou, path: ouPath(u.ou), by, when, groups: gs }); return u.name; }
+  if (kind === "group") { const g = d.groups.find((x) => x.id === id); d.groups.forEach((y) => { y.members = y.members.filter((m) => !(m.k === "g" && m.id === id)); }); d.groups = d.groups.filter((x) => x !== g); d.recycle.unshift({ kind, obj: g, from: g.ou, path: ouPath(g.ou), by, when }); return g.name; }
+  const o = ouById(id), all = [id, ...ouDesc(id)], path = ouPath(id);
+  const moved = { ous: d.ous.filter((x) => all.includes(x.id)), users: d.users.filter((u) => all.includes(u.ou)), groups: d.groups.filter((g) => all.includes(g.ou)), comps: d.comps.filter((c) => all.includes(c.ou)) };
+  d.ous = d.ous.filter((x) => !all.includes(x.id)); d.users = d.users.filter((u) => !all.includes(u.ou)); d.groups = d.groups.filter((g) => !all.includes(g.ou)); d.comps = d.comps.filter((c) => !all.includes(c.ou));
+  d.recycle.unshift({ kind, obj: o, from: o.parent, path, by, when, bundle: moved, inside: moved.ous.length - 1 + moved.users.length + moved.groups.length + moved.comps.length });
+  if (all.includes(d.ouSel)) d.ouSel = o.parent;
+  return o.name;
+}
+const DIR = {
+  "d-menu": (x) => { S.menu2 = S.menu2 === "d:" + x.k ? null : "d:" + x.k; render(); },
+  "d-unew": (x) => { S.menu2 = null; D().newOu = x.ou || (S.route === "ous" ? D().ouSel : null); userSheet(null); },
+  "d-pwgen": () => { const w = ["Harbor", "Lantern", "Quiet", "Maple", "River", "Copper", "Meadow", "Falcon"]; const p = () => w[Math.floor(Math.random() * w.length)]; $("#dupw").value = `${p()}-${p()}-${10 + Math.floor(Math.random() * 89)}-${p()}`; },
+  "d-ucreate": () => {
+    const first = fv("duf"), last = fv("dul"), sam = fv("dus").toLowerCase();
+    if (!first || !sam) return toast("Enter at least a first name and a user name.");
+    if (D().users.some((u) => u.sam === sam)) return toast(`The user name ${sam} is taken. Pick another.`);
+    if (fv("dupw").length < 12) return toast("The password needs at least 12 characters.");
+    const u = { id: did("u"), first, last, name: `${first} ${last}`.trim(), sam, title: fv("dut"), dept: fv("dud"), ou: fv("duo"), status: fc("duen") ? "Active" : "Disabled", last: "Never", mustChange: fc("dumc") };
+    D().users.push(u); [...($("#dung") || { selectedOptions: [] }).selectedOptions].forEach((o) => { const g = D().groups.find((y) => y.id === o.value); if (g) g.members.push({ k: "u", id: u.id }); });
+    if (!USERS.some((r) => r[0] === u.name)) USERS.push([u.name, u.sam, u.dept || "—", ouPath(u.ou).split("/")[0], u.status, "Never"]);
+    closeSheet(); render(); dToast(`Created ${u.name} (${u.sam}@${DOMAIN}).`);
+  },
+  "d-uprops": (x) => { S.menu2 = null; render(); const u = D().users.find((y) => y.id === x.id); if (u) userSheet(u, x.tab || "general"); },
+  "d-utab": (x) => { const u = D().users.find((y) => y.id === D().uId); userSheet(u, x.t); },
+  "d-usave": (x) => {
+    const u = D().users.find((y) => y.id === x.id); if (!u) return;
+    if (D().uTab === "general") { u.first = fv("duf"); u.last = fv("dul"); u.name = `${u.first} ${u.last}`.trim(); u.title = fv("dut"); u.dept = fv("dud"); }
+    if (D().uTab === "account") { u.ou = fv("duo"); u.mustChange = fc("dumc"); u.status = fc("duen") ? (u.status === "Disabled" ? "Active" : u.status) : "Disabled"; }
+    closeSheet(); render(); dToast(`Saved ${u.name}.`);
+  },
+  "d-uaddg": (x) => { const g = D().groups.find((y) => y.id === fv("dug")), u = D().users.find((y) => y.id === x.id); if (!g || !u) return; g.members.push({ k: "u", id: u.id }); userSheet(u, "groups"); render(); dToast(`Added ${u.name} to ${g.name}.`); },
+  "d-unlock": (x) => { const u = D().users.find((y) => y.id === x.id); if (!u) return; u.status = "Active"; S.menu2 = null; render(); if ($(".sheet")) userSheet(u, D().uTab); dToast(`Unlocked ${u.name}.`); },
+  "d-udisable": (x) => { const u = D().users.find((y) => y.id === x.id); u.status = "Disabled"; S.menu2 = null; render(); dToast(`Disabled ${u.name}. They can't sign in, and their sessions end at the next check-in.`); },
+  "d-uenable": (x) => { const u = D().users.find((y) => y.id === x.id); u.status = "Active"; S.menu2 = null; render(); dToast(`Enabled ${u.name}.`); },
+  "d-reset": (x) => { const u = D().users.find((y) => y.id === x.id); S.menu2 = null; sheet(`<header><h2>Reset ${esc(u.name)}'s password</h2><p>They'll choose a new one at their next sign-in.</p></header><div class="bd"><label class="f"><span>Temporary password</span><div class="code"><span class="mono">Maple-Harbor-42-Quiet</span><button class="btn sm" data-copy="Maple-Harbor-42-Quiet">${ic("copy")}Copy</button></div></label><label class="row" style="margin-top:12px"><input type="checkbox" checked id="drsu"> Also unlock the account</label></div><footer><button class="btn" data-close>Cancel</button><button class="btn pri" data-act="d-resetgo" data-id="${u.id}">Reset password</button></footer>`); },
+  "d-resetgo": (x) => { const u = D().users.find((y) => y.id === x.id); u.mustChange = true; if (fc("drsu") && u.status === "Locked out") u.status = "Active"; if (u.status === "Password expired") u.status = "Active"; closeSheet(); render(); dToast(`Reset ${u.name}'s password. They must change it at next sign-in.`); },
+  "d-gnew": (x) => { S.menu2 = null; D().newOu = x.ou || null; D().gId = null; groupSheet(null); },
+  "d-gset": (x) => { const draft = Object.assign({}, D().gDraft, { name: fv("dgn"), desc: fv("dgd"), ou: fv("dgo"), [x.f]: x.v }); groupSheet(D().gId ? D().groups.find((y) => y.id === D().gId) : null, "props", draft); },
+  "d-gcreate": () => { const name = fv("dgn"); if (!name) return toast("Enter a group name."); if (D().groups.some((g) => g.name.toLowerCase() === name.toLowerCase())) return toast(`There's already a group called ${name}.`); const dr = D().gDraft || {}; const g = { id: did("g"), name, desc: fv("dgd"), ou: fv("dgo"), type: dr.type || "Security", scope: dr.scope || "Global", members: [] }; D().groups.push(g); render(); D().gTab = "members"; groupSheet(g, "members"); dToast(`Created ${g.name}. Add its members now.`); },
+  "d-gopen": (x) => { S.menu2 = null; render(); const g = D().groups.find((y) => y.id === x.id); if (g) groupSheet(g, x.tab || "members"); },
+  "d-gtab": (x) => groupSheet(D().groups.find((y) => y.id === D().gId), x.t),
+  "d-gsave": (x) => { const g = D().groups.find((y) => y.id === x.id), dr = D().gDraft || {}; const name = fv("dgn"); if (!name) return toast("Enter a group name."); Object.assign(g, { name, desc: fv("dgd"), ou: fv("dgo"), type: dr.type || g.type, scope: dr.scope || g.scope }); closeSheet(); render(); dToast(`Saved ${g.name}.`); },
+  "d-gmadd": (x) => { const g = D().groups.find((y) => y.id === x.g), [k, id] = fv("dgm").split(":"); if (!g || !id) return; if (k === "g" && (id === g.id || groupContains(id, g.id))) return toast("That would put the group inside itself. Pick another."); g.members.push({ k, id }); groupSheet(g, "members"); render(); dToast(`Added ${memberName({ k, id })} to ${g.name}.`); },
+  "d-gmrem": (x) => { const g = D().groups.find((y) => y.id === x.g); if (!g) return; const n = memberName({ k: x.k, id: x.id }); g.members = g.members.filter((m) => !(m.k === x.k && m.id === x.id)); if (D().uId && x.k === "u" && $(".sheet") && D().uTab === "groups") userSheet(D().users.find((u) => u.id === D().uId), "groups"); else if ($(".sheet")) groupSheet(D().groups.find((y) => y.id === D().gId), D().gTab); render(); dToast(`Removed ${n} from ${g.name}.`); },
+  "d-ousel": (x) => { D().ouSel = x.id; closeSheet(); if (S.route !== "ous") go("ous"); else render(); },
+  "d-ounew": () => { S.menu2 = null; const parent = D().ouSel || "root"; sheet(`<header><h2>New organizational unit</h2><p>Inside ${esc(ouPath(parent))}.</p></header><div class="bd"><label class="f"><span>Name</span><input class="in" id="don" placeholder="For example Marketing or Branch office"></label><label class="f" style="margin-top:12px"><span>Put it inside</span><select class="in" id="dop">${ouOptions(parent)}</select></label><label class="f" style="margin-top:12px"><span>Description (optional)</span><input class="in" id="dod"></label><label class="row" style="margin-top:12px"><input type="checkbox" id="doprot" checked> Protect from accidental deletion</label></div><footer><button class="btn" data-close>Cancel</button><button class="btn pri" data-act="d-oucreate">Create OU</button></footer>`); },
+  "d-oucreate": () => { const name = fv("don"), parent = fv("dop"); if (!name) return toast("Enter a name."); if (ouKids(parent).some((k) => k.name.toLowerCase() === name.toLowerCase())) return toast(`${ouPath(parent)} already has an OU called ${name}.`); const o = { id: did("ou"), name, parent, desc: fv("dod"), prot: fc("doprot"), gpos: [], block: false }; D().ous.push(o); D().ouSel = o.id; closeSheet(); if (S.route !== "ous") go("ous"); else render(); dToast(`Created ${ouPath(o.id)}.`); },
+  "d-ouren": (x) => { S.menu2 = null; const o = ouById(x.id); sheet(`<header><h2>Rename ${esc(o.name)}</h2><p>GPO links, delegations and everything inside stay as they are.</p></header><div class="bd"><label class="f"><span>Name</span><input class="in" id="don" value="${esc(o.name)}"></label><label class="f" style="margin-top:12px"><span>Description</span><input class="in" id="dod" value="${esc(o.desc)}"></label></div><footer><button class="btn" data-close>Cancel</button><button class="btn pri" data-act="d-ourensave" data-id="${o.id}">Save</button></footer>`); },
+  "d-ourensave": (x) => { const o = ouById(x.id), name = fv("don"); if (!name) return toast("Enter a name."); o.name = name; o.desc = fv("dod"); closeSheet(); render(); dToast(`Saved ${ouPath(o.id)}.`); },
+  "d-ouprot": (x) => { const o = ouById(x.id); o.prot = !o.prot; S.menu2 = null; closeSheet(); render(); dToast(o.prot ? `${o.name} is protected from deletion.` : `${o.name} can now be deleted.`); },
+  "d-oublock": (x) => { const o = ouById(x.id); o.block = !o.block; S.menu2 = null; render(); dToast(o.block ? `${o.name} now blocks GPOs from above. Only its own links apply.` : `${o.name} inherits GPOs from above again.`); },
+  "d-gpolink": () => { const o = ouById(D().ouSel), g = fv("dgpo"); if (!g) return; o.gpos.push(g); render(); dToast(`Linked ${g} to ${o.id === "root" ? DOMAIN : o.name}. Applies at the next policy refresh.`); },
+  "d-gpounlink": (x) => { const o = ouById(D().ouSel); o.gpos = o.gpos.filter((g) => g !== x.g); render(); dToast(`Unlinked ${x.g} from ${o.id === "root" ? DOMAIN : o.name}.`); },
+  "d-move": (x) => {
+    S.menu2 = null; render();
+    const obj = x.kind === "user" ? D().users.find((y) => y.id === x.id) : x.kind === "group" ? D().groups.find((y) => y.id === x.id) : ouById(x.id);
+    const cur = x.kind === "ou" ? obj.parent : obj.ou, skip = x.kind === "ou" ? [obj.id, ...ouDesc(obj.id)] : [];
+    sheet(`<header><h2>Move ${esc(obj.name)}</h2><p>Now in ${esc(ouPath(cur))}. GPOs and delegations of the new OU apply after the move.</p></header><div class="bd"><label class="f"><span>Move to</span><select class="in" id="dmv">${ouOptions(cur, skip)}</select></label></div><footer><button class="btn" data-close>Cancel</button><button class="btn pri" data-act="d-movego" data-id="${x.id}" data-kind="${x.kind}">Move</button></footer>`);
+  },
+  "d-movego": (x) => { const to = fv("dmv"); const obj = x.kind === "user" ? D().users.find((y) => y.id === x.id) : x.kind === "group" ? D().groups.find((y) => y.id === x.id) : ouById(x.id); if (x.kind === "ou") obj.parent = to; else obj.ou = to; closeSheet(); render(); dToast(`Moved ${obj.name} to ${ouPath(to)}.`); },
+  "d-delete": (x) => {
+    S.menu2 = null; render();
+    if (x.kind === "ou") {
+      const o = ouById(x.id), n = ouCount(o.id) ? [o.id, ...ouDesc(o.id)].reduce((a, id) => a + inOu(id).users.length + inOu(id).groups.length + inOu(id).comps.length, 0) + ouDesc(o.id).length : 0;
+      if (o.prot) return sheet(`<header><h2>${esc(o.name)} is protected</h2><p>Protected OUs can't be deleted, so a slip of the mouse can't remove a whole department.</p></header><div class="bd">${callout("info", "", "Choose Allow deletion from the ⋯ menu first, then delete it.")}</div><footer><button class="btn" data-close>Cancel</button><button class="btn" data-act="d-ouprot" data-id="${o.id}">Allow deletion</button></footer>`);
+      return sheet(`<header><h2>Delete ${esc(o.name)}?</h2><p>${esc(ouPath(o.id))}</p></header><div class="bd">${n ? callout("warn", `${n} items inside go to the Recycle Bin too`, "Users inside can't sign in until they're restored. Restoring the OU brings everything back.") : `<p class="ink2" style="margin:0">It's empty. It goes to the Recycle Bin for 180 days.</p>`}</div><footer><button class="btn" data-close>Cancel</button><button class="btn dng" data-act="d-deletego" data-id="${o.id}" data-kind="ou">Delete</button></footer>`);
+    }
+    const obj = x.kind === "user" ? D().users.find((y) => y.id === x.id) : D().groups.find((y) => y.id === x.id);
+    if (obj.prot) return toast(`${obj.name} is a built-in group and can't be deleted.`);
+    sheet(`<header><h2>Delete ${esc(obj.name)}?</h2><p>${x.kind === "user" ? "They can't sign in any more, and their sessions end at the next check-in." : `Its ${live(obj).length} members lose whatever access this group gave them.`}</p></header><div class="bd"><p class="ink2" style="margin:0">It goes to the Recycle Bin for 180 days and can be restored with its ${x.kind === "user" ? "group memberships" : "members"}.</p></div><footer><button class="btn" data-close>Cancel</button><button class="btn dng" data-act="d-deletego" data-id="${x.id}" data-kind="${x.kind}">Delete</button></footer>`);
+  },
+  "d-deletego": (x) => { const name = dirDelete(x.kind, x.id); closeSheet(); render(); toastUndo(`Deleted ${name}. It's in the Recycle Bin.`); },
+  "d-undo": () => { DIR["d-restore"]({ i: "0" }); },
+  "d-restore": (x) => {
+    const d = D(), r = d.recycle[+x.i]; if (!r) return;
+    let note = "";
+    if (r.kind === "ou") { const b = r.bundle; if (!ouById(r.obj.parent)) { r.obj.parent = "root"; note = " Its old parent OU is gone, so it's back at the top."; } d.ous.push(...b.ous); d.users.push(...b.users); d.groups.push(...b.groups); d.comps.push(...b.comps); }
+    else { const home = ouById(r.from) ? r.from : "root"; if (home !== r.from) note = " Its OU is gone, so it's back at the top of the domain."; r.obj.ou = home; (r.kind === "user" ? d.users : d.groups).push(r.obj); (r.groups || []).forEach((gid) => { const g = d.groups.find((y) => y.id === gid); if (g && !g.members.some((m) => m.k === "u" && m.id === r.obj.id)) g.members.push({ k: "u", id: r.obj.id }); }); }
+    d.recycle.splice(+x.i, 1); render(); dToast(`Restored ${r.obj.name}.${note}`);
+  },
+  "d-purge": (x) => { const r = D().recycle[+x.i]; sheet(`<header><h2>Delete ${esc(r.obj.name)} for good?</h2><p>This can't be undone. It can't be restored afterwards.</p></header><div class="bd">${callout("warn", "", "Only do this if it was created by mistake or must be removed now, for example for a data request.")}</div><footer><button class="btn" data-close>Cancel</button><button class="btn dng" data-act="d-purgego" data-i="${x.i}">Delete for good</button></footer>`); },
+  "d-purgego": (x) => { const r = D().recycle.splice(+x.i, 1)[0]; closeSheet(); render(); dToast(`${r.obj.name} is deleted for good.`); },
+};
+function groupContains(outerId, innerId) { const g = D().groups.find((y) => y.id === outerId); return !!g && g.members.some((m) => m.k === "g" && (m.id === innerId || groupContains(m.id, innerId))); }
+function toastUndo(msg) { toast(msg); const t = document.querySelector(".toast:last-of-type"); if (t) { const b = document.createElement("button"); b.className = "btn sm"; b.textContent = "Undo"; b.dataset.act = "d-undo"; b.style.marginLeft = "10px"; t.appendChild(b); } }
+
+PAGES.groups = dirGroupsPage; PAGES.ous = dirOusPage; PAGES.recycle = dirRecyclePage;
+
 /* ---------- render ---------- */
 function render() {
   applyLook();
@@ -2144,7 +2399,7 @@ function render() {
   $("#states").innerHTML = ["normal", "empty", "loading", "error"].map((k) => `<button class="${S.state === k ? "on" : ""}" data-state="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join("");
   $("#themes").innerHTML = [["system", "System"], ["light", "Light"], ["dark", "Dark"]].map(([k, l]) => `<button class="${S.theme === k ? "on" : ""}" data-theme-set="${k}">${l}</button>`).join("");
   const r = S.route;
-  const page = r === "security" ? securityPage() : r === "linked-devices" ? devicesPage() : r === "endpoint" ? endpointPage() : r === "endpoints" ? endpointsPage() : r === "overview" ? overviewPage() : r === "users" ? usersPage() : r === "helpdesk" ? helpdeskPage() : r === "audit" ? auditPage() : r === "profile" ? profilePage() : r === "tickets" ? ticketsPage() : r === "orgs" ? orgsPage() : r === "user" ? userPage() : r === "notif" ? notifPage() : r === "reports" ? reportsPage() : r === "calendar" ? calendarPage() : r === "billing" ? billingPage() : r === "kb" || r === "docs" ? docsPage() : r === "passwords" ? passwordsPage() : r === "company" ? companyPage() : r === "remote-rules" ? rulesPage() : r === "learn" ? learnPage() : PAGES[r] ? PAGES[r]() : r === "replicas" ? replicasPage() : r === "remote-access" ? remoteAccessPage() : r === "updates" ? updatesPage() : r === "appearance" ? appearancePage() : r === "backups" ? backupsPage() : r === "mobile-app" ? mobilePage() : r === "netsvc" ? netsvcPage() : r === "replication" ? replPage() : null;
+  const page = r === "security" ? securityPage() : r === "linked-devices" ? devicesPage() : r === "endpoint" ? endpointPage() : r === "endpoints" ? endpointsPage() : r === "overview" ? overviewPage() : r === "users" ? dirUsersPage() : r === "helpdesk" ? helpdeskPage() : r === "audit" ? auditPage() : r === "profile" ? profilePage() : r === "tickets" ? ticketsPage() : r === "orgs" ? orgsPage() : r === "user" ? userPage() : r === "notif" ? notifPage() : r === "reports" ? reportsPage() : r === "calendar" ? calendarPage() : r === "billing" ? billingPage() : r === "kb" || r === "docs" ? docsPage() : r === "passwords" ? passwordsPage() : r === "company" ? companyPage() : r === "remote-rules" ? rulesPage() : r === "learn" ? learnPage() : PAGES[r] ? PAGES[r]() : r === "replicas" ? replicasPage() : r === "remote-access" ? remoteAccessPage() : r === "updates" ? updatesPage() : r === "appearance" ? appearancePage() : r === "backups" ? backupsPage() : r === "mobile-app" ? mobilePage() : r === "netsvc" ? netsvcPage() : r === "replication" ? replPage() : null;
   const m0 = $("#main"), keepTop = m0 && S._rr === r ? m0.scrollTop : 0; S._rr = r; // same page: stay where you are
   const adminOnly = ["notif", "billing", "security", "linked-devices", "updates", "backups", "remote-rules", "remote-access", "gpos", "ous", "delegation", "patches", "enroll", "recycle", "password-policies"].includes(r) && S.role === "tech";
   redraw($("#app"), page === null ? signinPage() : shell(adminOnly ? deniedPage() : page));
@@ -2171,6 +2426,8 @@ function pwCheck(el) {
 }
 document.addEventListener("input", (e) => {
   const t = e.target;
+  if (t.dataset.dauto !== undefined) { const s2 = $("#dus"); if (s2 && !s2.readOnly && !s2.dataset.touched) { const f = fv("duf"), l = fv("dul"); s2.value = (f[0] || "") .toLowerCase() + l.toLowerCase().replace(/[^a-z0-9]/g, ""); const up = $("#dupn"); if (up) up.value = s2.value + "@" + DOMAIN; } return; }
+  if (t.id === "dus") { t.dataset.touched = "1"; const up = $("#dupn"); if (up) up.value = t.value.toLowerCase() + "@" + DOMAIN; }
   if ("tsearch" in t.dataset) { tfilter(t); return; }
   if ("dchk" in t.dataset) { const dd = DOCS.find((x) => x.id === S.doc); if (dd) { let n = -1; dd.body = dd.body.replace(/^- \[( |x)\] /gm, (m) => (++n === +t.dataset.dchk ? (t.checked ? "- [x] " : "- [ ] ") : m)); dd.upd = "Just now by " + ME(); } return; }
   if ("suser" in t.dataset && S.sess && t.value === "system") { S.sess.user = "system"; renderSession(); toast(`Background session now runs as ${SYS_ACCT()}.`); return; }
@@ -2195,6 +2452,7 @@ document.addEventListener("input", (e) => {
   if (t.id === "ppw") { const n = t.value.length; S.phone.entry = "x".repeat(n); const c = t.closest(".body").querySelector(".cap"); if (c && !S.phone.tries) c.textContent = `${n} / 64 characters${n < 12 ? ` · ${12 - n} more` : ""}`; }
 });
 document.addEventListener("change", (e) => {
+  if (e.target.dataset.dfilt !== undefined) { D()[e.target.dataset.dfilt] = e.target.value; render(); return; }
   if (e.target.dataset.ra !== undefined) { const k = e.target.dataset.ra, v = +e.target.value; if (["sessMax", "pcapDef", "pcapMax"].includes(k)) { S[k] = v; if (k === "pcapMax" && S.pcapDef > v) S.pcapDef = v; render(); } toast(k === "sessMax" ? (v ? `Remote sessions now end after ${fmtMin(v)}. Recorded in the Audit Log.` : "Remote sessions no longer end on their own. Recorded in the Audit Log.") : k === "pcapDef" ? `New captures stop after ${fmtMin(v)} by default.` : k === "pcapMax" ? `Captures can run for at most ${fmtMin(v)}.` : "Saved. Recorded in the Audit Log."); return; }
   if (e.target.dataset.tm !== undefined) { const m = e.target.value.match(/^(\d+):(\d{1,2})$/); if (m) { S.time[+e.target.dataset.tm].min = +m[1] * 60 + +m[2]; render(); } return; }
   if (e.target.dataset.tw !== undefined) { S.time[+e.target.dataset.tw].work = e.target.value; return; }
@@ -2363,6 +2621,7 @@ document.addEventListener("click", (e) => {
     render(); return;
   }
   const a = d.act; if (!a) return;
+  if (DIR[a]) { DIR[a](d, t, e); return; }
   const acts = {
     other: () => toast("That screen isn't part of this mockup; it stays as it is today."),
     enter: () => go("security"),
