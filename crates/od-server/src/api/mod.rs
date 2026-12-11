@@ -12,6 +12,7 @@ pub mod directory;
 mod downloads;
 mod endpoints;
 mod enroll_files;
+mod features;
 mod helpdesk;
 mod iam;
 pub mod integrations;
@@ -124,6 +125,7 @@ pub fn router(state: AppState) -> Router {
         .route("/shell/{id}/ws", get(shell::admin_ws))
         .route("/remote/capabilities", get(remote::capabilities))
         .route("/remote/settings", get(remote::get_settings).put(remote::put_settings))
+        .route("/settings/features", get(features::get_features).put(features::put_features))
         .route("/endpoints/{id}/remote-desktop", post(remote::start))
         .route("/remote/{id}/guac", get(remote::guac_ws))
         .route("/endpoints/{id}/laps/rotate", post(endpoints::laps_rotate))

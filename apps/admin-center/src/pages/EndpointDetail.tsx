@@ -12,6 +12,7 @@ import { RemoteShell } from "../components/RemoteShell";
 import { RemoteDesktop } from "../components/RemoteDesktop";
 import { RemoteViewer } from "../components/RemoteViewer";
 import { HelpDeskChat } from "../components/HelpDeskChat";
+import { useFeatures } from "../lib/features";
 import { ManageTab } from "../components/manage/Manage";
 import { Dialog, Input } from "../components/ui";
 
@@ -21,6 +22,7 @@ export default function EndpointDetail() {
   const toast = useToast();
   const ep = useQuery<Endpoint>(`/endpoints/${id}`, { poll: 8000 });
   const ous = useQuery<OrgUnit[]>("/ous");
+  const { features } = useFeatures();
   const [tab, setTab] = useState<"overview" | "policy" | "manage" | "scripts" | "desktop" | "shell" | "helpdesk">("overview");
   const [rdMode, setRdMode] = useState<{ mode: "attended" | "background"; n: number }>({ mode: "attended", n: 0 });
   const openDesktop = (mode: "attended" | "background") => { setRdMode((m) => ({ mode, n: m.n + 1 })); setTab("desktop"); };
@@ -59,9 +61,9 @@ export default function EndpointDetail() {
       <Tabs value={tab} onChange={setTab} tabs={[
         { id: "overview", label: "Overview" }, { id: "policy", label: "Policy & compliance" },
         ...(e.os === "android" ? [] : [{ id: "desktop" as const, label: "Remote desktop" }, { id: "shell" as const, label: "Remote shell" }, { id: "manage" as const, label: "Manage" }, { id: "scripts" as const, label: "Remote scripts" }]),
-        { id: "helpdesk", label: "Help desk" },
+        ...(features.helpdesk ? [{ id: "helpdesk" as const, label: "Help desk" }] : []),
       ]} />
-      {tab === "helpdesk" && <div className="rounded-xl border border-line bg-panel"><HelpDeskChat endpointId={e.id} hostname={e.hostname} /></div>}
+      {tab === "helpdesk" && features.helpdesk && <div className="rounded-xl border border-line bg-panel"><HelpDeskChat endpointId={e.id} hostname={e.hostname} /></div>}
       <Dialog open={!!notify} onClose={() => setNotify(null)} title={`Message the user at ${e.hostname}`}
         footer={<><Button onClick={() => setNotify(null)}>Cancel</Button><Button variant="primary" disabled={!notify?.title.trim() || !notify?.message.trim()}
           onClick={async () => { try { await post(`/endpoints/${e.id}/jobs`, { type: "notify_user", ...notify }); toast("good", "Message sent. The job result shows whether someone saw it."); setNotify(null); } catch (err) { toast("bad", (err as Error).message); } }}>Send</Button></>}>

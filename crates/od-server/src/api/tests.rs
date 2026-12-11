@@ -125,6 +125,24 @@ async fn remote_session_time_limit_defaults_to_two_hours() {
 }
 
 #[tokio::test]
+async fn server_mode_hides_help_desk_and_is_audited() {
+    let app = app();
+    let auth = setup(&app).await;
+    let auth = Some(auth.as_str());
+    let (st, v) = call(&app, Method::GET, "/settings/features", auth, None).await;
+    assert_eq!((st, v["helpdesk"].as_bool()), (StatusCode::OK, Some(true)));
+    let (st, v) = call(&app, Method::PUT, "/settings/features", auth, Some(json!({"helpdesk": false}))).await;
+    assert_eq!((st, v["helpdesk"].as_bool()), (StatusCode::OK, Some(false)));
+    let (_, v) = call(&app, Method::GET, "/settings/features", auth, None).await;
+    assert_eq!(v["helpdesk"].as_bool(), Some(false));
+    // Missing fields mean "on", so older clients can't switch features off by accident.
+    let (_, v) = call(&app, Method::PUT, "/settings/features", auth, Some(json!({}))).await;
+    assert_eq!(v["helpdesk"].as_bool(), Some(true));
+    let (_, v) = call(&app, Method::GET, "/audit?q=features", auth, None).await;
+    assert!(v.to_string().contains("Server mode on"), "{v}");
+}
+
+#[tokio::test]
 async fn users_groups_and_guards() {
     let app = app();
     let tok = setup(&app).await;

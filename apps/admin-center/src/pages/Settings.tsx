@@ -10,6 +10,7 @@ import { friendlyUpdateError, useUpdates } from "../lib/updates";
 import { ago } from "../lib/format";
 import { desktop, isDesktop } from "../lib/api";
 import { useLearnMode, useSession } from "../lib/session";
+import { SERVER_MODE, useFeatures } from "../lib/features";
 import { Badge, Button, Callout, Card, CodeBlock, Dialog, Explain, Field, Input, PageHeader, Select, Switch, useToast } from "../components/ui";
 
 export default function Settings() {
@@ -59,6 +60,7 @@ export default function Settings() {
         <UpdatesCard />
         <ServerUpdatesCard />
         <SsoCard />
+        <FeaturesCard />
         <RemoteAccessCard />
         <AgentUpdatesCard />
         <InternetGatewayCard />
@@ -295,6 +297,27 @@ interface SsoSettings { enabled: boolean; issuer: string; client_id: string; has
 /** Optional OpenID Connect single sign-on for the web console. */
 /** Choices for how long a remote session may run, in minutes (0 = no limit). */
 export const SESSION_LIMITS: [number, string][] = [[30, "30 minutes"], [60, "1 hour"], [120, "2 hours (default)"], [240, "4 hours"], [480, "8 hours"], [0, "No limit"]];
+
+function FeaturesCard() {
+  const toast = useToast();
+  const { features, serverMode, save } = useFeatures();
+  const [busy, setBusy] = useState(false);
+  const apply = async (f: typeof features, msg: string) => {
+    setBusy(true);
+    try { await save(f); toast("good", msg); } catch (e) { toast("bad", (e as Error).message); } finally { setBusy(false); }
+  };
+  return (
+    <Card title="Features" subtitle="Turn off tools this server doesn't need. They're hidden for every admin; their data is kept and comes back when you turn them on.">
+      <div id="features" className="space-y-3">
+        <Switch checked={serverMode} disabled={busy} label="Server mode: only the directory and the services this server runs"
+          onChange={(v) => void apply(v ? SERVER_MODE : { ...features, helpdesk: true }, v ? "Server mode is on. The help desk is hidden; its tickets are kept." : "Server mode is off.")} />
+        <Switch checked={features.helpdesk} disabled={busy} label="Help desk tickets and chat"
+          onChange={(v) => void apply({ ...features, helpdesk: v }, v ? "Help desk is on." : "Help desk is hidden. Its tickets are kept.")} />
+        <p className="text-xs text-ink-3">Whether endpoints show the Contact IT shortcut is still set by the Help desk chat GPO setting. Users, groups, OUs, Group Policy, endpoints, Network Services, replication and backups are always on.</p>
+      </div>
+    </Card>
+  );
+}
 
 function RemoteAccessCard() {
   const toast = useToast();

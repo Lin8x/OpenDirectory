@@ -40,7 +40,8 @@
     "apps/admin-center/src/components/SessionLimit.tsx",
     "apps/admin-center/src/pages/Groups.tsx",
     "apps/admin-center/src/pages/OrgUnits.tsx",
-    "apps/admin-center/src/pages/RecycleBin.tsx"
+    "apps/admin-center/src/pages/RecycleBin.tsx",
+    "apps/admin-center/src/lib/features.tsx"
   ],
   "screens": [
     "Web console sign-in: first-run setup code, password with wrong-try backoff, two-step code, recovery code, local host without password",
@@ -93,7 +94,8 @@
     "Domains & naming: each company's domains with DNS TXT verification and a default sign-in domain, naming rules (sign-in, logon name, display name, conflicts), the OpenDirectory-to-AD attribute mapping, and per-company departments",
     "Delegation of Control: delegate to a user or group on an OU (and everything inside), from templates or custom permissions, permanent or time-limited, with a reason; edit, remove, check someone's effective delegated access; delegations shown on each OU",
     "Access Policies: JSON policies with a visual editor (Allow/Deny, actions, resources, conditions) and a JSON view, attach to users, groups or roles, managed policies, roles, and a Policy Simulator",
-    "Group Policy: create (empty or from a copy) and link, edit settings by category with Not configured / configured, links with Enforced, security filtering, OS filter, status, rename, copy, back up, delete"
+    "Group Policy: create (empty or from a copy) and link, edit settings by category with Not configured / configured, links with Enforced, security filtering, OS filter, status, rename, copy, back up, delete",
+    "Settings › Features: Full IT management or Server mode, plus a switch for each service desk tool (ticketing, calendar, help desk chat, documentation and password vault, billing). Server mode hides them everywhere (sidebar, New menu, search, notifications, ticket timer) and swaps My work for a server Overview of the services this server runs"
   ],
   "notes": [
     "Built from the current Admin Center screens (Settings, Backups, Mfa) and design tokens in apps/admin-center/src/index.css.",
@@ -131,6 +133,7 @@
     "Endpoint toolbar: Refresh inventory, Restart agent, Retire, power (Restart, Shut down, Sleep with an optional 5-minute warning), Packet capture and Black out screen moved into a ⋯ menu.",
     "2026-12-10: Dan asked for replicas to scale to ~100 (5 shown, search, expandable, full list page), packet captures with a time limit (5 min default, configurable) shown as a full page or an endpoint tab, remote sessions ending after 2 hours (configurable), and for clicks no longer to jump the page to the top (the mockup now keeps the scroll position on the same page).",
     "Dan, 2026-12-11: packet captures open in their own tab like remote sessions (not a page); the tab bar is always visible so adding a tab doesn't shift the page; a + button opens a new tab quickly.",
-    "Dan, 2026-12-11: sign-in names pick from the company's domains (a Domains section), AD names (sAMAccountName, DN, UPN) must be shown and computed from naming rules, departments are a per-company dropdown, the group picker must be easy (checklist), and Delegation, Access Policies and Group Policy must be working in the mockup."
+    "Dan, 2026-12-11: sign-in names pick from the company's domains (a Domains section), AD names (sAMAccountName, DN, UPN) must be shown and computed from naming rules, departments are a per-company dropdown, the group picker must be easy (checklist), and Delegation, Access Policies and Group Policy must be working in the mockup.",
+    "Dan, 2026-12-11: add an option to turn off ticketing and anything else not relevant when OpenDirectory is used in \"server mode\" (only running the server and its services). Off means hidden for everyone with data kept; the directory, Group Policy, endpoints, Network Services, replication and backups can't be turned off. Remote Access Rules and other end-user consent settings are left as they are."
   ]
 }

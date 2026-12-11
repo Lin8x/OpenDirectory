@@ -39,6 +39,7 @@ import { UpdatesProvider } from "./lib/updates";
 import { WebUpdateBanner } from "./lib/pwa";
 import { BrandingProvider } from "./lib/branding";
 import { DirectoryLinksProvider } from "./lib/directory";
+import { FeatureOff, FeaturesProvider, useFeatures } from "./lib/features";
 
 function Gate() {
   const { phase, me } = useSession();
@@ -53,8 +54,9 @@ function Gate() {
     case "mfa": return <CenterFrame><MfaRequired /></CenterFrame>;
     case "ready":
       // Delegated operators get a console with only what they were given.
-      if (me && !me.domain_admin) return <OperatorConsole />;
+      if (me && !me.domain_admin) return <FeaturesProvider><OperatorConsole /></FeaturesProvider>;
       return (
+        <FeaturesProvider>
         <DirectoryLinksProvider>
         <Frame>
           <Routes>
@@ -66,7 +68,7 @@ function Gate() {
             <Route path="/iam" element={<AccessPolicies />} />
             <Route path="/endpoints" element={<Endpoints />} />
             <Route path="/mobile" element={<Mobile />} />
-            <Route path="/helpdesk" element={<HelpDesk />} />
+            <Route path="/helpdesk" element={<HelpDeskRoute />} />
             <Route path="/endpoints/:id" element={<EndpointDetail />} />
             <Route path="/enroll" element={<Enrollment />} />
             <Route path="/gpos" element={<Policies />} />
@@ -93,8 +95,14 @@ function Gate() {
           </Routes>
         </Frame>
         </DirectoryLinksProvider>
+        </FeaturesProvider>
       );
   }
+}
+
+function HelpDeskRoute() {
+  const { features } = useFeatures();
+  return features.helpdesk ? <HelpDesk /> : <FeatureOff name="Help Desk" />;
 }
 
 export default function App() {

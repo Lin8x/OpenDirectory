@@ -116,6 +116,7 @@ function CreateUser({ open, onClose, groups, ous, onCreated }: { open: boolean; 
   const blank = { display_name: "", username: "", email: "", title: "", department: "", password: "", ou_id: null as string | null, admin: false, group_ids: [] as string[] };
   const [f, setF] = useState(blank);
   const [busy, setBusy] = useState(false);
+  const minLen = useQuery<{ min_length: number }>(open ? "/password-policy" : null).data?.min_length ?? 8;
   const [err, setErr] = useState<string | null>(null);
   // New people land in the Staff OU when it exists, like AD's default Users container.
   useEffect(() => { if (open) { setF({ ...blank, ou_id: ous.find((o) => o.name === "Staff" && !o.parent_id)?.id ?? null }); setErr(null); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -142,7 +143,7 @@ function CreateUser({ open, onClose, groups, ous, onCreated }: { open: boolean; 
         <Field label="Full name"><Input autoFocus value={f.display_name} onChange={(e) => { const v = e.target.value; setF((x) => ({ ...x, display_name: v, username: !x.username || x.username === suggest(x.display_name) ? suggest(v) : x.username })); }} placeholder="Alex Morgan" /></Field>
         <Field label="Username" hint="Used to sign in on every endpoint. Max 20 characters."><Input value={f.username} onChange={(e) => set("username", e.target.value.toLowerCase())} placeholder="alex.morgan" /></Field>
         <Field label="Email"><Input value={f.email} onChange={(e) => set("email", e.target.value)} placeholder="alex@contoso.com" /></Field>
-        <Field label="Initial password" hint="At least 8 characters. Leave empty to set one later."><Input type="password" value={f.password} onChange={(e) => set("password", e.target.value)} /></Field>
+        <Field label="Initial password" hint={`At least ${minLen} characters${minLen === 8 ? "" : " (Default Domain Password Policy)"}. Leave empty to set one later. A group's password policy can ask for more.`}><Input type="password" value={f.password} onChange={(e) => set("password", e.target.value)} /></Field>
         <Field label="Job title"><Input value={f.title} onChange={(e) => set("title", e.target.value)} /></Field>
         <Field label="Department"><Input value={f.department} onChange={(e) => set("department", e.target.value)} /></Field>
         <Field label="Organizational unit" term="ou"><OuSelect ous={ous} value={f.ou_id} onChange={(v) => set("ou_id", v)} /></Field>
@@ -283,35 +284,38 @@ function ResetPassword({ open, user, onClose, onDone }: { open: boolean; user: U
   const [pw, setPw] = useState("");
   const [must, setMust] = useState(false);
   const [busy, setBusy] = useState(false);
+  // The rules that actually apply to this user (a group's policy can ask for more than the domain default).
+  const rules = useQuery<Resultant>(open ? `/users/${user.id}/resultant-password-policy` : null).data;
   useEffect(() => { if (open) { setPw(""); setMust(false); } }, [open]);
   const generate = () => {
     const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!#%+=";
-    const a = new Uint32Array(16); crypto.getRandomValues(a);
+    const a = new Uint32Array(Math.max(16, rules?.rules.min_length ?? 0)); crypto.getRandomValues(a);
     setPw(Array.from(a, (n) => chars[n % chars.length]).join(""));
   };
   return (
     <Dialog open={open} onClose={onClose} title={`Reset password for ${user.display_name}`}
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={busy} disabled={pw.length < 8} onClick={async () => {
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={busy} disabled={pw.length < (rules?.rules.min_length ?? 8)} onClick={async () => {
         setBusy(true);
         try { await post(`/users/${user.id}/password`, { password: pw, must_change_password: must }); toast("good", "Password reset. Endpoints update on their next check-in."); onDone(); onClose(); }
         catch (e) { toast("bad", (e as Error).message); } finally { setBusy(false); }
       }}>Reset password</Button></>}>
-      <Field label="New password" hint="At least 8 characters.">
+      <Field label="New password" hint={rules ? `At least ${rules.rules.min_length} characters.` : undefined}>
         <div className="flex gap-2"><Input className="font-mono" value={pw} onChange={(e) => setPw(e.target.value)} autoFocus /><Button onClick={generate}>Generate</Button></div>
       </Field>
       <Switch checked={must} onChange={setMust} label="User must change password at next sign-in" />
-      <ResultantPso userId={user.id} />
+      <ResultantPso rules={rules} />
       <ResetCode user={user} />
       <Explain>The new password is synced to every endpoint where this user has a sign-in account, within about 15 seconds for online endpoints.</Explain>
     </Dialog>
   );
 }
 
-function ResultantPso({ userId }: { userId: string }) {
-  const r = useQuery<{ source: string; rules: { min_length: number; complexity: boolean; history: number; max_age_days: number } }>(`/users/${userId}/resultant-password-policy`);
-  if (!r.data) return null;
-  const x = r.data.rules;
-  return <p className="text-xs text-ink-3">Rules from <b>{r.data.source}</b>: at least {x.min_length} characters{x.complexity ? ", mixed character types" : ""}{x.history ? `, can't reuse the last ${x.history}` : ""}{x.max_age_days ? `, expires after ${x.max_age_days} days` : ""}.</p>;
+type Resultant = { source: string; rules: { min_length: number; complexity: boolean; history: number; max_age_days: number } };
+
+function ResultantPso({ rules }: { rules: Resultant | null }) {
+  if (!rules) return null;
+  const x = rules.rules;
+  return <p className="text-xs text-ink-3">Rules from <b>{rules.source}</b>: at least {x.min_length} characters{x.complexity ? ", mixed character types" : ""}{x.history ? `, can't reuse the last ${x.history}` : ""}{x.max_age_days ? `, expires after ${x.max_age_days} days` : ""}.</p>;
 }
 
 function ResetCode({ user }: { user: User }) {

@@ -11,6 +11,7 @@ import { Avatar, Switch, cx } from "./ui";
 import { BrandMark } from "../lib/branding";
 import { DemoBanner } from "./Demo";
 import { VersionStatus } from "../lib/updates";
+import { useFeatures } from "../lib/features";
 
 const NAV: { section: string; items: { to: string; label: string; icon: ReactNode }[] }[] = [
   { section: "", items: [{ to: "/", label: "Overview", icon: <LayoutDashboard className="size-4" /> }] },
@@ -80,6 +81,8 @@ export default function Shell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", h);
   }, []);
 
+  const { features } = useFeatures();
+  const hidden = (to: string) => to === "/helpdesk" && !features.helpdesk;
   const scroller = useScrollReset<HTMLElement>();
   const content = useRef<HTMLDivElement>(null);
   useKeepScrollOnClick(scroller, content);
@@ -96,7 +99,7 @@ export default function Shell({ children }: { children: ReactNode }) {
           {NAV.map((g) => (
             <div key={g.section} className="mt-3.5 first:mt-1.5">
               {g.section && <div className="px-2 pb-0.5 text-[11px] font-semibold text-ink-3">{g.section}</div>}
-              {g.items.map((i) => (
+              {g.items.filter((i) => !hidden(i.to)).map((i) => (
                 <NavLink key={i.to} to={i.to} end={i.to === "/"}
                   className={({ isActive }) => cx(SIDEBAR_ITEM,
                     isActive && (!i.to.includes("?") || loc.search === i.to.slice(i.to.indexOf("?")) || (!loc.search && i.to.endsWith("=windows"))) ? SIDEBAR_ON : SIDEBAR_OFF)}>
@@ -186,6 +189,7 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [sel, setSel] = useState(0);
   const nav = useNavigate();
+  const { features } = useFeatures();
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => { input.current?.focus(); }, []);
   useEffect(() => {
@@ -198,7 +202,7 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
   const items = needle
     ? [
         ...QUICK.filter((x) => x.label.toLowerCase().includes(needle)).map((x) => ({ ...x, sub: "Action" })),
-        ...PAGES.filter((x) => x.label.toLowerCase().includes(needle)).map((x) => ({ ...x, icon: <ArrowRight className="size-4" />, label: `Go to ${x.label}`, sub: "Page" })),
+        ...PAGES.filter((x) => (features.helpdesk || x.to !== "/helpdesk") && x.label.toLowerCase().includes(needle)).map((x) => ({ ...x, icon: <ArrowRight className="size-4" />, label: `Go to ${x.label}`, sub: "Page" })),
         ...hits.map((h) => ({ label: h.title, sub: h.subtitle, icon: HIT_ICON[h.type], to: hitPath(h) })),
       ]
     : QUICK.map((x) => ({ ...x, sub: "" }));

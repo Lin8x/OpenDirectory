@@ -8,7 +8,8 @@ import { BrandMark } from "../lib/branding";
 import { VersionStatus } from "../lib/updates";
 import { useQuery, useScrollReset } from "../lib/hooks";
 import { post } from "../lib/api";
-import { useCan, useLearnMode, useSession } from "../lib/session";
+import { useCan as useCanBase, useLearnMode, useSession } from "../lib/session";
+import { useFeatures } from "../lib/features";
 import type { Endpoint, User } from "../lib/types";
 import { ago, osLabel } from "../lib/format";
 import { Avatar, Badge, Button, Card, Dialog, EmptyState, ErrorNote, Field, Input, Loading, OsIcon, PageHeader, Select, StatusDot, Switch, cx, useToast } from "../components/ui";
@@ -20,6 +21,13 @@ import { MfaCard } from "../components/Mfa";
 import { LapsCard } from "./EndpointDetail";
 import HelpDesk from "./HelpDesk";
 import { DemoBanner } from "../components/Demo";
+
+/** Permissions, minus the ones for features turned off in Settings › Features. */
+function useCan() {
+  const can = useCanBase();
+  const { features } = useFeatures();
+  return (p: Parameters<typeof can>[0]) => (p === "help_desk" && !features.helpdesk ? false : can(p));
+}
 
 export default function OperatorConsole() {
   const can = useCan();

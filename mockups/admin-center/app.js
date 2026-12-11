@@ -7,7 +7,7 @@ const icons = () => { try { window.lucide && lucide.createIcons({ attrs: { class
 
 const SCREENS = [
   ["sign-in", "Sign-in page"], ["overview", "Overview"], ["endpoint", "Manage an endpoint"], ["tickets", "Tickets"], ["calendar", "Calendar"], ["user", "User details"], ["reports", "Reports"], ["notif", "Notifications"], ["billing", "Billing"], ["docs", "Documentation"], ["passwords", "Passwords"], ["orgs", "Organizations"], ["company", "Company page"], ["remote-rules", "Remote Access Rules"], ["learn", "Learn"], ["profile", "My profile"], ["endpoints", "Endpoints"], ["users", "Users"], ["helpdesk", "Help Desk chat"], ["audit", "Audit Log"], ["gpos", "Group Policy"], ["groups", "Security Groups"], ["ous", "OUs"], ["delegation", "Delegation"], ["scripts", "Script Library"], ["patches", "Patches"], ["enroll", "Enrollment"], ["mobile", "Mobile Devices"], ["recycle", "Recycle Bin"], ["password-policies", "Password Policies"], ["security", "Sign-in & security"], ["linked-devices", "Linked devices"],
-  ["updates", "About and updates"], ["appearance", "Appearance"], ["backups", "Backup & Restore"], ["mobile-app", "Mobile app"], ["netsvc", "Network Services"], ["replication", "Replication & Failover"], ["replicas", "All replica servers"], ["domains", "Domains & naming"], ["iam", "Access Policies"], ["gpo", "Edit a GPO"], ["remote-access", "Remote access settings"],
+  ["updates", "About and updates"], ["appearance", "Appearance"], ["backups", "Backup & Restore"], ["mobile-app", "Mobile app"], ["netsvc", "Network Services"], ["replication", "Replication & Failover"], ["replicas", "All replica servers"], ["domains", "Domains & naming"], ["iam", "Access Policies"], ["gpo", "Edit a GPO"], ["remote-access", "Remote access settings"], ["features", "Features & server mode"],
 ];
 const S = {
   route: "sign-in", state: "normal", theme: "light", role: "admin", etab: "overview", req: true, laps: false, agentVis: "visible", avisOverride: false, agentNotif: "all", notifOverride: false, blk: null, nstab: "dns", pcaps: null, pcapId: 3, pcapDef: 5, pcapMax: 60, sessMax: 120, rq: "", rf: "all", odvis: "hidden", odShow: false, rd: null, access: [],
@@ -160,13 +160,13 @@ const NAV = [
   ["", [["layout-dashboard", "My work", "overview"], ["building-2", "Organizations", "orgs"]]],
   ["Directory", [["users", "Users", "users"], ["users-round", "Security Groups", "groups"], ["folder-tree", "Organizational Units", "ous"], ["shield-half", "Delegation of Control", "delegation"], ["file-lock-2", "Access Policies", "iam"], ["at-sign", "Domains & naming", "domains"], ["key-round", "Password Policies", "password-policies"], ["trash-2", "Recycle Bin", "recycle"]]],
   ["Endpoints", [["monitor", "Endpoints", "endpoints"], ["smartphone", "Mobile Devices", "mobile"], ["circle-plus", "Enrollment", "enroll"], ["terminal", "Script Library", "scripts"], ["download", "Patch Management", "patches"]]],
-  ["Service Desk", [["ticket", "Tickets", "tickets", true], ["calendar", "Calendar", "calendar"], ["life-buoy", "Help Desk chat", "helpdesk"], ["file-text", "Documentation", "docs", true], ["key-round", "Passwords", "passwords", true], ["chart-column", "Reports", "reports"], ["receipt", "Billing", "billing"]]],
+  ["Service Desk", [["ticket", "Tickets", "tickets", true], ["calendar", "Calendar", "calendar"], ["life-buoy", "Help Desk chat", "helpdesk"], ["file-text", "Documentation", "docs", true], ["lock-keyhole", "Passwords", "passwords", true], ["chart-column", "Reports", "reports"], ["receipt", "Billing", "billing"]]],
   ["Policy", [["shield-check", "Group Policy", "gpos"], ["shield-half", "Remote Access Rules", "remote-rules", true]]],
   ["Monitoring", [["network", "Topology Map"], ["scroll-text", "Audit Log", "audit"], ["copy-plus", "Replication & Failover", "replication"]]],
   ["Administration", [["globe", "Network Services", "netsvc"], ["database-backup", "Backup & Restore", "backups"], ["link", "Linked Devices", "linked-devices", true], ["settings", "Settings", "updates"]]],
 ];
 function settingsTabs() {
-  const t = [["server", "Server & connection"], ["security", "Sign-in & security"], ["linked-devices", "Linked devices"], ["remote-access", "Remote access"], ["appearance", "Appearance"], ["updates", "About and updates"]];
+  const t = [["server", "Server & connection"], ["security", "Sign-in & security"], ["linked-devices", "Linked devices"], ["remote-access", "Remote access"], ["features", "Features"], ["appearance", "Appearance"], ["updates", "About and updates"]];
   return `<div class="ph"><div><h1>Settings</h1><p>How this Management Server is reached, who can sign in, which devices are linked, and how OpenDirectory stays up to date.</p></div></div>
   <div class="tabs" role="tablist">${t.map(([k, l]) => `<button role="tab" class="${S.route === k ? "on" : ""}" ${k === "server" ? `data-act="other"` : `data-go="${k}"`}>${l}</button>`).join("")}</div>`;
 }
@@ -1058,31 +1058,36 @@ const inOrg = (x) => allOrgs() || x.org === S.org;
 
 /* ---------- shell: sidebar + top bar ---------- */
 function shell(content) {
-  const settingsRoutes = ["security", "linked-devices", "updates", "appearance"];
+  const settingsRoutes = ["security", "linked-devices", "updates", "appearance", "remote-access", "features"];
   const tech = S.role === "tech";
   const TECH_OK = ["Overview", "Users", "Security Groups", "Endpoints", "Mobile Devices", "Tickets", "Calendar", "Help Desk chat", "Documentation", "Passwords", "My work", "Reports", "Script Library", "Audit Log"];
-  const nav = NAV.map(([sec, items]) => [sec, tech ? items.filter(([, l]) => TECH_OK.includes(l)) : items]).filter(([, items]) => items.length).map(([sec, items]) => `${sec ? `<h6>${sec}</h6>` : ""}${items.map(([i, l, r, isNew]) => {
+  // Hidden tools drop out of the sidebar. If only Reports is left of the
+  // service desk, it moves under Monitoring.
+  let navSecs = NAV.map(([sec, items]) => [sec, items.filter(([, l, r]) => !(r && routeOff(r))).map((x) => x[2] === "overview" && !featOn("tickets") ? ["layout-dashboard", "Overview", "overview"] : x)]);
+  const sd = navSecs.find(([sec]) => sec === "Service Desk");
+  if (sd && sd[1].length === 1) { navSecs = navSecs.map(([sec, items]) => sec === "Service Desk" ? [sec, []] : sec === "Monitoring" ? [sec, [...items, ...sd[1]]] : [sec, items]); }
+  const nav = navSecs.map(([sec, items]) => [sec, tech ? items.filter(([, l]) => TECH_OK.includes(l)) : items]).filter(([, items]) => items.length).map(([sec, items]) => `${sec ? `<h6>${sec}</h6>` : ""}${items.map(([i, l, r, isNew]) => {
     const on = r && (r === S.route || (r === "endpoints" && S.route === "endpoint") || (l === "Settings" && settingsRoutes.includes(S.route) && S.route !== "linked-devices"));
     const badge = l === "Tickets" ? `<span class="cnt2">${S.tickets.filter((t) => inOrg(t) && OPEN.includes(t.status)).length}</span>` : isNew ? `<span class="new">New</span>` : "";
     return `<a ${r ? `href="#${r}"` : `data-act="other"`} class="${on ? "on" : ""}" tabindex="0">${ic(i)}${l}${badge}</a>`;
   }).join("")}`).join("");
   const o = orgOf(S.org);
   const orgMenu = S.menu2 === "org" ? orgSwitcher() : "";
-  const timer = S.tk && S.tt.running ? `<button class="tpill" data-tk="${S.tk}" title="Time on #${S.tk}">● #${S.tk} <span id="ttop">${fmtT(S.tt.secs)}</span></button>` : S.tt.secs && S.tkLast ? `<button class="tpill off" data-tk="${S.tkLast}">${ic("timer", 'style="width:13px;height:13px"')} #${S.tkLast} paused</button>` : "";
-  const newMenu = S.menu2 === "new" ? `<div class="menu2" style="right:0;left:auto;width:220px" role="menu">${[["ticket", "Ticket", "nt-open"], ["user-plus", "User", "toast-mock"], ["key", "Enrollment token", "toast-mock"], ["terminal", "Script", "toast-mock"], ...(tech ? [] : [["building-2", "Organization", "org-new"]])].map(([i, l, a]) => `<button class="mi2" data-act="${a}">${ic(i)}<span><b>${l}</b></span></button>`).join("")}</div>` : "";
-  const bell = S.menu2 === "bell" ? `<div class="menu2" style="right:0;left:auto;width:340px" role="menu"><div class="mh">Notifications</div>${[["key-round", "Avery Chen asks to run an installer as admin", "Contoso · 2 min ago", "endpoint"], ["alarm-clock", "#1031 resolution SLA breached", "Contoso · 25 min ago", "tickets"], ["ticket", "New ticket #2207 from Fabrikam", "Fabrikam · 31 min ago", "tickets"], ["shield-alert", "TT-POS-02 offline for 2 hours", "Tailspin · 1 h ago", "endpoints"]].map(([i, a, b, r]) => `<a class="mi2" href="#${r}">${ic(i)}<span><b style="font-weight:500">${a}</b><small>${b}</small></span></a>`).join("")}</div>` : "";
+  const timer = !featOn("tickets") ? "" : S.tk && S.tt.running ? `<button class="tpill" data-tk="${S.tk}" title="Time on #${S.tk}">● #${S.tk} <span id="ttop">${fmtT(S.tt.secs)}</span></button>` : S.tt.secs && S.tkLast ? `<button class="tpill off" data-tk="${S.tkLast}">${ic("timer", 'style="width:13px;height:13px"')} #${S.tkLast} paused</button>` : "";
+  const newMenu = S.menu2 === "new" ? `<div class="menu2" style="right:0;left:auto;width:220px" role="menu">${[...(featOn("tickets") ? [["ticket", "Ticket", "nt-open"]] : []), ["user-plus", "User", "toast-mock"], ["key", "Enrollment token", "toast-mock"], ["terminal", "Script", "toast-mock"], ...(tech ? [] : [["building-2", "Organization", "org-new"]])].map(([i, l, a]) => `<button class="mi2" data-act="${a}">${ic(i)}<span><b>${l}</b></span></button>`).join("")}</div>` : "";
+  const bell = S.menu2 === "bell" ? `<div class="menu2" style="right:0;left:auto;width:340px" role="menu"><div class="mh">Notifications</div>${[["key-round", "Avery Chen asks to run an installer as admin", "Contoso · 2 min ago", "endpoint"], ["alarm-clock", "#1031 resolution SLA breached", "Contoso · 25 min ago", "tickets"], ["ticket", "New ticket #2207 from Fabrikam", "Fabrikam · 31 min ago", "tickets"], ["shield-alert", "TT-POS-02 offline for 2 hours", "Tailspin · 1 h ago", "endpoints"]].filter(([i]) => featOn("tickets") || !["alarm-clock", "ticket"].includes(i)).map(([i, a, b, r]) => `<a class="mi2" href="#${r}">${ic(i)}<span><b style="font-weight:500">${a}</b><small>${b}</small></span></a>`).join("")}</div>` : "";
   const q = S.gq || "";
-  const hits = q.length > 1 ? [...S.tickets.filter((t) => (`#${t.id} ${t.subj} ${t.contact}`).toLowerCase().includes(q.toLowerCase())).slice(0, 4).map((t) => [`#${t.id} ${t.subj}`, `Ticket · ${orgOf(t.org).name} · ${t.contact}`, `tk:${t.id}`]), ...ENDPOINTS.filter((e) => e.n.toLowerCase().includes(q.toLowerCase())).slice(0, 3).map((e) => [e.n, `Endpoint · ${orgOf(e.org).name}`, "endpoint"]), ...USERS.filter((u) => u[0].toLowerCase().includes(q.toLowerCase())).slice(0, 3).map((u) => [u[0], `User · ${u[2]}`, "users"])] : [];
+  const hits = q.length > 1 ? [...S.tickets.filter(() => featOn("tickets")).filter((t) => (`#${t.id} ${t.subj} ${t.contact}`).toLowerCase().includes(q.toLowerCase())).slice(0, 4).map((t) => [`#${t.id} ${t.subj}`, `Ticket · ${orgOf(t.org).name} · ${t.contact}`, `tk:${t.id}`]), ...ENDPOINTS.filter((e) => e.n.toLowerCase().includes(q.toLowerCase())).slice(0, 3).map((e) => [e.n, `Endpoint · ${orgOf(e.org).name}`, "endpoint"]), ...USERS.filter((u) => u[0].toLowerCase().includes(q.toLowerCase())).slice(0, 3).map((u) => [u[0], `User · ${u[2]}`, "users"])] : [];
   return `<aside class="side"><button class="orgbtn" data-act="org-menu" aria-haspopup="menu"><div class="logo">${allOrgs() ? ic("layers") : `<b style="font-size:12px">${o.name.split(" ").map((w) => w[0]).slice(0, 2).join("")}</b>`}</div><div style="flex:1;min-width:0;text-align:left"><div class="n">${o.name}</div><div class="d">${allOrgs() ? MSP : o.domain}</div></div>${ic("chevrons-up-down")}</button>${orgMenu}
     <nav class="nav">${nav}</nav>
     <div class="foot"><a href="#learn" class="${S.route === "learn" ? "on" : ""}">${ic("book-open")}Learn</a>
       <div class="ver" data-go="updates">${S.upd.status === "available" ? `<span class="dot"></span>Update available: 0.18.0` : `${ic("circle-check")}Version 0.17.0 · up to date`}</div></div></aside>
     <div class="col"><header class="topbar">
-      <div class="gsearch">${ic("search")}<input id="gq" value="${esc(q)}" placeholder="Search tickets, endpoints, users, ${allOrgs() ? "all organizations" : o.name}…" aria-label="Search everything"><kbd>Ctrl K</kbd>
+      <div class="gsearch">${ic("search")}<input id="gq" value="${esc(q)}" placeholder="Search ${featOn("tickets") ? "tickets, " : ""}endpoints, users, ${allOrgs() ? "all organizations" : o.name}…" aria-label="Search everything"><kbd>Ctrl K</kbd>
         ${hits.length ? `<div class="menu2" style="top:34px;left:0;width:100%">${hits.map(([a, b, r]) => `<button class="mi2" data-hit="${r}"><span><b style="font-weight:500">${esc(a)}</b><small>${esc(b)}</small></span></button>`).join("")}</div>` : ""}</div>
       <span style="flex:1"></span>${timer}
       <span class="split"><button class="btn sm pri" data-act="new-menu">${ic("plus")}New</button>${newMenu}</span>
-      <span class="split"><button class="btn sm ghost iconb" data-act="bell" aria-label="Notifications">${ic("bell")}<span class="bdot">4</span></button>${bell}</span>
+      <span class="split"><button class="btn sm ghost iconb" data-act="bell" aria-label="Notifications">${ic("bell")}<span class="bdot">${featOn("tickets") ? 4 : 2}</span></button>${bell}</span>
       <button class="me2" data-go="profile" title="My profile">${tech ? `<span class="av" style="width:26px;height:26px;background:linear-gradient(160deg,#ffb35c,#e8590c)">RP</span>` : `<span class="av" style="width:26px;height:26px">JS</span>`}<span class="muted" style="font-size:12px">${tech ? "Riley Park" : "Jordan Smith"}</span></button>
     </header>
     <main id="main"><div class="page">${content}</div></main></div>`;
@@ -1988,6 +1993,69 @@ function remoteAccessPage() {
   </div>`;
 }
 
+/* ---------- features & server mode ---------- */
+// Optional service desk tools. Server mode turns them all off so the Admin
+// Center only shows the directory and the server roles. Off means hidden for
+// everyone; the data stays on the server.
+const FEATURES = [
+  ["tickets", "Ticketing", "ticket", "Tickets, queues, SLA timers and time tracking.", ["tickets"]],
+  ["calendar", "Calendar", "calendar", "Scheduled visits, maintenance windows and on-call.", ["calendar"]],
+  ["chat", "Help Desk chat", "life-buoy", "The inbox for chats people start with Contact IT on their devices. Whether devices show Contact IT is still set by the Help desk chat GPO setting.", ["helpdesk"]],
+  ["docs", "Documentation & password vault", "file-text", "Runbooks, knowledge base articles and shared IT passwords.", ["docs", "passwords"]],
+  ["billing", "Billing", "receipt", "Contracts, prepaid hours and invoices for each organization.", ["billing"]],
+];
+S.feat = Object.fromEntries(FEATURES.map(([k]) => [k, true]));
+const featOn = (k) => S.feat[k] !== false;
+const routeOff = (r) => FEATURES.some(([k, , , , rs]) => rs.includes(r) && !featOn(k));
+const serverMode = () => FEATURES.every(([k]) => !featOn(k));
+const fullMode = () => FEATURES.every(([k]) => featOn(k));
+function featuresPage() {
+  const mode = serverMode() ? "server" : fullMode() ? "full" : "custom";
+  const opt = (k, icon, title, body) => `<button class="modecard ${mode === k ? "on" : ""}" data-act="feat-mode" data-mode="${k}" aria-pressed="${mode === k}">${ic(icon)}<span><b>${title}</b><small>${body}</small></span>${mode === k ? `<span class="pill acc">Current</span>` : ""}</button>`;
+  return settingsTabs() + `<div class="stack" style="max-width:820px">
+  ${card(`${ic("server-cog")}How this Management Server is used`, `<div class="modecards">
+    ${opt("full", "layout-dashboard", "Full IT management", "Directory, endpoints and server roles, plus the service desk: tickets, calendar, help desk chat, documentation and billing.")}
+    ${opt("server", "server", "Server mode", "Only the directory and the services this server runs: identity, Group Policy, endpoints, DNS, DHCP, RADIUS, certificates, replication and backups. The service desk tools are hidden.")}
+  </div>${mode === "custom" ? `<p class="muted" style="font-size:12px;margin:10px 0 0">Custom: some service desk tools are on and some are off.</p>` : ""}`)}
+  ${card(`${ic("toggle-right")}Service desk tools`, `<div class="featrows">${FEATURES.map(([k, l, i, d]) => `<div class="featrow">${ic(i)}<div><b>${l}</b><small>${d}</small></div>${sw("feat:" + k, featOn(k), `<span class="sr">${l}</span>`)}</div>`).join("")}</div>`,
+    { sub: "Turning a tool off hides it for every admin and technician. Nothing is deleted: its data stays on the server and comes back when you turn it on again." })}
+  ${callout("info", "Always on", "Users, groups, OUs, Group Policy, Access Policies, Delegation of Control, endpoints, the Audit Log, Network Services, Replication &amp; Failover and Backup &amp; Restore can't be turned off. Each change here is recorded in the Audit Log.")}
+  </div>`;
+}
+function featureOffPage(r) {
+  const f = FEATURES.find(([, , , , rs]) => rs.includes(r));
+  return card(`${ic(f[2])}${f[1]}`, `<div class="empty"><div class="ei">${ic("eye-off")}</div><h4>${f[1]} is turned off</h4><p>${serverMode() ? "This Management Server is in server mode, so the service desk tools are hidden." : "A Domain Admin turned it off in Settings → Features."} Its data is kept.</p>${S.role === "tech" ? "" : `<div class="row" style="justify-content:center;margin-top:12px"><a class="btn" href="#features">Open Features</a></div>`}</div>`);
+}
+// Server mode's home page: the services this server runs, instead of a ticket queue.
+function serverOverviewPage() {
+  const bad = REPLS.filter((r) => r.st !== "ok");
+  const svc = [
+    ["shield-check", "Directory (LDAP and Kerberos)", "good", "Running · 1,284 sign-ins today", "users"],
+    ["globe", "DNS", "good", "Running · 3 zones, 412 records", "netsvc"],
+    ["network", "DHCP", "good", "Running · 2 scopes, 61% leased", "netsvc"],
+    ["wifi", "RADIUS (Wi-Fi and VPN sign-in)", "good", "Running · 96 accepts in the last hour", "netsvc"],
+    ["badge-check", "Certificate authority", "warn", "Server certificate expires in 21 days", "netsvc"],
+    ["copy-plus", "Replication", bad.length ? "warn" : "good", `${REPLS.length - bad.length} of ${REPLS.length} replicas in sync`, "replication"],
+    ["database-backup", "Backups", "bad", "Offsite to Backblaze B2 failed at 06:00", "backups"],
+  ];
+  const tone = { good: "In service", warn: "Needs attention", bad: "Failed" };
+  const kpi = (n, l, sub, href, t) => `<a class="kpi ${t || ""}" href="#${href}"><span class="kv">${n}</span><span class="kl">${l}</span><span class="ks">${sub}</span></a>`;
+  return `<div class="ph"><div><h1>Overview</h1><p>${allOrgs() ? `All ${ORGS.length} organizations` : orgOf(S.org).name} · Server mode</p></div><div class="row"><a class="btn sm" href="#features">Server mode settings</a></div></div>
+  <div class="kpis k4">${kpi(`${svc.filter((x) => x[2] === "good").length}/${svc.length}`, "Services in service", `${svc.filter((x) => x[2] !== "good").length} need attention`, "netsvc", svc.some((x) => x[2] === "bad") ? "bad" : "")}${kpi(`${REPLS.length - bad.length}/${REPLS.length}`, "Replicas in sync", bad.length ? `${bad.length} behind or offline` : "All in sync", "replication", bad.length ? "warn" : "")}${kpi(ENDPOINTS.filter(inOrg).length, "Endpoints", "Managed by this server", "endpoints")}${kpi("06:00", "Last backup", "Failed · retrying", "backups", "bad")}</div>
+  <div class="grid2" style="grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)"><div class="stack">
+    <section class="card"><header><h3>${ic("server")}Services on this server</h3></header><table class="t"><tbody>${svc.map(([i, l, t, d, r]) => `<tr class="click" data-go="${r}"><td style="width:28px">${ic(i)}</td><td><b style="font-weight:500">${l}</b><div class="muted" style="font-size:11.5px">${d}</div></td><td class="num"><span class="pill ${t}">${tone[t]}</span></td></tr>`).join("")}</tbody></table></section>
+  </div><div class="stack">
+    <section class="card"><header><h3>${ic("shield-alert")}Alerts</h3></header><table class="t"><tbody>${[["Offsite to Backblaze B2", "Backup failed at 06:00 · retrying", "bad", "backups"], ["Server certificate", "Expires 1 Jan · renew it in Network Services", "warn", "netsvc"], [bad[0] ? bad[0].n : "Replication", bad[0] ? `Last copy ${bad[0].last}` : "", "warn", "replicas"], ["DT-LAB-07", "3 security updates missing", "warn", "patches"]].map(([a, b, t, r]) => `<tr class="click" data-go="${r}"><td><span class="pill ${t}" style="margin-right:8px">${t === "bad" ? "Failed" : "Warning"}</span><b style="font-weight:500">${a}</b><div class="muted" style="font-size:11.5px">${b}</div></td></tr>`).join("")}</tbody></table></section>
+  </div></div>`;
+}
+const FEAT_ACTS = {};
+FEAT_ACTS["feat-mode"] = (d) => {
+  if (d.mode === "custom") return;
+  FEATURES.forEach(([k]) => { S.feat[k] = d.mode === "full"; });
+  toast(d.mode === "server" ? "Server mode is on. The service desk tools are hidden; their data is kept." : "Full IT management is on. The service desk tools are back.");
+  render();
+};
+
 /* ---------- replication & failover ---------- */
 // ~100 replicas so the lists show how the page scales. Problems sort first.
 const SITES = ["Branch", "Store", "Warehouse", "Clinic", "Campus", "Cloud"];
@@ -2802,10 +2870,10 @@ function render() {
   $("#states").innerHTML = ["normal", "empty", "loading", "error"].map((k) => `<button class="${S.state === k ? "on" : ""}" data-state="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join("");
   $("#themes").innerHTML = [["system", "System"], ["light", "Light"], ["dark", "Dark"]].map(([k, l]) => `<button class="${S.theme === k ? "on" : ""}" data-theme-set="${k}">${l}</button>`).join("");
   const r = S.route;
-  const page = r === "security" ? securityPage() : r === "linked-devices" ? devicesPage() : r === "endpoint" ? endpointPage() : r === "endpoints" ? endpointsPage() : r === "overview" ? overviewPage() : r === "users" ? dirUsersPage() : r === "helpdesk" ? helpdeskPage() : r === "audit" ? auditPage() : r === "profile" ? profilePage() : r === "tickets" ? ticketsPage() : r === "orgs" ? orgsPage() : r === "user" ? userPage() : r === "notif" ? notifPage() : r === "reports" ? reportsPage() : r === "calendar" ? calendarPage() : r === "billing" ? billingPage() : r === "kb" || r === "docs" ? docsPage() : r === "passwords" ? passwordsPage() : r === "company" ? companyPage() : r === "remote-rules" ? rulesPage() : r === "learn" ? learnPage() : PAGES[r] ? PAGES[r]() : r === "replicas" ? replicasPage() : r === "remote-access" ? remoteAccessPage() : r === "updates" ? updatesPage() : r === "appearance" ? appearancePage() : r === "backups" ? backupsPage() : r === "mobile-app" ? mobilePage() : r === "netsvc" ? netsvcPage() : r === "replication" ? replPage() : null;
+  const page = r === "security" ? securityPage() : r === "linked-devices" ? devicesPage() : r === "endpoint" ? endpointPage() : r === "endpoints" ? endpointsPage() : r === "overview" ? (featOn("tickets") ? overviewPage() : serverOverviewPage()) : r === "users" ? dirUsersPage() : r === "helpdesk" ? helpdeskPage() : r === "audit" ? auditPage() : r === "profile" ? profilePage() : r === "tickets" ? ticketsPage() : r === "orgs" ? orgsPage() : r === "user" ? userPage() : r === "notif" ? notifPage() : r === "reports" ? reportsPage() : r === "calendar" ? calendarPage() : r === "billing" ? billingPage() : r === "kb" || r === "docs" ? docsPage() : r === "passwords" ? passwordsPage() : r === "company" ? companyPage() : r === "remote-rules" ? rulesPage() : r === "learn" ? learnPage() : PAGES[r] ? PAGES[r]() : r === "replicas" ? replicasPage() : r === "remote-access" ? remoteAccessPage() : r === "features" ? featuresPage() : r === "updates" ? updatesPage() : r === "appearance" ? appearancePage() : r === "backups" ? backupsPage() : r === "mobile-app" ? mobilePage() : r === "netsvc" ? netsvcPage() : r === "replication" ? replPage() : null;
   const m0 = $("#main"), keepTop = m0 && S._rr === r ? m0.scrollTop : 0; S._rr = r; // same page: stay where you are
-  const adminOnly = ["notif", "billing", "security", "linked-devices", "updates", "backups", "remote-rules", "remote-access", "gpos", "ous", "delegation", "patches", "enroll", "recycle", "password-policies"].includes(r) && S.role === "tech";
-  redraw($("#app"), page === null ? signinPage() : shell(adminOnly ? deniedPage() : page));
+  const adminOnly = ["notif", "billing", "security", "linked-devices", "updates", "backups", "remote-rules", "remote-access", "gpos", "ous", "delegation", "patches", "enroll", "recycle", "password-policies", "features"].includes(r) && S.role === "tech";
+  redraw($("#app"), page === null ? signinPage() : shell(adminOnly ? deniedPage() : routeOff(r) ? featureOffPage(r) : page));
   const wasIn = S._in; S._in = page !== null;
   if (S._in !== wasIn || (S._in && !$("#session .stabs"))) { let el = $("#session"); if (!el) { el = document.createElement("div"); el.id = "session"; document.body.appendChild(el); } document.body.classList.toggle("stabs-on", S._in); el.innerHTML = S._in ? sessTabs() + sessionView() : ""; }
   collapseLists();
@@ -2996,6 +3064,7 @@ document.addEventListener("click", (e) => {
   if (d.copy !== undefined) { navigator.clipboard && navigator.clipboard.writeText(d.copy).catch(() => {}); toast("Copied"); return; }
   if (d.sw) {
     const on = !t.classList.contains("on"); t.classList.toggle("on", on); t.setAttribute("aria-checked", on);
+    if (d.sw.startsWith("feat:")) { S.feat[d.sw.slice(5)] = on; const f = FEATURES.find(([k]) => k === d.sw.slice(5)); toast(`${f[1]} turned ${on ? "on" : "off"}`); render(); return; }
     if (d.sw === "keep") S.signin.keep = on; if (d.sw === "remember") S.signin.remember = on; if (d.sw === "disc") S.discovery = on; if (d.sw === "auto") { S.upd.auto = on; render(); }
     if (d.sw === "local") { S.signin.local = on; render(); }
     if (d.sw === "live") { S.live = on; return; }
@@ -3027,6 +3096,7 @@ document.addEventListener("click", (e) => {
   }
   const a = d.act; if (!a) return;
   if (DIR[a]) { DIR[a](d, t, e); return; }
+  if (FEAT_ACTS[a]) { FEAT_ACTS[a](d); return; }
   const acts = {
     other: () => toast("That screen isn't part of this mockup; it stays as it is today."),
     enter: () => go("security"),

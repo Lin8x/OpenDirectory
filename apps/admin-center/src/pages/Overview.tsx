@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { ArrowRight, Bell, CheckCircle2, Circle, Clock, Download, FolderTree, HardDrive, Info, KeyRound, LifeBuoy, Monitor, OctagonAlert, ShieldAlert, ShieldCheck, Terminal, TriangleAlert, Users, UserX, UsersRound, Wifi } from "lucide-react";
 import { useQuery } from "../lib/hooks";
 import { useSession } from "../lib/session";
+import { useFeatures } from "../lib/features";
 import type { AlertSeverity, Overview as OverviewT } from "../lib/types";
 import { ago, bytes, uptime } from "../lib/format";
 import { Badge, Card, ErrorNote, Explain, Loading, OsIcon, Tabs, cx, GuideLink } from "../components/ui";
@@ -20,6 +21,7 @@ export default function Overview() {
   const { me } = useSession();
   const { data, error, loading, reload } = useQuery<OverviewT>("/overview", { poll: 10000 });
   const [sev, setSev] = useState<AlertSeverity | "all">("all");
+  const { features } = useFeatures();
   if (loading && !data) return <Loading />;
   if (error && !data) return <ErrorNote message={error} onRetry={reload} />;
   if (!data) return null;
@@ -32,6 +34,7 @@ export default function Overview() {
   const patchPct = scanned ? (h.patching.up_to_date / scanned) * 100 : 0;
   const compliancePct = c.endpoints ? (h.security.compliant / c.endpoints) * 100 : 0;
   const waiting = h.helpdesk.new + h.helpdesk.open;
+  const helpdesk = features.helpdesk;
   const alertsTotal = h.alert_counts.critical + h.alert_counts.warning + h.alert_counts.info;
   const alerts = sev === "all" ? h.alerts : h.alerts.filter((a) => a.severity === sev);
   const pct = (n: number) => `${Math.round(n)}%`;
@@ -44,7 +47,7 @@ export default function Overview() {
       </div>
       <Explain term="management_server" />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
+      <div className={`grid gap-4 sm:grid-cols-2 lg:grid-cols-3 ${helpdesk ? "2xl:grid-cols-6" : "2xl:grid-cols-5"}`}>
         <Kpi to="/endpoints" icon={<Wifi className="size-4" />} label="Endpoints online" value={`${h.availability.online}/${c.endpoints}`}
           sub={c.endpoints ? `${pct(h.availability.online_pct)} available · ${h.availability.offline} offline` : "None enrolled yet"} tone={h.availability.offline > 0 ? "warn" : "good"} />
         <Kpi to="#alerts" icon={<Bell className="size-4" />} label="Active alerts" value={alertsTotal}
@@ -53,8 +56,8 @@ export default function Overview() {
           sub={`${h.patching.security_updates} security update${h.patching.security_updates === 1 ? "" : "s"} missing`} tone={h.patching.security ? "warn" : "good"} />
         <Kpi to="/endpoints?filter=noncompliant" icon={c.endpoints_noncompliant ? <ShieldAlert className="size-4" /> : <ShieldCheck className="size-4" />} label="Policy compliance"
           value={c.endpoints ? pct(compliancePct) : "—"} sub={c.endpoints_noncompliant ? `${c.endpoints_noncompliant} non-compliant endpoint${c.endpoints_noncompliant === 1 ? "" : "s"}` : "All endpoints compliant"} tone={c.endpoints_noncompliant ? "warn" : "good"} />
-        <Kpi to="/helpdesk" icon={<LifeBuoy className="size-4" />} label="Tickets waiting" value={waiting}
-          sub={h.helpdesk.oldest_waiting ? `Oldest ${ago(h.helpdesk.oldest_waiting)} · ${h.helpdesk.pending} pending` : `${h.helpdesk.pending} pending on users`} tone={waiting ? "warn" : undefined} />
+        {helpdesk && <Kpi to="/helpdesk" icon={<LifeBuoy className="size-4" />} label="Tickets waiting" value={waiting}
+          sub={h.helpdesk.oldest_waiting ? `Oldest ${ago(h.helpdesk.oldest_waiting)} · ${h.helpdesk.pending} pending` : `${h.helpdesk.pending} pending on users`} tone={waiting ? "warn" : undefined} />}
         <Kpi to="/users" icon={<Users className="size-4" />} label="Users" value={c.users}
           sub={`${c.users_enabled} enabled · ${h.identity.failed_sign_ins_24h} failed sign-ins (24h)`} tone={h.identity.failed_sign_ins_24h >= 5 ? "warn" : undefined} />
       </div>
@@ -202,14 +205,14 @@ export default function Overview() {
               <Stat label="Queued or running" value={h.jobs_24h.queued + h.jobs_24h.running} />
             </dl>
           </Card>
-          <Card title="Help desk" actions={<Link to="/helpdesk" className="text-xs font-medium text-accent hover:underline">Tickets</Link>}>
+          {helpdesk && <Card title="Help desk" actions={<Link to="/helpdesk" className="text-xs font-medium text-accent hover:underline">Tickets</Link>}>
             <dl className="grid grid-cols-4 gap-2 text-center">
               <Stat label="New" value={h.helpdesk.new} tone={h.helpdesk.new ? "accent" : undefined} />
               <Stat label="Open" value={h.helpdesk.open} tone={h.helpdesk.open ? "warn" : undefined} />
               <Stat label="Pending" value={h.helpdesk.pending} />
               <Stat label="Resolved (24h)" value={h.helpdesk.resolved_24h} tone="good" />
             </dl>
-          </Card>
+          </Card>}
         </div>
 
         <Card title="Identity" actions={<Link to="/users" className="text-xs font-medium text-accent hover:underline">Users</Link>}>
@@ -390,7 +393,7 @@ export function describe(action: string): string {
     "policy.create": "created GPO", "policy.update": "updated GPO", "policy.delete": "deleted GPO",
     "enrollment_token.create": "created enrollment token", "enrollment_token.revoke": "revoked enrollment token",
     "helpdesk.message": "opened a help desk chat on", "helpdesk.reply": "replied to a help desk ticket on", "helpdesk.resolve": "resolved a help desk ticket on",
-    "helpdesk.status": "changed a help desk ticket on", "helpdesk.settings": "changed settings of",
+    "helpdesk.status": "changed a help desk ticket on", "helpdesk.settings": "changed settings of", "features.update": "changed", "remote.settings": "changed",
   };
   return map[action] ?? action;
 }
