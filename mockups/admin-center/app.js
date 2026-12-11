@@ -7,7 +7,7 @@ const icons = () => { try { window.lucide && lucide.createIcons({ attrs: { class
 
 const SCREENS = [
   ["sign-in", "Sign-in page"], ["overview", "Overview"], ["endpoint", "Manage an endpoint"], ["tickets", "Tickets"], ["calendar", "Calendar"], ["user", "User details"], ["reports", "Reports"], ["notif", "Notifications"], ["billing", "Billing"], ["docs", "Documentation"], ["passwords", "Passwords"], ["orgs", "Organizations"], ["company", "Company page"], ["remote-rules", "Remote Access Rules"], ["learn", "Learn"], ["profile", "My profile"], ["endpoints", "Endpoints"], ["users", "Users"], ["helpdesk", "Help Desk chat"], ["audit", "Audit Log"], ["gpos", "Group Policy"], ["groups", "Security Groups"], ["ous", "OUs"], ["delegation", "Delegation"], ["scripts", "Script Library"], ["patches", "Patches"], ["enroll", "Enrollment"], ["mobile", "Mobile Devices"], ["recycle", "Recycle Bin"], ["password-policies", "Password Policies"], ["security", "Sign-in & security"], ["linked-devices", "Linked devices"],
-  ["updates", "About and updates"], ["appearance", "Appearance"], ["backups", "Backup & Restore"], ["mobile-app", "Mobile app"], ["netsvc", "Network Services"], ["replication", "Replication & Failover"], ["replicas", "All replica servers"], ["remote-access", "Remote access settings"],
+  ["updates", "About and updates"], ["appearance", "Appearance"], ["backups", "Backup & Restore"], ["mobile-app", "Mobile app"], ["netsvc", "Network Services"], ["replication", "Replication & Failover"], ["replicas", "All replica servers"], ["domains", "Domains & naming"], ["iam", "Access Policies"], ["gpo", "Edit a GPO"], ["remote-access", "Remote access settings"],
 ];
 const S = {
   route: "sign-in", state: "normal", theme: "light", role: "admin", etab: "overview", req: true, laps: false, agentVis: "visible", avisOverride: false, agentNotif: "all", notifOverride: false, blk: null, nstab: "dns", pcaps: null, pcapId: 3, pcapDef: 5, pcapMax: 60, sessMax: 120, rq: "", rf: "all", odvis: "hidden", odShow: false, rd: null, access: [],
@@ -158,7 +158,7 @@ const errorBox = (what) => card(`${ic("wifi-off")}Can't reach the Management Ser
 /* ---------- shell ---------- */
 const NAV = [
   ["", [["layout-dashboard", "My work", "overview"], ["building-2", "Organizations", "orgs"]]],
-  ["Directory", [["users", "Users", "users"], ["users-round", "Security Groups", "groups"], ["folder-tree", "Organizational Units", "ous"], ["shield-half", "Delegation of Control", "delegation"], ["file-lock-2", "Access Policies"], ["key-round", "Password Policies", "password-policies"], ["trash-2", "Recycle Bin", "recycle"]]],
+  ["Directory", [["users", "Users", "users"], ["users-round", "Security Groups", "groups"], ["folder-tree", "Organizational Units", "ous"], ["shield-half", "Delegation of Control", "delegation"], ["file-lock-2", "Access Policies", "iam"], ["at-sign", "Domains & naming", "domains"], ["key-round", "Password Policies", "password-policies"], ["trash-2", "Recycle Bin", "recycle"]]],
   ["Endpoints", [["monitor", "Endpoints", "endpoints"], ["smartphone", "Mobile Devices", "mobile"], ["circle-plus", "Enrollment", "enroll"], ["terminal", "Script Library", "scripts"], ["download", "Patch Management", "patches"]]],
   ["Service Desk", [["ticket", "Tickets", "tickets", true], ["calendar", "Calendar", "calendar"], ["life-buoy", "Help Desk chat", "helpdesk"], ["file-text", "Documentation", "docs", true], ["key-round", "Passwords", "passwords", true], ["chart-column", "Reports", "reports"], ["receipt", "Billing", "billing"]]],
   ["Policy", [["shield-check", "Group Policy", "gpos"], ["shield-half", "Remote Access Rules", "remote-rules", true]]],
@@ -2162,7 +2162,7 @@ function dirInit() {
   ];
   const ouFor = { Shipping: "ou-ship", Sales: "ou-sales", Engineering: "ou-eng", IT: "ou-it" };
   const titles = { Shipping: "Shipping Coordinator", Sales: "Account Executive", Finance: "Accountant", Marketing: "Marketing Manager", Engineering: "Software Engineer", Design: "Design Intern", IT: "Systems Administrator" };
-  const users = USERS.map((u, i) => { const [first, ...rest] = u[0].split(" "); return { id: "u" + i, first, last: rest.join(" "), name: u[0], sam: u[1], dept: u[2], title: titles[u[2]] || "", ou: u[4] === "Disabled" ? "ou-dis" : ouFor[u[2]] || "ou-office", status: u[4], last: u[5], mustChange: u[4] === "Password expired" }; });
+  const users = USERS.map((u, i) => { const [first, ...rest] = u[0].split(" "); return { id: "u" + i, first, last: rest.join(" "), name: u[0], sam: u[1], dept: u[2], title: titles[u[2]] || "", ou: u[4] === "Disabled" ? "ou-dis" : ouFor[u[2]] || "ou-office", status: u[4], seen: u[5], mustChange: u[4] === "Password expired" }; });
   const U = (sam) => ({ k: "u", id: users.find((x) => x.sam === sam).id });
   const groups = [
     { id: "g1", name: "Domain Admins", desc: "Full control of the directory", scope: "Global", type: "Security", ou: "ou-grp", prot: true, members: [U("jsmith")] },
@@ -2176,7 +2176,7 @@ function dirInit() {
   ];
   const comps = [["LT-AVERY-01", "ou-lap", "Windows 11"], ["LT-DANA-03", "ou-lap", "Windows 11"], ["AVERY-MBP", "ou-lap", "macOS 15"], ["DT-LAB-07", "ou-desk", "Windows 11"], ["SRV-FILE01", "ou-srv", "Windows Server 2025"], ["od-primary", "ou-srv", "Ubuntu 24.04"], ["DT-FRONTDESK", "ou-kiosk", "Windows 11"]].map(([name, ou, os], i) => ({ id: "c" + i, name, ou, os }));
   const recycle = [
-    { kind: "user", obj: { id: "u-mc", first: "Mason", last: "Clark", name: "Mason Clark", sam: "mclark", dept: "Sales", title: "Account Executive", ou: "ou-sales", status: "Disabled", last: "Nov", mustChange: false }, from: "ou-sales", by: "Jordan Smith", when: "3 Dec", groups: ["g3"] },
+    { kind: "user", obj: { id: "u-mc", first: "Mason", last: "Clark", name: "Mason Clark", sam: "mclark", dept: "Sales", title: "Account Executive", ou: "ou-sales", status: "Disabled", seen: "Nov", mustChange: false }, from: "ou-sales", by: "Jordan Smith", when: "3 Dec", groups: ["g3"] },
     { kind: "group", obj: { id: "g-tc", name: "Temp Contractors", desc: "Summer contractors", scope: "Global", type: "Security", ou: "ou-grp", members: [] }, from: "ou-grp", by: "Jordan Smith", when: "28 Nov" },
   ];
   S.dir = { ous, users, groups, comps, recycle, ouSel: "ou-staff", ufilt: "all", gTab: "members" };
@@ -2205,34 +2205,16 @@ const dToast = (msg) => toast(msg + " Recorded in the Audit Log.");
 function dirUsersPage() {
   const tech = isTech(), f = D().ufilt;
   const scope = D().users.filter((u) => !tech || ouPath(u.ou).startsWith("Staff"));
-  const list = scope.filter((u) => f === "all" || u.status === f);
+  dir2Init(); const list = scope.filter((u) => f === "all" || u.status === f);
   const n = (s) => scope.filter((u) => u.status === s).length;
   return `<div class="ph"><div><h1>Users</h1><p>${tech ? "Accounts in your scope (Staff OU). You can reset passwords and unlock accounts; Domain Admins manage the rest." : "Everyone with a directory account. Changes here apply at the next sign-in or check-in."}</p></div>${tech ? "" : `<button class="btn pri" data-act="d-unew">${ic("plus")}New user</button>`}</div>
   <section class="card"><div class="mbar" style="padding-top:14px">${sbox("Search by name, user name, department or OU")}<select class="in" style="width:auto" data-dfilt="ufilt">${[["all", "Any status"], ["Active", `Active ${n("Active")}`], ["Locked out", `Locked out ${n("Locked out")}`], ["Password expired", `Password expired ${n("Password expired")}`], ["Disabled", `Disabled ${n("Disabled")}`]].map(([v, l]) => `<option value="${v}" ${f === v ? "selected" : ""}>${l}</option>`).join("")}</select><span class="muted" style="font-size:12px"><span data-tcount>${list.length}</span> users</span></div>
   <table class="t"><thead><tr><th>Name</th><th>Department</th><th>Organizational unit</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead><tbody>${list.map((u) => {
     const admin = u.ou === "ou-it" && tech;
-    return `<tr><td><button class="link" data-act="d-uprops" data-id="${u.id}" style="font-weight:500;color:var(--ink)">${esc(u.name)}</button><div class="muted mono" style="font-size:11px">${esc(u.sam)}@${DOMAIN}</div></td><td class="muted">${esc(u.dept || "—")}</td><td class="muted" style="font-size:12px">${esc(ouPath(u.ou))}</td><td>${userPill(u.status)}</td><td class="muted">${esc(u.last || "Never")}</td>
+    return `<tr><td><button class="link" data-act="d-uprops" data-id="${u.id}" style="font-weight:500;color:var(--ink)">${esc(u.name)}</button><div class="muted mono" style="font-size:11px">${esc(u.upnName || u.sam)}@${esc(u.upnDom || DOMAIN)}</div></td><td class="muted">${esc(u.dept || "—")}</td><td class="muted" style="font-size:12px">${esc(ouPath(u.ou))}</td><td>${userPill(u.status)}</td><td class="muted">${esc(u.seen || "Never")}</td>
     <td class="num" style="white-space:nowrap">${u.status === "Locked out" ? `<button class="btn sm" data-act="d-unlock" data-id="${u.id}">Unlock</button> ` : ""}${admin ? `<span class="muted" style="font-size:12px">Admin account</span>` : `<button class="btn sm" data-act="d-reset" data-id="${u.id}">Reset password</button> `}${tech ? "" : dirMenu("u" + u.id, [["d-uprops", "user-pen", "Properties", `data-id="${u.id}"`], ["d-uprops", "users-round", "Add to a group", `data-id="${u.id}" data-tab="groups"`], ["d-move", "folder-input", "Move to another OU", `data-id="${u.id}" data-kind="user"`], u.status === "Disabled" ? ["d-uenable", "user-check", "Enable account", `data-id="${u.id}"`] : ["d-udisable", "user-x", "Disable account", `data-id="${u.id}"`], ["d-delete", "trash-2", "Delete", `data-id="${u.id}" data-kind="user"`, true]])}</td></tr>`;
   }).join("")}</tbody></table>
   ${list.length ? "" : `<div class="empty" style="padding:24px">No users ${f === "all" ? "yet" : "with this status"}.</div>`}</section>`;
-}
-function userSheet(u, tab) {
-  const isNew = !u, x = u || { first: "", last: "", name: "", sam: "", dept: "", title: "", ou: D().newOu || "ou-staff", status: "Active", mustChange: true };
-  const t = isNew ? "general" : tab || D().uTab || "general"; D().uTab = t; D().uId = u ? u.id : null;
-  const tabs = isNew ? "" : `<div class="tabs" role="tablist" style="margin:0 0 12px">${[["general", "General"], ["account", "Account"], ["groups", `Member of ${groupsOf("u", x.id).length}`]].map(([k, l]) => `<button role="tab" class="${t === k ? "on" : ""}" data-act="d-utab" data-t="${k}">${l}</button>`).join("")}</div>`;
-  const general = `<div class="grid2" style="gap:12px"><label class="f"><span>First name</span><input class="in" id="duf" value="${esc(x.first)}" data-dauto></label><label class="f"><span>Last name</span><input class="in" id="dul" value="${esc(x.last)}" data-dauto></label>
-    <label class="f"><span>Job title</span><input class="in" id="dut" value="${esc(x.title)}"></label><label class="f"><span>Department</span><input class="in" id="dud" value="${esc(x.dept)}"></label></div>`;
-  const account = `<div class="grid2" style="gap:12px"><label class="f"><span>User name (sign-in)</span><input class="in mono" id="dus" value="${esc(x.sam)}" ${isNew ? "" : "readonly"}><small>${isNew ? "Filled in from the name. Letters, numbers, dots and hyphens." : "Can't be changed after creation; rename creates a new sign-in."}</small></label><label class="f"><span>Sign-in name</span><input class="in mono" id="dupn" value="${esc(x.sam || "")}@${DOMAIN}" readonly></label>
-    <label class="f"><span>Organizational unit</span><select class="in" id="duo">${ouOptions(x.ou)}</select></label><div></div></div>
-    ${isNew ? `<label class="f" style="margin-top:12px"><span>Password</span><div class="row" style="flex-wrap:nowrap"><input class="in mono" id="dupw" value="Harbor-Lantern-58-Mild"><button class="btn sm" data-act="d-pwgen">${ic("refresh-cw")}New</button></div><small>At least 12 characters (Default domain policy).</small></label>` : ""}
-    <div class="stack" style="gap:8px;margin-top:12px"><label class="row"><input type="checkbox" id="dumc" ${x.mustChange ? "checked" : ""}> Must change password at next sign-in</label><label class="row"><input type="checkbox" id="duen" ${x.status !== "Disabled" ? "checked" : ""}> Account enabled</label>${x.status === "Locked out" ? `<div class="row">${userPill(x.status)}<button class="btn sm" data-act="d-unlock" data-id="${x.id}">Unlock now</button></div>` : ""}</div>`;
-  const mine = isNew ? [] : groupsOf("u", x.id);
-  const groupsTab = `<table class="t dense"><tbody>${mine.map((g) => `<tr><td><b style="font-weight:500">${esc(g.name)}</b><div class="muted" style="font-size:11.5px">${g.type} · ${g.scope}</div></td><td class="num"><button class="btn sm ghost" data-act="d-gmrem" data-g="${g.id}" data-k="u" data-id="${x.id}">Remove</button></td></tr>`).join("") || `<tr><td class="muted">Not in any group.</td></tr>`}</tbody></table>
-    <div class="row" style="margin-top:10px;flex-wrap:nowrap"><select class="in" id="dug">${D().groups.filter((g) => !mine.includes(g)).map((g) => `<option value="${g.id}">${esc(g.name)}</option>`).join("")}</select><button class="btn" data-act="d-uaddg" data-id="${x.id}">${ic("plus")}Add to group</button></div>`;
-  const body = isNew ? general + `<div style="height:14px"></div>` + account + `<label class="f" style="margin-top:12px"><span>Add to groups</span><select class="in" id="dung" multiple size="4">${D().groups.map((g) => `<option value="${g.id}" ${g.id === "g3" ? "selected" : ""}>${esc(g.name)}</option>`).join("")}</select><small>Ctrl-click or ⌘-click for more than one.</small></label>`
-    : t === "general" ? general : t === "account" ? account : groupsTab;
-  sheet(`<header><h2>${isNew ? "New user" : esc(x.name)}</h2><p>${isNew ? `Creates a directory account. They can sign in to computers and apps in ${DOMAIN} right away.` : `${esc(x.sam)}@${DOMAIN} · ${esc(ouPath(x.ou))}`}</p></header><div class="bd">${tabs}${body}</div>
-  <footer>${isNew ? `<button class="btn" data-close>Cancel</button><button class="btn pri" data-act="d-ucreate">Create user</button>` : t === "groups" ? `<button class="btn pri" data-close>Done</button>` : `<button class="btn" data-close>Cancel</button><button class="btn pri" data-act="d-usave" data-id="${x.id}">Save</button>`}</footer>`, true);
 }
 
 /* ---------- groups ---------- */
@@ -2284,8 +2266,9 @@ function dirOusPage() {
         <div class="row" style="gap:6px">${o.prot ? `<span class="pill">${ic("lock", 'style="width:11px;height:11px"')} Protected from deletion</span>` : ""}${o.block ? `<span class="pill warn">Blocks inherited GPOs</span>` : ""}</div>`,
         { act: tech || o.id === "root" ? "" : dirMenu("ou" + o.id, [["d-ounew", "folder-plus", "New OU inside"], ["d-ouren", "pencil", "Rename or describe", `data-id="${o.id}"`], ["d-move", "folder-input", "Move", `data-id="${o.id}" data-kind="ou"`], ["d-ouprot", o.prot ? "lock-open" : "lock", o.prot ? "Allow deletion" : "Protect from deletion", `data-id="${o.id}"`], ["d-oublock", "shield-off", o.block ? "Stop blocking inherited GPOs" : "Block inherited GPOs", `data-id="${o.id}"`], ["d-delete", "trash-2", "Delete", `data-id="${o.id}" data-kind="ou"`, true]]) })}
       ${card(`Contents <span class="muted" style="font-weight:400">${ouCount(o.id)}</span>`, contents ? `<table class="t dense"><tbody>${contents}</tbody></table>` : `<div class="empty" style="padding:20px">This OU is empty.${tech ? "" : ` <button class="link" data-act="d-unew" data-ou="${o.id}">Add a user</button> or <button class="link" data-act="d-ounew">an OU</button>.`}</div>`, { flush: true })}
+      ${(() => { const anc = []; let p2 = o; while (p2) { anc.push(p2.id); p2 = ouById(p2.parent); } const here = D2().dels.filter((x) => x.ou === o.id || (x.sub && anc.includes(x.ou))); return card("Delegated control", here.length ? `<table class="t dense"><tbody>${here.map((x) => `<tr><td><b style="font-weight:500">${esc(whoName(x.who))}</b>: ${DEL_TPL[x.tpl][0]}${x.ou !== o.id ? ` <span class="muted" style="font-size:11.5px">from ${esc(ouLabel(x.ou, false))}</span>` : ""}</td><td class="muted" style="font-size:12px">${x.until ? esc(x.until) : ""}</td></tr>`).join("")}</tbody></table>` : `<p class="muted" style="margin:0;padding:12px 14px">Only Domain Admins can manage this OU.</p>`, { flush: true, act: tech ? "" : `<button class="btn sm" data-act="d-delnew">${ic("plus")}Delegate</button>` }); })()}
       ${card("Group Policy", `<table class="t dense"><tbody>${o.gpos.map((g, i) => `<tr><td><b style="font-weight:500">${esc(g)}</b> <span class="muted" style="font-size:11.5px">linked here · order ${i + 1}</span></td><td class="num">${tech ? "" : `<button class="btn sm ghost" data-act="d-gpounlink" data-g="${esc(g)}">Unlink</button>`}</td></tr>`).join("")}${inherited.map(([g, from]) => `<tr><td>${esc(g)} <span class="muted" style="font-size:11.5px">inherited from ${esc(from)}</span></td><td></td></tr>`).join("")}${!o.gpos.length && !inherited.length ? `<tr><td class="muted">No GPOs apply here.</td></tr>` : ""}</tbody></table>
-        ${tech ? "" : `<div class="row" style="padding:10px 14px;flex-wrap:nowrap"><select class="in" id="dgpo">${["Baseline Security", "Staff Defaults", "Laptop Encryption", "Office Network", "Server Hardening", "Kiosk Lockdown", "Screen Lock 10 min"].filter((g) => !o.gpos.includes(g)).map((g) => `<option>${g}</option>`).join("")}</select><button class="btn" data-act="d-gpolink">${ic("link")}Link a GPO</button></div>`}`, { flush: true })}
+        ${tech ? "" : `<div class="row" style="padding:10px 14px;flex-wrap:nowrap"><select class="in" id="dgpo">${D2().gpos.map((g) => g.name).filter((g) => !o.gpos.includes(g)).map((g) => `<option>${g}</option>`).join("")}</select><button class="btn" data-act="d-gpolink">${ic("link")}Link a GPO</button></div>`}`, { flush: true })}
     </div></div>`;
 }
 
@@ -2391,6 +2374,426 @@ function toastUndo(msg) { toast(msg); const t = document.querySelector(".toast:l
 
 PAGES.groups = dirGroupsPage; PAGES.ous = dirOusPage; PAGES.recycle = dirRecyclePage;
 
+/* ================= Directory, part 2: domains and naming, delegation, access policies, Group Policy ================= */
+// Domains per company. Sign-in names (UPN) can use any verified domain of the user's company.
+const AD_DOMAINS = { contoso: { dns: "corp.contoso.example", netbios: "CORP" }, fabrikam: { dns: "ad.fabrikam.example", netbios: "FABRIKAM" }, northwind: { dns: "northwind.example", netbios: "NORTHWIND" }, tailspin: { dns: "tailspin.example", netbios: "TAILSPIN" }, woodgrove: { dns: "woodgrove-dental.example", netbios: "WOODGROVE" } };
+const NAME_FORMATS = [["first.last", "first.last", "avery.chen"], ["flast", "first initial + last", "achen"], ["firstl", "first + last initial", "averyc"], ["first", "first name", "avery"], ["lastf", "last + first initial", "chena"]];
+function dir2Init() {
+  const d = D(); if (d.domains) return d;
+  d.domains = [
+    { name: "corp.contoso.example", org: "contoso", kind: "ad", verified: true, upn: true, def: false },
+    { name: "contoso.example", org: "contoso", kind: "upn", verified: true, upn: true, def: true, email: true },
+    { name: "contoso-shipping.example", org: "contoso", kind: "upn", verified: true, upn: true, def: false, email: true },
+    { name: "contoso.co.uk.example", org: "contoso", kind: "upn", verified: false, upn: true, def: false, txt: "od-verify=7Q2K-M4PX-91TD" },
+    { name: "ad.fabrikam.example", org: "fabrikam", kind: "ad", verified: true, upn: true, def: false },
+    { name: "fabrikam.example", org: "fabrikam", kind: "upn", verified: true, upn: true, def: true, email: true },
+    { name: "northwind.example", org: "northwind", kind: "ad", verified: true, upn: true, def: true, email: true },
+    { name: "tailspin.example", org: "tailspin", kind: "ad", verified: true, upn: true, def: true, email: true },
+    { name: "woodgrove-dental.example", org: "woodgrove", kind: "ad", verified: true, upn: true, def: true, email: true },
+  ];
+  d.naming = { upn: "first.last", sam: "flast", display: "first last", conflict: "number" };
+  d.depts = { contoso: ["Design", "Engineering", "Finance", "IT", "Marketing", "Sales", "Shipping"], fabrikam: ["Operations", "Sales", "IT"], northwind: ["Purchasing", "Warehouse"], tailspin: ["Retail", "Store support"], woodgrove: ["Front desk", "Clinical", "Billing"] };
+  d.users.forEach((u) => { u.org = u.org || "contoso"; u.display = u.display || u.name; u.upnName = u.upnName || `${u.first}.${u.last}`.toLowerCase().replace(/[^a-z0-9.]/g, ""); u.upnDom = u.upnDom || "contoso.example"; });
+  // Delegation of Control
+  const uid = (sam) => (d.users.find((u) => u.sam === sam) || {}).id;
+  d.dels = [
+    { id: "dl1", who: { k: "g", id: "g2" }, ou: "ou-staff", sub: true, tpl: "helpdesk", perms: DEL_TPL.helpdesk[2], until: "", by: "Jordan Smith", when: "12 Oct", why: "Tier 1 covers Staff" },
+    { id: "dl2", who: { k: "u", id: uid("jsmith") }, ou: "root", sub: true, tpl: "full", perms: DEL_TPL.full[2], until: "", by: "System", when: "Setup", why: "Domain Admin" },
+    { id: "dl3", who: { k: "u", id: uid("rpark") }, ou: "ou-lap", sub: true, tpl: "custom", perms: ["view_endpoints", "remote_shell"], until: "In 3 hours", by: "Jordan Smith", when: "Today 09:40", why: "Ticket #1042, printer driver" },
+    { id: "dl4", who: { k: "g", id: "g5" }, ou: "ou-eng", sub: false, tpl: "groups", perms: DEL_TPL.groups[2], until: "", by: "Jordan Smith", when: "2 Nov", why: "Team leads add new starters" },
+  ];
+  // Access Policies (IAM)
+  d.iam = {
+    tab: "policies",
+    pols: [
+      { id: "p1", name: "AdministratorAccess", desc: "Everything, everywhere.", managed: true, stmts: [{ eff: "Allow", acts: ["*"], res: "all", conds: [] }], att: [{ k: "g", id: "g1" }] },
+      { id: "p2", name: "HelpDeskEndpointAccess", desc: "Tier 1 support on Staff endpoints, only with two-factor sign-in.", managed: false, stmts: [{ eff: "Allow", acts: ["endpoint:View", "endpoint:RemoteDesktop", "endpoint:HelpDeskChat", "endpoint:RunActions", "user:View", "user:ResetPassword"], res: "ou:ou-staff", conds: [["Require two-factor sign-in", "Bool", "od:MultiFactorAuthPresent", "true"]] }], att: [{ k: "g", id: "g2" }] },
+      { id: "p3", name: "DenyLapsOffNetwork", desc: "Nobody reads local admin passwords from outside the office.", managed: false, stmts: [{ eff: "Deny", acts: ["endpoint:ReadLapsPassword"], res: "all", conds: [["Not from these networks", "NotIpAddress", "od:SourceIp", "192.168.0.0/16"]] }], att: [{ k: "g", id: "g2" }, { k: "g", id: "g1" }] },
+      { id: "p4", name: "ReadOnlyAuditor", desc: "See endpoints and users. Change nothing.", managed: true, stmts: [{ eff: "Allow", acts: ["endpoint:View", "user:View"], res: "all", conds: [] }], att: [] },
+    ],
+    roles: [
+      { id: "r1", name: "BreakGlassAdmin", desc: "Emergency full access, two-factor only, 1 hour at a time.", trusted: [{ k: "g", id: "g1" }], mfa: true, max: 60, pols: ["p1"] },
+      { id: "r2", name: "ServerOperator", desc: "Run scripts and manage services on servers.", trusted: [{ k: "g", id: "g2" }], mfa: true, max: 240, pols: [] },
+    ],
+    sim: { who: uid("rpark"), act: "endpoint:RemoteDesktop", res: "LT-AVERY-01", mfa: true, ip: "192.168.1.40" },
+  };
+  // Group Policy objects. Links live on the OUs (ou.gpos holds GPO names).
+  d.gpos = [
+    { id: "gp1", name: "Baseline Security", desc: "Firewall, encryption and screen lock for everything", status: "Enabled", filter: [{ k: "auth" }], os: "all", enforced: ["root"], ver: 18, modified: "2 Dec", settings: { fw: true, enc: true, escrow: true, lock: 10, wake: true, banner: "" } },
+    { id: "gp2", name: "Staff Defaults", desc: "Drive maps, printers and browser home page for Staff", status: "Enabled", filter: [{ k: "auth" }], os: "all", enforced: [], ver: 9, modified: "Today", settings: { drives: "S: \\\\SRV-FILE01\\Shared", printers: "\\\\SRV-PRINT01\\Floor2-Color", home: "https://intranet.contoso.example" } },
+    { id: "gp3", name: "Laptop Encryption", desc: "Full-disk encryption with the key kept by OpenDirectory", status: "Enabled", filter: [{ k: "auth" }], os: "all", enforced: [], ver: 3, modified: "28 Nov", settings: { enc: true, escrow: true, cipher: "XTS-AES 256" } },
+    { id: "gp4", name: "Office Network", desc: "Office Wi-Fi with certificates", status: "Enabled", filter: [{ k: "auth" }], os: "all", enforced: [], ver: 4, modified: "20 Nov", settings: { ssid: "Contoso-Staff", wsec: "WPA2-Enterprise (certificate)", wauto: true } },
+    { id: "gp5", name: "Server Hardening", desc: "", status: "Computer settings only", filter: [{ k: "auth" }], os: "all", enforced: [], ver: 7, modified: "15 Nov", settings: { fw: true, rdp: "10.0.4.0/24", upd: "Download, install in the maintenance window", window: "Sun 02:00–05:00" } },
+    { id: "gp6", name: "Kiosk Lockdown", desc: "Single app, no settings, auto sign-in", status: "Enabled", filter: [{ k: "g", id: "g3" }], os: "windows", enforced: [], ver: 5, modified: "1 Nov", settings: { lock: 0, block: "cmd.exe, powershell.exe, regedit.exe", showlast: false } },
+    { id: "gp7", name: "Screen Lock 10 min", desc: "", status: "Off", filter: [{ k: "auth" }], os: "all", enforced: [], ver: 1, modified: "3 Oct", settings: { lock: 10 } },
+  ];
+  d.gpoSel = "gp1"; d.gpoTab = "scope"; d.gpoCat = "lock";
+  return d;
+}
+const D2 = () => dir2Init();
+const orgName = (id) => (ORGS.find((o) => o.id === id) || { name: id }).name;
+const upnDomains = (org) => D2().domains.filter((x) => x.org === org && x.upn);
+const defDomain = (org) => (upnDomains(org).find((x) => x.def && x.verified) || upnDomains(org).find((x) => x.verified) || {}).name || DOMAIN;
+const clean = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+function nameBy(fmt, first, last) { const f = clean(first), l = clean(last); return ({ "first.last": l ? `${f}.${l}` : f, flast: (f[0] || "") + l, firstl: f + (l[0] || ""), first: f, lastf: l + (f[0] || "") })[fmt] || f; }
+function uniqueSam(base, skipId) { let b = base.slice(0, 20) || "user", n = 1, s = b; while (D().users.some((u) => u.sam === s && u.id !== skipId)) { n++; s = b.slice(0, 20 - String(n).length) + n; } return s; }
+const displayBy = (fmt, first, last) => fmt === "last, first" ? [last, first].filter(Boolean).join(", ") : [first, last].filter(Boolean).join(" ");
+const dnOf = (cn, ou, org) => { const parts = ouPath(ou) === DOMAIN ? [] : ouPath(ou).split("/").reverse(); const ad = (AD_DOMAINS[org] || AD_DOMAINS.contoso).dns; return [`CN=${cn.replace(/,/g, "\\,")}`, ...(ou === "ou-it" || ou.startsWith("ou") ? parts.map((p) => `OU=${p}`) : []), ...ad.split(".").map((p) => `DC=${p}`)].join(","); };
+
+/* ---------- Domains & naming page ---------- */
+function domainsPage() {
+  const d = D2(), tech = isTech(), N = d.naming;
+  const byOrg = ORGS.map((o) => [o, d.domains.filter((x) => x.org === o.id)]).filter(([, l]) => l.length);
+  const ex = { first: "Avery", last: "Chen" };
+  return `<div class="ph"><div><h1>Domains &amp; naming</h1><p>The domains each company owns, which ones people can sign in with, and how new accounts are named here and in Active Directory.</p></div>${tech ? "" : `<button class="btn pri" data-act="d-domnew">${ic("plus")}Add a domain</button>`}</div>
+  <div class="stack">
+  ${card(`${ic("globe")}Domains`, `<table class="t"><thead><tr><th>Domain</th><th>Company</th><th>Used for</th><th>Status</th><th></th></tr></thead><tbody>${byOrg.map(([o, list]) => list.map((x) => `<tr><td><b style="font-weight:500" class="mono">${esc(x.name)}</b>${x.def ? ` <span class="pill acc">Default for sign-in</span>` : ""}</td><td class="muted">${esc(o.name)}</td><td class="muted" style="font-size:12px">${[x.kind === "ad" ? `Directory (NetBIOS ${AD_DOMAINS[x.org].netbios})` : "", x.upn ? "Sign-in names" : "", x.email ? "Email" : ""].filter(Boolean).join(" · ")}</td><td>${x.verified ? `<span class="pill good">Verified</span>` : `<span class="pill warn">Waiting for DNS record</span>`}</td>
+    <td class="num" style="white-space:nowrap">${tech ? "" : `${x.verified ? "" : `<button class="btn sm" data-act="d-domverify" data-n="${esc(x.name)}">Check now</button> `}${dirMenu("dom" + x.name, [x.verified && !x.def && x.upn ? ["d-domdef", "star", "Make the default for sign-in", `data-n="${esc(x.name)}"`] : null, ["d-domtxt", "file-text", "Show the DNS record", `data-n="${esc(x.name)}"`], x.kind === "ad" ? null : ["d-domdel", "trash-2", "Remove", `data-n="${esc(x.name)}"`, true]])}`}</td></tr>`).join("")).join("")}</tbody></table>`, { flush: true, sub: "Add a domain, prove you own it with a DNS TXT record, then people in that company can sign in with it." })}
+  <div class="grid2" style="align-items:start">
+  ${card(`${ic("at-sign")}Naming rules for new users`, `<div class="stack" style="gap:12px">
+    <label class="f"><span>Sign-in name (the part before @)</span><select class="in" data-dn="upn" ${tech ? "disabled" : ""}>${NAME_FORMATS.map(([k, l]) => `<option value="${k}" ${N.upn === k ? "selected" : ""}>${l} · ${nameBy(k, ex.first, ex.last)}@contoso.example</option>`).join("")}</select></label>
+    <label class="f"><span>Logon name (pre-Windows 2000, sAMAccountName)</span><select class="in" data-dn="sam" ${tech ? "disabled" : ""}>${NAME_FORMATS.map(([k, l]) => `<option value="${k}" ${N.sam === k ? "selected" : ""}>${l} · CORP\\${nameBy(k, ex.first, ex.last).slice(0, 20)}</option>`).join("")}</select><small>Active Directory allows at most 20 characters. Longer names are cut short.</small></label>
+    <label class="f"><span>Display name</span><select class="in" data-dn="display" ${tech ? "disabled" : ""}>${[["first last", "Avery Chen"], ["last, first", "Chen, Avery"]].map(([k, l]) => `<option value="${k}" ${N.display === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+    <label class="f"><span>If the name is taken</span><select class="in" data-dn="conflict" ${tech ? "disabled" : ""}><option value="number" ${N.conflict === "number" ? "selected" : ""}>Add a number: achen2</option><option value="ask" ${N.conflict === "ask" ? "selected" : ""}>Ask me to pick another</option></select></label></div>`)}
+  ${card(`${ic("refresh-cw")}How names map to Active Directory`, `<table class="t dense"><thead><tr><th>OpenDirectory</th><th>Active Directory attribute</th><th>Avery Chen</th></tr></thead><tbody>${[["Sign-in name", "userPrincipalName", "avery.chen@contoso.example"], ["Logon name", "sAMAccountName", "achen"], ["Display name", "displayName and cn", "Avery Chen"], ["First and last name", "givenName, sn", "Avery, Chen"], ["Organizational unit", "distinguishedName", "CN=Avery Chen,OU=Shipping,OU=Staff,DC=corp,DC=contoso,DC=example"], ["Department, job title", "department, title", "Shipping, Shipping Coordinator"], ["Company", "company", "Contoso Ltd"], ["Manager", "manager (their DN)", "CN=Marco Ruiz,OU=Shipping,…"], ["Email", "mail, proxyAddresses", "avery.chen@contoso.example"]].map(([a, b, c]) => `<tr><td>${a}</td><td class="mono" style="font-size:12px">${b}</td><td class="muted mono" style="font-size:11.5px;word-break:break-all">${c}</td></tr>`).join("")}</tbody></table>
+    <p class="muted" style="font-size:12px;margin:10px 14px 12px">With Active Directory sync on, new users are created in AD with these values. In coexistence mode AD stays authoritative and changes flow back from AD. Each company syncs with its own AD domain.</p>`, { flush: true })}
+  </div>
+  ${card(`${ic("building-2")}Departments`, `<div class="grid2" style="gap:14px">${ORGS.map((o) => `<div><div style="font-weight:500;margin-bottom:6px">${esc(o.name)}</div><div class="row" style="gap:6px">${(d.depts[o.id] || []).map((x) => `<span class="pill">${esc(x)}${tech ? "" : ` <button class="link" data-act="d-deptdel" data-o="${o.id}" data-v="${esc(x)}" aria-label="Remove ${esc(x)}" style="margin-left:2px">×</button>`}</span>`).join("")}${tech ? "" : `<button class="btn sm ghost" data-act="d-deptadd" data-o="${o.id}">${ic("plus")}Add</button>`}</div></div>`).join("")}</div>`, { sub: "The Department list on users. Each company has its own." })}
+  </div>`;
+}
+
+/* ---------- New user / user properties ---------- */
+function userForm(x, isNew) {
+  const d = D2(), org = x.org || (S.org && S.org !== "all" && ORGS.some((o) => o.id === S.org) ? S.org : "contoso");
+  const doms = upnDomains(org), depts = d.depts[org] || [];
+  const deptOpts = `<option value="">None</option>${[...new Set([...depts, ...(x.dept && !depts.includes(x.dept) ? [x.dept] : [])])].map((v) => `<option ${v === x.dept ? "selected" : ""}>${esc(v)}</option>`).join("")}<option value="__new">Add a department…</option>`;
+  const people = D().users.filter((u) => u.id !== x.id && (u.org || "contoso") === org);
+  return `<div class="grid2" style="gap:12px">
+    <label class="f"><span>Company</span><select class="in" id="duco" data-du ${isNew ? "" : "disabled"}>${ORGS.map((o) => `<option value="${o.id}" ${o.id === org ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select>${isNew ? "" : `<small>Moving a user to another company is done from Organizations.</small>`}</label>
+    <label class="f"><span>Organizational unit</span><select class="in" id="duo" data-du>${ouOptions(x.ou)}</select></label>
+    <label class="f"><span>First name</span><input class="in" id="duf" value="${esc(x.first)}" data-du data-auto></label><label class="f"><span>Last name</span><input class="in" id="dul" value="${esc(x.last)}" data-du data-auto></label>
+    <label class="f"><span>Display name</span><input class="in" id="dudisp" value="${esc(x.display || "")}" data-du ${x.display && !isNew ? 'data-touched="1"' : ""}></label>
+    <label class="f"><span>Manager</span><select class="in" id="dumgr"><option value="">None</option>${people.map((u) => `<option value="${u.id}" ${u.id === x.mgr ? "selected" : ""}>${esc(u.name)}</option>`).join("")}</select></label>
+    <label class="f"><span>Department</span><select class="in" id="dud" data-du>${deptOpts}</select><input class="in" id="dudnew" placeholder="New department name" style="margin-top:6px;display:none"></label>
+    <label class="f"><span>Job title</span><input class="in" id="dut" value="${esc(x.title || "")}" list="dutl"><datalist id="dutl">${[...new Set(D().users.map((u) => u.title).filter(Boolean))].map((t) => `<option value="${esc(t)}">`).join("")}</datalist></label>
+    <div class="f" style="grid-column:1/-1"><span>Sign-in name</span><div class="row" style="flex-wrap:nowrap;gap:6px"><input class="in mono" id="dun" value="${esc(x.upnName || "")}" data-du ${!isNew ? 'data-touched="1"' : ""} style="flex:1"><span class="muted">@</span><select class="in mono" id="dudom" data-du style="flex:1">${doms.map((m) => `<option value="${m.name}" ${m.name === (x.upnDom || defDomain(org)) ? "selected" : ""} ${m.verified ? "" : "disabled"}>${m.name}${m.verified ? "" : " (waiting for DNS)"}</option>`).join("")}</select></div><small>Any verified domain of ${esc(orgName(org))}. <a class="acc" href="#domains">Domains &amp; naming</a></small></div>
+    <div class="f" style="grid-column:1/-1"><span>Logon name (pre-Windows 2000)</span><div class="row" style="flex-wrap:nowrap;gap:6px"><span class="muted mono">${(AD_DOMAINS[org] || AD_DOMAINS.contoso).netbios}\\</span><input class="in mono" id="dus" value="${esc(x.sam || "")}" maxlength="20" data-du ${!isNew ? 'data-touched="1"' : ""} style="flex:1"></div><small id="dusm">Up to 20 characters. Used by older apps and file shares.</small></div>
+  </div>
+  <div class="adprev" id="duprev">${adPreview(x, org)}</div>`;
+}
+function adPreview(x, org) {
+  const ad = AD_DOMAINS[org] || AD_DOMAINS.contoso, cn = x.display || "(display name)";
+  const rows = [["distinguishedName", dnOf(cn, x.ou || "root", org)], ["userPrincipalName", `${x.upnName || "…"}@${x.upnDom || defDomain(org)}`], ["sAMAccountName", `${x.sam || "…"} (${ad.netbios}\\${x.sam || "…"})`], ["displayName", cn], ["department", x.dept || "(empty)"]];
+  return `<div class="adprev-h">${ic("refresh-cw")}In Active Directory (${esc(ad.dns)})</div><dl>${rows.map(([k, v]) => `<dt class="mono">${k}</dt><dd class="mono">${esc(v)}</dd>`).join("")}</dl>`;
+}
+// Read the form, filling anything the person hasn't typed over from the naming rules.
+function readUserForm(isNew, id) {
+  const N = D2().naming, org = fv("duco") || "contoso", first = fv("duf"), last = fv("dul");
+  const auto = (elId, val) => { const el = $("#" + elId); if (el && !el.dataset.touched) el.value = val; return el ? el.value.trim() : val; };
+  const display = auto("dudisp", displayBy(N.display, first, last));
+  const upnName = auto("dun", nameBy(N.upn, first, last));
+  const samBase = nameBy(N.sam, first, last), sam = auto("dus", isNew ? uniqueSam(samBase, id) : samBase.slice(0, 20));
+  const dept = fv("dud") === "__new" ? fv("dudnew") : fv("dud");
+  const dnew = $("#dudnew"); if (dnew) dnew.style.display = fv("dud") === "__new" ? "" : "none";
+  const m = $("#dusm"); if (m) { const taken = D().users.some((u) => u.sam === sam && u.id !== id); m.innerHTML = taken ? `<span class="bad">${esc(sam)} is taken.</span>` : sam.length >= 20 ? `<span class="warn">20 characters, the most AD allows.</span>` : "Up to 20 characters. Used by older apps and file shares."; }
+  return { org, first, last, display, upnName, upnDom: fv("dudom") || defDomain(org), sam, dept, title: fv("dut"), ou: fv("duo"), mgr: fv("dumgr") };
+}
+function groupPicker(selected) {
+  return `<div class="f"><span>Groups</span><div class="search2" style="margin:4px 0 6px">${ic("search")}<input id="dugq" placeholder="Filter groups" data-gq></div><div class="gpick">${D().groups.filter((g) => g.type === "Security" || g.type === "Distribution").sort((a, b) => a.name.localeCompare(b.name)).map((g) => `<label class="gpick-i" data-gname="${esc(g.name.toLowerCase())}"><input type="checkbox" value="${g.id}" ${selected.includes(g.id) ? "checked" : ""}> <span><b style="font-weight:500">${esc(g.name)}</b><small class="muted"> ${g.type === "Distribution" ? "email list" : esc(g.desc || "")}</small></span></label>`).join("")}</div></div>`;
+}
+function userSheet(u, tab) {
+  dir2Init();
+  const isNew = !u, x = u || { first: "", last: "", ou: D().newOu || "ou-staff", status: "Active", mustChange: true, org: S.org && ORGS.some((o) => o.id === S.org) ? S.org : "contoso" };
+  const t = isNew ? "new" : tab === "account" ? "general" : tab || D().uTab || "general"; D().uTab = t; D().uId = u ? u.id : null;
+  const tabs = isNew ? "" : `<div class="tabs" role="tablist" style="margin:0 0 12px">${[["general", "General"], ["groups", `Member of ${groupsOf("u", x.id).length}`], ["security", "Account"]].map(([k, l]) => `<button role="tab" class="${t === k ? "on" : ""}" data-act="d-utab" data-t="${k}">${l}</button>`).join("")}</div>`;
+  const account = `<div class="stack" style="gap:8px;margin-top:12px">${isNew ? `<label class="f"><span>Password</span><div class="row" style="flex-wrap:nowrap"><input class="in mono" id="dupw" value="Harbor-Lantern-58-Mild"><button class="btn sm" data-act="d-pwgen">${ic("refresh-cw")}New</button></div><small>At least 12 characters (Default domain policy).</small></label>` : ""}<label class="row"><input type="checkbox" id="dumc" ${x.mustChange ? "checked" : ""}> Must change password at next sign-in</label><label class="row"><input type="checkbox" id="duen" ${x.status !== "Disabled" ? "checked" : ""}> Account enabled</label>${x.status === "Locked out" ? `<div class="row">${userPill(x.status)}<button class="btn sm" data-act="d-unlock" data-id="${x.id}">Unlock now</button></div>` : ""}</div>`;
+  const mine = isNew ? ["g3"] : groupsOf("u", x.id).map((g) => g.id);
+  const body = isNew ? userForm(x, true) + account + `<div style="height:12px"></div>` + groupPicker(mine)
+    : t === "general" ? userForm(x, false) : t === "groups" ? groupPicker(mine) + `<p class="muted" style="font-size:12px;margin:8px 0 0">Membership through nested groups isn't shown here.</p>` : account;
+  sheet(`<header><h2>${isNew ? "New user" : esc(x.name)}</h2><p>${isNew ? "Creates a directory account. They can sign in to computers and apps right away." : `${esc(x.upnName || x.sam)}@${esc(x.upnDom || DOMAIN)} · ${esc(ouPath(x.ou))}`}</p></header><div class="bd">${tabs}${body}</div>
+  <footer>${isNew ? `<button class="btn" data-close>Cancel</button><button class="btn pri" data-act="d-ucreate">Create user</button>` : `<button class="btn" data-close>Cancel</button><button class="btn pri" data-act="d-usave" data-id="${x.id}">Save</button>`}</footer>`, true);
+  if (isNew) readUserForm(true, null);
+}
+const pickedGroups = () => [...document.querySelectorAll(".gpick input:checked")].map((i) => i.value);
+
+/* ---------- Delegation of Control ---------- */
+const DEL_EXTRA = [["manage_users", "Create, edit, move and delete users"], ["manage_groups", "Change group membership"], ["join_computers", "Join and remove computers"], ["manage_ous", "Create and delete OUs inside"], ["link_gpos", "Link and unlink GPOs"]];
+const permLabel = (k) => ((PERMS.find((p) => p[0] === k) || DEL_EXTRA.find((p) => p[0] === k)) || [k, k])[1];
+const DEL_TPL = {
+  reset: ["Reset passwords and unlock accounts", "For help desks. Never covers admin accounts.", ["view_users", "reset_passwords"]],
+  users: ["Manage user accounts", "Create, edit, move and delete users in this OU.", ["view_users", "reset_passwords", "manage_users"]],
+  groups: ["Manage group membership", "Add and remove members of groups in this OU.", ["view_users", "manage_groups"]],
+  computers: ["Join and remove computers", "Enroll endpoints into this OU and retire them.", ["view_endpoints", "join_computers"]],
+  helpdesk: ["Help Desk Tier 1", "Remote desktop with the user's OK, Help Desk chat, apps and password resets.", ["view_endpoints", "remote_desktop", "help_desk", "endpoint_actions", "manage_software", "view_users", "reset_passwords", "approve_apps"]],
+  gpo: ["Link GPOs", "Link and unlink existing GPOs on this OU.", ["link_gpos"]],
+  full: ["Full control of this OU", "Everything above, plus creating OUs inside. Sensitive permissions are only given one by one (Custom).", ["view_endpoints", "remote_desktop", "help_desk", "endpoint_actions", "manage_software", "view_users", "reset_passwords", "approve_apps", "manage_users", "manage_groups", "join_computers", "manage_ous", "link_gpos", "edit_policy"]],
+  custom: ["Custom", "Pick the exact permissions.", []],
+};
+const whoName = (w) => w.k === "u" ? (D().users.find((u) => u.id === w.id) || {}).name || "(deleted user)" : `${(D().groups.find((g) => g.id === w.id) || {}).name || "(deleted group)"} (group)`;
+const ouLabel = (id, sub) => `${id === "root" ? DOMAIN : ouPath(id)}${sub && ouKids(id).length ? " and everything inside" : ""}`;
+function delegationPage() {
+  const d = D2(), tech = isTech();
+  const chk = d.chkUser || (d.users[0] || {}).id;
+  const eff = chk ? effectiveDels(chk) : [];
+  return `<div class="ph"><div><h1>Delegation of Control</h1><p>Give people or groups specific permissions on specific OUs, for good or for a while. Everything else stays with Domain Admins.</p></div>${tech ? "" : `<button class="btn pri" data-act="d-delnew">${ic("plus")}Delegate control</button>`}</div>
+  <div class="stack">
+  <section class="card"><div class="mbar" style="padding-top:14px">${sbox("Search delegations")}<span class="muted" style="font-size:12px"><span data-tcount>${d.dels.length}</span> delegations</span></div>
+  <table class="t"><thead><tr><th>Given to</th><th>Where</th><th>What</th><th>Expires</th><th></th></tr></thead><tbody>${d.dels.map((x) => `<tr><td><b style="font-weight:500">${esc(whoName(x.who))}</b><div class="muted" style="font-size:11.5px">${esc(x.why || "")}</div></td><td class="muted" style="font-size:12.5px">${esc(ouLabel(x.ou, x.sub))}</td><td><b style="font-weight:500">${DEL_TPL[x.tpl][0]}</b><div class="muted" style="font-size:11.5px">${x.perms.length} permission${x.perms.length === 1 ? "" : "s"}</div></td><td>${x.until ? `<span class="pill warn">${esc(x.until)}</span>` : `<span class="muted">Never</span>`}</td>
+    <td class="num" style="white-space:nowrap">${tech ? "" : `<button class="btn sm" data-act="d-deledit" data-id="${x.id}">Edit</button> ${dirMenu("del" + x.id, [["d-deledit", "pencil", "Edit", `data-id="${x.id}"`], ["d-delrm", "trash-2", "Remove", `data-id="${x.id}"`, true]])}`}</td></tr>`).join("")}</tbody></table></section>
+  ${card(`${ic("user-search")}Check someone's delegated access`, `<div class="row" style="margin-bottom:10px"><select class="in" data-dfilt="chkUser" style="max-width:320px">${d.users.map((u) => `<option value="${u.id}" ${u.id === chk ? "selected" : ""}>${esc(u.name)}</option>`).join("")}</select><span class="muted" style="font-size:12px">Includes what they get through their groups.</span></div>
+    ${eff.length ? `<table class="t dense"><tbody>${eff.map(([x, via]) => `<tr><td><b style="font-weight:500">${DEL_TPL[x.tpl][0]}</b> on ${esc(ouLabel(x.ou, x.sub))}<div class="muted" style="font-size:11.5px">${x.perms.map(permLabel).join(" · ")}</div></td><td class="muted" style="font-size:12px;white-space:nowrap">${via}</td></tr>`).join("")}</tbody></table>` : `<p class="muted" style="margin:0">No delegated permissions. They can only manage their own account.</p>`}`)}
+  </div>`;
+}
+function effectiveDels(uid) {
+  const mine = new Set(), walk = (k, id, via) => groupsOf(k, id).forEach((g) => { if (!mine.has(g.id)) { mine.add(g.id); vias[g.id] = via ? via : `through ${g.name}`; walk("g", g.id, vias[g.id]); } }), vias = {};
+  walk("u", uid, "");
+  return D2().dels.filter((x) => (x.who.k === "u" && x.who.id === uid) || (x.who.k === "g" && mine.has(x.who.id))).map((x) => [x, x.who.k === "u" ? "directly" : vias[x.who.id]]);
+}
+function delSheet(x) {
+  const d = D2(), isNew = !x.id, tpl = x.tpl || "reset";
+  const perms = tpl === "custom" ? x.perms : DEL_TPL[tpl][2];
+  const step = (n, t, body) => `<div class="delstep"><div class="delstep-n">${n}</div><div style="flex:1;min-width:0"><div style="font-weight:600;margin-bottom:8px">${t}</div>${body}</div></div>`;
+  sheet(`<header><h2>${isNew ? "Delegate control" : "Edit delegation"}</h2><p>Recorded in the Audit Log. The person gets the access at their next sign-in to the Admin Center.</p></header><div class="bd">
+    ${step(1, "Who", `<select class="in" id="dlw">${d.groups.map((g) => `<option value="g:${g.id}" ${x.who && x.who.k === "g" && x.who.id === g.id ? "selected" : ""}>${esc(g.name)} (group)</option>`).join("")}${d.users.map((u) => `<option value="u:${u.id}" ${x.who && x.who.k === "u" && x.who.id === u.id ? "selected" : ""}>${esc(u.name)}</option>`).join("")}</select><small class="muted">Giving it to a group is easier to keep track of.</small>`)}
+    ${step(2, "Where", `<select class="in" id="dlo">${ouOptions(x.ou || D().ouSel || "ou-staff")}</select><label class="row" style="margin-top:8px"><input type="checkbox" id="dls" ${x.sub !== false ? "checked" : ""}> This OU and every OU inside it</label>`)}
+    ${step(3, "What they can do", `<div class="stack" style="gap:4px">${Object.entries(DEL_TPL).map(([k, [l, s]]) => `<label class="mi2 radio" style="border-radius:8px"><input type="radio" name="dlt" value="${k}" data-dlt ${k === tpl ? "checked" : ""}><span><b>${l}</b><small>${s}</small></span></label>`).join("")}</div>
+      <div class="delperms ${tpl === "custom" ? "" : "ro"}">${[...PERMS.map((p) => [p[0], p[1]]), ...DEL_EXTRA].map(([k, l]) => `<label class="row" style="font-size:12.5px"><input type="checkbox" value="${k}" ${perms.includes(k) ? "checked" : ""} ${tpl === "custom" ? "" : "disabled"}> ${esc(l)}</label>`).join("")}</div>`)}
+    ${step(4, "For how long", `<div class="seg2" id="dlu">${["Permanent", "1 hour", "8 hours", "1 day", "7 days"].map((v) => `<button class="${(x.untilPick || "Permanent") === v ? "on" : ""}" data-act="d-delu" data-v="${v}">${v}</button>`).join("")}</div><label class="f" style="margin-top:10px"><span>Reason (in the Audit Log)</span><input class="in" id="dlr" value="${esc(x.why || "")}" placeholder="For example: ticket #1042"></label>`)}
+  </div><footer><button class="btn" data-close>Cancel</button><button class="btn pri" data-act="d-delsave">${isNew ? "Delegate" : "Save"}</button></footer>`, true);
+  d.delDraft = Object.assign({}, x, { tpl, perms: [...perms], untilPick: x.untilPick || "Permanent" });
+}
+function delDraftFromForm() { const dr = D2().delDraft, [k, id] = fv("dlw").split(":"); dr.who = { k, id }; dr.ou = fv("dlo"); dr.sub = fc("dls"); dr.why = fv("dlr"); if (dr.tpl === "custom") dr.perms = [...document.querySelectorAll(".delperms input:checked")].map((i) => i.value); return dr; }
+
+/* ---------- Access Policies (IAM) ---------- */
+const IAM_ACTIONS = [["Endpoints", [["endpoint:View", "See endpoints"], ["endpoint:RemoteDesktop", "Remote desktop"], ["endpoint:HelpDeskChat", "Help Desk chat"], ["endpoint:RunActions", "Run actions (restart, refresh, message)"], ["endpoint:ManageSoftware", "Install and remove apps"], ["endpoint:ManageProcesses", "Manage processes"], ["endpoint:ManageServices", "Manage services"], ["endpoint:RunScripts", "Run scripts"], ["endpoint:RemoteShell", "Remote shell"], ["endpoint:BackgroundSession", "Background session"], ["endpoint:ReadLapsPassword", "Read the LAPS password"]]], ["Users", [["user:View", "See users"], ["user:ResetPassword", "Reset passwords"]]]];
+const IAM_CONDS = [["Require two-factor sign-in", "Bool", "od:MultiFactorAuthPresent", "true"], ["Only from these networks", "IpAddress", "od:SourceIp", "192.168.0.0/16"], ["Not from these networks", "NotIpAddress", "od:SourceIp", "192.168.0.0/16"], ["Access ends at", "DateLessThan", "od:CurrentTime", "2026-12-31T23:59:00Z"], ["Endpoint OS is", "StringEquals", "od:ResourceOs", "windows"], ["Endpoint is online", "Bool", "od:ResourceOnline", "true"]];
+const resLabel = (r) => r === "all" ? "Everything" : r.startsWith("ou:") ? `Endpoints and users in ${ouPath(r.slice(3))}` : r.startsWith("tag:") ? `Endpoints tagged ${r.slice(4)}` : r;
+function polJson(p) {
+  return JSON.stringify({ Version: "2026-11-28", Statement: p.stmts.map((s, i) => Object.assign({ Sid: `Statement${i + 1}`, Effect: s.eff, Action: s.acts, Resource: [s.res === "all" ? "*" : s.res.startsWith("ou:") ? `odrn:ou/${ouPath(s.res.slice(3))}/*` : `odrn:endpoint/*?tag=${s.res.slice(4)}`] }, s.conds.length ? { Condition: s.conds.reduce((a, [, op, k, v]) => { (a[op] = a[op] || {})[k] = v === "true" ? true : v; return a; }, {}) } : {})) }, null, 2);
+}
+const princName = (a) => a.k === "u" ? (D().users.find((u) => u.id === a.id) || {}).name : a.k === "g" ? `${(D().groups.find((g) => g.id === a.id) || {}).name} (group)` : `${(D2().iam.roles.find((r) => r.id === a.id) || {}).name} (role)`;
+function iamPage() {
+  const I = D2().iam, tech = isTech(), T = I.tab;
+  const tabs = `<div class="tabs" role="tablist">${[["policies", "Policies"], ["roles", "Roles"], ["sim", "Policy Simulator"]].map(([k, l]) => `<button role="tab" class="${T === k ? "on" : ""}" data-act="d-iamtab" data-t="${k}">${l}</button>`).join("")}</div>`;
+  let body = "";
+  if (T === "policies") body = `<section class="card"><div class="mbar" style="padding-top:14px">${sbox("Search policies")}<span class="muted" style="font-size:12px"><span data-tcount>${I.pols.length}</span> policies</span></div>
+    <table class="t"><thead><tr><th>Policy name</th><th>Type</th><th>Attached to</th><th>Statements</th><th></th></tr></thead><tbody>${I.pols.map((p) => `<tr><td><button class="link" data-act="d-poledit" data-id="${p.id}" style="font-weight:500;color:var(--ink)">${esc(p.name)}</button><div class="muted" style="font-size:11.5px">${esc(p.desc)}</div></td><td>${p.managed ? `<span class="pill">Managed by OpenDirectory</span>` : `<span class="pill acc">Yours</span>`}</td><td class="muted" style="font-size:12px">${p.att.map(princName).join(", ") || "Not attached"}</td><td class="muted" style="font-size:12px">${p.stmts.map((s) => `<span class="${s.eff === "Deny" ? "bad" : "good"}">${s.eff}</span> ${s.acts.includes("*") ? "all actions" : s.acts.length + " action" + (s.acts.length === 1 ? "" : "s")}`).join("<br>")}</td>
+      <td class="num" style="white-space:nowrap">${tech ? "" : `<button class="btn sm" data-act="d-polatt" data-id="${p.id}">${ic("link")}Attach</button> ${dirMenu("pol" + p.id, [["d-poledit", "pencil", p.managed ? "View" : "Edit", `data-id="${p.id}"`], ["d-polcopy", "copy", "Make a copy", `data-id="${p.id}"`], p.managed ? null : ["d-poldel", "trash-2", "Delete", `data-id="${p.id}"`, true]])}`}</td></tr>`).join("")}</tbody></table></section>
+    ${callout("info", "How policies combine", "Anything not allowed is denied. An explicit Deny in any attached policy always wins over an Allow. Policies attach to users, groups or roles, and to everyone in a group through nested groups.")}`;
+  if (T === "roles") body = `<section class="card"><table class="t"><thead><tr><th>Role</th><th>Who can take it</th><th>Session</th><th>Policies</th><th></th></tr></thead><tbody>${I.roles.map((r) => `<tr><td><b style="font-weight:500">${esc(r.name)}</b><div class="muted" style="font-size:11.5px">${esc(r.desc)}</div></td><td class="muted" style="font-size:12px">${r.trusted.map(princName).join(", ")}</td><td class="muted" style="font-size:12px">${r.mfa ? "Two-factor required · " : ""}up to ${fmtMin(r.max)}</td><td class="muted" style="font-size:12px">${I.pols.filter((p) => p.att.some((a) => a.k === "r" && a.id === r.id)).map((p) => p.name).join(", ") || "None"}</td><td class="num">${tech ? "" : `<button class="btn sm ghost" data-act="d-roledel" data-id="${r.id}">Delete</button>`}</td></tr>`).join("")}</tbody></table></section>
+    <p class="muted" style="font-size:12.5px">A role is access someone switches into for a while, for example break-glass admin. They pick it in the Admin Center, it lasts for the session limit, and it's in the Audit Log.</p>`;
+  if (T === "sim") {
+    const s = I.sim, r = simulate(s);
+    body = `<div class="grid2" style="align-items:start">${card(`${ic("flask-conical")}Test a request`, `<div class="stack" style="gap:10px">
+      <label class="f"><span>Who</span><select class="in" data-sim="who">${D().users.map((u) => `<option value="${u.id}" ${u.id === s.who ? "selected" : ""}>${esc(u.name)}</option>`).join("")}</select></label>
+      <label class="f"><span>Action</span><select class="in" data-sim="act">${IAM_ACTIONS.flatMap(([, a]) => a).map(([k, l]) => `<option value="${k}" ${k === s.act ? "selected" : ""}>${l} · ${k}</option>`).join("")}</select></label>
+      <label class="f"><span>On</span><select class="in" data-sim="res">${D().comps.map((c) => `<option ${c.name === s.res ? "selected" : ""}>${c.name}</option>`).join("")}</select></label>
+      <label class="row"><input type="checkbox" data-sim="mfa" ${s.mfa ? "checked" : ""}> Signed in with two-factor</label>
+      <label class="f"><span>From</span><select class="in" data-sim="ip">${[["192.168.1.40", "Office network · 192.168.1.40"], ["203.0.113.9", "Home or travel · 203.0.113.9"]].map(([v, l]) => `<option value="${v}" ${v === s.ip ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>`)}
+      ${card("Result", `<div style="font-size:22px;font-weight:700;margin-bottom:6px" class="${r.ok ? "good" : "bad"}">${r.ok ? "Allowed" : "Denied"}</div><p class="ink2" style="margin:0 0 10px">${esc(r.why)}</p>${r.trail.length ? `<table class="t dense"><tbody>${r.trail.map(([p, i, eff, hit]) => `<tr><td>${esc(p)} · statement ${i + 1}</td><td class="${eff === "Deny" ? "bad" : "good"}">${eff}</td><td class="muted" style="font-size:12px">${hit}</td></tr>`).join("")}</tbody></table>` : ""}`)}</div>`;
+  }
+  return `<div class="ph"><div><h1>Access Policies</h1><p>Fine-grained access for the Admin Center: JSON policies that allow or deny actions on endpoints and users, attached to users, groups or roles. Delegation of Control covers the common cases; use these for the rest.</p></div>${tech || T === "sim" ? "" : T === "roles" ? `<button class="btn pri" data-act="d-rolenew">${ic("plus")}New role</button>` : `<button class="btn pri" data-act="d-polnew">${ic("plus")}Create policy</button>`}</div>${tabs}${body}`;
+}
+function simulate(s) {
+  const d = D2(), comp = d.comps.find((c) => c.name === s.res) || {}, groups = new Set(), walk = (k, id) => groupsOf(k, id).forEach((g) => { if (!groups.has(g.id)) { groups.add(g.id); walk("g", g.id); } });
+  walk("u", s.who);
+  const pols = d.iam.pols.filter((p) => p.att.some((a) => (a.k === "u" && a.id === s.who) || (a.k === "g" && groups.has(a.id))));
+  const trail = []; let allow = null, deny = null;
+  const inOuTree = (ou, target) => { let o = ouById(target); while (o) { if (o.id === ou) return true; o = ouById(o.parent); } return false; };
+  pols.forEach((p) => p.stmts.forEach((st, i) => {
+    const actOk = st.acts.includes("*") || st.acts.includes(s.act);
+    const resOk = st.res === "all" || (st.res.startsWith("ou:") && inOuTree(st.res.slice(3), comp.ou)) || (st.res.startsWith("tag:") && false);
+    const failed = st.conds.filter(([, op, k, v]) => k === "od:MultiFactorAuthPresent" ? !s.mfa : k === "od:SourceIp" ? (op === "IpAddress" ? !s.ip.startsWith("192.168.") : s.ip.startsWith("192.168.")) : k === "od:ResourceOs" ? !(comp.os || "").toLowerCase().startsWith(v) : false);
+    if (!actOk || !resOk) return;
+    const hit = failed.length ? `skipped: ${failed.map((c) => c[0].toLowerCase()).join(", ")}` : "applies";
+    trail.push([p.name, i, st.eff, hit]);
+    if (!failed.length) { if (st.eff === "Deny") deny = deny || p.name; else allow = allow || p.name; }
+  }));
+  if (deny) return { ok: false, why: `Explicitly denied by ${deny}. A Deny always wins.`, trail };
+  if (allow) return { ok: true, why: `Allowed by ${allow}.`, trail };
+  return { ok: false, why: pols.length ? "No attached policy allows this, so it's denied by default." : "No policy is attached to them or their groups, so everything is denied by default.", trail };
+}
+function polSheet(p, view) {
+  const I = D2().iam, ro = p.managed || isTech();
+  I.draft = JSON.parse(JSON.stringify(p)); I.view = view || I.view || "visual";
+  polSheetDraw(ro);
+}
+function polSheetDraw(ro) {
+  const I = D2().iam, p = I.draft, v = I.view;
+  const stmt = (s, i) => `<div class="stmt"><div class="row" style="margin-bottom:8px"><b>Statement ${i + 1}</b><div class="seg2">${["Allow", "Deny"].map((e) => `<button class="${s.eff === e ? "on" : ""}" data-act="d-poleff" data-i="${i}" data-v="${e}" ${ro ? "disabled" : ""}>${e}</button>`).join("")}</div><span style="flex:1"></span>${ro || p.stmts.length < 2 ? "" : `<button class="btn sm ghost" data-act="d-polrmst" data-i="${i}">Remove</button>`}</div>
+    <div class="f"><span>Actions</span><label class="row" style="font-size:12.5px"><input type="checkbox" data-pa="${i}" value="*" ${s.acts.includes("*") ? "checked" : ""} ${ro ? "disabled" : ""}> All actions (*)</label>${s.acts.includes("*") ? "" : `<div class="grid2" style="gap:2px 14px;margin-top:4px">${IAM_ACTIONS.map(([grp, acts]) => `<div><div class="muted" style="font-size:11px;margin:4px 0">${grp}</div>${acts.map(([k, l]) => `<label class="row" style="font-size:12.5px" title="${k}"><input type="checkbox" data-pa="${i}" value="${k}" ${s.acts.includes(k) ? "checked" : ""} ${ro ? "disabled" : ""}> ${l}</label>`).join("")}</div>`).join("")}</div>`}</div>
+    <label class="f" style="margin-top:8px"><span>On</span><select class="in" data-pr="${i}" ${ro ? "disabled" : ""}><option value="all" ${s.res === "all" ? "selected" : ""}>Everything</option>${D().ous.filter((o) => o.id !== "root").map((o) => `<option value="ou:${o.id}" ${s.res === "ou:" + o.id ? "selected" : ""}>Endpoints and users in ${esc(ouPath(o.id))}</option>`).join("")}<option value="tag:env=prod" ${s.res === "tag:env=prod" ? "selected" : ""}>Endpoints tagged env=prod</option></select></label>
+    <div class="f" style="margin-top:8px"><span>Only when</span>${s.conds.map((c, j) => `<div class="row" style="font-size:12.5px"><span class="pill">${esc(c[0])}</span><span class="mono muted" style="font-size:11px">${c[1]} ${c[2]} = ${esc(c[3])}</span>${ro ? "" : `<button class="link" data-act="d-polrmc" data-i="${i}" data-j="${j}">Remove</button>`}</div>`).join("") || `<span class="muted" style="font-size:12px">Always</span>`}${ro ? "" : `<select class="in" data-pc="${i}" style="margin-top:6px"><option value="">Add a condition…</option>${IAM_CONDS.map((c, j) => `<option value="${j}">${c[0]}</option>`).join("")}</select>`}</div></div>`;
+  sheet(`<header><h2>${p.id ? (ro ? esc(p.name) : `Edit ${esc(p.name)}`) : "Create policy"}</h2><p>${ro && p.managed ? "Managed by OpenDirectory, so it can't be edited. Make a copy to change it." : "Explicit Deny wins. Anything not allowed is denied."}</p></header><div class="bd">
+    <div class="grid2" style="gap:12px;margin-bottom:12px"><label class="f"><span>Policy name</span><input class="in" id="dpn" value="${esc(p.name)}" placeholder="For example BranchHelpDesk" ${ro ? "readonly" : ""}></label><label class="f"><span>Description</span><input class="in" id="dpd" value="${esc(p.desc)}" ${ro ? "readonly" : ""}></label></div>
+    <div class="tabs" role="tablist" style="margin:0 0 12px">${[["visual", "Visual editor"], ["json", "JSON"]].map(([k, l]) => `<button role="tab" class="${v === k ? "on" : ""}" data-act="d-polview" data-v="${k}">${l}</button>`).join("")}</div>
+    ${v === "json" ? `<pre class="code mono" style="white-space:pre-wrap;font-size:11.5px;max-height:420px;overflow:auto">${esc(polJson(p))}</pre>` : p.stmts.map(stmt).join("") + (ro ? "" : `<button class="btn sm" data-act="d-poladdst">${ic("plus")}Add statement</button>`)}
+  </div><footer>${ro ? `<button class="btn pri" data-close>Close</button>` : `<button class="btn" data-close>Cancel</button><button class="btn pri" data-act="d-polsave">${p.id ? "Save" : "Create policy"}</button>`}</footer>`, true);
+}
+function polKeep() { const p = D2().iam.draft; if ($("#dpn")) { p.name = fv("dpn"); p.desc = fv("dpd"); } }
+
+/* ---------- Group Policy ---------- */
+const GPO_SETTINGS = [
+  ["signin", "Sign-in", "log-in", [["showlast", "Show the last signed-in user on the sign-in screen", "toggle"], ["banner", "Message shown before sign-in", "text", "For example: Authorized use only"], ["pin", "Allow sign-in with a PIN, face or fingerprint", "toggle"]]],
+  ["lock", "Screen lock", "lock", [["lock", "Lock the screen after this many idle minutes (0 = never)", "number"], ["wake", "Ask for the password after sleep", "toggle"]]],
+  ["enc", "Disk encryption", "hard-drive", [["enc", "Encrypt the system drive (BitLocker, FileVault, LUKS)", "toggle"], ["escrow", "Keep the recovery key in OpenDirectory", "toggle"], ["cipher", "Encryption method", "select", ["XTS-AES 128", "XTS-AES 256"]]]],
+  ["upd", "Updates", "download", [["upd", "Install OS updates", "select", ["Automatically", "Download, install in the maintenance window", "Notify only"]], ["window", "Maintenance window", "select", ["Every day 02:00–05:00", "Sun 02:00–05:00", "Weekdays 19:00–22:00"]], ["deadline", "Restart deadline in days", "number"]]],
+  ["fw", "Firewall", "shield", [["fw", "Turn on the firewall", "toggle"], ["rdp", "Allow inbound remote desktop from", "text", "For example 10.0.4.0/24"]]],
+  ["apps", "Software", "package", [["install", "Install these apps", "text", "Comma separated, from the catalog"], ["block", "Block these programs", "text", "For example cmd.exe, regedit.exe"]]],
+  ["wifi", "Wi-Fi", "wifi", [["ssid", "Network name (SSID)", "text"], ["wsec", "Security", "select", ["WPA2-Enterprise (certificate)", "WPA3-Personal", "WPA2-Personal"]], ["wauto", "Connect automatically", "toggle"]]],
+  ["drives", "Drive mappings and printers", "hard-drive-download", [["drives", "Map network drives", "text", "S: \\\\SRV-FILE01\\Shared"], ["printers", "Add printers", "text", "\\\\SRV-PRINT01\\Floor2-Color"]]],
+  ["browser", "Browser", "globe", [["home", "Home page", "text", "https://intranet.example"], ["ext", "Only allow approved extensions", "toggle"]]],
+];
+const gpoById = (id) => D2().gpos.find((g) => g.id === id);
+const gpoLinks = (g) => D().ous.filter((o) => o.gpos.includes(g.name));
+const gpoStatusPill = (s) => s === "Enabled" ? `<span class="pill good">Enabled</span>` : s === "Off" ? `<span class="pill">Off</span>` : `<span class="pill warn">${s}</span>`;
+function gposPage() {
+  const tech = isTech(), list = D2().gpos;
+  return `<div class="ph"><div><h1>Group Policy</h1><p>GPOs set screen lock, encryption, Wi-Fi, software, updates and more on every OS. Link a GPO to an OU and it applies to the users and computers inside.</p></div>${tech ? "" : `<button class="btn pri" data-act="d-gponew">${ic("plus")}New GPO</button>`}</div>
+  <section class="card"><div class="mbar" style="padding-top:14px">${sbox("Search GPOs")}<span class="muted" style="font-size:12px"><span data-tcount>${list.length}</span> GPOs</span></div>
+  <table class="t"><thead><tr><th>Name</th><th>Linked to</th><th class="num">Settings</th><th>Status</th><th>Modified</th><th></th></tr></thead><tbody>${list.map((g) => { const l = gpoLinks(g); return `<tr><td><button class="link" data-act="d-gpoopen" data-id="${g.id}" style="font-weight:500;color:var(--ink)">${esc(g.name)}</button><div class="muted" style="font-size:11.5px">${esc(g.desc || "")}</div></td><td class="muted" style="font-size:12px">${l.map((o) => esc(o.id === "root" ? DOMAIN : o.name) + (g.enforced.includes(o.id) ? " (enforced)" : "")).join(", ") || `<span class="warn">Not linked</span>`}</td><td class="num">${Object.keys(g.settings).length}</td><td>${gpoStatusPill(g.status)}</td><td class="muted">${esc(g.modified)}</td>
+    <td class="num" style="white-space:nowrap"><button class="btn sm" data-act="d-gpoopen" data-id="${g.id}">${tech ? "View" : "Edit"}</button> ${tech ? "" : dirMenu("gpo" + g.id, [["d-gporen", "pencil", "Rename", `data-id="${g.id}"`], ["d-gpocopy", "copy", "Copy", `data-id="${g.id}"`], ["d-gpobak", "archive", "Back up", `data-id="${g.id}"`], ["d-gpodel", "trash-2", "Delete", `data-id="${g.id}"`, true]])}</td></tr>`; }).join("")}</tbody></table></section>`;
+}
+function gpoPage() {
+  const d = D2(), g = gpoById(d.gpoSel) || d.gpos[0], tech = isTech(), T = d.gpoTab;
+  const tabs = `<div class="tabs" role="tablist">${[["scope", "Scope"], ["settings", "Settings"], ["details", "Details"]].map(([k, l]) => `<button role="tab" class="${T === k ? "on" : ""}" data-act="d-gpotab" data-t="${k}">${l}</button>`).join("")}</div>`;
+  let body = "";
+  if (T === "scope") {
+    const links = gpoLinks(g);
+    body = `<div class="stack">${card("Links", `<table class="t dense"><thead><tr><th>Linked to</th><th>Enforced</th><th></th></tr></thead><tbody>${links.map((o) => `<tr><td>${esc(o.id === "root" ? DOMAIN : ouPath(o.id))}${o.block ? ` <span class="pill warn" title="This OU blocks inherited GPOs">blocks inheritance</span>` : ""}</td><td>${tech ? (g.enforced.includes(o.id) ? "Yes" : "No") : `<label class="row"><input type="checkbox" data-gpoenf="${o.id}" ${g.enforced.includes(o.id) ? "checked" : ""}> ${g.enforced.includes(o.id) ? "Yes, even past blocked inheritance" : "No"}</label>`}</td><td class="num">${tech ? "" : `<button class="btn sm ghost" data-act="d-gpounl" data-ou="${o.id}">Unlink</button>`}</td></tr>`).join("") || `<tr><td class="muted" colspan="3">Not linked anywhere, so it doesn't apply to anything yet.</td></tr>`}</tbody></table>
+      ${tech ? "" : `<div class="row" style="padding:10px 14px;flex-wrap:nowrap"><select class="in" id="dgpl">${D().ous.filter((o) => !o.gpos.includes(g.name)).map((o) => `<option value="${o.id}">${esc(o.id === "root" ? DOMAIN : ouPath(o.id))}</option>`).join("")}</select><button class="btn" data-act="d-gpolnk">${ic("link")}Link to this OU</button></div>`}`, { flush: true })}
+      ${card("Security filtering", `<p class="muted" style="font-size:12.5px;margin:0 0 8px">The GPO applies only to these users, groups or computers inside the linked OUs.</p><table class="t dense"><tbody>${g.filter.map((f, i) => `<tr><td>${f.k === "auth" ? "Authenticated Users (everyone who signs in)" : esc(princName(f))}</td><td class="num">${tech || g.filter.length < 2 && f.k === "auth" ? "" : `<button class="btn sm ghost" data-act="d-gpofrm" data-i="${i}">Remove</button>`}</td></tr>`).join("")}</tbody></table>
+        ${tech ? "" : `<div class="row" style="margin-top:8px;flex-wrap:nowrap"><select class="in" id="dgpf"><option value="auth">Authenticated Users</option>${D().groups.map((x) => `<option value="g:${x.id}">${esc(x.name)} (group)</option>`).join("")}${D().users.map((u) => `<option value="u:${u.id}">${esc(u.name)}</option>`).join("")}</select><button class="btn" data-act="d-gpofadd">${ic("plus")}Add</button></div>`}
+        <label class="f" style="margin-top:12px"><span>Only on</span><select class="in" data-gpoos ${tech ? "disabled" : ""}>${[["all", "Every OS"], ["windows", "Windows only"], ["macos", "macOS only"], ["linux", "Linux only"]].map(([k, l]) => `<option value="${k}" ${g.os === k ? "selected" : ""}>${l}</option>`).join("")}</select><small>Like a WMI filter, without writing WMI.</small></label>`)}</div>`;
+  }
+  if (T === "settings") {
+    const cat = GPO_SETTINGS.find((c) => c[0] === d.gpoCat) || GPO_SETTINGS[0];
+    const field = ([k, l, type, opt]) => { const v = g.settings[k], set = v !== undefined; const ctl = type === "toggle" ? `<select class="in" data-gs="${k}" ${tech ? "disabled" : ""} style="max-width:200px"><option value="" ${!set ? "selected" : ""}>Not configured</option><option value="true" ${v === true ? "selected" : ""}>On</option><option value="false" ${v === false ? "selected" : ""}>Off</option></select>` : type === "select" ? `<select class="in" data-gs="${k}" ${tech ? "disabled" : ""}><option value="" ${!set ? "selected" : ""}>Not configured</option>${opt.map((o) => `<option ${o === v ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>` : `<input class="in ${type === "number" ? "" : "mono"}" ${type === "number" ? 'type="number" min="0" style="max-width:120px"' : ""} data-gs="${k}" value="${set ? esc(String(v)) : ""}" placeholder="${set ? "" : esc(opt || "Not configured")}" ${tech ? "readonly" : ""}>`;
+      return `<div class="gsrow"><div><div style="font-weight:500">${esc(l)}</div><div class="muted" style="font-size:11.5px">${set ? `<span class="good">Configured</span>${tech ? "" : ` · <button class="link" data-act="d-gsclr" data-k="${k}">Clear</button>`}` : "Not configured"}</div></div><div>${ctl}</div></div>`; };
+    body = `<div class="grid2" style="grid-template-columns:minmax(180px,230px) minmax(0,1fr);align-items:start"><section class="card"><div class="bd flush" style="padding:6px">${GPO_SETTINGS.map(([k, l, i, f]) => { const n = f.filter((x) => g.settings[x[0]] !== undefined).length; return `<button class="outree ${d.gpoCat === k ? "on" : ""}" data-act="d-gpocat" data-k="${k}" style="padding-left:10px">${ic(i)}<span>${l}</span><em>${n || ""}</em></button>`; }).join("")}</div></section>
+      ${card(`${ic(cat[2])}${cat[1]}`, cat[3].map(field).join(""), { sub: "Changes save as you make them and reach endpoints at their next policy refresh (within 15 minutes, or now with Refresh policy)." })}</div>`;
+  }
+  if (T === "details") body = `<div class="grid2" style="align-items:start">${card("Details", `<dl class="rows"><dt>Status</dt><dd>${tech ? gpoStatusPill(g.status) : `<select class="in" data-gpost style="max-width:260px">${["Enabled", "User settings only", "Computer settings only", "Off"].map((s) => `<option ${g.status === s ? "selected" : ""}>${s}</option>`).join("")}</select>`}</dd><dt>Description</dt><dd>${tech ? esc(g.desc || "—") : `<input class="in" data-gpodesc value="${esc(g.desc || "")}">`}</dd><dt>Version</dt><dd>${g.ver}</dd><dt>Modified</dt><dd>${esc(g.modified)}</dd><dt>Unique ID</dt><dd class="mono" style="font-size:11.5px">{${(g.id + "5f2c-9b1e-4a7d-8e30-c1d2a4f6b7e9").slice(0, 36).toUpperCase()}}</dd></dl>`)}
+    ${card("What it sets", Object.keys(g.settings).length ? `<table class="t dense"><tbody>${Object.entries(g.settings).map(([k, v]) => { const f = GPO_SETTINGS.flatMap((c) => c[3].map((x) => [c[1], ...x])).find((x) => x[1] === k) || ["", k, k]; return `<tr><td class="muted" style="font-size:12px">${esc(f[0])}</td><td>${esc(f[2])}</td><td><b style="font-weight:500">${v === true ? "On" : v === false ? "Off" : esc(String(v))}</b></td></tr>`; }).join("")}</tbody></table>` : `<p class="muted" style="margin:0">Nothing configured yet.</p>`, { flush: !!Object.keys(g.settings).length })}</div>`;
+  return `<div style="margin-bottom:6px"><a class="acc" href="#gpos" style="font-size:13px">‹ Group Policy</a></div>
+  <div class="ph"><div><h1>${esc(g.name)} ${gpoStatusPill(g.status)}</h1><p>${esc(g.desc || "No description")} · linked to ${gpoLinks(g).length} OU${gpoLinks(g).length === 1 ? "" : "s"} · ${Object.keys(g.settings).length} settings</p></div>${tech ? "" : `<div class="row"><button class="btn" data-act="d-gpobak" data-id="${g.id}">${ic("archive")}Back up</button>${dirMenu("gpoh" + g.id, [["d-gporen", "pencil", "Rename", `data-id="${g.id}"`], ["d-gpocopy", "copy", "Copy", `data-id="${g.id}"`], ["d-gpodel", "trash-2", "Delete", `data-id="${g.id}"`, true]])}</div>`}</div>${tabs}${body}`;
+}
+const gpoTouch = (g) => { g.ver++; g.modified = "Just now"; };
+
+/* ---------- actions ---------- */
+Object.assign(DIR, {
+  "d-unew": (x) => { S.menu2 = null; D().newOu = x.ou || (S.route === "ous" ? D().ouSel : null); userSheet(null); },
+  "d-ucreate": () => {
+    const f = readUserForm(true, null);
+    if (!f.first) return toast("Enter at least a first name.");
+    if (!f.upnName) return toast("Enter a sign-in name.");
+    if (D().users.some((u) => u.upnName === f.upnName && u.upnDom === f.upnDom)) return toast(`${f.upnName}@${f.upnDom} is taken. Pick another sign-in name.`);
+    if (D().users.some((u) => u.sam === f.sam)) { if (D2().naming.conflict === "ask") return toast(`The logon name ${f.sam} is taken. Pick another.`); f.sam = uniqueSam(f.sam, null); }
+    if (fv("dupw").length < 12) return toast("The password needs at least 12 characters.");
+    if (f.dept && !(D2().depts[f.org] || []).includes(f.dept)) (D2().depts[f.org] = D2().depts[f.org] || []).push(f.dept);
+    const gs = pickedGroups();
+    const u = Object.assign({ id: did("u"), name: f.display || `${f.first} ${f.last}`.trim(), status: fc("duen") ? "Active" : "Disabled", seen: "Never", mustChange: fc("dumc") }, f);
+    D().users.push(u); gs.forEach((gid) => { const g = D().groups.find((y) => y.id === gid); if (g) g.members.push({ k: "u", id: u.id }); });
+    if (!USERS.some((r) => r[0] === u.name)) USERS.push([u.name, u.sam, u.dept || "—", ouPath(u.ou).split("/")[0], u.status, "Never"]);
+    closeSheet(); render(); dToast(`Created ${u.name}: ${u.upnName}@${u.upnDom}, ${AD_DOMAINS[u.org].netbios}\\${u.sam}, in ${gs.length || "no"} group${gs.length === 1 ? "" : "s"}.`);
+  },
+  "d-utab": (x) => { DIR["d-usave"]({ id: D().uId, keep: true }); userSheet(D().users.find((y) => y.id === D().uId), x.t); },
+  "d-usave": (x) => {
+    const u = D().users.find((y) => y.id === x.id); if (!u) return;
+    const t = D().uTab;
+    if (t === "general" && $("#duf")) { const f = readUserForm(false, u.id); if (D().users.some((y) => y.id !== u.id && y.sam === f.sam)) return toast(`The logon name ${f.sam} is taken.`); if (f.dept && !(D2().depts[u.org] || []).includes(f.dept)) (D2().depts[u.org] = D2().depts[u.org] || []).push(f.dept); delete f.org; Object.assign(u, f); u.name = f.display || u.name; }
+    if (t === "groups" && $(".gpick")) { const want = new Set(pickedGroups()); D().groups.forEach((g) => { const has = g.members.some((m) => m.k === "u" && m.id === u.id); if (want.has(g.id) && !has) g.members.push({ k: "u", id: u.id }); if (!want.has(g.id) && has) g.members = g.members.filter((m) => !(m.k === "u" && m.id === u.id)); }); }
+    if (t === "security" && $("#duen")) { u.mustChange = fc("dumc"); u.status = fc("duen") ? (u.status === "Disabled" ? "Active" : u.status) : "Disabled"; }
+    if (x.keep) return;
+    closeSheet(); render(); dToast(`Saved ${u.name}.`);
+  },
+  // domains & naming
+  "d-domnew": () => sheet(`<header><h2>Add a domain</h2><p>People in that company can then sign in with it, and it can be used for email.</p></header><div class="bd"><label class="f"><span>Domain name</span><input class="in mono" id="ddn" placeholder="contoso-labs.example"></label><label class="f" style="margin-top:12px"><span>Company</span><select class="in" id="ddo">${ORGS.map((o) => `<option value="${o.id}" ${o.id === (S.org || "contoso") ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select></label><div class="stack" style="gap:6px;margin-top:12px"><label class="row"><input type="checkbox" id="ddu" checked> Use for sign-in names</label><label class="row"><input type="checkbox" id="dde" checked> Use for email addresses</label></div></div><footer><button class="btn" data-close>Cancel</button><button class="btn pri" data-act="d-domadd">Add domain</button></footer>`),
+  "d-domadd": () => { const n = fv("ddn").toLowerCase(); if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(n)) return toast("Enter a domain like contoso-labs.example."); if (D2().domains.some((x) => x.name === n)) return toast(`${n} is already added.`); const dm = { name: n, org: fv("ddo"), kind: "upn", verified: false, upn: fc("ddu"), email: fc("dde"), def: false, txt: "od-verify=" + Math.random().toString(36).slice(2, 6).toUpperCase() + "-" + Math.random().toString(36).slice(2, 6).toUpperCase() }; D2().domains.push(dm); render(); DIR["d-domtxt"]({ n }); dToast(`Added ${n}. Add the DNS record to verify it.`); },
+  "d-domtxt": (x) => { S.menu2 = null; render(); const dm = D2().domains.find((y) => y.name === x.n); const txt = dm.txt || "od-verify=VERIFIED"; sheet(`<header><h2>Verify ${esc(dm.name)}</h2><p>Add this TXT record at your DNS provider. Checking usually works within a few minutes.</p></header><div class="bd"><table class="t dense"><tbody><tr><td class="muted">Type</td><td class="mono">TXT</td></tr><tr><td class="muted">Name</td><td class="mono">@ (${esc(dm.name)})</td></tr><tr><td class="muted">Value</td><td><div class="code"><span class="mono">${esc(txt)}</span><button class="btn sm" data-copy="${esc(txt)}">${ic("copy")}Copy</button></div></td></tr></tbody></table></div><footer><button class="btn" data-close>Close</button>${dm.verified ? "" : `<button class="btn pri" data-act="d-domverify" data-n="${esc(dm.name)}">Check now</button>`}</footer>`); },
+  "d-domverify": (x) => { const dm = D2().domains.find((y) => y.name === x.n); dm.verified = true; closeSheet(); render(); dToast(`${dm.name} is verified. People in ${orgName(dm.org)} can now sign in with it.`); },
+  "d-domdef": (x) => { const dm = D2().domains.find((y) => y.name === x.n); D2().domains.forEach((y) => { if (y.org === dm.org) y.def = false; }); dm.def = true; S.menu2 = null; render(); dToast(`New users in ${orgName(dm.org)} get @${dm.name} sign-in names by default.`); },
+  "d-domdel": (x) => { const n = D().users.filter((u) => u.upnDom === x.n).length; S.menu2 = null; if (n) { render(); return toast(`${n} user${n === 1 ? "" : "s"} sign in with @${x.n}. Change their sign-in names first.`); } D2().domains = D2().domains.filter((y) => y.name !== x.n); render(); dToast(`Removed ${x.n}.`); },
+  "d-deptadd": (x) => sheet(`<header><h2>Add a department</h2><p>For ${esc(orgName(x.o))}.</p></header><div class="bd"><label class="f"><span>Department</span><input class="in" id="ddp"></label></div><footer><button class="btn" data-close>Cancel</button><button class="btn pri" data-act="d-deptsave" data-o="${x.o}">Add</button></footer>`),
+  "d-deptsave": (x) => { const v = fv("ddp"); if (!v) return toast("Enter a name."); const l = D2().depts[x.o] = D2().depts[x.o] || []; if (!l.includes(v)) l.push(v); l.sort(); closeSheet(); render(); toast(`Added ${v}.`); },
+  "d-deptdel": (x) => { D2().depts[x.o] = D2().depts[x.o].filter((v) => v !== x.v); render(); toast(`Removed ${x.v}. People already in it keep it until you change them.`); },
+  // delegation
+  "d-delnew": () => { S.menu2 = null; delSheet({}); },
+  "d-deledit": (x) => { S.menu2 = null; render(); const dl = D2().dels.find((y) => y.id === x.id); delSheet(Object.assign({}, dl, { untilPick: dl.until ? "1 day" : "Permanent" })); },
+  "d-delu": (x) => { const dr = delDraftFromForm(); dr.untilPick = x.v; delSheet(dr); },
+  "d-delsave": () => { const dr = delDraftFromForm(); if (!dr.perms.length) return toast("Pick at least one permission."); dr.until = dr.untilPick === "Permanent" ? "" : `In ${dr.untilPick}`; const d = D2(); if (dr.id) Object.assign(d.dels.find((y) => y.id === dr.id), dr); else d.dels.push(Object.assign(dr, { id: did("dl"), by: ME(), when: "Just now" })); closeSheet(); render(); dToast(`${whoName(dr.who)} now has ${dr.tpl === "custom" ? `${dr.perms.length} permission${dr.perms.length === 1 ? "" : "s"}` : DEL_TPL[dr.tpl][0]} on ${ouLabel(dr.ou, dr.sub)}${dr.until ? ", until " + dr.untilPick.toLowerCase() + " from now" : ""}.`); },
+  "d-delrm": (x) => { const d = D2(), dl = d.dels.find((y) => y.id === x.id); d.dels = d.dels.filter((y) => y !== dl); S.menu2 = null; render(); dToast(`Removed ${whoName(dl.who)}'s delegation on ${ouLabel(dl.ou, dl.sub)}.`); },
+  // access policies
+  "d-iamtab": (x) => { D2().iam.tab = x.t; render(); },
+  "d-polnew": () => { S.menu2 = null; polSheet({ name: "", desc: "", managed: false, stmts: [{ eff: "Allow", acts: [], res: "all", conds: [] }], att: [] }, "visual"); },
+  "d-poledit": (x) => { S.menu2 = null; render(); polSheet(D2().iam.pols.find((y) => y.id === x.id), "visual"); },
+  "d-polcopy": (x) => { S.menu2 = null; const p = D2().iam.pols.find((y) => y.id === x.id); const c = JSON.parse(JSON.stringify(p)); c.id = did("p"); c.name = p.name + "Copy"; c.managed = false; c.att = []; D2().iam.pols.push(c); render(); polSheet(c, "visual"); toast(`Made a copy: ${c.name}.`); },
+  "d-poldel": (x) => { S.menu2 = null; const I = D2().iam, p = I.pols.find((y) => y.id === x.id); I.pols = I.pols.filter((y) => y !== p); render(); dToast(`Deleted ${p.name}. ${p.att.length ? `It was attached to ${p.att.length}.` : ""}`); },
+  "d-polview": (x) => { polKeep(); D2().iam.view = x.v; polSheetDraw(false); },
+  "d-poleff": (x) => { polKeep(); D2().iam.draft.stmts[+x.i].eff = x.v; polSheetDraw(false); },
+  "d-poladdst": () => { polKeep(); D2().iam.draft.stmts.push({ eff: "Allow", acts: [], res: "all", conds: [] }); polSheetDraw(false); },
+  "d-polrmst": (x) => { polKeep(); D2().iam.draft.stmts.splice(+x.i, 1); polSheetDraw(false); },
+  "d-polrmc": (x) => { polKeep(); D2().iam.draft.stmts[+x.i].conds.splice(+x.j, 1); polSheetDraw(false); },
+  "d-polsave": () => { polKeep(); const I = D2().iam, p = I.draft; if (!/^[A-Za-z0-9+=,.@_-]{1,64}$/.test(p.name)) return toast("Give it a name: letters, numbers and + = , . @ _ - only, no spaces."); if (p.stmts.some((s) => !s.acts.length)) return toast("Each statement needs at least one action."); if (I.pols.some((y) => y.name === p.name && y.id !== p.id)) return toast(`There's already a policy called ${p.name}.`); if (p.id) Object.assign(I.pols.find((y) => y.id === p.id), p); else I.pols.push(Object.assign(p, { id: did("p") })); closeSheet(); render(); dToast(`Saved ${p.name}.${p.att.length ? "" : " Attach it to a user, group or role so it takes effect."}`); },
+  "d-polatt": (x) => { S.menu2 = null; const p = D2().iam.pols.find((y) => y.id === x.id); sheet(`<header><h2>Attach ${esc(p.name)}</h2><p>It takes effect at their next request.</p></header><div class="bd"><table class="t dense"><tbody>${p.att.map((a, i) => `<tr><td>${esc(princName(a))}</td><td class="num"><button class="btn sm ghost" data-act="d-poldet" data-id="${p.id}" data-i="${i}">Detach</button></td></tr>`).join("") || `<tr><td class="muted">Not attached to anyone yet.</td></tr>`}</tbody></table><div class="row" style="margin-top:10px;flex-wrap:nowrap"><select class="in" id="dpat">${D().groups.map((g) => `<option value="g:${g.id}">${esc(g.name)} (group)</option>`).join("")}${D2().iam.roles.map((r) => `<option value="r:${r.id}">${esc(r.name)} (role)</option>`).join("")}${D().users.map((u) => `<option value="u:${u.id}">${esc(u.name)}</option>`).join("")}</select><button class="btn" data-act="d-polattgo" data-id="${p.id}">${ic("link")}Attach</button></div></div><footer><button class="btn pri" data-close>Done</button></footer>`); },
+  "d-polattgo": (x) => { const p = D2().iam.pols.find((y) => y.id === x.id), [k, id] = fv("dpat").split(":"); if (p.att.some((a) => a.k === k && a.id === id)) return toast("Already attached there."); p.att.push({ k, id }); render(); DIR["d-polatt"](x); dToast(`Attached ${p.name} to ${princName({ k, id })}.`); },
+  "d-poldet": (x) => { const p = D2().iam.pols.find((y) => y.id === x.id), a = p.att.splice(+x.i, 1)[0]; render(); DIR["d-polatt"](x); dToast(`Detached ${p.name} from ${princName(a)}.`); },
+  "d-rolenew": () => sheet(`<header><h2>New role</h2><p>Access people switch into for a while.</p></header><div class="bd"><label class="f"><span>Role name</span><input class="in" id="drn" placeholder="For example NightShiftOperator"></label><label class="f" style="margin-top:12px"><span>Description</span><input class="in" id="drd"></label><label class="f" style="margin-top:12px"><span>Who can take it</span><select class="in" id="drw">${D().groups.map((g) => `<option value="${g.id}">${esc(g.name)}</option>`).join("")}</select></label><label class="f" style="margin-top:12px"><span>Lasts up to</span><select class="in" id="drm">${[[60, "1 hour"], [240, "4 hours"], [480, "8 hours"]].map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select></label><label class="row" style="margin-top:12px"><input type="checkbox" id="drf" checked> Require two-factor sign-in to take it</label></div><footer><button class="btn" data-close>Cancel</button><button class="btn pri" data-act="d-rolesave">Create role</button></footer>`),
+  "d-rolesave": () => { const n = fv("drn"); if (!n) return toast("Enter a role name."); D2().iam.roles.push({ id: did("r"), name: n, desc: fv("drd"), trusted: [{ k: "g", id: fv("drw") }], mfa: fc("drf"), max: +fv("drm"), pols: [] }); closeSheet(); render(); dToast(`Created the role ${n}. Attach a policy to it to give it access.`); },
+  "d-roledel": (x) => { const I = D2().iam, r = I.roles.find((y) => y.id === x.id); I.roles = I.roles.filter((y) => y !== r); I.pols.forEach((p) => { p.att = p.att.filter((a) => !(a.k === "r" && a.id === r.id)); }); render(); dToast(`Deleted the role ${r.name}.`); },
+  // group policy
+  "d-gponew": () => { S.menu2 = null; sheet(`<header><h2>New GPO</h2><p>Create it, link it to an OU, then choose its settings.</p></header><div class="bd"><label class="f"><span>Name</span><input class="in" id="dgpn" placeholder="For example Finance Printers"></label><label class="f" style="margin-top:12px"><span>Description</span><input class="in" id="dgpd"></label><label class="f" style="margin-top:12px"><span>Start from</span><select class="in" id="dgps"><option value="">Empty</option>${D2().gpos.map((g) => `<option value="${g.id}">A copy of ${esc(g.name)}</option>`).join("")}</select></label><label class="f" style="margin-top:12px"><span>Link it to</span><select class="in" id="dgpl2"><option value="">Don't link it yet</option>${ouOptions(S.route === "ous" ? D().ouSel : "")}</select></label></div><footer><button class="btn" data-close>Cancel</button><button class="btn pri" data-act="d-gpocreate">Create and edit</button></footer>`); },
+  "d-gpocreate": () => { const n = fv("dgpn"); if (!n) return toast("Enter a name."); if (D2().gpos.some((g) => g.name.toLowerCase() === n.toLowerCase())) return toast(`There's already a GPO called ${n}.`); const src = gpoById(fv("dgps")); const g = { id: did("gp"), name: n, desc: fv("dgpd"), status: "Enabled", filter: src ? JSON.parse(JSON.stringify(src.filter)) : [{ k: "auth" }], os: src ? src.os : "all", enforced: [], ver: 1, modified: "Just now", settings: src ? { ...src.settings } : {} }; D2().gpos.push(g); const ou = fv("dgpl2"); if (ou) ouById(ou).gpos.push(g.name); D2().gpoSel = g.id; D2().gpoTab = "settings"; closeSheet(); go("gpo"); dToast(`Created ${g.name}${ou ? ` and linked it to ${ouPath(ou)}` : ""}.`); },
+  "d-gpoopen": (x) => { S.menu2 = null; D2().gpoSel = x.id; D2().gpoTab = D2().gpoTab || "scope"; go("gpo"); },
+  "d-gpotab": (x) => { D2().gpoTab = x.t; render(); },
+  "d-gpocat": (x) => { D2().gpoCat = x.k; render(); },
+  "d-gsclr": (x) => { const g = gpoById(D2().gpoSel); delete g.settings[x.k]; gpoTouch(g); render(); },
+  "d-gpolnk": () => { const g = gpoById(D2().gpoSel), ou = fv("dgpl"); if (!ou) return; ouById(ou).gpos.push(g.name); gpoTouch(g); render(); dToast(`Linked ${g.name} to ${ouPath(ou)}.`); },
+  "d-gpounl": (x) => { const g = gpoById(D2().gpoSel), o = ouById(x.ou); o.gpos = o.gpos.filter((n) => n !== g.name); g.enforced = g.enforced.filter((y) => y !== o.id); render(); dToast(`Unlinked ${g.name} from ${ouPath(o.id)}.`); },
+  "d-gpofadd": () => { const g = gpoById(D2().gpoSel), v = fv("dgpf"); const f = v === "auth" ? { k: "auth" } : { k: v.split(":")[0], id: v.split(":")[1] }; if (g.filter.some((y) => y.k === f.k && y.id === f.id)) return toast("Already in the list."); if (f.k !== "auth") g.filter = g.filter.filter((y) => y.k !== "auth"); g.filter.push(f); gpoTouch(g); render(); dToast(`${g.name} now applies only to the listed users and groups.`); },
+  "d-gpofrm": (x) => { const g = gpoById(D2().gpoSel); g.filter.splice(+x.i, 1); if (!g.filter.length) g.filter = [{ k: "auth" }]; gpoTouch(g); render(); },
+  "d-gporen": (x) => { S.menu2 = null; render(); const g = gpoById(x.id); sheet(`<header><h2>Rename ${esc(g.name)}</h2><p>Links stay as they are.</p></header><div class="bd"><label class="f"><span>Name</span><input class="in" id="dgpn" value="${esc(g.name)}"></label></div><footer><button class="btn" data-close>Cancel</button><button class="btn pri" data-act="d-gporensave" data-id="${g.id}">Save</button></footer>`); },
+  "d-gporensave": (x) => { const g = gpoById(x.id), n = fv("dgpn"); if (!n) return toast("Enter a name."); D().ous.forEach((o) => { o.gpos = o.gpos.map((y) => (y === g.name ? n : y)); }); g.name = n; gpoTouch(g); closeSheet(); render(); dToast(`Renamed to ${n}.`); },
+  "d-gpocopy": (x) => { S.menu2 = null; const g = gpoById(x.id); const c = JSON.parse(JSON.stringify(g)); c.id = did("gp"); c.name = `Copy of ${g.name}`; c.enforced = []; c.ver = 1; c.modified = "Just now"; D2().gpos.push(c); render(); dToast(`Copied to ${c.name}. It isn't linked anywhere yet.`); },
+  "d-gpobak": (x) => { S.menu2 = null; render(); toast(`Backed up ${gpoById(x.id).name}. Restore it from Backup & Restore.`); },
+  "d-gpodel": (x) => { S.menu2 = null; const g = gpoById(x.id), n = gpoLinks(g).length; render(); sheet(`<header><h2>Delete ${esc(g.name)}?</h2><p>${n ? `It's linked to ${n} OU${n === 1 ? "" : "s"}; the links go too, and its settings stop applying at the next policy refresh.` : "It isn't linked anywhere."}</p></header><div class="bd"><p class="ink2" style="margin:0">Back it up first if you might want it again.</p></div><footer><button class="btn" data-close>Cancel</button><button class="btn dng" data-act="d-gpodelgo" data-id="${g.id}">Delete</button></footer>`); },
+  "d-gpodelgo": (x) => { const g = gpoById(x.id); D().ous.forEach((o) => { o.gpos = o.gpos.filter((y) => y !== g.name); }); D2().gpos = D2().gpos.filter((y) => y !== g); closeSheet(); if (S.route === "gpo") go("gpos"); else render(); dToast(`Deleted ${g.name}.`); },
+});
+// Form fields that change state as you type or pick.
+function dirChange(e) {
+  const t = e.target, d = t.dataset;
+  if (d.du !== undefined && t.id === "duco") { const f = readUserForm(true, null); userSheetKeep(f); return true; }
+  if (d.du !== undefined || t.id === "dud") { const prev = $("#duprev"); const isNew = !D().uId; const f = readUserForm(isNew, D().uId); if (prev) { prev.innerHTML = adPreview(f, f.org); icons(); } return true; }
+  if (d.dn !== undefined) { D2().naming[d.dn] = t.value; render(); toast("Naming rule saved. Applies to new users."); return true; }
+  if (d.dlt !== undefined) { const dr = delDraftFromForm(); dr.tpl = t.value; dr.perms = t.value === "custom" ? dr.perms : [...DEL_TPL[t.value][2]]; delSheet(dr); return true; }
+  if (d.pa !== undefined) { polKeep(); const s = D2().iam.draft.stmts[+d.pa]; if (t.value === "*") s.acts = t.checked ? ["*"] : []; else s.acts = t.checked ? [...s.acts.filter((a) => a !== "*"), t.value] : s.acts.filter((a) => a !== t.value); polSheetDraw(false); return true; }
+  if (d.pr !== undefined) { polKeep(); D2().iam.draft.stmts[+d.pr].res = t.value; polSheetDraw(false); return true; }
+  if (d.pc !== undefined) { if (t.value === "") return true; polKeep(); D2().iam.draft.stmts[+d.pc].conds.push([...IAM_CONDS[+t.value]]); polSheetDraw(false); return true; }
+  if (d.sim !== undefined) { const s = D2().iam.sim; s[d.sim] = d.sim === "mfa" ? t.checked : t.value; render(); return true; }
+  if (d.gs !== undefined) { const g = gpoById(D2().gpoSel), def = GPO_SETTINGS.flatMap((c) => c[3]).find((x) => x[0] === d.gs); let v = t.value; if (v === "") delete g.settings[d.gs]; else g.settings[d.gs] = def[2] === "toggle" ? v === "true" : def[2] === "number" ? +v : v; gpoTouch(g); render(); return true; }
+  if (d.gpoenf !== undefined) { const g = gpoById(D2().gpoSel); g.enforced = t.checked ? [...g.enforced, d.gpoenf] : g.enforced.filter((y) => y !== d.gpoenf); gpoTouch(g); render(); dToast(t.checked ? `${g.name} is enforced on ${ouPath(d.gpoenf)}. OUs below can't block it.` : `${g.name} is no longer enforced there.`); return true; }
+  if (d.gpoos !== undefined) { const g = gpoById(D2().gpoSel); g.os = t.value; gpoTouch(g); render(); return true; }
+  if (d.gpost !== undefined) { const g = gpoById(D2().gpoSel); g.status = t.value; gpoTouch(g); render(); dToast(`${g.name}: ${t.value}.`); return true; }
+  if (d.gpodesc !== undefined) { const g = gpoById(D2().gpoSel); g.desc = t.value; gpoTouch(g); render(); return true; }
+  return false;
+}
+function userSheetKeep(f) { userSheet(null); ["duf", "dul"].forEach((id) => { const el = $("#" + id); if (el) el.value = id === "duf" ? f.first : f.last; }); const co = $("#duco"); if (co) co.value = f.org; userSheetRefreshOrg(f.org, f); }
+function userSheetRefreshOrg(org, f) {
+  // Rebuild the company-specific lists after switching company.
+  const x = { first: f.first, last: f.last, ou: f.ou, org, title: f.title };
+  const box = $(".sheet .bd"); if (!box) return; const picked = pickedGroups();
+  box.innerHTML = userForm(x, true) + box.innerHTML.slice(box.innerHTML.indexOf('<div class="stack" style="gap:8px;margin-top:12px">'));
+  document.querySelectorAll(".gpick input").forEach((i) => { i.checked = picked.includes(i.value); }); icons(); readUserForm(true, null); const p = $("#duprev"); if (p) p.innerHTML = adPreview(readUserForm(true, null), org);
+}
+function dirInput(e) {
+  const t = e.target;
+  if (t.dataset.gq !== undefined) { const q = t.value.trim().toLowerCase(); document.querySelectorAll(".gpick-i").forEach((r) => { r.style.display = !q || r.dataset.gname.includes(q) ? "" : "none"; }); return true; }
+  if (t.dataset.du !== undefined) { if (t.dataset.auto === undefined && t.tagName === "INPUT") t.dataset.touched = "1"; const f = readUserForm(!D().uId, D().uId); const p = $("#duprev"); if (p) { p.innerHTML = adPreview(f, f.org); icons(); } return true; }
+  return false;
+}
+
+PAGES.delegation = delegationPage; PAGES.gpos = gposPage; PAGES.domains = domainsPage; PAGES.iam = iamPage; PAGES.gpo = gpoPage;
+
 /* ---------- render ---------- */
 function render() {
   applyLook();
@@ -2426,6 +2829,7 @@ function pwCheck(el) {
 }
 document.addEventListener("input", (e) => {
   const t = e.target;
+  if (dirInput(e)) return;
   if (t.dataset.dauto !== undefined) { const s2 = $("#dus"); if (s2 && !s2.readOnly && !s2.dataset.touched) { const f = fv("duf"), l = fv("dul"); s2.value = (f[0] || "") .toLowerCase() + l.toLowerCase().replace(/[^a-z0-9]/g, ""); const up = $("#dupn"); if (up) up.value = s2.value + "@" + DOMAIN; } return; }
   if (t.id === "dus") { t.dataset.touched = "1"; const up = $("#dupn"); if (up) up.value = t.value.toLowerCase() + "@" + DOMAIN; }
   if ("tsearch" in t.dataset) { tfilter(t); return; }
@@ -2452,6 +2856,7 @@ document.addEventListener("input", (e) => {
   if (t.id === "ppw") { const n = t.value.length; S.phone.entry = "x".repeat(n); const c = t.closest(".body").querySelector(".cap"); if (c && !S.phone.tries) c.textContent = `${n} / 64 characters${n < 12 ? ` · ${12 - n} more` : ""}`; }
 });
 document.addEventListener("change", (e) => {
+  if (dirChange(e)) return;
   if (e.target.dataset.dfilt !== undefined) { D()[e.target.dataset.dfilt] = e.target.value; render(); return; }
   if (e.target.dataset.ra !== undefined) { const k = e.target.dataset.ra, v = +e.target.value; if (["sessMax", "pcapDef", "pcapMax"].includes(k)) { S[k] = v; if (k === "pcapMax" && S.pcapDef > v) S.pcapDef = v; render(); } toast(k === "sessMax" ? (v ? `Remote sessions now end after ${fmtMin(v)}. Recorded in the Audit Log.` : "Remote sessions no longer end on their own. Recorded in the Audit Log.") : k === "pcapDef" ? `New captures stop after ${fmtMin(v)} by default.` : k === "pcapMax" ? `Captures can run for at most ${fmtMin(v)}.` : "Saved. Recorded in the Audit Log."); return; }
   if (e.target.dataset.tm !== undefined) { const m = e.target.value.match(/^(\d+):(\d{1,2})$/); if (m) { S.time[+e.target.dataset.tm].min = +m[1] * 60 + +m[2]; render(); } return; }

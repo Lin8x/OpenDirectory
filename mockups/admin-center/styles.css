@@ -578,3 +578,16 @@ label.opt2:has(input:checked) { border-color: var(--accent); background: var(--a
 .outree span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .outree small { font-size: 10px; opacity: .7; } .outree em { font-style: normal; font-size: 11px; opacity: .6; padding-right: 6px; }
 select[multiple].in { height: auto; padding: 4px; }
+
+/* directory round 2 */
+.adprev { margin-top: 14px; border-radius: 10px; background: var(--panel-2); padding: 10px 12px; font-size: 12px; }
+.adprev-h { display: flex; align-items: center; gap: 6px; font-weight: 600; margin-bottom: 6px; color: var(--ink-2); } .adprev-h svg, .adprev-h i { width: 14px; height: 14px; }
+.adprev dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 12px; margin: 0; } .adprev dt { color: var(--ink-3); } .adprev dd { margin: 0; word-break: break-all; }
+.gpick { max-height: 210px; overflow: auto; border: 1px solid var(--line); border-radius: 9px; padding: 4px; }
+.gpick-i { display: flex; align-items: flex-start; gap: 8px; padding: 6px 8px; border-radius: 7px; cursor: pointer; font-size: 13px; } .gpick-i:hover { background: var(--panel-2); } .gpick-i input { margin-top: 3px; }
+.delstep { display: flex; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); } .delstep:first-child { border-top: 0; padding-top: 0; }
+.delstep-n { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 12px; }
+.delperms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 14px; margin-top: 10px; padding: 8px 10px; border-radius: 9px; background: var(--panel-2); } .delperms.ro { opacity: .7; }
+.stmt { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 10px; }
+.gsrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 260px); gap: 14px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); } .gsrow:first-child { border-top: 0; }
+@media (max-width: 700px) { .gsrow, .delperms { grid-template-columns: minmax(0, 1fr); } }
