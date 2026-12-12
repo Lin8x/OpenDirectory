@@ -138,6 +138,10 @@ pub struct CheckinResponse {
     /// Help desk messages newer than `CheckinRequest::chat_since`.
     #[serde(default)]
     pub chat: Vec<ChatMessage>,
+    /// Endpoint notification text and delivery the admins changed
+    /// (Settings › Endpoint notifications). Empty means the defaults.
+    #[serde(default)]
+    pub notifications: crate::notify::NotificationPolicy,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

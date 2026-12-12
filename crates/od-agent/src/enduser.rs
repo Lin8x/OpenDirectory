@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
+use od_core::notify::NotificationKind;
 use od_core::policy::{SessionConsent, Setting};
 use od_core::{ComplianceItem, ComplianceState};
 use serde::{Deserialize, Serialize};
@@ -84,12 +85,13 @@ impl SessionRules {
         }
         match self.consent {
             SessionConsent::Notify => {
-                desktop::notify("Remote session started", &format!("{admin_label} from IT started a {what} session on this device.")).await;
+                let vars = [("technician.name", admin_label), ("session.type", what)];
+                crate::notify::show(NotificationKind::SessionStarted, &vars).await;
                 Ok(())
             }
             SessionConsent::Ask => {
-                let q = format!("{admin_label} from IT wants to start a {what} session on this device. Allow it?");
-                match desktop::ask("Allow remote session?", &q, "Allow", "Deny", Duration::from_secs(60)).await {
+                let vars = [("technician.name", admin_label), ("session.type", what)];
+                match crate::notify::ask(NotificationKind::SessionRequest, &vars, "Allow", "Deny", Duration::from_secs(60)).await {
                     Some(true) => Ok(()),
                     Some(false) => Err("The user declined the remote session.".into()),
                     None => Err("The user didn't answer the remote session prompt within 60 seconds.".into()),

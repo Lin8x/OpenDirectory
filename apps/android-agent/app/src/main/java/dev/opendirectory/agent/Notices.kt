@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import org.json.JSONArray
 import org.json.JSONObject
 import java.text.DateFormat
 import java.util.Date
@@ -73,7 +74,36 @@ object Notices {
         runCatching { channel(ctx).cancel(NOTICE_ID) }
     }
 
-    fun message(ctx: Context, title: String, text: String) = post(ctx, MESSAGE_ID, title, text, "status")
+    /**
+     * Endpoint notification text the admins changed (Settings › Endpoint
+     * notifications), from the latest check-in. Android has no in-app list,
+     * so every type is shown as an Android notification whatever its delivery.
+     */
+    @Volatile var templates: JSONArray = JSONArray()
 
-    fun reply(ctx: Context, author: String, text: String) = post(ctx, REPLY_ID, "$author from IT", text, "helpdesk")
+    private val varPattern = Regex("""\{\{\s*([a-z_.]+)\s*\}\}""")
+
+    /** Fill in the admin's template for [kind], or the default text. */
+    fun render(kind: String, defTitle: String, defBody: String, vars: Map<String, String>): Pair<String, String> {
+        val t = (0 until templates.length()).map { templates.getJSONObject(it) }.firstOrNull { it.optString("kind") == kind }
+        val all = vars + mapOf("device.name" to android.os.Build.MODEL, "user.name" to "")
+        fun fill(s: String) = varPattern.replace(s) { all[it.groupValues[1]] ?: "" }
+        fun pick(field: String, def: String) = if (t != null && t.has(field)) t.optString(field) else def
+        val title = fill(pick("title", defTitle)).ifBlank { fill(defTitle) }
+        val body = fill(pick("body", defBody))
+        return title to body
+    }
+
+    fun message(ctx: Context, title: String, text: String) {
+        val (t, b) = render("it_message", "{{message.title}}", "{{message.body}}", mapOf("message.title" to title, "message.body" to text))
+        post(ctx, MESSAGE_ID, t.ifBlank { title }, b, "status")
+    }
+
+    fun reply(ctx: Context, author: String, text: String) {
+        val (t, b) = render(
+            "helpdesk_reply", "{{technician.name}} from IT{{more}}", "{{message.body}}",
+            mapOf("technician.name" to author, "message.body" to text, "more" to ""),
+        )
+        post(ctx, REPLY_ID, t, b, "helpdesk")
+    }
 }

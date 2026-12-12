@@ -23,7 +23,8 @@ pub async fn run(job: &AgentJob) -> JobResult {
         JobKind::NotifyUser { title, message } => match crate::desktop::console_user().await {
             None => JobResult { exit_code: None, output: "Nobody is signed in at this device's screen".into(), success: false },
             Some(u) => {
-                if crate::desktop::notify(title, message).await {
+                let vars = [("message.title", title.as_str()), ("message.body", message.as_str())];
+                if crate::notify::show(od_core::notify::NotificationKind::ItMessage, &vars).await {
                     JobResult { exit_code: Some(0), output: format!("Shown to {}", u.name), success: true }
                 } else {
                     JobResult {

@@ -10,6 +10,7 @@ mod ca;
 mod delegation;
 pub mod directory;
 mod downloads;
+mod endpoint_notifications;
 mod endpoints;
 mod enroll_files;
 mod features;
@@ -126,6 +127,7 @@ pub fn router(state: AppState) -> Router {
         .route("/remote/capabilities", get(remote::capabilities))
         .route("/remote/settings", get(remote::get_settings).put(remote::put_settings))
         .route("/settings/features", get(features::get_features).put(features::put_features))
+        .route("/settings/endpoint-notifications", get(endpoint_notifications::get_settings).put(endpoint_notifications::put_settings))
         .route("/endpoints/{id}/remote-desktop", post(remote::start))
         .route("/remote/{id}/guac", get(remote::guac_ws))
         .route("/endpoints/{id}/laps/rotate", post(endpoints::laps_rotate))

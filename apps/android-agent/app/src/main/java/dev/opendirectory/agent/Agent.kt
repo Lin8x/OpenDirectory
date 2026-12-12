@@ -81,6 +81,7 @@ class Agent(private val ctx: Context) {
         }
         store.epoch = maxOf(store.epoch, r.optLong("epoch"))
 
+        Notices.templates = r.optJSONObject("notifications")?.optJSONArray("templates") ?: JSONArray()
         Notices.maintain(ctx, store)
         mergeChat(r.optJSONArray("chat") ?: JSONArray())
 

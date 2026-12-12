@@ -122,7 +122,9 @@ async fn tell_user(action: &ManageAction, who: &str) {
     });
     if matches!(mode, Some(SessionConsent::Notify | SessionConsent::Ask)) && crate::desktop::console_user().await.is_some() {
         let who = if who.is_empty() { "An administrator" } else { who };
-        crate::desktop::notify("Change made by IT", &format!("{who} from IT: {}", action.summary())).await;
+        let summary = action.summary();
+        let vars = [("technician.name", who), ("change.summary", summary.as_str())];
+        crate::notify::show(od_core::notify::NotificationKind::ItChange, &vars).await;
     }
 }
 

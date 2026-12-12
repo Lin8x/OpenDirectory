@@ -214,6 +214,7 @@ pub async fn run(mut shutdown: watch::Receiver<bool>) -> Result<bool> {
 
                 // End-user experience: managed-device notice, help desk, and
                 // the rules remote sessions must follow.
+                crate::notify::set_policy(resp.notifications.clone());
                 let session_rules = enduser::SessionRules::from_settings(&resp.settings);
                 crate::manage::set_settings(&resp.settings);
                 let (item, acks_changed) = notice.maintain(&resp.settings, &mut state.notice_acks).await;

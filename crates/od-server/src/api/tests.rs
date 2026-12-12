@@ -125,6 +125,31 @@ async fn remote_session_time_limit_defaults_to_two_hours() {
 }
 
 #[tokio::test]
+async fn endpoint_notification_templates_validate_and_audit() {
+    let app = app();
+    let auth = setup(&app).await;
+    let auth = Some(auth.as_str());
+    let (st, v) = call(&app, Method::GET, "/settings/endpoint-notifications", auth, None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(v["types"].as_array().map(|a| a.len()), Some(5));
+    assert_eq!(v["templates"], json!([]));
+    let body = json!({"templates": [{"kind": "session_started", "title": "IT is on {{device.name}}", "delivery": "both"}]});
+    let (st, v) = call(&app, Method::PUT, "/settings/endpoint-notifications", auth, Some(body)).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let t = v["types"].as_array().unwrap().iter().find(|t| t["kind"] == "session_started").unwrap().clone();
+    assert_eq!((t["title"].as_str(), t["delivery"].as_str()), (Some("IT is on {{device.name}}"), Some("both")));
+    // Unknown variables and a prompt that isn't a prompt are refused.
+    let bad = json!({"templates": [{"kind": "it_message", "body": "{{password}}"}]});
+    let (st, _) = call(&app, Method::PUT, "/settings/endpoint-notifications", auth, Some(bad)).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    let bad = json!({"templates": [{"kind": "session_request", "delivery": "native"}]});
+    let (st, _) = call(&app, Method::PUT, "/settings/endpoint-notifications", auth, Some(bad)).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    let (_, v) = call(&app, Method::GET, "/audit?q=endpoint_notifications", auth, None).await;
+    assert!(v.to_string().contains("Remote session started"), "{v}");
+}
+
+#[tokio::test]
 async fn server_mode_hides_help_desk_and_is_audited() {
     let app = app();
     let auth = setup(&app).await;

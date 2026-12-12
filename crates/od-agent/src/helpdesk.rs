@@ -85,12 +85,14 @@ impl HelpDesk {
                 for m in replies.iter().rev().take(1) {
                     let more = if replies.len() > 1 { format!(" (+{} more)", replies.len() - 1) } else { String::new() };
                     // Communication notifications lead with the sender's name (Apple HIG).
-                    crate::desktop::notify(&format!("{} from IT{more}", m.author), &m.text).await;
+                    let vars = [("technician.name", m.author.as_str()), ("message.body", m.text.as_str()), ("more", more.as_str())];
+                    crate::notify::show(od_core::notify::NotificationKind::HelpdeskReply, &vars).await;
                 }
             }
         }
         match contact {
             Some(c) => {
+                crate::notify::set_in_app(true, &c);
                 lock(&self.shared).contact = c;
                 if self.server.as_ref().map(|h| h.is_finished()).unwrap_or(true) {
                     match TcpListener::bind(("127.0.0.1", PORT)).await {
@@ -104,6 +106,7 @@ impl HelpDesk {
                 }
             }
             None => {
+                crate::notify::set_in_app(false, "");
                 if let Some(h) = self.server.take() {
                     h.abort();
                     shortcut(false);
@@ -236,6 +239,17 @@ async fn handle(sock: &mut tokio::net::TcpStream, shared: &Mutex<Shared>, client
                 }
             }
         }
+        ("GET", "/api/notifications") => {
+            let body = serde_json::json!({ "notifications": crate::notify::list() });
+            respond(sock, "200 OK", "application/json", body.to_string().as_bytes()).await
+        }
+        ("POST", "/api/notifications/read") => {
+            if req.header("x-od-helpdesk") != Some("1") {
+                return respond(sock, "403 Forbidden", "text/plain", b"Forbidden").await;
+            }
+            crate::notify::mark_read();
+            respond(sock, "200 OK", "application/json", b"{}").await
+        }
         ("POST", "/api/end") => {
             if req.header("x-od-helpdesk") != Some("1") {
                 return respond(sock, "403 Forbidden", "text/plain", b"Forbidden").await;
@@ -309,8 +323,13 @@ button{height:36px;padding:0 16px;border:0;border-radius:18px;background:var(--m
 #end{position:absolute;right:14px;top:12px;height:26px;padding:0 12px;border-radius:13px;background:var(--in);color:var(--ink);font-weight:500;font-size:12px}#end[hidden]{display:none}header{position:relative}
 .sep{align-self:center;color:var(--mute);font-size:11px;margin:8px 0 10px}
 #err{color:var(--bad);font-size:12px;padding:0 20px 6px;background:var(--bar)}#err:empty{display:none}
+#nl{border-bottom:.5px solid var(--line);padding:8px 16px;max-height:40vh;overflow:auto}#nl[hidden]{display:none}
+#nl h2{margin:0 0 4px;font-size:11px;font-weight:600;color:var(--mute)}.n{padding:6px 0;border-top:.5px solid var(--line)}.n:first-of-type{border-top:0}
+.n b{display:block;font-size:13px;font-weight:600}.n.new b::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--me);margin-right:6px;vertical-align:1px}
+.n div{white-space:pre-wrap}.n small{color:var(--mute);font-size:10.5px}
 </style></head><body>
 <header><h1>Contact IT</h1><button id="end" type="button" hidden title="Tell IT your problem is solved. Your next message starts a new conversation.">End chat</button><p>Messages go to your organization's IT team, along with this device's name.<span id="contact"></span></p></header>
+<section id="nl" hidden aria-label="Notifications from IT"><h2>Notifications from IT</h2><div id="nls"></div></section>
 <main id="list"><div class="empty">No messages yet. Describe your problem below and IT will reply here.</div></main>
 <div id="err"></div>
 <form id="f"><textarea id="t" placeholder="Describe the problem…" maxlength="4000"></textarea><button id="b">Send</button></form>
@@ -326,6 +345,10 @@ document.getElementById('f').onsubmit=async e=>{e.preventDefault();const text=t.
   if(!r.ok)throw new Error(await r.text());t.value='';await load()}catch(x){err.textContent=x.message}b.disabled=false};
 end.onclick=async()=>{end.disabled=true;err.textContent='';try{const r=await fetch('/api/end',{method:'POST',headers:{'Content-Type':'application/json','X-OD-Helpdesk':'1'},body:'{}'});if(!r.ok)throw new Error(await r.text());await load()}catch(x){err.textContent=x.message}end.disabled=false};
 t.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();document.getElementById('f').requestSubmit()}});
-load();setInterval(load,5000);
+let nTop=-1;async function notes(){try{const d=await(await fetch('/api/notifications')).json(),ns=d.notifications||[],box=document.getElementById('nls');
+ document.getElementById('nl').hidden=!ns.length;const top=ns.length?ns[0].id+(ns[0].read?0:.5):0;if(top!==nTop){nTop=top;box.textContent='';
+ for(const n of ns.slice(0,20)){const e=document.createElement('div');e.className='n'+(n.read?'':' new');const h=document.createElement('b');h.textContent=n.title;const p=document.createElement('div');p.textContent=n.body;const s=document.createElement('small');s.textContent=new Date(n.at).toLocaleString();e.append(h,p,s);box.appendChild(e)}}
+ if(document.hasFocus()&&ns.some(n=>!n.read))setTimeout(()=>fetch('/api/notifications/read',{method:'POST',headers:{'X-OD-Helpdesk':'1'}}),4000)}catch(e){}}
+load();notes();setInterval(()=>{load();notes()},5000);
 </script></body></html>
 "#;
