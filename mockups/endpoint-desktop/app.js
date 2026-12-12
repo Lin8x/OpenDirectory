@@ -21,6 +21,8 @@ const S = {
     ["download", "2 updates installed", "Security update for the OS, browser update", "Yesterday 22:05"],
   ],
   explain: null,
+  // Settings › Endpoint notifications in the Admin Center, as the device sees it.
+  en: { k: "it_message", del: "native", title: null, body: null }, inbox: [],
 };
 try { const h = location.hash.slice(1).split("-"); if (["windows", "macos", "linux"].includes(h[0])) S.os = h[0]; if (["visible", "hidden"].includes(h[1])) S.mode = h[1]; } catch (e) { /* default view */ }
 
@@ -30,7 +32,7 @@ const OS_NAME = { windows: "Windows 11", macos: "macOS", linux: "Linux (KDE Plas
 /* ---------- desktop chrome ---------- */
 function trayIcon() {
   if (S.mode !== "visible") return "";
-  return `<button class="tb agent-ic ${S.menu === "tray" ? "on" : ""}" data-act="tray" title="OpenDirectory Agent: managed by Contoso IT" aria-label="OpenDirectory Agent">${ic("network")}<span class="badge" style="background:${S.issue ? "#ff9f0a" : (S.session || S.camlive) ? "#ff453a" : "#30d158"}"></span></button>`;
+  return `<button class="tb agent-ic ${S.menu === "tray" ? "on" : ""}" data-act="tray" title="OpenDirectory Agent: managed by Contoso IT" aria-label="OpenDirectory Agent">${ic("network")}${unread() ? `<span class="nbadge">${unread()}</span>` : ""}<span class="badge" style="background:${S.issue ? "#ff9f0a" : (S.session || S.camlive) ? "#ff453a" : "#30d158"}"></span></button>`;
 }
 function chrome() {
   const clock = NOW[S.os].split("\n").map(esc).join("<br>");
@@ -53,6 +55,7 @@ function trayMenu() {
     <div class="hd"><div class="logo">${ic("network")}</div><div style="flex:1"><b>Managed by Contoso IT</b><div style="font-size:11.5px;color:var(--ink-3)"><span class="dot" style="background:${S.issue ? "var(--warn)" : "var(--good)"}"></span> ${S.issue ? "1 thing needs your attention" : "Connected to DC01 · checked in 2 min ago"}</div></div></div>
     ${S.session ? `<button class="mi" data-act="end" role="menuitem">${ic("monitor-off")}End IT's remote session<small>Active</small></button><hr>` : ""}
     ${S.elev && S.elev !== "pending" ? `<button class="mi" data-act="elev-end" role="menuitem">${ic("key-round")}You're an administrator<small>until ${S.elev.until} · End now</small></button><hr>` : ""}
+    <button class="mi" data-act="agent" data-tab="notes" role="menuitem">${ic("bell")}Notifications<small>${unread() ? unread() + " new" : "None new"}</small></button>
     <button class="mi" data-act="chat" role="menuitem">${ic("life-buoy")}Chat with IT…</button>
     <button class="mi" data-act="newtk" role="menuitem">${ic("ticket")}New ticket…</button>
     <button class="mi" data-act="mytk" role="menuitem">${ic("inbox")}My tickets<small>${S.utickets.filter((t) => !isClosed(t)).length} open</small></button>
@@ -67,11 +70,12 @@ function winFrame(id, title, style, body) {
 function encMsgTitle() { return S.os === "windows" ? (S.enforce === "now" ? "IT is turning on BitLocker" : S.enforce === "user" ? "BitLocker: pick a time" : "BitLocker turns on tonight") : S.os === "macos" ? "FileVault turns on when you next sign out" : "Disk encryption can't be turned on in place"; }
 function encMsgBody() { return S.os === "windows" ? (S.enforce === "now" ? "The agent is turning it on now, in the background. Your PC stays usable and doesn't need a restart. The recovery key is saved to Contoso IT." : S.enforce === "user" ? "Contoso IT requires disk encryption by Friday 18:00. Choose when it starts; your PC stays usable either way." : "During the maintenance window (after 18:00, when plugged in). Your PC stays usable and doesn't need a restart. Required by Friday 18:00.") : S.os === "macos" ? "Contoso IT requires FileVault by Friday. macOS needs your password once to turn it on, so you'll be asked when you sign out. You don't need to be an administrator." : "Contoso IT requires an encrypted disk, and Linux can only encrypt it during installation. IT will contact you to arrange a reinstall; your files are backed up first."; }
 function agentWin() {
-  const tabs = [["status", "Status"], ["activity", "Activity"], ["privacy", "Privacy"], ["about", "About"]];
+  const tabs = [["status", "Status"], ["notes", `Notifications${unread() ? ` (${unread()})` : ""}`], ["activity", "Activity"], ["privacy", "Privacy"], ["about", "About"]];
   let b = "";
   if (S.tab === "status") b = `${S.elev && S.elev !== "pending" ? `<div class="callout info">${ic("key-round")}<div><b>You're an administrator until ${S.elev.until}</b>Approved by Jordan Smith for “Install the Fluke label printer driver”. Everything you do as an administrator is logged. <button class="btn sm" data-act="elev-end">End now</button></div></div>` : ""}${S.issue ? `<div class="callout info">${ic("lock")}<div><b>${encMsgTitle()}</b>${encMsgBody()}<div style="margin-top:8px"><button class="btn sm" data-act="chat">Questions? Contact IT</button></div></div></div>`
       : `<div class="callout good">${ic("circle-check")}<div><b>This computer meets Contoso's requirements</b>Last checked 2 minutes ago.</div></div>`}
     ${[["Screen lock after 10 minutes", true], ["Firewall on", true], [S.os === "windows" ? "BitLocker disk encryption" : S.os === "macos" ? "FileVault disk encryption" : "Disk encryption (LUKS)", !S.issue], ["Updates installed (last: yesterday)", true], ["Antivirus running", true]].map(([t, ok]) => `<div class="item"><span class="s ${ok ? "ok" : "no"}">${ok ? "✓" : "!"}</span><div>${t}</div></div>`).join("")}`;
+  if (S.tab === "notes") { b = S.inbox.length ? `<p style="margin:0 0 6px;color:var(--ink-3);font-size:12px">Notifications from Contoso IT. Newest first.</p>${S.inbox.map((n) => `<div class="item ${n.read ? "" : "unread"}"><span class="s info">${ic(n.icon, 'style="width:11px;height:11px"')}</span><div style="flex:1"><b style="font-weight:${n.read ? 500 : 600}">${esc(n.title)}</b><small style="white-space:pre-wrap">${esc(n.text)}</small></div><small style="white-space:nowrap">${n.at}</small></div>`).join("")}` : `<div style="text-align:center;color:var(--ink-3);padding:40px 10px">${ic("bell-off")}<p>No notifications yet.</p></div>`; setTimeout(() => { if (S.tab === "notes" && S.win.agent && unread()) { S.inbox.forEach((n) => { n.read = true; n.at = n.at === "Just now" ? "10:42" : n.at; }); } }, 0); }
   if (S.tab === "activity") b = `<p style="margin:0 0 6px;color:var(--ink-3);font-size:12px">Everything IT did on this computer in the last 30 days. Remote sessions are always listed.</p>${S.activity.map(([i, t, d, w]) => `<div class="item"><span class="s info">${ic(i, 'style="width:11px;height:11px"')}</span><div style="flex:1">${esc(t)}<small>${esc(d)}</small></div><small style="white-space:nowrap">${w}</small></div>`).join("")}`;
   if (S.tab === "privacy") b = `<p style="margin:0 0 12px;color:var(--ink-2);font-size:12.5px">Contoso IT manages this computer, so it has the same access as an administrator: it can open files on it and see the screen when it needs to support or protect it. Keep personal files on your own devices.</p>
     <div class="can"><div><b>Collected automatically</b><ul><li>Computer name, model and serial number</li><li>OS version, updates and installed apps</li><li>Disk, memory and battery health</li><li>Whether security settings are on</li><li>Who is signed in</li></ul></div><div><b>What IT can do when it chooses</b><ul><li>Run commands and scripts with full access</li><li>See and control your screen (remote desktop)</li><li>Work in a hidden desktop you don't see${S.mode === "visible" ? " (listed in Activity afterwards)" : ""}</li><li>Install, remove and stop apps and services</li><li>Sign in with the managed local admin account (odadmin)</li><li>Make you an administrator for a while, if you ask</li><li>Reset your directory password (it can't read it)</li></ul></div></div>
@@ -166,6 +170,7 @@ const isClosed = (t) => ["Closed", "Closed (silent)"].includes(t.status);
 function dialog() {
   const d = S.dlg; if (!d) return "";
   const head = `<div class="logo">${ic("network")}</div>`;
+  if (d === "enask") return `<div class="dlg" role="alertdialog">${head}<h2>${esc(S.enAsk.title)}</h2><p>${esc(S.enAsk.text)}</p><div class="acts"><button class="btn" data-act="dlg-close">Deny</button><button class="btn pri" data-act="dlg-close">Allow</button></div></div>`;
   if (d === "notice") return `<div class="dlg" role="alertdialog">${head}<h2>Contoso computer</h2><p>This computer belongs to Contoso and is managed by Contoso IT. By using it, you agree to the Contoso acceptable use policy, including that IT may access this computer and its contents to support and protect it.</p><p class="fine"><button data-act="notice-more" style="background:none;border:0;padding:0;color:var(--accent);cursor:pointer;font:inherit">What IT can see and do</button> · Read the acceptable use policy</p><div class="acts"><button class="btn" data-act="later">Remind me later</button><button class="btn pri" data-act="ack">OK</button></div></div>`;
   if (d === "ask") return `<div class="dlg" role="alertdialog">${head}${S.askFor === "camera" ? `<h2>Jordan Smith from IT wants to turn on your camera and microphone</h2><p>They'll see and hear you through this computer. A red indicator shows the whole time, and you'll be told when it ends.</p>` : S.askFor === "observe" ? `<h2>Jordan Smith from IT wants to view your screen</h2><p>View only: they can see your screen but can't click or type. A bar shows while they're viewing.</p>` : `<h2>Jordan Smith from IT wants to see your screen</h2><p>They'll be able to see and control this computer until you or they end the session. You can end it any time from the red bar at the top.</p>`}<p class="fine">If you don't answer within <b id="cd">60</b> seconds, the request is declined.</p><div class="acts"><button class="btn" data-act="decline">Decline</button><button class="btn pri" data-act="allow">Allow</button></div></div>`;
   if (d === "restart") return `<div class="dlg" role="alertdialog">${head}<h2>Restart to finish installing updates</h2><p>Contoso IT installed 3 updates, including a security fix. Save your work, then restart. If you don't, this computer restarts on its own on <b>Friday at 18:00</b>.</p><div class="acts"><select class="btn" aria-label="Snooze"><option>Remind me in 1 hour</option><option>Remind me in 4 hours</option><option>Remind me tomorrow</option></select><button class="btn" data-act="snooze">Snooze</button><button class="btn pri" data-act="restart-now">Restart now</button></div><p class="fine" style="margin-top:10px">You can snooze 3 more times.</p></div>`;
@@ -216,6 +221,13 @@ function panel() {
     <label style="display:block;font-size:11px;color:var(--ink-3);margin-bottom:3px">Note to Avery (optional)</label><input id="itnote" class="btn" style="width:100%;text-align:left;margin-bottom:8px" placeholder="e.g. Approved for the label printer only">
     <div style="display:flex;gap:6px;flex-wrap:wrap">${S.req.kind === "full" ? `<select id="itdur" class="btn" aria-label="Duration"><option>15 minutes</option><option selected>1 hour</option><option>4 hours</option></select>` : `<label style="display:flex;gap:5px;align-items:center;font-size:11.5px"><input type="checkbox" id="italways"> Always allow this app (by hash)</label>`}
     <span style="flex:1"></span><button class="btn sm" data-act="it-deny">Deny</button><button class="btn sm pri" data-act="it-approve">Approve</button></div></div>` : ""}
+  <h3>Endpoint notifications</h3><div class="explain enp">
+    <p class="fine" style="margin:0 0 8px">Set in the Admin Center under Settings › Endpoint notifications. Pick a type, change its text and delivery, then show it.</p>
+    <label class="enl">Notification<select id="en-k" class="btn">${EN.map(([k, n]) => `<option value="${k}" ${S.en.k === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+    <label class="enl">Title<input id="en-t" class="btn" value="${esc(S.en.title ?? enDef()[3])}"></label>
+    <label class="enl">Message<textarea id="en-b" class="btn" rows="2">${esc(S.en.body ?? enDef()[4])}</textarea></label>
+    ${S.en.k === "session_request" ? `<p class="fine" style="margin:4px 0 8px">Delivery: always a prompt (the user must answer).</p>` : `<div class="enseg">${EN_DEL.map(([k, l]) => `<button class="${S.en.del === k ? "on" : ""}" data-endel="${k}">${l}</button>`).join("")}</div>`}
+    <div style="display:flex;gap:6px;justify-content:flex-end;margin-top:8px">${S.en.title !== null || S.en.body !== null ? `<button class="btn sm" data-act="en-reset">Default text</button>` : ""}<button class="btn sm pri" data-act="en-show">Show on the desktop</button></div></div>
   <h3>Simulate from the Admin Center</h3><div class="sim">${SIMS.map(([k, i, t, s]) => SIMOPTS[k] ? `<div class="simx">${ic(i)}<span>${t}<small>${s}</small><span class="simopts">${(S.camlive && k === "camera" ? [["off", "Turn off"]] : SIMOPTS[k]).map(([h, l]) => `<button data-sim="${k}" data-how="${h}">${l}</button>`).join("")}</span></span></div>` : `<button data-sim="${k}">${ic(i)}<span>${t}<small>${s}</small></span></button>`).join("")}</div>
   <h3>When required changes run</h3><div class="sim" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[["window", "Maintenance window"], ["now", "Right away"], ["user", "User picks"]].map(([k, l]) => `<button data-enforce="${k}" style="justify-content:center;text-align:center;${S.enforce === k ? "background:var(--accent);color:#fff" : ""}">${l}</button>`).join("")}</div>
   <h3>Temporary admin policy</h3><div class="sim" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[["off", "Off"], ["approve", "IT approves"], ["auto", "Automatic"]].map(([k, l]) => `<button data-elevpol="${k}" style="justify-content:center;${S.elevPolicy === k ? "background:var(--accent);color:#fff" : ""}">${l}</button>`).join("")}</div>
@@ -265,6 +277,30 @@ function toast(t) { S.toasts.unshift(t); S.toasts = S.toasts.slice(0, 3); const 
 function log(i, t, d) { S.activity.unshift([i, t, d, "Today 10:42"]); }
 function explain(t, d, tag) { S.explain = { t, d, tag }; }
 function ghost(msg) { S.ghost = msg; clearTimeout(S._g); S._g = setTimeout(() => { S.ghost = null; render(); }, 4500); }
+
+/* ---------- endpoint notifications (Settings › Endpoint notifications) ---------- */
+const EN = [
+  ["it_message", "Message from IT", "message-circle", "Printer maintenance tonight", "The 3rd floor printers are offline from 18:00 to 20:00."],
+  ["helpdesk_reply", "Help Desk chat reply", "life-buoy", "Jordan Smith from IT", "Try signing out and back in, then open Outlook again."],
+  ["session_started", "Remote session started", "monitor", "Remote session started", "Jordan Smith from IT started a remote desktop session on this device."],
+  ["session_request", "Remote session request", "monitor", "Allow remote session?", "Jordan Smith from IT wants to start a remote desktop session on this device. Allow it?"],
+  ["it_change", "Change made by IT", "wrench", "Change made by IT", "Jordan Smith from IT: Restart the Print Spooler service"],
+];
+const EN_DEL = [["native", "Native"], ["inapp", "In the agent"], ["both", "Both"]];
+const enDef = () => EN.find((x) => x[0] === S.en.k);
+const unread = () => S.inbox.filter((n) => !n.read).length;
+function enShow() {
+  const [k, name, icon, t0, b0] = enDef(), title = (S.en.title ?? t0).trim() || name, text = S.en.body ?? b0, vis = S.mode === "visible";
+  const nat = { windows: "a Windows notification (toast), also kept in Action Center", macos: "a Notification Center banner", linux: "a KDE Plasma desktop notification (libnotify)" }[S.os];
+  if (k === "session_request") { S.dlg = "enask"; S.enAsk = { title, text }; explain("Always a prompt", "The user has to answer, so this always shows as a dialog on top of other windows, whatever delivery is set. Only the text can be changed."); return; }
+  const inApp = (S.en.del === "inapp" || S.en.del === "both") && vis, native = S.en.del !== "inapp" || !vis;
+  if (inApp) S.inbox.unshift({ title, text, icon, at: "Just now", read: false });
+  if (native) toast({ title, text, icon, open: inApp ? "notes" : undefined });
+  const how = S.en.del === "both" ? (vis ? `It pops up as ${nat} and stays in the agent's Notifications tab until read.` : `It pops up as ${nat}. Hidden agents have no window, so nothing is kept.`)
+    : S.en.del === "inapp" ? (vis ? "Nothing pops up. A blue count appears on the agent's tray icon, and the notification waits in the agent's Notifications tab. Click the tray icon to see it." : `Hidden agents have no window, so it's sent as ${nat} instead. Nothing is lost.`)
+    : `It pops up as ${nat}. Nothing is kept in the agent.`;
+  explain(name, how, EN_DEL.find((x) => x[0] === S.en.del)[1]);
+}
 
 function sim(k, how) {
   const vis = S.mode === "visible";
@@ -339,6 +375,13 @@ document.addEventListener("keydown", (e) => {
   if (e.target.id === "un-body" && e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.target.form.requestSubmit(); }
   if (e.target.id === "ur" && e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.target.form.requestSubmit(); }
 });
+document.addEventListener("input", (e) => {
+  if (e.target.id === "en-t") S.en.title = e.target.value;
+  if (e.target.id === "en-b") S.en.body = e.target.value;
+});
+document.addEventListener("change", (e) => {
+  if (e.target.id === "en-k") { S.en.k = e.target.value; S.en.title = null; S.en.body = null; render(); }
+});
 document.addEventListener("click", (e) => {
   const t = e.target.closest("button, [data-close], [data-toast]");
   if (!t) { if (S.menu && !e.target.closest(".menu")) { S.menu = null; render(); } return; }
@@ -369,7 +412,8 @@ document.addEventListener("click", (e) => {
   if (d.sim) { sim(d.sim, d.how); return; }
   if (d.close) { S.win[d.close] = false; render(); return; }
   if (d.tabset) { S.tab = d.tabset; render(); return; }
-  if (d.toast !== undefined) { const ts = S.toasts[+d.toast]; S.toasts.splice(+d.toast, 1); if (ts && ts.open === "chat") { S.win.chat = true; S.utk = S.chatTk; } if (ts && ts.open === "ticket") { S.win.chat = true; S.utk = 1042; } if (ts && ts.open === "agent" && S.mode === "visible") { S.win.agent = true; S.tab = "status"; } render(); return; }
+  if (d.endel) { S.en.del = d.endel; render(); return; }
+  if (d.toast !== undefined) { const ts = S.toasts[+d.toast]; S.toasts.splice(+d.toast, 1); if (ts && ts.open === "chat") { S.win.chat = true; S.utk = S.chatTk; } if (ts && ts.open === "ticket") { S.win.chat = true; S.utk = 1042; } if (ts && ts.open === "notes" && S.mode === "visible") { S.win.agent = true; S.tab = "notes"; } if (ts && ts.open === "agent" && S.mode === "visible") { S.win.agent = true; S.tab = "status"; } render(); return; }
   const a = d.act; if (!a) return;
   const acts = {
     noop: () => {},
@@ -381,6 +425,8 @@ document.addEventListener("click", (e) => {
     "utk-reopen-cancel": () => { S.reopenAsk = null; },
     "utk-follow": () => { S.reopenAsk = null; const t = S.utickets.find((x) => x.id === S.utk); S.nt = { cat: t.cat === "Email" ? "Email" : t.cat, imp: "slow", shot: true, text: `Follow-up to #${t.id} (${t.subj}): ` }; S.utk = "new"; },
     tray: () => { S.menu = S.menu === "tray" ? null : "tray"; },
+    "en-show": () => enShow(),
+    "en-reset": () => { S.en.title = null; S.en.body = null; },
     chat: () => { S.win.chat = true; S.menu = null; S.utk = S.chatTk; },
     "cv-info": () => { S.cvInfo = !S.cvInfo; },
     chatwin: () => { S.win.chat = true; S.menu = null; },

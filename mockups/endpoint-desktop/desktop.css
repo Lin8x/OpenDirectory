@@ -283,3 +283,13 @@ dl.rows dt { color: var(--ink-3); } dl.rows dd { margin: 0; }
 .itc .bk-times button { border: 1px solid var(--accent); color: var(--accent); background: #fff; border-radius: 8px; padding: 5px 0; cursor: pointer; font: inherit; font-size: 12px; }
 .itc .bk-times button:hover:not(:disabled), .itc .bk-times button.on { background: var(--accent); color: #fff; }
 .itc .bk-times button:disabled { border-color: var(--line); color: var(--ink-3); background: #f4f4f4; text-decoration: line-through; cursor: default; }
+/* endpoint notifications */
+.agent-ic { position: relative; }
+.nbadge { position: absolute; top: -3px; right: -4px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; background: #007aff; color: #fff; font-size: 10px; font-weight: 700; line-height: 15px; text-align: center; box-shadow: 0 0 0 1.5px rgb(255 255 255 / .9); }
+.enp .enl { display: grid; gap: 3px; font-size: 11px; color: var(--ink-3); margin-bottom: 7px; }
+.enp .enl .btn { width: 100%; text-align: left; font: inherit; font-size: 12.5px; color: var(--ink); }
+.enp textarea.btn { height: auto; padding: 6px 8px; resize: vertical; }
+.enseg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; background: rgb(0 0 0 / .06); padding: 2px; border-radius: 8px; }
+.enseg button { border: 0; background: none; padding: 5px 6px; border-radius: 6px; font-size: 12px; cursor: pointer; }
+.enseg button.on { background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .15); font-weight: 600; }
+.item.unread { background: rgb(0 122 255 / .06); border-radius: 8px; }
