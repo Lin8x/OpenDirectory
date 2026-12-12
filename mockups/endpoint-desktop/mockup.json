@@ -21,7 +21,8 @@
     "crates/od-core/src/policy.rs",
     "crates/od-agent/src/laps.rs",
     "crates/od-agent/src/accounts.rs",
-    "crates/od-server/src/api"
+    "crates/od-server/src/api",
+    "crates/od-agent/src/notify.rs"
   ],
   "screens": [
     "Windows 11, macOS and KDE Plasma desktops, drawn generically",
@@ -60,6 +61,7 @@
     "Dan, 2026-12-10: every chat is about a ticket. The Chat tab shows an 'About ticket #1042 · subject · status ›' strip that opens the ticket. A new chat creates a ticket on the first message, and the chat says so before you send.",
     "Dan, 2026-12-10: Chat and My tickets were too cramped. Contact IT is now one two-pane window: 'Your requests' on the left (search, + New, Open and Closed groups, last message preview) and the conversation on the right. The header shows the subject, ticket number, status, who's helping and a progress bar, and the full details and contact card sit behind ⓘ. Every conversation is a ticket, so there are no tabs. A hidden agent shows only the conversation pane.",
     "Dan, 2026-12-10: whenever a ticket comes back because the issue wasn't fixed, its status is Reopened, never In progress, so users and IT can see it was opened again. That includes answering 'No, still a problem' on a ticket that's Waiting for you, as well as reopening a closed ticket. Reopened has its own red pill.",
-    "Dan, 2026-12-10: booking a time isn't limited to a few offered slots. The user can pick any free 30-minute slot within the technician's working hours (from their Admin Center calendar and hours) over the next five working days, or choose 'Any time works' and let IT pick. Busy times are greyed out, and a booking can be changed."
+    "Dan, 2026-12-10: booking a time isn't limited to a few offered slots. The user can pick any free 30-minute slot within the technician's working hours (from their Admin Center calendar and hours) over the next five working days, or choose 'Any time works' and let IT pick. Busy times are greyed out, and a booking can be changed.",
+    "2026-12-12: Dan approved the Endpoint notifications screens (\"ok looks good\"). Built in the real app; the rest of this mockup is still a draft."
   ]
 }

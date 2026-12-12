@@ -11,6 +11,7 @@ import { ago } from "../lib/format";
 import { desktop, isDesktop } from "../lib/api";
 import { useLearnMode, useSession } from "../lib/session";
 import { SERVER_MODE, useFeatures } from "../lib/features";
+import { EndpointNotificationsCard } from "../components/EndpointNotifications";
 import { Badge, Button, Callout, Card, CodeBlock, Dialog, Explain, Field, Input, PageHeader, Select, Switch, useToast } from "../components/ui";
 
 export default function Settings() {
@@ -62,6 +63,7 @@ export default function Settings() {
         <SsoCard />
         <FeaturesCard />
         <RemoteAccessCard />
+        <EndpointNotificationsCard />
         <AgentUpdatesCard />
         <InternetGatewayCard />
         <StartupCard hosting={connection?.mode === "local"} />
