@@ -41,7 +41,9 @@
     "apps/admin-center/src/pages/Groups.tsx",
     "apps/admin-center/src/pages/OrgUnits.tsx",
     "apps/admin-center/src/pages/RecycleBin.tsx",
-    "apps/admin-center/src/lib/features.tsx"
+    "apps/admin-center/src/lib/features.tsx",
+    "crates/od-agent/src/desktop.rs",
+    "crates/od-agent/src/notify.rs"
   ],
   "screens": [
     "Web console sign-in: first-run setup code, password with wrong-try backoff, two-step code, recovery code, local host without password",
@@ -95,7 +97,8 @@
     "Delegation of Control: delegate to a user or group on an OU (and everything inside), from templates or custom permissions, permanent or time-limited, with a reason; edit, remove, check someone's effective delegated access; delegations shown on each OU",
     "Access Policies: JSON policies with a visual editor (Allow/Deny, actions, resources, conditions) and a JSON view, attach to users, groups or roles, managed policies, roles, and a Policy Simulator",
     "Group Policy: create (empty or from a copy) and link, edit settings by category with Not configured / configured, links with Enforced, security filtering, OS filter, status, rename, copy, back up, delete",
-    "Settings › Features: Full IT management or Server mode, plus a switch for each service desk tool (ticketing, calendar, help desk chat, documentation and password vault, billing). Server mode hides them everywhere (sidebar, New menu, search, notifications, ticket timer) and swaps My work for a server Overview of the services this server runs"
+    "Settings › Features: Full IT management or Server mode, plus a switch for each service desk tool (ticketing, calendar, help desk chat, documentation and password vault, billing). Server mode hides them everywhere (sidebar, New menu, search, notifications, ticket timer) and swaps My work for a server Overview of the services this server runs",
+    "Settings > Endpoint notifications (new): every notification the Endpoint Agent shows device users (message from IT, help desk reply, ticket updated, remote session started/request, change made by IT, restart required, updates installed, compliance problem, password expiring, admin rights answered, managed device notice), each with an editable title and message using {{variables}}, a delivery choice (native OS notification, in the agent's window, or both; prompts always show as a dialog), a live preview for Windows, macOS, Linux and Android, send a test, reset to default and per-organization overrides. The IT is connected bar, camera/mic indicator and blackout message are listed as always shown and can't be changed"
   ],
   "notes": [
     "Built from the current Admin Center screens (Settings, Backups, Mfa) and design tokens in apps/admin-center/src/index.css.",

@@ -7,7 +7,7 @@ const icons = () => { try { window.lucide && lucide.createIcons({ attrs: { class
 
 const SCREENS = [
   ["sign-in", "Sign-in page"], ["overview", "Overview"], ["endpoint", "Manage an endpoint"], ["tickets", "Tickets"], ["calendar", "Calendar"], ["user", "User details"], ["reports", "Reports"], ["notif", "Notifications"], ["billing", "Billing"], ["docs", "Documentation"], ["passwords", "Passwords"], ["orgs", "Organizations"], ["company", "Company page"], ["remote-rules", "Remote Access Rules"], ["learn", "Learn"], ["profile", "My profile"], ["endpoints", "Endpoints"], ["users", "Users"], ["helpdesk", "Help Desk chat"], ["audit", "Audit Log"], ["gpos", "Group Policy"], ["groups", "Security Groups"], ["ous", "OUs"], ["delegation", "Delegation"], ["scripts", "Script Library"], ["patches", "Patches"], ["enroll", "Enrollment"], ["mobile", "Mobile Devices"], ["recycle", "Recycle Bin"], ["password-policies", "Password Policies"], ["security", "Sign-in & security"], ["linked-devices", "Linked devices"],
-  ["updates", "About and updates"], ["appearance", "Appearance"], ["backups", "Backup & Restore"], ["mobile-app", "Mobile app"], ["netsvc", "Network Services"], ["replication", "Replication & Failover"], ["replicas", "All replica servers"], ["domains", "Domains & naming"], ["iam", "Access Policies"], ["gpo", "Edit a GPO"], ["remote-access", "Remote access settings"], ["features", "Features & server mode"],
+  ["updates", "About and updates"], ["appearance", "Appearance"], ["backups", "Backup & Restore"], ["mobile-app", "Mobile app"], ["netsvc", "Network Services"], ["replication", "Replication & Failover"], ["replicas", "All replica servers"], ["domains", "Domains & naming"], ["iam", "Access Policies"], ["gpo", "Edit a GPO"], ["remote-access", "Remote access settings"], ["endpoint-notif", "Endpoint notifications"], ["features", "Features & server mode"],
 ];
 const S = {
   route: "sign-in", state: "normal", theme: "light", role: "admin", etab: "overview", req: true, laps: false, agentVis: "visible", avisOverride: false, agentNotif: "all", notifOverride: false, blk: null, nstab: "dns", pcaps: null, pcapId: 3, pcapDef: 5, pcapMax: 60, sessMax: 120, rq: "", rf: "all", odvis: "hidden", odShow: false, rd: null, access: [],
@@ -166,7 +166,7 @@ const NAV = [
   ["Administration", [["globe", "Network Services", "netsvc"], ["database-backup", "Backup & Restore", "backups"], ["link", "Linked Devices", "linked-devices", true], ["settings", "Settings", "updates"]]],
 ];
 function settingsTabs() {
-  const t = [["server", "Server & connection"], ["security", "Sign-in & security"], ["linked-devices", "Linked devices"], ["remote-access", "Remote access"], ["features", "Features"], ["appearance", "Appearance"], ["updates", "About and updates"]];
+  const t = [["server", "Server & connection"], ["security", "Sign-in & security"], ["linked-devices", "Linked devices"], ["remote-access", "Remote access"], ["endpoint-notif", "Endpoint notifications"], ["features", "Features"], ["appearance", "Appearance"], ["updates", "About and updates"]];
   return `<div class="ph"><div><h1>Settings</h1><p>How this Management Server is reached, who can sign in, which devices are linked, and how OpenDirectory stays up to date.</p></div></div>
   <div class="tabs" role="tablist">${t.map(([k, l]) => `<button role="tab" class="${S.route === k ? "on" : ""}" ${k === "server" ? `data-act="other"` : `data-go="${k}"`}>${l}</button>`).join("")}</div>`;
 }
@@ -1058,7 +1058,7 @@ const inOrg = (x) => allOrgs() || x.org === S.org;
 
 /* ---------- shell: sidebar + top bar ---------- */
 function shell(content) {
-  const settingsRoutes = ["security", "linked-devices", "updates", "appearance", "remote-access", "features"];
+  const settingsRoutes = ["security", "linked-devices", "updates", "appearance", "remote-access", "endpoint-notif", "features"];
   const tech = S.role === "tech";
   const TECH_OK = ["Overview", "Users", "Security Groups", "Endpoints", "Mobile Devices", "Tickets", "Calendar", "Help Desk chat", "Documentation", "Passwords", "My work", "Reports", "Script Library", "Audit Log"];
   // Hidden tools drop out of the sidebar. If only Reports is left of the
@@ -2056,6 +2056,83 @@ FEAT_ACTS["feat-mode"] = (d) => {
   render();
 };
 
+/* ---------- settings: endpoint notifications ---------- */
+// Every notification the Endpoint Agent shows the people using a device:
+// the text (title and body templates with variables) and how it's delivered
+// (a native OS notification, the agent's own notification list, or both).
+// The "IT is connected" bar, the camera/mic indicator and blackout messages
+// are never configurable here.
+const EN_COMMON = [["user.first_name", "Avery"], ["user.display_name", "Avery Chen"], ["device.name", "LT-AVERY-01"], ["organization", "Contoso"], ["it.contact", "x4357 · it-help@contoso.example"]];
+const EN_TYPES = [
+  { k: "it_message", g: "Messages from IT", n: "Message from IT", d: "Sent with Send a message on an endpoint, or to a group or OU.", lv: "essential", title: "{{message.title}}", body: "{{message.body}}", vars: [["message.title", "Printer maintenance tonight"], ["message.body", "The 3rd floor printers are offline from 18:00 to 20:00."], ["technician.name", "Jordan Smith"]], del: "both" },
+  { k: "helpdesk_reply", g: "Messages from IT", n: "Help Desk chat reply", d: "When a technician answers a Contact IT chat.", lv: "all", title: "{{technician.name}} from IT", body: "{{message.body}}", vars: [["technician.name", "Jordan Smith"], ["message.body", "Try signing out and back in, then open Outlook again."], ["more.count", "2"]], del: "both" },
+  { k: "ticket_update", g: "Messages from IT", n: "Ticket updated", d: "A public reply or a status change on one of the user's tickets.", lv: "all", title: "Ticket #{{ticket.id}}: {{ticket.status}}", body: "{{ticket.subject}}. {{reply.excerpt}}", vars: [["ticket.id", "1031"], ["ticket.status", "Waiting on you"], ["ticket.subject", "Outlook keeps asking for my password"], ["reply.excerpt", "Can you try the steps below and let us know?"]], del: "inapp" },
+  { k: "session_started", g: "Remote access", n: "Remote session started", d: "Remote session consent set to Notify: tells the user a session started.", lv: "essential", title: "Remote session started", body: "{{technician.name}} from IT started a {{session.type}} session on this device.", vars: [["technician.name", "Jordan Smith"], ["session.type", "remote desktop"]], del: "native" },
+  { k: "session_request", g: "Remote access", n: "Remote session request", d: "Remote session consent set to Ask: the user must allow it.", lv: "essential", title: "Allow IT to connect?", body: "{{technician.name}} from IT wants to start a {{session.type}} session on this device.", vars: [["technician.name", "Jordan Smith"], ["session.type", "remote desktop"]], del: "prompt" },
+  { k: "it_change", g: "Remote access", n: "Change made by IT", d: "When a technician stops a service, uninstalls an app or similar, and consent is Notify or Ask.", lv: "all", title: "Change made by IT", body: "{{technician.name}} from IT: {{change.summary}}", vars: [["technician.name", "Jordan Smith"], ["change.summary", "Restarted the Print Spooler service"]], del: "native" },
+  { k: "restart_required", g: "Updates and restarts", n: "Restart required", d: "Updates were installed and need a restart before the deadline.", lv: "essential", title: "Restart by {{restart.deadline}}", body: "Updates are ready. Save your work and restart, or {{device.name}} restarts on its own at {{restart.deadline}}.", vars: [["restart.deadline", "Fri 18:00"], ["updates.count", "4"]], del: "prompt" },
+  { k: "updates_installed", g: "Updates and restarts", n: "Updates installed", d: "Updates were installed and no restart is needed.", lv: "all", title: "Updates installed", body: "{{updates.count}} updates were installed on {{device.name}}.", vars: [["updates.count", "3"]], del: "inapp" },
+  { k: "compliance", g: "Compliance and account", n: "Compliance problem", d: "Something the user has to fix, like turning BitLocker back on.", lv: "essential", title: "Action needed: {{issue.title}}", body: "{{issue.how_to_fix}} Questions? {{it.contact}}", vars: [["issue.title", "Disk encryption is off"], ["issue.how_to_fix", "Open Settings › Privacy & security › Device encryption and turn it on."]], del: "both" },
+  { k: "password_expiry", g: "Compliance and account", n: "Password expires soon", d: "Days before the directory password expires (Password Policy).", lv: "essential", title: "Your password expires in {{password.days_left}} days", body: "Change it now with Ctrl+Alt+Del › Change a password.", vars: [["password.days_left", "5"], ["password.expires", "17 Dec"]], del: "native" },
+  { k: "admin_request", g: "Compliance and account", n: "Admin rights request answered", d: "IT approved or declined a request for temporary admin rights.", lv: "essential", title: "Admin rights {{request.result}}", body: "{{request.detail}}", vars: [["request.result", "approved"], ["request.detail", "You're an administrator on this computer for 1 hour."]], del: "native" },
+  { k: "managed_notice", g: "Compliance and account", n: "Managed device notice", d: "The managed-device notice at sign-in. Its text is set in Group Policy › Managed device notice.", lv: "essential", title: "This device is managed by {{organization}}", body: "IT can see device information and connect to help you. Questions? {{it.contact}}", vars: [], del: "prompt", gpo: true },
+];
+const EN_LOCKED = [["monitor-dot", "IT is connected bar", "Shows for the whole live session, on top of everything."], ["video", "Camera and mic indicator", "Red indicator and tray glyph while either is in use, even on hidden agents."], ["eye-off", "Blackout screen message", "Set by the technician each time they black out the screen."]];
+const EN_DEL = { native: ["Native notification", "bell-ring"], inapp: ["In the agent", "app-window"], both: ["Both", "layers"], prompt: ["Prompt", "message-square-warning"] };
+const EN_OS = [["windows", "Windows"], ["macos", "macOS"], ["linux", "Linux"], ["android", "Android"]];
+S.en = { sel: new URLSearchParams(location.search).get("en") || "it_message", os: "windows", edits: {}, field: "body" };
+const enT = (k) => EN_TYPES.find((x) => x.k === k);
+const enCur = (t) => ({ title: t.title, body: t.body, del: t.del, ...(S.en.edits[t.k] || {}) });
+const enEdited = (t) => { const c = enCur(t); return c.title !== t.title || c.body !== t.body || c.del !== t.del; };
+const enFill = (s, t) => esc(s).replace(/\{\{([a-z_.]+)\}\}/g, (m, v) => { const hit = [...t.vars, ...EN_COMMON].find(([n]) => n === v); return hit ? esc(hit[1]) : `<span class="bad">${m}</span>`; });
+function enPreview(t) {
+  const c = enCur(t), os = S.en.os, ti = enFill(c.title, t), bo = enFill(c.body, t);
+  const nativeName = { windows: "Windows notification (toast) · Action Center", macos: "Notification Center banner", linux: "Desktop notification (libnotify: KDE Plasma, GNOME and others)", android: "Android notification (OpenDirectory channel)" }[os];
+  const native = `<div class="enp-native enp-${os}"><div class="enp-app">${ic("network")}<span>OpenDirectory</span><span class="muted" style="margin-left:auto">now</span></div><b>${ti}</b><div>${bo}</div>${c.del === "prompt" ? `<div class="row" style="margin-top:8px;gap:6px"><button class="btn sm pri" tabindex="-1">${t.k === "session_request" ? "Allow" : t.k === "restart_required" ? "Restart now" : "I understand"}</button><button class="btn sm" tabindex="-1">${t.k === "session_request" ? "Decline" : "Later"}</button></div>` : ""}</div>`;
+  const inapp = `<div class="enp-inapp"><div class="enp-app">${ic("app-window")}<span>Endpoint Agent › Notifications</span><span class="pill acc" style="margin-left:auto">1 new</span></div><div class="enp-item"><i class="dot"></i><div><b>${ti}</b><div>${bo}</div><small class="muted">Just now</small></div></div></div>`;
+  const show = c.del === "prompt" ? [["Prompt (stays until answered)", native]] : c.del === "native" ? [[nativeName, native]] : c.del === "inapp" ? [["Agent window, with a badge on the tray icon", inapp]] : [[nativeName, native], ["Also kept in the agent window", inapp]];
+  return show.map(([l, h]) => `<p class="codelbl" style="margin:10px 0 6px">${l}</p>${h}`).join("");
+}
+function endpointNotifPage() {
+  const t = enT(S.en.sel), c = enCur(t), groups = [...new Set(EN_TYPES.map((x) => x.g))];
+  const scope = allOrgs() ? "Defaults for every organization. Pick one in the organization switcher to override its text." : `Overrides for ${esc(orgOf(S.org).name)}. Anything not changed here uses the defaults.`;
+  const list = groups.map((g) => `<div class="vh">${g}</div>${EN_TYPES.filter((x) => x.g === g).map((x) => `<button class="vbtn ${x.k === t.k ? "on" : ""}" data-act="en-pick" data-k="${x.k}"><span>${x.n}</span><span class="muted" style="font-size:11px;font-weight:400">${enEdited(x) ? `<b class="acc" title="Changed from the default">Edited</b> · ` : ""}${{ native: "Native", inapp: "Agent", both: "Both", prompt: "Prompt" }[enCur(x).del]}</span></button>`).join("")}`).join("")
+    + `<div class="vh">Always shown</div>${EN_LOCKED.map(([, n]) => `<div class="vbtn" style="cursor:default;color:var(--ink-3)"><span>${n}</span>${ic("lock")}</div>`).join("")}`;
+  const delOpts = t.del === "prompt"
+    ? `<div class="callout info">${ic("info")}<div><b>Always a prompt</b>The user has to answer this one, so it shows as a dialog on top of other windows on every OS. You can change the text.</div></div>`
+    : `<div class="endel">${["native", "inapp", "both"].map((v) => `<button class="opt2 optr ${c.del === v ? "on" : ""}" data-act="en-del" data-v="${v}">${ic(EN_DEL[v][1])}<span><b>${EN_DEL[v][0]}</b><small>${{ native: "Windows toast, macOS Notification Center, Linux desktop notification, Android notification.", inapp: "Listed in the Endpoint Agent's window with a badge on the tray icon. Nothing pops up.", both: "Pops up as a native notification and stays in the agent's list until read." }[v]}</small></span></button>`).join("")}</div>
+      <p class="muted" style="font-size:12px;margin:8px 0 0">Hidden agents have no window, so In the agent is sent as a native notification there. Android has no agent window, so it always gets a native notification.</p>`;
+  const vars = [...t.vars, ...EN_COMMON].map(([n]) => `<button class="pill" data-act="en-var" data-v="${n}" title="Insert at the cursor" style="border:0;cursor:pointer;font-family:var(--mono,monospace)">{{${n}}}</button>`).join(" ");
+  const editor = t.gpo
+    ? `${callout("info", "Set in Group Policy", "The managed-device notice is part of a GPO so each OU can have its own wording and acknowledgement rule.")}<div class="row" style="margin-top:12px"><a class="btn" href="#gpos">Open Group Policy</a></div><div style="margin-top:14px">${enPreview(t)}</div>`
+    : `<label class="f"><span>Title</span><input class="in" data-en="title" value="${esc(c.title)}" maxlength="120"></label>
+      <label class="f" style="margin-top:10px"><span>Message</span><textarea class="in" data-en="body" rows="4" maxlength="500">${esc(c.body)}</textarea><small><span id="en-count">${c.body.length}</span> / 500 characters. Native notifications on Windows and Android cut long text, so keep the key part first.</small></label>
+      <p class="codelbl" style="margin:12px 0 6px">Variables</p><div class="chips">${vars}</div>
+      <p class="codelbl" style="margin:16px 0 6px">Delivery</p>${delOpts}
+      <div class="row" style="margin-top:14px;justify-content:space-between;flex-wrap:wrap;gap:8px"><div class="row" style="gap:6px"><button class="btn sm" data-act="en-test">${ic("send")}Send a test to an endpoint</button>${enEdited(t) ? `<button class="btn sm ghost" data-act="en-reset">Reset to default</button>` : ""}</div><button class="btn sm pri" data-act="en-save">Save</button></div>`;
+  return settingsTabs() + `<div class="grid2" style="grid-template-columns:240px minmax(0,1fr);gap:16px;align-items:start">
+  <section class="card"><div class="bd"><div class="tkviews">${list}</div></div></section>
+  <div class="stack">
+  ${card(`${ic("bell")}${t.n}`, editor, { sub: `${esc(t.d)} Shown when the endpoint's agent notifications are ${t.lv === "essential" ? "All or Essential only" : "All"}.` })}
+  ${card(`${ic("eye")}Preview`, `<div class="tabs" style="margin:0 0 4px">${EN_OS.map(([v, l]) => `<button class="${S.en.os === v ? "on" : ""}" data-act="en-os" data-v="${v}">${l}</button>`).join("")}</div><div id="en-prev">${enPreview(t)}</div>`, { sub: "With sample values. A variable shown in red isn't known for this notification." })}
+  <p class="muted" style="font-size:12px;margin:0">${scope} Changes reach endpoints at their next check-in and are recorded in the Audit Log. How many notifications each endpoint shows (All, Essential only, Off) is still set per endpoint or in Group Policy. The IT is connected bar, the camera and microphone indicator and blackout messages always show and can't be changed here.</p>
+  </div></div>`;
+}
+const enSet = (k, v) => { const t = enT(S.en.sel); S.en.edits[t.k] = { ...(S.en.edits[t.k] || {}), [k]: v }; };
+FEAT_ACTS["en-pick"] = (d) => { S.en.sel = d.k; render(); };
+FEAT_ACTS["en-os"] = (d) => { S.en.os = d.v; render(); };
+FEAT_ACTS["en-del"] = (d) => { enSet("del", d.v); render(); };
+FEAT_ACTS["en-reset"] = () => { delete S.en.edits[S.en.sel]; render(); toast("Back to the default text and delivery"); };
+FEAT_ACTS["en-save"] = () => { const t = enT(S.en.sel); toast(`${t.n} saved. Endpoints pick it up at their next check-in. Recorded in the Audit Log.`); };
+FEAT_ACTS["en-test"] = () => { const t = enT(S.en.sel); sheet(`<header><h2>Send a test</h2><p>Shows “${esc(t.n)}” with sample values. It's marked as a test and isn't counted anywhere.</p></header><div class="bd"><label class="f"><span>Endpoint</span><select class="in"><option>LT-AVERY-01 (Windows 11 · Avery Chen signed in)</option><option>AVERY-MBP (macOS 15)</option><option>DEV-KUBUNTU-02 (Kubuntu 24.04)</option><option>Pixel 8 · Marco Ruiz (Android)</option></select></label></div><footer><button class="btn" data-close>Cancel</button><button class="btn pri" data-act="en-test-go">Send test</button></footer>`); };
+FEAT_ACTS["en-test-go"] = () => { closeSheet(); toast("Test sent. It shows on LT-AVERY-01 within a few seconds."); };
+FEAT_ACTS["en-var"] = (d) => {
+  const f = $(`[data-en="${S.en.field}"]`); if (!f) return;
+  const s = f.selectionStart ?? f.value.length, e2 = f.selectionEnd ?? s, ins = `{{${d.v}}}`;
+  f.value = f.value.slice(0, s) + ins + f.value.slice(e2); enSet(S.en.field, f.value); f.focus(); f.setSelectionRange(s + ins.length, s + ins.length); enRefresh();
+};
+function enRefresh() { const p = $("#en-prev"), t = enT(S.en.sel); if (p) { p.innerHTML = enPreview(t); icons(); } const n = $("#en-count"); if (n) n.textContent = enCur(t).body.length; }
+
 /* ---------- replication & failover ---------- */
 // ~100 replicas so the lists show how the page scales. Problems sort first.
 const SITES = ["Branch", "Store", "Warehouse", "Clinic", "Campus", "Cloud"];
@@ -2870,9 +2947,9 @@ function render() {
   $("#states").innerHTML = ["normal", "empty", "loading", "error"].map((k) => `<button class="${S.state === k ? "on" : ""}" data-state="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join("");
   $("#themes").innerHTML = [["system", "System"], ["light", "Light"], ["dark", "Dark"]].map(([k, l]) => `<button class="${S.theme === k ? "on" : ""}" data-theme-set="${k}">${l}</button>`).join("");
   const r = S.route;
-  const page = r === "security" ? securityPage() : r === "linked-devices" ? devicesPage() : r === "endpoint" ? endpointPage() : r === "endpoints" ? endpointsPage() : r === "overview" ? (featOn("tickets") ? overviewPage() : serverOverviewPage()) : r === "users" ? dirUsersPage() : r === "helpdesk" ? helpdeskPage() : r === "audit" ? auditPage() : r === "profile" ? profilePage() : r === "tickets" ? ticketsPage() : r === "orgs" ? orgsPage() : r === "user" ? userPage() : r === "notif" ? notifPage() : r === "reports" ? reportsPage() : r === "calendar" ? calendarPage() : r === "billing" ? billingPage() : r === "kb" || r === "docs" ? docsPage() : r === "passwords" ? passwordsPage() : r === "company" ? companyPage() : r === "remote-rules" ? rulesPage() : r === "learn" ? learnPage() : PAGES[r] ? PAGES[r]() : r === "replicas" ? replicasPage() : r === "remote-access" ? remoteAccessPage() : r === "features" ? featuresPage() : r === "updates" ? updatesPage() : r === "appearance" ? appearancePage() : r === "backups" ? backupsPage() : r === "mobile-app" ? mobilePage() : r === "netsvc" ? netsvcPage() : r === "replication" ? replPage() : null;
+  const page = r === "security" ? securityPage() : r === "linked-devices" ? devicesPage() : r === "endpoint" ? endpointPage() : r === "endpoints" ? endpointsPage() : r === "overview" ? (featOn("tickets") ? overviewPage() : serverOverviewPage()) : r === "users" ? dirUsersPage() : r === "helpdesk" ? helpdeskPage() : r === "audit" ? auditPage() : r === "profile" ? profilePage() : r === "tickets" ? ticketsPage() : r === "orgs" ? orgsPage() : r === "user" ? userPage() : r === "notif" ? notifPage() : r === "reports" ? reportsPage() : r === "calendar" ? calendarPage() : r === "billing" ? billingPage() : r === "kb" || r === "docs" ? docsPage() : r === "passwords" ? passwordsPage() : r === "company" ? companyPage() : r === "remote-rules" ? rulesPage() : r === "learn" ? learnPage() : PAGES[r] ? PAGES[r]() : r === "replicas" ? replicasPage() : r === "remote-access" ? remoteAccessPage() : r === "endpoint-notif" ? endpointNotifPage() : r === "features" ? featuresPage() : r === "updates" ? updatesPage() : r === "appearance" ? appearancePage() : r === "backups" ? backupsPage() : r === "mobile-app" ? mobilePage() : r === "netsvc" ? netsvcPage() : r === "replication" ? replPage() : null;
   const m0 = $("#main"), keepTop = m0 && S._rr === r ? m0.scrollTop : 0; S._rr = r; // same page: stay where you are
-  const adminOnly = ["notif", "billing", "security", "linked-devices", "updates", "backups", "remote-rules", "remote-access", "gpos", "ous", "delegation", "patches", "enroll", "recycle", "password-policies", "features"].includes(r) && S.role === "tech";
+  const adminOnly = ["notif", "billing", "security", "linked-devices", "updates", "backups", "remote-rules", "remote-access", "endpoint-notif", "gpos", "ous", "delegation", "patches", "enroll", "recycle", "password-policies", "features"].includes(r) && S.role === "tech";
   redraw($("#app"), page === null ? signinPage() : shell(adminOnly ? deniedPage() : routeOff(r) ? featureOffPage(r) : page));
   const wasIn = S._in; S._in = page !== null;
   if (S._in !== wasIn || (S._in && !$("#session .stabs"))) { let el = $("#session"); if (!el) { el = document.createElement("div"); el.id = "session"; document.body.appendChild(el); } document.body.classList.toggle("stabs-on", S._in); el.innerHTML = S._in ? sessTabs() + sessionView() : ""; }
@@ -2895,8 +2972,10 @@ function pwCheck(el) {
   if (c) c.innerHTML = common ? `<span class="bad">That's a common password. Pick another.</span>` : n > 64 ? `<span class="bad">${n} / 64 characters · ${n - 64} too many</span>` : n < 12 ? `${n} / 64 characters · ${12 - n} more needed` : `${n} / 64 characters · <span class="${score > 70 ? "good" : "warn"}">${score > 70 ? "Strong" : "OK, but longer is stronger"}</span>`;
   if (m) { m.style.width = (common ? 8 : score) + "%"; m.style.background = common || n < 12 ? "var(--bad)" : score > 70 ? "var(--good)" : "var(--warn)"; }
 }
+document.addEventListener("focusin", (e) => { if (e.target.dataset && e.target.dataset.en) S.en.field = e.target.dataset.en; });
 document.addEventListener("input", (e) => {
   const t = e.target;
+  if (t.dataset.en) { S.en.field = t.dataset.en; enSet(t.dataset.en, t.value); enRefresh(); return; }
   if (dirInput(e)) return;
   if (t.dataset.dauto !== undefined) { const s2 = $("#dus"); if (s2 && !s2.readOnly && !s2.dataset.touched) { const f = fv("duf"), l = fv("dul"); s2.value = (f[0] || "") .toLowerCase() + l.toLowerCase().replace(/[^a-z0-9]/g, ""); const up = $("#dupn"); if (up) up.value = s2.value + "@" + DOMAIN; } return; }
   if (t.id === "dus") { t.dataset.touched = "1"; const up = $("#dupn"); if (up) up.value = t.value.toLowerCase() + "@" + DOMAIN; }
