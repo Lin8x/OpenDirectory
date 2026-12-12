@@ -615,3 +615,10 @@ a.btn { text-decoration: none; }
 .enp-app { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--ink-3); margin-bottom: 6px; } .enp-app .i { width: 13px; height: 13px; }
 .enp-windows { border-radius: 8px; } .enp-macos { border-radius: 16px; } .enp-linux { border-radius: 12px; } .enp-android { border-radius: 22px; padding: 14px 16px; }
 .enp-item { display: flex; gap: 8px; padding: 8px 0 0; border-top: 1px solid var(--line); } .enp-item .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-top: 6px; flex: none; }
+/* Tab bar: tabs keep their size (fitTabs moves extras under More) and More / + get room. */
+.stab:not(.home):not(.more):not(.plus) { flex: none; min-width: 0; max-width: 220px; }
+.stab.home { flex: none; }
+.stabs > .split { flex: none; }
+.stabs > .split + .split { margin-left: 6px; }
+.stabs > .split:first-of-type { margin-left: 6px; }
+.stabs-hint { flex: none; padding-left: 12px; white-space: nowrap; }

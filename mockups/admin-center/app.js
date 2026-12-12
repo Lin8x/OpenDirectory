@@ -474,9 +474,11 @@ function plusMenu() {
 function sessTabs() {
   // The bar is always there once signed in, so opening the first tab doesn't shift the page.
   // Show the tab in front plus the most recent ones; the rest go under "More".
-  const order = S.sessions.map((x, i) => i), shown = new Set(order.slice(-TAB_MAX())); if (S.view != null) { if (!shown.has(S.view)) { shown.delete([...shown][0]); shown.add(S.view); } }
+  // How many session tabs fit is measured by fitTabs(); Admin Center, More and + always show.
+  const n = S._tabN ?? TAB_MAX();
+  const order = S.sessions.map((x, i) => i), shown = new Set(n > 0 ? order.slice(-n) : []); if (S.view != null && n > 0) { if (!shown.has(S.view)) { shown.delete([...shown][0]); shown.add(S.view); } }
   const hidden = order.filter((i) => !shown.has(i)), redHidden = hidden.some((i) => userSees(S.sessions[i].kind));
-  const moreBtn = hidden.length ? `<span class="split" style="align-self:center"><button class="stab more ${S.stabMore ? "on" : ""}" data-act="stab-more" aria-haspopup="menu">${ic("layers")}<span>${hidden.length} more</span>${redHidden ? `<i class="sdot"></i>` : ""}${ic("chevron-down")}</button></span>` : "";
+  const moreBtn = hidden.length ? `<span class="split" style="align-self:center"><button class="stab more ${S.stabMore || hidden.includes(S.view) ? "on" : ""}" data-act="stab-more" aria-haspopup="menu">${ic("layers")}<span>${hidden.length} more</span>${redHidden ? `<i class="sdot"></i>` : ""}${ic("chevron-down")}</button></span>` : "";
   const menu = S.stabMore ? `<div class="stabmenu" role="menu"><div class="mh">All open sessions · ${S.sessions.length} of ${SESS_LIMIT}</div>${S.sessions.map((x, i) => { const m = sessMeta(x); return `<button class="mi2 ${S.view === i ? "on" : ""}" data-stab="${i}">${ic(m.icon)}<span><b>${esc(m.label)} · ${x.host}</b><small>${m.tip}${S.view === i ? " · in front" : ""}</small></span>${m.dot ? `<i class="sdot"></i>` : ""}<span class="stx" data-stabx="${i}" title="End session">${ic("x")}</span></button>`; }).join("")}
     <div class="stabmenu-f"><button class="btn sm" data-act="stab-endothers">End all except the one in front</button><span class="muted">Sessions end after ${S.sessMax ? fmtMin(S.sessMax) : "no time limit"}, or 30 min idle. Limit ${SESS_LIMIT} per technician. <a class="acc" href="#remote-access">Settings › Remote access</a></span></div></div>` : "";
   return `<div class="stabs" role="tablist" aria-label="Open sessions">
@@ -782,12 +784,21 @@ function runCmd(cmd) {
   else if (lc === "help") out("Mockup commands: whoami, hostname, dir / ls, Get-Process / ps, Restart-Service Spooler, cls / clear, exit");
   else out(S.eos === "windows" && s.shell !== "Command Prompt" ? `${c.split(" ")[0]} : The term '${c.split(" ")[0]}' is not recognized in this mockup. Try help.` : `${c.split(" ")[0]}: command not found (mockup). Try help.`);
 }
+// Show as many session tabs as fit the window. Admin Center, More and + always
+// stay; the oldest tabs move under More first.
+function fitTabs() {
+  let bar = $("#session .stabs"); if (!bar) return;
+  const put = (n) => { S._tabN = n; const t = document.createElement("div"); t.innerHTML = sessTabs(); const nb = t.firstElementChild; bar.replaceWith(nb); bar = nb; return nb; };
+  let n = S.sessions.length, b = put(n);
+  while (n > 0 && b.scrollWidth > b.clientWidth + 1) b = put(--n);
+  icons();
+}
 function renderSession() {
   let el = $("#session"); if (!el) { el = document.createElement("div"); el.id = "session"; document.body.appendChild(el); }
   document.body.classList.toggle("stabs-on", !!S._in);
   // A session fades in only when it comes to the front, not on every redraw.
   const vk = S.sess ? S.sess.id : null, same = vk === S._vk; S._vk = vk;
-  if (same) redraw(el, S._in ? sessTabs() + sessionView() : ""); else el.innerHTML = S._in ? sessTabs() + sessionView() : ""; icons();
+  if (same) redraw(el, S._in ? sessTabs() + sessionView() : ""); else el.innerHTML = S._in ? sessTabs() + sessionView() : ""; fitTabs(); icons();
   if (S.view == null && $("#app") && $("#app").innerHTML) render();
   const ti = $("#tin"); if (ti && !(S.sess && S.sess.drawer)) { ti.focus(); const t = $("#term"); t.scrollTop = t.scrollHeight; }
 }
@@ -2952,7 +2963,7 @@ function render() {
   const adminOnly = ["notif", "billing", "security", "linked-devices", "updates", "backups", "remote-rules", "remote-access", "endpoint-notif", "gpos", "ous", "delegation", "patches", "enroll", "recycle", "password-policies", "features"].includes(r) && S.role === "tech";
   redraw($("#app"), page === null ? signinPage() : shell(adminOnly ? deniedPage() : routeOff(r) ? featureOffPage(r) : page));
   const wasIn = S._in; S._in = page !== null;
-  if (S._in !== wasIn || (S._in && !$("#session .stabs"))) { let el = $("#session"); if (!el) { el = document.createElement("div"); el.id = "session"; document.body.appendChild(el); } document.body.classList.toggle("stabs-on", S._in); el.innerHTML = S._in ? sessTabs() + sessionView() : ""; }
+  if (S._in !== wasIn || (S._in && !$("#session .stabs"))) { let el = $("#session"); if (!el) { el = document.createElement("div"); el.id = "session"; document.body.appendChild(el); } document.body.classList.toggle("stabs-on", S._in); el.innerHTML = S._in ? sessTabs() + sessionView() : ""; fitTabs(); }
   collapseLists();
   icons();
   overlays();
@@ -3063,7 +3074,7 @@ document.addEventListener("submit", (e) => {
   if (f === "setup") { s.setup = false; if (S.state === "empty") S.state = "normal"; toast("Admin account created"); mfaSetupSheet(1); return; }
   render();
 });
-addEventListener("resize", () => { if (S.sessions.length) renderSession(); });
+addEventListener("resize", () => { if (S.sessions.length) renderSession(); else fitTabs(); });
 document.addEventListener("keydown", (e) => { if (e.ctrlKey && e.key === "`" && S.sessions.length) { e.preventDefault(); const n = S.sessions.length + 1, cur = S.view == null ? 0 : S.view + 1, nx = (cur + 1) % n; S.view = nx === 0 ? null : nx - 1; renderSession(); } });
 document.addEventListener("click", (e) => {
   if (S.menu2 && !e.target.closest(".split, .orgbtn, .menu2")) { S.menu2 = null; render(); }
