@@ -480,11 +480,12 @@ Prefer typing Cargo? `cargo x <task>` does the same thing as `./scripts/<task>.s
 <br>
 
 ```bash
+./scripts/status.sh                    # read-only: local, main, the latest release and what's unreleased
 ./scripts/release.sh patch --dry-run   # preview the version bump and changelog
 ./scripts/release.sh patch             # or minor / major / 1.4.0
 ```
 
-`release` checks you're on an up-to-date `main` with a clean tree, runs lint and tests, bumps the version everywhere, prepends the changelog from Conventional Commits, commits `chore(release): vX.Y.Z`, tags it and pushes. Whenever `main` carries a version without a GitHub Release, `.github/workflows/release.yml` builds every platform (including the Android apps and, on a macOS runner, the iOS app), signs everything, writes `SHA256SUMS`, `SHA256SUMS.asc`, the update manifests and the SBOM, pushes the signed container image and updates the Homebrew tap, the AltStore source and the package manifests. A version like `0.15.0-beta.1` goes out as a pre-release on the beta channel. If `main` is protected, use `--no-push`, push the commit to a branch and merge it: the release is published when it lands.
+`status` changes nothing apart from a `git fetch` (`--no-fetch` works offline, `--json` is machine-readable). It uses `gh` when you're signed in and falls back to the public GitHub API. `release` stops unless you're on `main` with a clean tree, fast-forwards `main` with `git pull --ff-only` (it stops, and never merges or resets, if the histories have diverged), runs lint and tests, bumps the version everywhere, prepends the changelog from Conventional Commits, commits `chore(release): vX.Y.Z`, tags it, pushes and finishes with `status`. Whenever `main` carries a version without a GitHub Release, `.github/workflows/release.yml` builds every platform (including the Android apps and, on a macOS runner, the iOS app), signs everything, writes `SHA256SUMS`, `SHA256SUMS.asc`, the update manifests and the SBOM, pushes the signed container image and updates the Homebrew tap, the AltStore source and the package manifests. A version like `0.15.0-beta.1` goes out as a pre-release on the beta channel. If `main` is protected, use `--no-push`, push the commit to a branch and merge it: the release is published when it lands.
 
 Releases are signed in CI with keys kept only in GitHub secrets: the OpenPGP release key (`SHA256SUMS.asc`), the update key (`SHA256SUMS.sig` and the Admin Center's update bundles), the Android certificate and keyless cosign for the image.
 

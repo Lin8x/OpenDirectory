@@ -255,6 +255,7 @@ The version number lives in three files that must agree: `Cargo.toml`, `apps/adm
 Versions follow semantic versioning, `MAJOR.MINOR.PATCH`: patch for fixes, minor for new features, major for breaking changes.
 
 ```bash
+./scripts/status.sh                    # where local, main and the latest release stand; changes nothing
 ./scripts/release.sh patch --dry-run   # preview: new version and changelog, changes nothing
 ./scripts/release.sh patch             # or minor, major, or an exact version like 1.4.0
 ```

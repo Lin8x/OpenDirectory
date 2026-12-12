@@ -10,6 +10,8 @@ use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+mod status;
+
 const APP_DIR: &str = "apps/admin-center";
 const CORE_BINS: &[&str] = &["od-server", "od-agent", "od-cli"];
 const COMMIT_TYPES: &[(&str, &str)] = &[
@@ -53,9 +55,14 @@ Git
   hooks                  Install the git hooks in .githooks (commit-msg, pre-commit, pre-push)
 
 Releasing
+  status [--json] [--no-fetch]
+                         Read-only overview: local, main on GitHub, the latest release and what's
+                         waiting to be released. Changes nothing (it only runs `git fetch`).
   version                Show the version in every manifest and whether they agree
   release <v|patch|minor|major> [--dry-run] [--no-push] [--skip-checks]
-                         Bump versions, update CHANGELOG.md, commit, tag vX.Y.Z and push.
+                         Needs a clean main; pulls origin/main (fast-forward only) first.
+                         Bump versions, update CHANGELOG.md, commit, tag vX.Y.Z and push,
+                         then show `status`.
                          When it reaches main, GitHub Actions builds installers and publishes the release
                          (with signed in-app updates when the updater secrets are set).
   updater-keys           Generate the in-app update signing key (one time)
@@ -89,6 +96,7 @@ fn run() -> Result<()> {
         "hooks" => hooks(),
         "version" | "versions" => versions(),
         "release" => release(rest),
+        "status" => status::status(rest),
         "updater-keys" => updater_keys(),
         "updater-secrets" => updater_secrets(rest.first().map(String::as_str)),
         "help" | "-h" | "--help" => {
@@ -629,6 +637,20 @@ fn release(args: &[String]) -> Result<()> {
     let target =
         args.iter().find(|a| !a.starts_with("--")).context("usage: cargo x release <X.Y.Z|patch|minor|major> [--dry-run] [--no-push]")?;
 
+    step(&format!("Checking main{}", if dry { " (dry run)" } else { "" }));
+    let branch = output("git", &["rev-parse", "--abbrev-ref", "HEAD"]).unwrap_or_default();
+    if branch != "main" {
+        bail!("releases are cut from main, but you're on `{branch}`.\n  Switch with `git switch main`, then run this again.");
+    }
+    let dirty = output("git", &["status", "--porcelain"]).unwrap_or_default();
+    if !dirty.is_empty() {
+        bail!(
+            "the working tree has uncommitted changes:\n{}\n  Commit or stash them, then run this again.",
+            dirty.lines().map(|l| format!("    {l}")).collect::<Vec<_>>().join("\n")
+        );
+    }
+    pull_main(dry)?;
+
     let vs = collect_versions()?;
     if !vs.iter().all(|(_, v)| *v == vs[0].1) {
         versions()?;
@@ -638,26 +660,8 @@ fn release(args: &[String]) -> Result<()> {
     let tag = format!("v{new}");
 
     step(&format!("Preparing release {old} → {new}{}", if dry { " (dry run)" } else { "" }));
-    let branch = output("git", &["rev-parse", "--abbrev-ref", "HEAD"]).unwrap_or_default();
-    if branch != "main" {
-        if dry {
-            println!("  note: you're on `{branch}`; a real release must be cut from main");
-        } else {
-            bail!("releases are cut from main; you're on `{branch}`");
-        }
-    }
-    if !output("git", &["status", "--porcelain"]).unwrap_or_default().is_empty() && !dry {
-        bail!("working tree has uncommitted changes; commit or stash them first");
-    }
     if output("git", &["rev-parse", "-q", "--verify", &format!("refs/tags/{tag}")]).is_some() {
         bail!("tag {tag} already exists");
-    }
-    if !dry {
-        sh("git", &["fetch", "--tags", "origin", "main"])?;
-        let behind = output("git", &["rev-list", "--count", "HEAD..origin/main"]).unwrap_or_else(|| "0".into());
-        if behind != "0" {
-            bail!("main is {behind} commit(s) behind origin/main; run `git pull` first");
-        }
     }
 
     if !skip_checks && !dry {
@@ -673,7 +677,7 @@ fn release(args: &[String]) -> Result<()> {
             "Dry run: would bump {} files, prepend this to CHANGELOG.md, commit `chore(release): {tag}`, tag {tag} and push.",
             vs.len() + 1
         );
-        return Ok(());
+        return show_status();
     }
 
     bump_files(&old, &new)?;
@@ -694,13 +698,55 @@ fn release(args: &[String]) -> Result<()> {
 
     if no_push {
         println!("\nTagged {tag} locally. Push when ready:  git push origin main {tag}");
-        return Ok(());
+        return show_status();
     }
     sh("git", &["push", "origin", "main", &tag])?;
     println!("\n{} GitHub Actions is now building installers and will publish the release:", paint("32", &format!("Released {tag}.")));
     if let Some(url) = output("git", &["remote", "get-url", "origin"]) {
         let web = url.trim_end_matches(".git").replace("git@github.com:", "https://github.com/");
         println!("  {web}/actions/workflows/release.yml\n  {web}/releases/tag/{tag}");
+    }
+    show_status()
+}
+
+/// Brings main up to date with origin/main before a release. Only ever
+/// fast-forwards: it never merges, rebases, resets or forces anything.
+fn pull_main(dry: bool) -> Result<()> {
+    sh("git", &["fetch", "--tags", "origin", "main"]).context("couldn't fetch origin/main; check your network and try again")?;
+    let counts = output("git", &["rev-list", "--left-right", "--count", "HEAD...origin/main"]).unwrap_or_default();
+    let mut it = counts.split_whitespace().map(|n| n.parse::<u64>().unwrap_or(0));
+    let (ahead, behind) = (it.next().unwrap_or(0), it.next().unwrap_or(0));
+    if ahead > 0 && behind > 0 {
+        bail!(
+            "your main and origin/main have diverged ({ahead} local commit(s), {behind} on GitHub).\n  \
+             Nothing was changed. Look at them with `git log --oneline --graph main origin/main`,\n  \
+             then rebase or merge yourself and run this again."
+        );
+    }
+    if behind == 0 {
+        println!(
+            "  main is up to date with origin/main{}",
+            if ahead > 0 { format!(" ({ahead} local commit(s) not pushed yet; the release pushes them)") } else { String::new() }
+        );
+        return Ok(());
+    }
+    if dry {
+        println!("  dry run: would pull {behind} commit(s) from origin/main with `git pull --ff-only`");
+        return Ok(());
+    }
+    sh("git", &["pull", "--ff-only", "origin", "main"]).map_err(|_| {
+        anyhow::anyhow!(
+            "`git pull --ff-only` failed, so main couldn't be fast-forwarded to origin/main.\n  \
+             Nothing was merged, reset or forced. Run `git status` to see why, fix it, and run this again."
+        )
+    })
+}
+
+/// Runs `status` after a release. A failure here doesn't undo the release.
+fn show_status() -> Result<()> {
+    step("Status");
+    if let Err(e) = status::status(&[]) {
+        println!("{} couldn't show the status: {e:#}", paint("33", "warning:"));
     }
     Ok(())
 }
