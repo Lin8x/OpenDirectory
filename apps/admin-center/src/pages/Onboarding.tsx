@@ -6,7 +6,7 @@ import { t } from "../lib/i18n";
 import { useSession } from "../lib/session";
 import { setAutostart } from "../lib/autostart";
 import { JoinDialog } from "./Replication";
-import { FindDomainController, WhereToFind } from "../components/DirectoryHelp";
+import { ConnectionResult, FindDomainController, WhereToFind, type Diagnosis } from "../components/DirectoryHelp";
 import { BrandMark, useBranding } from "../lib/branding";
 import { Button, Callout, Field, Input, Select, Switch, cx } from "../components/ui";
 import { DEMO_AUTOLOGIN_KEY, DemoSignIn, useDemo } from "../components/Demo";
@@ -176,7 +176,7 @@ const NEW_STEPS = ["Organization", "Domain Admin", "Baseline", "Customize", "Rev
 const AD_STEPS = ["Organization", "Active Directory", "Domain Admin", "Baseline", "Customize", "Review"];
 const OD_STEPS = ["Organization", "Primary server", "Domain Admin", "Baseline", "Customize", "Review"];
 
-interface Probe { ok: boolean; message: string; domain: string; base_dn: string; dc_host: string; users: number; groups: number; computers: number; ous: number }
+interface Probe { ok: boolean; message: string; domain: string; base_dn: string; dc_host: string; users: number; groups: number; computers: number; ous: number; diagnosis?: Diagnosis }
 interface AdForm { url: string; bind_dn: string; password: string; base_dn: string; starttls: boolean; skip_tls_verify: boolean; mode: "sync" | "live" | "migrate"; admin_group: string }
 const AD_BLANK: AdForm = { url: "ldaps://", bind_dn: "", password: "", base_dn: "", starttls: false, skip_tls_verify: false, mode: "sync", admin_group: "Domain Admins" };
 const adConnector = (a: AdForm) => ({
@@ -335,7 +335,7 @@ export function SetupWizard() {
                 <Button loading={testing} onClick={testAd} disabled={!ad.url.startsWith("ldap") || !ad.bind_dn.trim() || !ad.password}>Test connection</Button>
                 {!probe && <span className="text-xs text-ink-3">Test the connection to continue.</span>}
               </div>
-              {probe && <Callout tone={probe.ok ? "good" : "warn"}>{probe.message}</Callout>}
+              {probe && <ConnectionResult {...probe} />}
               {probe?.ok && !probe.domain && (
                 <Field label="Domain name" hint="The directory didn't report a DNS domain name; enter it.">
                   <Input value={domain} placeholder="corp.contoso.com" onChange={(e) => setDomain(e.target.value.toLowerCase())} />

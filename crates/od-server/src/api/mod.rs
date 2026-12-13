@@ -1,6 +1,7 @@
 //! The management API. Every feature in the Admin Center and CLI goes
 //! through these routes; nothing is UI-only.
 
+mod ad_diagnose;
 pub mod ad_sync;
 mod agent;
 pub mod agent_updates;

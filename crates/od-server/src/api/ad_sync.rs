@@ -184,7 +184,7 @@ async fn bind_service(ldap: &mut Ldap, c: &Cfg) -> anyhow::Result<()> {
     }
     let r = ldap.simple_bind(&c.bind_dn, &c.password).await?;
     if r.rc != 0 {
-        bail!("The domain controller rejected the bind account: {}", explain(&r));
+        bail!("The domain controller rejected the bind account: {} ({r})", explain(&r));
     }
     Ok(())
 }
@@ -292,7 +292,7 @@ async fn search(
     let r = s.finish().await;
     // 4 = size limit exceeded, which is fine when we asked for a sample.
     if r.rc != 0 && r.rc != 4 && out.is_empty() {
-        bail!("The search under {base} failed: {}", explain(&r));
+        bail!("The search under {base} failed: {} ({r})", explain(&r));
     }
     Ok(out)
 }
@@ -392,6 +392,22 @@ pub struct Probe {
     pub computers: usize,
     /// True when a count hit the sample cap.
     pub more: bool,
+    /// Plain-language cause and next steps when the test failed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub diagnosis: Option<super::ad_diagnose::Diagnosis>,
+}
+
+/// Diagnose a failed test of an AD/LDAP connector from its raw error.
+pub fn diagnose(c: &Connector, raw: &str) -> Option<super::ad_diagnose::Diagnosis> {
+    let c = Cfg::from(c)?;
+    let t = super::ad_diagnose::Target {
+        url: &c.url,
+        starttls: c.starttls,
+        skip_tls_verify: c.skip_tls_verify,
+        base_dn: &c.base_dn,
+        bind_dn: &c.bind_dn,
+    };
+    super::ad_diagnose::diagnose(raw, &t)
 }
 
 const PROBE_CAP: usize = 5000;
@@ -418,7 +434,7 @@ pub async fn probe(c: &Connector) -> anyhow::Result<Probe> {
         n(computers),
         n(ous),
     );
-    Ok(Probe { ok: true, message, domain, base_dn: base, dc_host: dc, ous, users, groups, computers, more })
+    Ok(Probe { ok: true, message, domain, base_dn: base, dc_host: dc, ous, users, groups, computers, more, diagnosis: None })
 }
 
 // ------------------------------------------------------------------ apply
@@ -1209,7 +1225,10 @@ pub async fn setup_test(State(s): State<AppState>, Json(c): Json<Connector>) -> 
     super::integrations::validate(&c)?;
     Ok(Json(match probe(&c).await {
         Ok(p) => p,
-        Err(e) => Probe { ok: false, message: format!("{e:#}"), ..Default::default() },
+        Err(e) => {
+            let message = format!("{e:#}");
+            Probe { ok: false, diagnosis: diagnose(&c, &message), message, ..Default::default() }
+        }
     }))
 }
 

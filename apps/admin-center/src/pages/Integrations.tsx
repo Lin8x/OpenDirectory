@@ -8,7 +8,7 @@ import { del, post, put } from "../lib/api";
 import { ago } from "../lib/format";
 import { Badge, Button, Callout, Card, Confirm, Dialog, Explain, Field, Input, PageHeader, Select, Switch, Tabs, cx, useToast } from "../components/ui";
 import { DomainBrowser } from "../components/DomainBrowser";
-import { FindDomainController, WhereToFind } from "../components/DirectoryHelp";
+import { ConnectionResult, FindDomainController, WhereToFind, type Diagnosis } from "../components/DirectoryHelp";
 import { useDirectoryLinks } from "../lib/directory";
 
 const KEEP = "••••••••";
@@ -132,6 +132,7 @@ function matches(d: Def, i: Integration) {
 function ConnectedRow({ i, onEdit, onChanged }: { i: Integration; onEdit: () => void; onChanged: () => void }) {
   const toast = useToast();
   const [busy, setBusy] = useState<"test" | "import" | null>(null);
+  const [test, setTest] = useState<{ ok: boolean; message: string; diagnosis?: Diagnosis } | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [browsing, setBrowsing] = useState(false);
   const links = useDirectoryLinks();
@@ -147,7 +148,11 @@ function ConnectedRow({ i, onEdit, onChanged }: { i: Integration; onEdit: () => 
       {ad && <Button size="sm" icon={<FolderTree className="size-3.5" />} onClick={() => setBrowsing(true)}>Browse</Button>}
       <Button size="sm" loading={busy === "test"} onClick={async () => {
         setBusy("test");
-        try { const r = await post<{ ok: boolean; message: string }>(`/integrations/${i.id}/test`); toast(r.ok ? "good" : "bad", r.message); } catch (e) { toast("bad", (e as Error).message); } finally { setBusy(null); }
+        setTest(null);
+        try {
+          const r = await post<{ ok: boolean; message: string; diagnosis?: Diagnosis }>(`/integrations/${i.id}/test`);
+          if (r.diagnosis) setTest(r); else toast(r.ok ? "good" : "bad", r.message);
+        } catch (e) { toast("bad", (e as Error).message); } finally { setBusy(null); }
       }}>Test</Button>
       {i.can_import && <Button size="sm" variant="primary" icon={<RefreshCw className="size-3.5" />} loading={busy === "import"} onClick={async () => {
         setBusy("import");
@@ -156,6 +161,7 @@ function ConnectedRow({ i, onEdit, onChanged }: { i: Integration; onEdit: () => 
       }}>{ad ? "Sync now" : "Import now"}</Button>}
       <Button size="sm" variant="ghost" icon={<Pencil className="size-3.5" />} onClick={onEdit} aria-label="Edit" />
       <Button size="sm" variant="ghost" icon={<Trash2 className="size-3.5" />} onClick={() => setConfirm(true)} aria-label="Remove" />
+      {test && <div className="w-full"><ConnectionResult {...test} /></div>}
       <Confirm open={confirm} onClose={() => setConfirm(false)} danger title={`Remove ${i.name}?`} confirmLabel="Remove" body={ad ? "Synced users, groups and OUs stay in OpenDirectory as local objects you can edit. Synced users keep their last cached password." : "Users and groups already imported stay in OpenDirectory."}
         onConfirm={async () => { await del(`/integrations/${i.id}`); onChanged(); links.reload(); }} />
       {browsing && <DomainBrowser id={i.id} title={i.name} onClose={() => setBrowsing(false)} />}

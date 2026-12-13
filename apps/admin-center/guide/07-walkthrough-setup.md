@@ -60,6 +60,7 @@ For Active Directory, the wizard adds an **Active Directory** step where you:
 
 1. Enter a **domain controller** (for example `ldaps://dc01.corp.contoso.com`), a read-only **service account** and its password. The **base DN** is detected for you.
 2. Click **Test connection**. It shows how many users, groups, computers and OUs it found, and fills in the domain name.
+   If the test fails, it tells you the likely cause in plain words, such as a domain controller with no LDAPS certificate, a firewall blocking port 636, a DNS name that doesn't resolve, or a locked-out bind account, with the steps to fix it. Click **Details** to see the raw error.
 
 Everything after that is the same. When setup finishes, the first sync runs and your OU tree appears under an OU named for your domain. Chapter 2 has the details.
 

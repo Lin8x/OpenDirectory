@@ -2,9 +2,41 @@
 // primary: find a domain controller from the domain name, and explain where
 // every value comes from.
 import { useState } from "react";
-import { HelpCircle, Search } from "lucide-react";
+import { ChevronDown, ChevronRight, HelpCircle, Search } from "lucide-react";
 import { post } from "../lib/api";
 import { Button, Callout, CodeBlock, Input } from "./ui";
+
+/** The server's plain-language reading of a failed connection test. */
+export interface Diagnosis { code: string; title: string; summary: string; steps: string[] }
+
+/** Text with `backticks` shown as inline code. */
+function Ticks({ text }: { text: string }) {
+  return <>{text.split(/(`[^`]+`)/).map((p, i) => p.startsWith("`") && p.endsWith("`") && p.length > 1
+    ? <code key={i} className="selectable rounded bg-panel-2 px-1 py-px font-mono text-[12px] text-ink">{p.slice(1, -1)}</code>
+    : <span key={i}>{p}</span>)}</>;
+}
+
+/** Result of Test connection: success, or what went wrong and what to do, with the raw error behind a toggle. */
+export function ConnectionResult({ ok, message, diagnosis }: { ok: boolean; message: string; diagnosis?: Diagnosis | null }) {
+  const [raw, setRaw] = useState(false);
+  if (ok) return <Callout tone="good">{message}</Callout>;
+  if (!diagnosis) return <Callout tone="warn" title="Test connection failed"><span className="selectable break-words">{message}</span></Callout>;
+  return (
+    <Callout tone="warn" title={diagnosis.title}>
+      <p className="mt-0.5"><Ticks text={diagnosis.summary} /></p>
+      {diagnosis.steps.length > 0 && (
+        <>
+          <div className="mt-2 font-medium text-ink">What to do</div>
+          <ol className="mt-1 list-decimal space-y-1 pl-5">{diagnosis.steps.map((s, i) => <li key={i}><Ticks text={s} /></li>)}</ol>
+        </>
+      )}
+      <button type="button" aria-expanded={raw} onClick={() => setRaw(!raw)} className="mt-2 flex items-center gap-1 text-xs font-medium text-accent hover:underline">
+        {raw ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}Details
+      </button>
+      {raw && <pre className="selectable mt-1 whitespace-pre-wrap break-all rounded-md bg-panel-2 px-2 py-1.5 font-mono text-[11px] text-ink-2">{message}</pre>}
+    </Callout>
+  );
+}
 
 export interface Discovered { ok: boolean; message: string; url: string; starttls: boolean; base_dn: string; dc_host: string }
 

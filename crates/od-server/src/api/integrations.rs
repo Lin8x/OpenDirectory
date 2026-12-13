@@ -311,13 +311,18 @@ pub async fn remove(State(s): State<AppState>, admin: Admin, Path(id): Path<Uuid
 pub struct TestResult {
     ok: bool,
     message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    diagnosis: Option<super::ad_diagnose::Diagnosis>,
 }
 
 pub async fn test(State(s): State<AppState>, _a: Admin, Path(id): Path<Uuid>) -> ApiResult<Json<TestResult>> {
     let x = load(&s, id)?;
     Ok(Json(match run_test(&x.connector).await {
-        Ok(m) => TestResult { ok: true, message: m },
-        Err(e) => TestResult { ok: false, message: format!("{e:#}") },
+        Ok(m) => TestResult { ok: true, message: m, diagnosis: None },
+        Err(e) => {
+            let message = format!("{e:#}");
+            TestResult { ok: false, diagnosis: super::ad_sync::diagnose(&x.connector, &message), message }
+        }
     }))
 }
 
