@@ -15,6 +15,7 @@ const hostPort = () => {
   return [h || "dc01", Number(p) || (scheme === "ldaps" ? 636 : 389)];
 };
 
+const TRUST = "To trust your CA on this computer instead, export its root certificate on the CA with `certutil -ca.cert C:\\root.cer`, copy it here and import it: Windows `certutil -addstore -f Root root.cer` (admin PowerShell); Linux `sudo openssl x509 -inform der -in root.cer -out /usr/local/share/ca-certificates/ad-root.crt && sudo update-ca-certificates`; macOS `sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain root.cer`. Then quit and reopen the Admin Center.";
 function scenarios() {
   const [host, port] = hostPort(), hp = `${host}:${port}`;
   const pre = `Couldn't reach the domain controller at ${S.url}:`;
@@ -25,12 +26,16 @@ function scenarios() {
     { id: "ok", label: "Success", ok: true, message: `Signed in to lab.harborline.example on ${host}. Found 44 users, 18 groups, 23 computers and 9 OUs under DC=lab,DC=harborline,DC=example.` },
     { id: "no_ldaps_cert", label: "No LDAPS certificate (connection reset on 636)", raw: `${pre} I/O error: An existing connection was forcibly closed by the remote host. (os error 10054)`,
       title: "The domain controller has no LDAPS certificate",
-      summary: `${host} closed the connection during the TLS handshake on port 636. A DC only accepts LDAPS once it has a certificate for server authentication in its computer store, which comes from AD CS or a certificate you install.`,
+      summary: `${host} closed the connection during the TLS handshake on port 636. A DC only accepts LDAPS once it has a server authentication certificate in its computer store. The usual way to get one is an Enterprise CA (Active Directory Certificate Services), which issues it to every DC.`,
       steps: [
-        "Install Active Directory Certificate Services with an Enterprise root CA (Server Manager > Add Roles > AD CS > Certification Authority > Enterprise CA). DCs then autoenroll a Domain Controller certificate.",
-        "Or import a certificate into Local Computer > Personal on the DC, with Server Authentication EKU (1.3.6.1.5.5.7.3.1), the DC's FQDN in the SAN, and its private key.",
-        "Run `certutil -pulse` on the DC to enroll right away. The LDAP service picks up the new certificate within a few minutes without a restart (a reboot also works).",
-        `On the DC, open \`ldp.exe\`, choose Connection > Connect, enter \`${host}\`, port \`636\`, tick SSL. It should connect and show the rootDSE.`,
+        "On the DC, open PowerShell as Administrator, signed in as a member of Enterprise Admins (the domain's built-in Administrator is one). If the domain already has an Enterprise CA, skip to step 4.",
+        "Add the role: `Install-WindowsFeature ADCS-Cert-Authority -IncludeManagementTools`.",
+        "Configure it as a CA: `Install-AdcsCertificationAuthority -CAType EnterpriseRootCA -Force`. Adding the role alone doesn't create a CA. In Server Manager, the same step is the flag icon > Configure Active Directory Certificate Services > tick Certification Authority > Enterprise CA > Root CA > keep the defaults > Configure.",
+        "Request the DC's certificate: `Get-Certificate -Template DomainController -CertStoreLocation Cert:\\LocalMachine\\My`. It should end with `Status: Issued`. If it says the template isn't available, wait two minutes and run it again.",
+        `Check it's there: \`Get-ChildItem Cert:\\LocalMachine\\My | Format-List Subject, DnsNameList, EnhancedKeyUsageList\`. You should see \`${host}\` and Server Authentication. In the GUI: \`certlm.msc\` > Personal > Certificates.`,
+        `Restart the DC (\`Restart-Computer\`) so the LDAP service loads the certificate. Then check it: open \`ldp.exe\` on the DC, choose Connection > Connect, enter \`${host}\`, port \`636\`, tick SSL. It should connect and show the rootDSE.`,
+        "The certificate comes from your own CA, which this computer doesn't trust yet. For a lab, turn on \"Accept a self-signed certificate\" here. Otherwise trust the CA on this computer, as the next step explains.",
+        TRUST,
         "Then click Test connection again."] },
     { id: "refused", label: "Connection refused", raw: `${pre} I/O error: No connection could be made because the target machine actively refused it. (os error 10061)`,
       title: `Connection refused on ${hp}`,
@@ -52,8 +57,7 @@ function scenarios() {
     { id: "cert_untrusted", label: "Certificate not trusted", raw: `${pre} I/O error: invalid peer certificate: UnknownIssuer`,
       title: "The DC's certificate isn't trusted",
       summary: "The DC presented a certificate issued by a CA this computer doesn't trust, such as your enterprise CA or a self-signed certificate.",
-      steps: ["Export your root CA certificate (`certutil -ca.cert root.cer` on the CA) and import it into this computer's trusted root store.",
-        "For a lab, turn on \"Allow a self-signed certificate\" to skip verification. Don't do this in production."] },
+      steps: ["Quickest, for a lab: turn on \"Accept a self-signed certificate\" above and test again. This skips certificate checks, so don't use it in production.", TRUST] },
     { id: "cert_name", label: "Certificate name mismatch", raw: `${pre} I/O error: invalid peer certificate: NotValidForName`,
       title: "The certificate doesn't match the server name",
       summary: `The DC's certificate is valid, but its subject / subject alternative names (SAN) don't include \`${host}\`.`,

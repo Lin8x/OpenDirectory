@@ -23,7 +23,6 @@ pub struct Target<'a> {
     pub starttls: bool,
     pub skip_tls_verify: bool,
     pub base_dn: &'a str,
-    pub bind_dn: &'a str,
 }
 
 impl Target<'_> {
@@ -57,6 +56,10 @@ fn any(t: &str, needles: &[&str]) -> bool {
     needles.iter().any(|n| t.contains(n))
 }
 
+/// How to make this computer trust the DC's CA. rustls reads the OS trust
+/// store once at start-up, so the Admin Center must restart afterwards.
+const TRUST_ROOT: &str = "To trust your CA on this computer instead, export its root certificate on the CA with `certutil -ca.cert C:\\root.cer`, copy it here and import it: Windows `certutil -addstore -f Root root.cer` (admin PowerShell); Linux `sudo openssl x509 -inform der -in root.cer -out /usr/local/share/ca-certificates/ad-root.crt && sudo update-ca-certificates`; macOS `sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain root.cer`. Then quit and reopen the Admin Center.";
+
 fn d(code: &'static str, title: impl Into<String>, summary: impl Into<String>, steps: &[String]) -> Diagnosis {
     Diagnosis { code, title: title.into(), summary: summary.into(), steps: steps.to_vec() }
 }
@@ -67,7 +70,7 @@ pub fn diagnose(raw: &str, t: &Target) -> Option<Diagnosis> {
     let e = raw.to_lowercase();
     let (host, port) = t.host_port();
     let hp = format!("{host}:{port}");
-    let ldaps_check = format!("On the DC, open `ldp.exe`, choose Connection > Connect, enter `{host}`, port `636`, tick SSL. It should connect and show the rootDSE.");
+    let ldaps_check = format!("open `ldp.exe` on the DC, choose Connection > Connect, enter `{host}`, port `636`, tick SSL. It should connect and show the rootDSE.");
     let ps_check = format!("From this computer, run `Test-NetConnection {host} -Port {port}` (PowerShell) or `nc -vz {host} {port}`.");
 
     // --- Name resolution
@@ -90,8 +93,9 @@ pub fn diagnose(raw: &str, t: &Target) -> Option<Diagnosis> {
             "This computer couldn't look up the domain controller's name. It usually means it isn't using the domain's DNS servers, or the name is misspelled.",
             &[
                 format!("Check the spelling of `{host}`. Use the DC's fully qualified domain name (FQDN), e.g. `dc01.corp.example.com`."),
-                format!("Run `nslookup {host}`. If it fails, point this computer's DNS at a domain controller (AD-integrated DNS) or add a host record."),
-                "To find DCs for a domain, run `nslookup -type=SRV _ldap._tcp.dc._msdcs.<your domain>`.".into(),
+                format!("Run `nslookup {host}` here. If it fails, set this computer's DNS server to the DC's IP address (run `ipconfig` on the DC to see it): Windows Settings > Network > your adapter > DNS server assignment > Edit; on Linux, NetworkManager or `resolvectl dns <interface> <DC IP>`."),
+                format!("Or, for a single lab machine, add a hosts file line `<DC IP> {host}` to `C:\\Windows\\System32\\drivers\\etc\\hosts` (Windows, as admin) or `/etc/hosts` (Linux, macOS)."),
+                "To list the DCs of a domain, run `nslookup -type=SRV _ldap._tcp.dc._msdcs.<your domain>`, or `nltest /dsgetdc:<your domain>` on a domain-joined Windows PC.".into(),
             ],
         ));
     }
@@ -105,7 +109,8 @@ pub fn diagnose(raw: &str, t: &Target) -> Option<Diagnosis> {
             &[
                 "Use port `636` for `ldaps://` or `389` for `ldap://` (with or without StartTLS). Global Catalog ports are `3269`/`3268`.".into(),
                 format!("Make sure `{host}` is a domain controller: `nltest /dsgetdc:<your domain>` lists them."),
-                format!("Allow inbound TCP {port} in Windows Defender Firewall on the DC (rule group \"Active Directory Domain Services\")."),
+                format!("On the DC, check something is listening: `netstat -ano | findstr :{port}` should show `LISTENING`."),
+                "On the DC, make sure the firewall rules are on: `Get-NetFirewallRule -DisplayGroup \"Active Directory Domain Services\" | Format-Table DisplayName, Enabled`, and enable any that are off with `Enable-NetFirewallRule -DisplayGroup \"Active Directory Domain Services\"`.".into(),
                 ps_check.clone(),
             ],
         ));
@@ -135,7 +140,7 @@ pub fn diagnose(raw: &str, t: &Target) -> Option<Diagnosis> {
             &[
                 format!("Check that `{host}` is the right address and that this computer can reach it (`ping {host}`)."),
                 ps_check.clone(),
-                format!("Open TCP {port} inbound on the DC's firewall and on any network firewall, VPN or NSG in between."),
+                format!("On the DC, enable the built-in rules with `Enable-NetFirewallRule -DisplayGroup \"Active Directory Domain Services\"` (they include LDAP and Secure LDAP), and allow TCP {port} on any router, VPN, cloud security group or hypervisor firewall in between."),
             ],
         ));
     }
@@ -152,8 +157,9 @@ pub fn diagnose(raw: &str, t: &Target) -> Option<Diagnosis> {
                     if ip { ", and certificates rarely list IP addresses" } else { "" }
                 ),
                 &[
-                    "Connect with the DC's FQDN as it appears in the certificate, e.g. `ldaps://dc01.corp.example.com`.".into(),
-                    "Or reissue the certificate with that name in the SAN (the Domain Controller or Kerberos Authentication template does this).".into(),
+                    "See which names the certificate has: on the DC run `certlm.msc`, open Personal > Certificates, double-click the certificate with Server Authentication, and read Details > Subject Alternative Name.".into(),
+                    "Enter the domain controller as one of those names, usually its FQDN, e.g. `ldaps://dc01.corp.example.com`. If this computer can't resolve that name, add it to DNS or the hosts file.".into(),
+                    "Or issue a certificate that has the name you use: on the DC run `Get-Certificate -Template DomainController -CertStoreLocation Cert:\\LocalMachine\\My` (admin PowerShell), which puts the DC's FQDN in the SAN.".into(),
                 ],
             ));
         }
@@ -163,8 +169,10 @@ pub fn diagnose(raw: &str, t: &Target) -> Option<Diagnosis> {
                 "The DC's certificate has expired or isn't valid yet",
                 "The LDAPS certificate's validity dates don't cover today. Check both the certificate and this computer's clock.",
                 &[
-                    "Renew the certificate on the DC (Certificates MMC > Local Computer > Personal, or `certutil -pulse` with autoenrollment), then restart the DC or reboot.".into(),
-                    "Check that this computer's date, time and time zone are correct.".into(),
+                    "Check this computer's date, time and time zone first; a wrong clock makes a good certificate look expired.".into(),
+                    "On the DC, see the dates: `Get-ChildItem Cert:\\LocalMachine\\My | Format-List Subject, NotBefore, NotAfter`.".into(),
+                    "Get a new one in an admin PowerShell on the DC: `Get-Certificate -Template DomainController -CertStoreLocation Cert:\\LocalMachine\\My`. Delete the expired one in `certlm.msc` > Personal > Certificates.".into(),
+                    "Restart the DC (`Restart-Computer`) so LDAP loads the new certificate, then click Test connection again.".into(),
                 ],
             ));
         }
@@ -173,8 +181,8 @@ pub fn diagnose(raw: &str, t: &Target) -> Option<Diagnosis> {
             "The DC's certificate isn't trusted",
             "The DC presented a certificate issued by a CA this computer doesn't trust, such as your enterprise CA or a self-signed certificate.",
             &[
-                "Export your root CA certificate (`certutil -ca.cert root.cer` on the CA) and import it into this computer's trusted root store.".into(),
-                "For a lab, turn on \"Allow a self-signed certificate\" to skip verification. Don't do this in production.".into(),
+                "Quickest, for a lab: turn on \"Accept a self-signed certificate\" above and test again. This skips certificate checks, so don't use it in production.".into(),
+                TRUST_ROOT.into(),
             ],
         ));
     }
@@ -190,7 +198,7 @@ pub fn diagnose(raw: &str, t: &Target) -> Option<Diagnosis> {
             "The DC refused the StartTLS request on the LDAP port.",
             &[
                 format!("Connect with `ldaps://{host}` on port 636 instead, with StartTLS off."),
-                "If neither works, the DC has no LDAPS certificate; install one (see AD CS) and try again.".into(),
+                "If that fails too, the DC has no LDAPS certificate. Test with `ldaps://` and the app shows the steps to add one.".into(),
             ],
         ));
     }
@@ -252,8 +260,8 @@ pub fn diagnose(raw: &str, t: &Target) -> Option<Diagnosis> {
             "The DC requires LDAP signing or an encrypted connection",
             "The domain requires LDAP signing (\"Domain controller: LDAP server signing requirements\"), so it rejects simple binds over unencrypted LDAP.",
             &[
-                format!("Use `ldaps://{host}` on port 636, or turn on StartTLS."),
-                "Both need an LDAPS certificate on the DC.".into(),
+                format!("Change the domain controller to `ldaps://{host}` (port 636) and test again. If the DC has no LDAPS certificate yet, the app then shows how to add one."),
+                "Don't turn off the signing requirement on the DC to make this work; encrypting the connection is the fix.".into(),
             ],
         ));
     }
@@ -267,6 +275,7 @@ pub fn diagnose(raw: &str, t: &Target) -> Option<Diagnosis> {
                 vec![
                     "Re-enter the password; check Caps Lock and the keyboard layout.".into(),
                     format!("{upn}. A bare `sAMAccountName` isn't accepted for a simple bind."),
+                    "To see the exact name, run `Get-ADUser <name> | Format-List UserPrincipalName, DistinguishedName` on the DC. To set a new password, run `Set-ADAccountPassword <name> -Reset`.".into(),
                 ],
             )
         } else if e.contains("data 525") {
@@ -274,7 +283,11 @@ pub fn diagnose(raw: &str, t: &Target) -> Option<Diagnosis> {
                 "user_not_found",
                 "Bind account not found (LDAP 49, data 525)",
                 "No account matches the bind DN or UPN you entered.",
-                vec![format!("{upn}."), format!("Check the name with `Get-ADUser -Filter \"UserPrincipalName -eq '{}'\"`.", t.bind_dn)],
+                vec![
+                    format!("{upn}."),
+                    "On the DC, find the account's exact names: `Get-ADUser -Filter \"Name -like '*svc*'\" | Format-List Name, UserPrincipalName, DistinguishedName`.".into(),
+                    "If the account doesn't exist yet, create it: `New-ADUser svc-opendirectory -AccountPassword (Read-Host -AsSecureString) -Enabled $true -PasswordNeverExpires $true`, then enter it as `svc-opendirectory@<your domain>`.".into(),
+                ],
             )
         } else if e.contains("data 775") {
             (
@@ -292,8 +305,8 @@ pub fn diagnose(raw: &str, t: &Target) -> Option<Diagnosis> {
                 "Bind account's password has expired (LDAP 49, data 532)",
                 "The account's password is past its maximum age.",
                 vec![
-                    "Reset the password, then enter the new one here.".into(),
-                    "For a service account, set \"Password never expires\" or use a fine-grained password policy.".into(),
+                    "On the DC, set a new password: `Set-ADAccountPassword <name> -Reset`, then enter it here.".into(),
+                    "Stop it expiring again: `Set-ADUser <name> -PasswordNeverExpires $true`.".into(),
                 ],
             )
         } else if e.contains("data 773") {
@@ -301,7 +314,10 @@ pub fn diagnose(raw: &str, t: &Target) -> Option<Diagnosis> {
                 "must_change_password",
                 "Bind account must change its password (LDAP 49, data 773)",
                 "\"User must change password at next logon\" is set, so it can't bind until the password is changed.",
-                vec!["Reset the password and clear \"User must change password at next logon\".".into()],
+                vec![
+                    "On the DC, set a password: `Set-ADAccountPassword <name> -Reset`.".into(),
+                    "Clear the flag: `Set-ADUser <name> -ChangePasswordAtLogon $false`, then enter the new password here.".into(),
+                ],
             )
         } else if e.contains("data 533") {
             (
@@ -315,14 +331,14 @@ pub fn diagnose(raw: &str, t: &Target) -> Option<Diagnosis> {
                 "account_expired",
                 "Bind account has expired (LDAP 49, data 701)",
                 "The account's expiration date has passed.",
-                vec!["Clear or extend \"Account expires\" on the Account tab.".into()],
+                vec!["On the DC, clear it: `Clear-ADAccountExpiration <name>` (or Active Directory Users and Computers > the account > Account tab > Account expires: Never).".into()],
             )
         } else if e.contains("data 530") || e.contains("data 531") {
             (
                 "logon_restricted",
                 "Bind account can't sign in now or from here (LDAP 49, data 530/531)",
                 "Logon hours or \"Log On To\" workstation restrictions block this sign-in.",
-                vec!["Clear Logon Hours and Log On To restrictions on the service account.".into()],
+                vec!["In Active Directory Users and Computers, open the account > Account tab. Set Logon Hours to \"Logon permitted\" for all times, and set Log On To to \"All computers\".".into()],
             )
         } else {
             (
@@ -349,7 +365,7 @@ pub fn diagnose(raw: &str, t: &Target) -> Option<Diagnosis> {
             "base_dn_missing",
             "Enter the base DN",
             "The DC didn't report its default naming context.",
-            &["Enter the domain's DN, e.g. `DC=corp,DC=example,DC=com` for corp.example.com.".into()],
+            &["Enter the domain's DN, e.g. `DC=corp,DC=example,DC=com` for corp.example.com. On the DC, `(Get-ADDomain).DistinguishedName` prints it.".into()],
         ));
     }
     if any(&e, &["rc=32 ", "nosuchobject", "no_object", "0000208d"]) {
@@ -358,7 +374,7 @@ pub fn diagnose(raw: &str, t: &Target) -> Option<Diagnosis> {
             format!("Base DN not found: {}", if t.base_dn.is_empty() { "(default)" } else { t.base_dn }),
             "No object exists at the base DN you entered on this domain controller.",
             &[
-                "Leave Base DN empty to use the domain's default naming context, or enter it as `DC=corp,DC=example,DC=com`.".into(),
+                "Leave Base DN empty to use the domain's default naming context, or enter it as `DC=corp,DC=example,DC=com`. On the DC, `(Get-ADDomain).DistinguishedName` prints it.".into(),
                 "To start at an OU, copy its distinguishedName from the Attribute Editor tab in Active Directory Users and Computers."
                     .into(),
             ],
@@ -388,14 +404,18 @@ fn no_ldaps_cert(host: &str, check: &str, starttls: bool) -> Diagnosis {
         "no_ldaps_cert",
         "The domain controller has no LDAPS certificate",
         format!(
-            "{host} closed the connection during the TLS handshake{}. A DC only accepts LDAPS once it has a certificate for server authentication in its computer store, which comes from AD CS or a certificate you install.",
+            "{host} closed the connection during the TLS handshake{}. A DC only accepts LDAPS once it has a server authentication certificate in its computer store. The usual way to get one is an Enterprise CA (Active Directory Certificate Services), which issues it to every DC.",
             if starttls { " (StartTLS)" } else { " on port 636" }
         ),
         &[
-            "Install Active Directory Certificate Services with an Enterprise root CA (Server Manager > Add Roles > AD CS > Certification Authority > Enterprise CA). DCs then autoenroll a Domain Controller certificate.".into(),
-            "Or import a certificate into Local Computer > Personal on the DC, with Server Authentication EKU (1.3.6.1.5.5.7.3.1), the DC's FQDN in the SAN, and its private key.".into(),
-            "Run `certutil -pulse` on the DC to enroll right away. The LDAP service picks up the new certificate within a few minutes without a restart (a reboot also works).".into(),
-            check.into(),
+            "On the DC, open PowerShell as Administrator, signed in as a member of Enterprise Admins (the domain's built-in Administrator is one). If the domain already has an Enterprise CA, skip to step 4.".into(),
+            "Add the role: `Install-WindowsFeature ADCS-Cert-Authority -IncludeManagementTools`.".into(),
+            "Configure it as a CA: `Install-AdcsCertificationAuthority -CAType EnterpriseRootCA -Force`. Adding the role alone doesn't create a CA. In Server Manager, the same step is the flag icon > Configure Active Directory Certificate Services > tick Certification Authority > Enterprise CA > Root CA > keep the defaults > Configure.".into(),
+            "Request the DC's certificate: `Get-Certificate -Template DomainController -CertStoreLocation Cert:\\LocalMachine\\My`. It should end with `Status: Issued`. If it says the template isn't available, wait two minutes and run it again.".into(),
+            format!("Check it's there: `Get-ChildItem Cert:\\LocalMachine\\My | Format-List Subject, DnsNameList, EnhancedKeyUsageList`. You should see `{host}` and Server Authentication. In the GUI: `certlm.msc` > Personal > Certificates."),
+            format!("Restart the DC (`Restart-Computer`) so the LDAP service loads the certificate. Then check it: {check}"),
+            "The certificate comes from your own CA, which this computer doesn't trust yet. For a lab, turn on \"Accept a self-signed certificate\" here. Otherwise trust the CA on this computer, as the next step explains.".into(),
+            TRUST_ROOT.into(),
             "Then click Test connection again.".into(),
         ],
     )
@@ -406,7 +426,7 @@ mod tests {
     use super::*;
 
     fn tgt(url: &str) -> Target<'_> {
-        Target { url, starttls: false, skip_tls_verify: true, base_dn: "", bind_dn: "svc@corp.example.com" }
+        Target { url, starttls: false, skip_tls_verify: true, base_dn: "" }
     }
     fn code(raw: &str, t: &Target) -> &'static str {
         diagnose(raw, t).map(|d| d.code).unwrap_or("none")

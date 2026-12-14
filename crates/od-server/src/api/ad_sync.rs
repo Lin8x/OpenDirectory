@@ -400,13 +400,7 @@ pub struct Probe {
 /// Diagnose a failed test of an AD/LDAP connector from its raw error.
 pub fn diagnose(c: &Connector, raw: &str) -> Option<super::ad_diagnose::Diagnosis> {
     let c = Cfg::from(c)?;
-    let t = super::ad_diagnose::Target {
-        url: &c.url,
-        starttls: c.starttls,
-        skip_tls_verify: c.skip_tls_verify,
-        base_dn: &c.base_dn,
-        bind_dn: &c.bind_dn,
-    };
+    let t = super::ad_diagnose::Target { url: &c.url, starttls: c.starttls, skip_tls_verify: c.skip_tls_verify, base_dn: &c.base_dn };
     super::ad_diagnose::diagnose(raw, &t)
 }
 
