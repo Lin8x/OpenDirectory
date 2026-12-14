@@ -788,6 +788,10 @@ pub async fn seed(s: &AppState) -> Result<()> {
             inventory: inventory(b, &mut r),
             compliance: vec![],
             public_ip: b.ip.into(),
+            unenrolled_at: None,
+            unenroll_reason: String::new(),
+            last_tamper_at: None,
+            protection: None,
         };
         s.db.insert_endpoint(&e, &crate::crypto::sha256_hex(Uuid::new_v4().to_string().as_bytes()))?;
         eps.push((eid, b));

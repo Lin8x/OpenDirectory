@@ -131,6 +131,8 @@ pub async fn run(mut shutdown: watch::Receiver<bool>) -> Result<bool> {
             known_epoch: state.epoch,
             platform: crate::updater::PLATFORM.into(),
             chat_since: help_desk.since(),
+            tamper: Vec::new(),
+            protection: None,
         };
 
         let wait = match client.post::<CheckinResponse, _>("/agent/checkin", &req).await {

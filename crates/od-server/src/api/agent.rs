@@ -38,6 +38,10 @@ pub async fn enroll(
         inventory: req.inventory,
         compliance: vec![],
         public_ip: peer.ip().to_string(),
+        unenrolled_at: None,
+        unenroll_reason: String::new(),
+        last_tamper_at: None,
+        protection: None,
     };
     s.db.insert_endpoint(&e, &sha256_hex(secret.as_bytes()))?;
     super::ad_sync::on_enroll(&s, &e);
@@ -61,12 +65,19 @@ pub async fn checkin(
     Json(req): Json<CheckinRequest>,
 ) -> ApiResult<Json<CheckinResponse>> {
     s.db.record_checkin(auth.id, &req.agent_version, req.inventory.as_ref(), &req.compliance, &peer.ip().to_string())?;
+    if let Some(p) = &req.protection {
+        s.db.set_protection_status(auth.id, p)?;
+    }
     super::replication::note_agent_epoch(&s, req.known_epoch);
     let replica = s.replication.is_replica();
 
     let ou_parent: HashMap<Uuid, Option<Uuid>> = s.db.list_ous()?.into_iter().map(|o| (o.id, o.parent_id)).collect();
     let endpoint = s.db.get_endpoint(auth.id)?;
     let endpoint_os = endpoint.as_ref().map(|e| e.os);
+    if !req.tamper.is_empty() {
+        let host = endpoint.as_ref().map(|e| e.hostname.clone()).unwrap_or_default();
+        super::protection::record_tamper(&s, auth.id, &host, &req.tamper);
+    }
     let scope = match &endpoint {
         Some(e) => od_core::policy::PolicyScope::endpoint(e),
         None => od_core::policy::PolicyScope::ou(auth.ou_id),
@@ -173,6 +184,7 @@ pub async fn checkin(
         update: super::agent_updates::offer(&s, &req.agent_version, &req.platform, auth.ou_id, &ou_parent),
         chat: s.db.chat_after(auth.id, req.chat_since.max(0), 100)?,
         notifications: super::endpoint_notifications::for_agents(&s),
+        protection: super::protection::policy_for(&s, auth.id),
     }))
 }
 

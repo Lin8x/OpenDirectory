@@ -283,6 +283,7 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer> {
         demo::spawn_simulator(state.clone());
     }
     api::integrations::spawn_dispatcher(state.clone());
+    api::protection::spawn_monitor(state.clone());
     api::server_updates::spawn_checker(state.clone());
     api::ad_sync::spawn_scheduler(state.clone());
     api::replication::init(&state);

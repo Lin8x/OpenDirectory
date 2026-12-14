@@ -191,6 +191,19 @@ pub struct Endpoint {
     pub inventory: Inventory,
     pub compliance: Vec<ComplianceItem>,
     pub public_ip: String,
+    /// When the agent reported leaving management. The endpoint stays
+    /// listed (and can't check in again) until an admin retires it.
+    #[serde(default)]
+    pub unenrolled_at: Option<DateTime<Utc>>,
+    /// Why and by whom, as the agent reported it.
+    #[serde(default)]
+    pub unenroll_reason: String,
+    /// The latest tamper event the agent reported.
+    #[serde(default)]
+    pub last_tamper_at: Option<DateTime<Utc>>,
+    /// How the agent is protected against removal, as last reported.
+    #[serde(default)]
+    pub protection: Option<crate::protection::ProtectionStatus>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

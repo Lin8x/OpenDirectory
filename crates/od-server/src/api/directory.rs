@@ -549,12 +549,13 @@ pub async fn overview(State(s): State<AppState>, _admin: Admin) -> ApiResult<Jso
     let mut by_os: HashMap<&str, usize> = HashMap::new();
     let mut noncompliant = 0;
     let mut stale = 0;
+    let stale_days = super::protection::load(&s).stale_days as i64;
     for e in &endpoints {
         *by_os.entry(e.os.label()).or_default() += 1;
         if e.compliance.iter().any(|c| matches!(c.state, ComplianceState::NonCompliant | ComplianceState::Failed)) {
             noncompliant += 1;
         }
-        if e.last_seen_at.map(|t| Utc::now() - t > Duration::days(14)).unwrap_or(true) {
+        if e.unenrolled_at.is_none() && e.last_seen_at.map(|t| Utc::now() - t > Duration::days(stale_days)).unwrap_or(true) {
             stale += 1;
         }
     }
@@ -643,9 +644,34 @@ fn fleet_health(s: &AppState, users: &[User], endpoints: &[Endpoint], jobs: &[Jo
     let (mut agents_current, mut agents_outdated) = (0, 0);
     let mut low_disk: Vec<Value> = Vec::new();
 
+    let protection = super::protection::load(s);
     for e in endpoints {
+        // Left management: no longer counted as offline or stale.
+        if e.unenrolled_at.is_some() {
+            let reason =
+                if e.unenroll_reason.is_empty() { "The agent reported leaving management".to_string() } else { e.unenroll_reason.clone() };
+            alert(
+                &mut alerts,
+                Severity::Warning,
+                "Protection",
+                e,
+                "Left management".into(),
+                format!("{reason}. Retire it if this was expected."),
+            );
+            continue;
+        }
+        if let Some(t) = e.last_tamper_at.filter(|t| now - *t < Duration::days(7)) {
+            alert(
+                &mut alerts,
+                Severity::Warning,
+                "Protection",
+                e,
+                "Tamper event".into(),
+                format!("Reported {} ago; see the Audit Log (endpoint.tamper)", human_duration(now - t)),
+            );
+        }
         let since = e.last_seen_at.map(|t| now - t);
-        let is_stale = since.map(|d| d > Duration::days(14)).unwrap_or(true);
+        let is_stale = since.map(|d| d > Duration::days(protection.stale_days as i64)).unwrap_or(true);
         if e.online {
             online += 1;
             uptimes.push((e, e.inventory.uptime_secs));
@@ -663,7 +689,7 @@ fn fleet_health(s: &AppState, users: &[User], endpoints: &[Endpoint], jobs: &[Jo
             stale += 1;
         } else {
             offline += 1;
-            if let Some(d) = since.filter(|d| *d > Duration::hours(24)) {
+            if let Some(d) = since.filter(|d| *d > protection.offline_after(e.os)) {
                 alert(
                     &mut alerts,
                     Severity::Warning,

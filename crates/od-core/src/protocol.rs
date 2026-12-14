@@ -40,6 +40,12 @@ pub struct CheckinRequest {
     /// The newest help desk message id this agent already has.
     #[serde(default)]
     pub chat_since: i64,
+    /// Tamper events since the last successful check-in.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tamper: Vec<crate::protection::TamperReport>,
+    /// How the agent is protected against removal right now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protection: Option<crate::protection::ProtectionStatus>,
 }
 
 /// One help desk message between the person at a device and IT.
@@ -142,6 +148,9 @@ pub struct CheckinResponse {
     /// (Settings › Endpoint notifications). Empty means the defaults.
     #[serde(default)]
     pub notifications: crate::notify::NotificationPolicy,
+    /// Tamper protection: whether leaving management needs an unenroll code.
+    #[serde(default)]
+    pub protection: crate::protection::ProtectionPolicy,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

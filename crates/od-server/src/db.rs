@@ -283,6 +283,15 @@ const ADDED_COLUMNS: &[(&str, &str, &str)] = &[
     ("users", "mfa_secret", "BLOB"),
     ("users", "mfa_pending", "BLOB"),
     ("helpdesk_messages", "ticket_id", "INTEGER"),
+    // Tamper and removal protection.
+    ("endpoints", "unenrolled_at", "TEXT"),
+    ("endpoints", "unenroll_reason", "TEXT NOT NULL DEFAULT ''"),
+    ("endpoints", "last_tamper_at", "TEXT"),
+    ("endpoints", "protection", "TEXT"),
+    // online, offline or stale, as last alerted (NULL: not checked yet).
+    ("endpoints", "alert_state", "TEXT"),
+    ("endpoints", "unenroll_code_hash", "TEXT"),
+    ("endpoints", "unenroll_code_expires", "TEXT"),
 ];
 
 fn migrate(conn: &Connection) -> Result<()> {
@@ -478,6 +487,11 @@ impl Db {
     pub fn delete_links_for_source(&self, source: &str) -> Result<()> {
         self.lock().execute("DELETE FROM directory_links WHERE source = ?", [source])?;
         Ok(())
+    }
+
+    #[cfg(test)]
+    pub fn execute_for_tests(&self, sql: &str, param: &str) {
+        self.lock().execute(sql, [param]).unwrap();
     }
 
     // ---------- meta ----------
@@ -865,7 +879,7 @@ impl Db {
 
     // ---------- endpoints ----------
     const DEVICE_COLS: &'static str =
-        "id, hostname, os, ou_id, notes, agent_version, enrolled_at, last_seen_at, inventory, compliance, public_ip";
+        "id, hostname, os, ou_id, notes, agent_version, enrolled_at, last_seen_at, inventory, compliance, public_ip, unenrolled_at, unenroll_reason, last_tamper_at, protection";
 
     fn map_endpoint(r: &Row) -> rusqlite::Result<Endpoint> {
         let os: String = r.get(2)?;
@@ -885,6 +899,10 @@ impl Db {
             inventory: serde_json::from_str(&inv).unwrap_or_default(),
             compliance: serde_json::from_str(&comp).unwrap_or_default(),
             public_ip: r.get(10)?,
+            unenrolled_at: parse_ts(r.get(11)?),
+            unenroll_reason: r.get(12)?,
+            last_tamper_at: parse_ts(r.get(13)?),
+            protection: r.get::<_, Option<String>>(14)?.and_then(|p| serde_json::from_str(&p).ok()),
         })
     }
     pub fn list_endpoints(&self) -> Result<Vec<Endpoint>> {
@@ -914,8 +932,8 @@ impl Db {
     }
     pub fn insert_endpoint(&self, d: &Endpoint, secret_hash: &str) -> Result<()> {
         self.lock().execute(
-            "INSERT INTO endpoints(id, hostname, os, ou_id, notes, agent_version, secret_hash, enrolled_at, last_seen_at, inventory, compliance, public_ip)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', ?)",
+            "INSERT INTO endpoints(id, hostname, os, ou_id, notes, agent_version, secret_hash, enrolled_at, last_seen_at, inventory, compliance, public_ip, alert_state)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, 'online')",
             params![
                 d.id.to_string(), d.hostname, os_str(d.os), opt_str(d.ou_id), d.notes, d.agent_version, secret_hash,
                 ts(d.enrolled_at), d.last_seen_at.map(ts), serde_json::to_string(&d.inventory)?, d.public_ip
@@ -951,6 +969,58 @@ impl Db {
     }
     pub fn request_inventory(&self, id: Uuid) -> Result<()> {
         self.lock().execute("UPDATE endpoints SET want_inventory = 1 WHERE id = ?", [id.to_string()])?;
+        Ok(())
+    }
+    /// The agent left management: its credential stops working, and any
+    /// unenroll code is used up.
+    pub fn mark_unenrolled(&self, id: Uuid, reason: &str) -> Result<()> {
+        self.lock().execute(
+            "UPDATE endpoints SET unenrolled_at = ?, unenroll_reason = ?, secret_hash = '', unenroll_code_hash = NULL, unenroll_code_expires = NULL WHERE id = ?",
+            params![ts(Utc::now()), reason, id.to_string()],
+        )?;
+        Ok(())
+    }
+    pub fn record_tamper(&self, id: Uuid, at: DateTime<Utc>) -> Result<()> {
+        self.lock().execute(
+            "UPDATE endpoints SET last_tamper_at = ? WHERE id = ? AND (last_tamper_at IS NULL OR last_tamper_at < ?)",
+            params![ts(at), id.to_string(), ts(at)],
+        )?;
+        Ok(())
+    }
+    pub fn set_protection_status(&self, id: Uuid, status: &od_core::protection::ProtectionStatus) -> Result<()> {
+        self.lock().execute("UPDATE endpoints SET protection = ? WHERE id = ?", params![serde_json::to_string(status)?, id.to_string()])?;
+        Ok(())
+    }
+    /// The hash of the endpoint's current unenroll code, if one is set and not expired.
+    pub fn unenroll_code(&self, id: Uuid) -> Result<Option<String>> {
+        let row: Option<(Option<String>, Option<String>)> = self
+            .lock()
+            .query_row("SELECT unenroll_code_hash, unenroll_code_expires FROM endpoints WHERE id = ?", [id.to_string()], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .optional()?;
+        Ok(row.and_then(|(h, exp)| match (h, parse_ts(exp)) {
+            (Some(h), Some(exp)) if exp > Utc::now() => Some(h),
+            _ => None,
+        }))
+    }
+    pub fn set_unenroll_code(&self, id: Uuid, hash: &str, expires: DateTime<Utc>) -> Result<bool> {
+        Ok(self.lock().execute(
+            "UPDATE endpoints SET unenroll_code_hash = ?, unenroll_code_expires = ? WHERE id = ?",
+            params![hash, ts(expires), id.to_string()],
+        )? > 0)
+    }
+    /// (id, os, last seen, unenrolled, alert state) for the offline/stale alerting job.
+    #[allow(clippy::type_complexity)]
+    pub fn endpoint_presence(&self) -> Result<Vec<(Uuid, String, String, Option<DateTime<Utc>>, bool, Option<String>)>> {
+        let c = self.lock();
+        let mut st = c.prepare("SELECT id, hostname, os, last_seen_at, unenrolled_at IS NOT NULL, alert_state FROM endpoints")?;
+        let rows =
+            st.query_map([], |r| Ok((uid(r.get(0)?), r.get(1)?, r.get(2)?, parse_ts(r.get(3)?), r.get::<_, bool>(4)?, r.get(5)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+    pub fn set_alert_state(&self, id: Uuid, state: &str) -> Result<()> {
+        self.lock().execute("UPDATE endpoints SET alert_state = ? WHERE id = ?", params![state, id.to_string()])?;
         Ok(())
     }
     pub fn delete_endpoint(&self, id: Uuid) -> Result<bool> {

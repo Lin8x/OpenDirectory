@@ -27,6 +27,7 @@ mod netsvc;
 mod oidc;
 pub mod passwords;
 pub(crate) mod policies;
+pub mod protection;
 pub mod recycle;
 mod remote;
 pub mod replication;
@@ -128,6 +129,8 @@ pub fn router(state: AppState) -> Router {
         .route("/remote/capabilities", get(remote::capabilities))
         .route("/remote/settings", get(remote::get_settings).put(remote::put_settings))
         .route("/settings/features", get(features::get_features).put(features::put_features))
+        .route("/settings/endpoint-protection", get(protection::get_settings).put(protection::put_settings))
+        .route("/endpoints/{id}/unenroll-code", post(protection::issue_code))
         .route("/settings/endpoint-notifications", get(endpoint_notifications::get_settings).put(endpoint_notifications::put_settings))
         .route("/endpoints/{id}/remote-desktop", post(remote::start))
         .route("/remote/{id}/guac", get(remote::guac_ws))
@@ -207,6 +210,8 @@ pub fn router(state: AppState) -> Router {
         .route("/agent/jobs/{id}/result", post(agent::job_result))
         .route("/agent/script-runs", post(agent::script_run))
         .route("/agent/laps", post(agent::laps_escrow))
+        .route("/agent/unenroll", post(protection::agent_unenroll))
+        .route("/agent/tamper", post(protection::agent_tamper))
         .route("/agent/certificate", post(ca::agent_enroll))
         .route("/agent/wait", get(shell::wait))
         .route("/agent/queries/{id}", post(manage::agent_result))

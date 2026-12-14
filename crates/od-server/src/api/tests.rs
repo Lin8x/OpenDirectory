@@ -1614,3 +1614,90 @@ mod manage_tests;
 
 #[path = "iam_tests.rs"]
 mod iam_tests;
+
+#[tokio::test]
+async fn unenroll_tamper_and_offline_alerts() {
+    let state = state();
+    let app = app_with(state.clone());
+    let admin = setup(&app).await;
+    let checkin = json!({"agent_version":"0.20.0","inventory":null,"compliance":[]});
+
+    // Tamper events reach the audit log, at once or with a check-in.
+    let (id, ep) = enroll(&app, Some(&admin), "linux", "ws-tamper", None).await;
+    let (st, _) = call(
+        &app,
+        Method::POST,
+        "/agent/tamper",
+        Some(&ep),
+        Some(json!([{"kind":"service_stopped","detail":"systemctl stop","at":chrono::Utc::now()}])),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let mut c = checkin.clone();
+    c["tamper"] = json!([{"kind":"service_modified","detail":"unit edited","at":chrono::Utc::now()}]);
+    c["protection"] = json!({"mode":"service","uninstall_blocked":false});
+    let (st, r) = call(&app, Method::POST, "/agent/checkin", Some(&ep), Some(c)).await;
+    assert_eq!(st, StatusCode::OK, "{r}");
+    assert_eq!(r["protection"]["require_unenroll_code"], false);
+    let (_, audit) = call(&app, Method::GET, "/audit?q=endpoint.tamper", Some(&admin), None).await;
+    let text = audit.to_string();
+    assert!(text.contains("Agent service stopped") && text.contains("Agent service definition changed"), "{text}");
+    let (_, e) = call(&app, Method::GET, &format!("/endpoints/{id}"), Some(&admin), None).await;
+    assert!(e["last_tamper_at"].is_string(), "{e}");
+    assert_eq!(e["protection"]["mode"], "service");
+
+    // Without the code policy, leaving management is reported and the credential revoked.
+    let (st, _) =
+        call(&app, Method::POST, "/agent/unenroll", Some(&ep), Some(json!({"reason":"Leave management in the app","initiator":"alex"})))
+            .await;
+    assert_eq!(st, StatusCode::OK);
+    let (st, _) = call(&app, Method::POST, "/agent/checkin", Some(&ep), Some(checkin.clone())).await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+    let (_, e) = call(&app, Method::GET, &format!("/endpoints/{id}"), Some(&admin), None).await;
+    assert!(e["unenrolled_at"].is_string());
+    assert!(e["unenroll_reason"].as_str().unwrap().contains("by alex"), "{e}");
+    let (_, audit) = call(&app, Method::GET, "/audit?q=endpoint.unenroll", Some(&admin), None).await;
+    assert!(audit.to_string().contains("ws-tamper"));
+
+    // With the policy on, a code is required; the agent gets its hash.
+    let mut p =
+        json!({"alerts_enabled":true,"offline_hours_desktop":24,"offline_hours_mobile":4,"stale_days":14,"require_unenroll_code":true});
+    let (st, v) = call(&app, Method::PUT, "/settings/endpoint-protection", Some(&admin), Some(p.clone())).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let (id2, ep2) = enroll(&app, Some(&admin), "android", "phone-1", None).await;
+    let (st, v) = call(&app, Method::POST, "/agent/unenroll", Some(&ep2), Some(json!({"reason":"x"}))).await;
+    assert_eq!(st, StatusCode::FORBIDDEN, "{v}");
+    let (st, code) = call(&app, Method::POST, &format!("/endpoints/{id2}/unenroll-code"), Some(&admin), None).await;
+    assert_eq!(st, StatusCode::OK, "{code}");
+    let code = code["code"].as_str().unwrap().to_string();
+    let (_, r) = call(&app, Method::POST, "/agent/checkin", Some(&ep2), Some(checkin.clone())).await;
+    let hash = r["protection"]["unenroll_code_hash"].as_str().unwrap();
+    assert!(od_core::protection::code_matches(&id2, &code, hash));
+    let (st, _) = call(&app, Method::POST, "/agent/unenroll", Some(&ep2), Some(json!({"code":"WRONG-CODE-0000"}))).await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    let (st, _) = call(&app, Method::POST, "/agent/unenroll", Some(&ep2), Some(json!({"code": code.to_lowercase()}))).await;
+    assert_eq!(st, StatusCode::OK);
+    let (_, audit) = call(&app, Method::GET, "/audit?q=unenroll", Some(&admin), None).await;
+    let text = audit.to_string();
+    assert!(text.contains("endpoint.unenroll_code") && text.contains("Unenroll without a valid code blocked"), "{text}");
+
+    // Offline alerting: once per transition, phones sooner than computers.
+    p["require_unenroll_code"] = json!(false);
+    call(&app, Method::PUT, "/settings/endpoint-protection", Some(&admin), Some(p)).await;
+    let (_, ep3) = enroll(&app, Some(&admin), "android", "phone-2", None).await;
+    enroll(&app, Some(&admin), "windows", "pc-2", None).await;
+    crate::api::protection::check_presence(&state).unwrap();
+    let five_h_ago = (chrono::Utc::now() - chrono::Duration::hours(5)).to_rfc3339();
+    state.db.execute_for_tests("UPDATE endpoints SET last_seen_at = ?", &five_h_ago);
+    crate::api::protection::check_presence(&state).unwrap();
+    crate::api::protection::check_presence(&state).unwrap();
+    let (_, audit) = call(&app, Method::GET, "/audit?q=endpoint.offline", Some(&admin), None).await;
+    assert_eq!(audit.as_array().map(|a| a.len()), Some(1), "{audit}");
+    assert!(audit.to_string().contains("phone-2"), "{audit}");
+    // Back online: one endpoint.online.
+    call(&app, Method::POST, "/agent/checkin", Some(&ep3), Some(checkin.clone())).await;
+    crate::api::protection::check_presence(&state).unwrap();
+    crate::api::protection::check_presence(&state).unwrap();
+    let (_, audit) = call(&app, Method::GET, "/audit?q=endpoint.online", Some(&admin), None).await;
+    assert_eq!(audit.as_array().map(|a| a.len()), Some(1), "{audit}");
+}
