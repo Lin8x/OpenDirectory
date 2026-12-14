@@ -16,6 +16,7 @@ mod patches;
 mod policy;
 mod policy_ext;
 mod policy_scripts;
+mod protection;
 mod service;
 mod shell;
 mod state;
@@ -70,9 +71,22 @@ enum Command {
     },
     /// Stop and remove the background service.
     Uninstall {
-        /// Also delete enrollment and local state.
+        /// Also leave management: report it to the server and delete enrollment and local state.
         #[arg(long)]
         purge: bool,
+        /// Unenroll code from the Admin Center, when your organization requires one.
+        #[arg(long)]
+        code: Option<String>,
+    },
+    /// Leave management: report it to the Management Server, then remove the
+    /// service, enrollment and local state.
+    Unenroll {
+        /// Unenroll code from the Admin Center (Endpoints > this endpoint > Generate unenroll code), when required.
+        #[arg(long)]
+        code: Option<String>,
+        /// Why, for the audit log.
+        #[arg(long)]
+        reason: Option<String>,
     },
     /// Show enrollment and service status.
     Status,
@@ -155,9 +169,25 @@ async fn async_main(cmd: Command) -> Result<()> {
         }
         Command::Run => {
             service::apply_priority(service::Priority::load());
-            service::refresh_definition();
             let (tx, rx) = watch::channel(false);
             tokio::spawn(async move {
+                // systemd and launchd stop services with SIGTERM.
+                #[cfg(unix)]
+                {
+                    use tokio::signal::unix::{signal, SignalKind};
+                    match signal(SignalKind::terminate()) {
+                        Ok(mut term) => {
+                            tokio::select! {
+                                _ = tokio::signal::ctrl_c() => {}
+                                _ = term.recv() => {}
+                            }
+                        }
+                        Err(_) => {
+                            let _ = tokio::signal::ctrl_c().await;
+                        }
+                    }
+                }
+                #[cfg(not(unix))]
                 let _ = tokio::signal::ctrl_c().await;
                 let _ = tx.send(true);
             });
@@ -173,7 +203,14 @@ async fn async_main(cmd: Command) -> Result<()> {
             service::install(priority)?;
             println!("{} installed and running.", service::DISPLAY_NAME);
         }
-        Command::Uninstall { purge } => {
+        Command::Uninstall { purge, code } => {
+            if purge {
+                if let Some(st) = state::AgentState::load()? {
+                    protection::leave(&st, code.as_deref(), "opendirectory-agent uninstall --purge").await?;
+                }
+            } else {
+                protection::before_service_removal(code.as_deref()).await?;
+            }
             service::uninstall()?;
             if purge {
                 let _ = std::fs::remove_dir_all(state::data_dir());
@@ -182,6 +219,16 @@ async fn async_main(cmd: Command) -> Result<()> {
                 println!("Service removed. Enrollment kept; run `install` to start it again.");
             }
         }
+        Command::Unenroll { code, reason } => {
+            let Some(st) = state::AgentState::load()? else { anyhow::bail!("This computer isn't enrolled.") };
+            let reason = reason.unwrap_or_else(|| "opendirectory-agent unenroll".into());
+            protection::leave(&st, code.as_deref(), &reason).await?;
+            if service::installed() {
+                service::uninstall()?;
+            }
+            let _ = std::fs::remove_dir_all(state::data_dir());
+            println!("This computer left management: service removed and local state deleted. Local accounts created by OpenDirectory were left in place.");
+        }
         Command::Status => {
             match state::AgentState::load()? {
                 Some(s) => {
@@ -189,6 +236,10 @@ async fn async_main(cmd: Command) -> Result<()> {
                     println!("Endpoint:   {}", s.endpoint_id);
                     println!("Since:      {}", s.enrolled_at.format("%Y-%m-%d %H:%M UTC"));
                     println!("Accounts:   {} managed", s.accounts.len());
+                    println!(
+                        "Unenroll:   {}",
+                        if s.protection.require_unenroll_code { "needs an unenroll code from IT" } else { "no code required" }
+                    );
                 }
                 None => println!("Enrolled:   no"),
             }

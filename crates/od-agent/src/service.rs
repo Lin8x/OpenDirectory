@@ -117,6 +117,98 @@ fn sh(program: &str, args: &[&str]) -> Result<std::process::Output> {
     std::process::Command::new(program).args(args).output().with_context(|| format!("run {program}"))
 }
 
+// ---------------------------------------------------------------- tamper checks
+//
+// The agent checks its own service at startup and every few minutes: a
+// deleted or edited definition is restored, a disabled service is turned
+// back on, and both are reported as tamper events. A definition written by
+// an older agent (after a self-update) is updated silently: the agent keeps
+// the hash of what it last wrote, so it can tell the two apart.
+
+use od_core::protection::{kind, TamperReport};
+
+/// Set by the Windows service handler when Windows is shutting down.
+#[cfg_attr(not(windows), allow(dead_code))]
+static SHUTTING_DOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn set_shutting_down() {
+    SHUTTING_DOWN.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// The computer is shutting down or restarting (rather than someone stopping the service).
+pub fn shutting_down() -> bool {
+    if SHUTTING_DOWN.load(std::sync::atomic::Ordering::SeqCst) {
+        return true;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        // "stopping" while systemd shuts the system down or reboots.
+        if let Ok(o) = sh("systemctl", &["is-system-running"]) {
+            return String::from_utf8_lossy(&o.stdout).trim() == "stopping";
+        }
+    }
+    false
+}
+
+/// Whether [`shutting_down`] can tell a shutdown from a service stop here.
+/// launchd stops daemons the same way for both, so on macOS a stop is
+/// noticed at the next start instead (see `protection::on_start`).
+pub fn can_tell_shutdown() -> bool {
+    cfg!(any(target_os = "linux", windows))
+}
+
+#[cfg_attr(windows, allow(dead_code))]
+fn definition_hash_path() -> PathBuf {
+    crate::state::data_dir().join("service-definition.sha256")
+}
+
+#[cfg_attr(windows, allow(dead_code))]
+fn sha256(text: &str) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Kinds already reported and still unresolved, so a problem the agent
+/// can't fix isn't reported again every few minutes.
+static REPORTED: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
+
+fn once(out: &mut Vec<TamperReport>, problem: bool, k: &'static str, detail: String) {
+    let mut seen = REPORTED.lock().unwrap_or_else(|e| e.into_inner());
+    if !problem {
+        seen.retain(|x| *x != k);
+    } else if !seen.contains(&k) {
+        seen.push(k);
+        out.push(TamperReport::now(k, detail));
+    }
+}
+
+/// Restore a service definition file to `want`. Returns a detail for the
+/// tamper report when the file was deleted or edited by someone else.
+#[cfg_attr(windows, allow(dead_code))]
+fn restore_definition(path: &str, want: &str) -> Option<String> {
+    let cur = std::fs::read_to_string(path).ok();
+    let known = std::fs::read_to_string(definition_hash_path()).ok().map(|h| h.trim().to_string());
+    if cur.is_none() && known.is_none() {
+        return None; // never installed as a service
+    }
+    let mut tampered = None;
+    if cur.as_deref() != Some(want) {
+        tampered = match (&cur, &known) {
+            (None, _) => Some(format!("{path} was deleted; the agent restored it")),
+            (Some(c), Some(k)) if sha256(c) != *k => Some(format!("{path} was edited; the agent restored it")),
+            _ => None, // written by an older agent (or before hashes were kept)
+        };
+        if std::fs::write(path, want).is_ok() {
+            tracing::info!("Updated the service definition in {path}");
+            #[cfg(target_os = "linux")]
+            let _ = sh("systemctl", &["daemon-reload"]);
+        }
+    }
+    let _ = std::fs::write(definition_hash_path(), sha256(want));
+    tampered
+}
+
 // ---------------------------------------------------------------- Linux
 #[cfg(target_os = "linux")]
 const UNIT_PATH: &str = "/etc/systemd/system/opendirectory-agent.service";
@@ -130,22 +222,35 @@ fn unit_text(bin: &std::path::Path, p: Priority) -> String {
         Priority::Normal => "",
     };
     format!(
-        "[Unit]\nDescription={DISPLAY_NAME}\nDocumentation=https://github.com/Lin8x/OpenDirectory\nAfter=network-online.target\nWants=network-online.target\n\n\
+        "[Unit]\nDescription={DISPLAY_NAME}\nDocumentation=https://github.com/Lin8x/OpenDirectory\nAfter=network-online.target\nWants=network-online.target\nStartLimitIntervalSec=0\n\n\
          [Service]\nType=simple\nExecStart={} run\nRestart=always\nRestartSec=5\n{tuning}\n[Install]\nWantedBy=multi-user.target\n",
         bin.display()
     )
 }
 
-/// Bring an existing unit file up to date after a self-update, without
-/// restarting. The new settings apply at the next service start.
+/// Keep the unit file current (after a self-update) and intact, and the
+/// service enabled. Returns tamper events for what someone else changed.
 #[cfg(target_os = "linux")]
-pub fn refresh_definition() {
-    let Ok(cur) = std::fs::read_to_string(UNIT_PATH) else { return };
-    let want = unit_text(&install_path(), Priority::load());
-    if cur != want && std::fs::write(UNIT_PATH, want).is_ok() {
-        let _ = sh("systemctl", &["daemon-reload"]);
-        tracing::info!("Updated the service definition in {UNIT_PATH}");
+pub fn check_integrity() -> Vec<TamperReport> {
+    let mut out = vec![];
+    let tampered = restore_definition(UNIT_PATH, &unit_text(&install_path(), Priority::load()));
+    once(&mut out, tampered.is_some(), kind::SERVICE_MODIFIED, tampered.unwrap_or_default());
+    if installed() {
+        let state = sh("systemctl", &["is-enabled", "opendirectory-agent.service"])
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+            .unwrap_or_default();
+        let off = !state.is_empty() && !state.starts_with("enabled");
+        if off {
+            let _ = sh("systemctl", &["enable", "opendirectory-agent.service"]);
+        }
+        once(&mut out, off, kind::SERVICE_DISABLED, format!("The service was {state}; the agent enabled it again"));
     }
+    out
+}
+
+#[cfg(target_os = "linux")]
+pub fn installed() -> bool {
+    std::path::Path::new(UNIT_PATH).exists()
 }
 
 #[cfg(target_os = "linux")]
@@ -166,6 +271,7 @@ pub fn install(p: Priority) -> Result<()> {
 #[cfg(target_os = "linux")]
 pub fn uninstall() -> Result<()> {
     require_root()?;
+    let _ = std::fs::remove_file(definition_hash_path());
     let _ = sh("systemctl", &["disable", "--now", "opendirectory-agent.service"]);
     let _ = std::fs::remove_file(UNIT_PATH);
     let _ = sh("systemctl", &["daemon-reload"]);
@@ -210,15 +316,33 @@ fn plist_text(bin: &std::path::Path, p: Priority) -> String {
     )
 }
 
-/// Bring an existing launchd definition up to date after a self-update. The
-/// new settings apply the next time launchd loads it.
+/// Keep the launchd definition current (after a self-update) and intact,
+/// and the daemon enabled. New settings apply the next time launchd loads it.
 #[cfg(target_os = "macos")]
-pub fn refresh_definition() {
-    let Ok(cur) = std::fs::read_to_string(PLIST_PATH) else { return };
-    let want = plist_text(&install_path(), Priority::load());
-    if cur != want && std::fs::write(PLIST_PATH, want).is_ok() {
-        tracing::info!("Updated the service definition in {PLIST_PATH}");
+pub fn check_integrity() -> Vec<TamperReport> {
+    let mut out = vec![];
+    let tampered = restore_definition(PLIST_PATH, &plist_text(&install_path(), Priority::load()));
+    once(&mut out, tampered.is_some(), kind::SERVICE_MODIFIED, tampered.unwrap_or_default());
+    if installed() {
+        // `launchctl disable` survives reboots and stops launchd from starting it.
+        let disabled = sh("launchctl", &["print-disabled", "system"])
+            .map(|o| {
+                String::from_utf8_lossy(&o.stdout)
+                    .lines()
+                    .any(|l| l.contains("\"dev.opendirectory.agent\"") && (l.contains("=> disabled") || l.contains("=> true")))
+            })
+            .unwrap_or(false);
+        if disabled {
+            let _ = sh("launchctl", &["enable", "system/dev.opendirectory.agent"]);
+        }
+        once(&mut out, disabled, kind::SERVICE_DISABLED, "The launchd daemon was disabled; the agent enabled it again".into());
     }
+    out
+}
+
+#[cfg(target_os = "macos")]
+pub fn installed() -> bool {
+    std::path::Path::new(PLIST_PATH).exists()
 }
 
 #[cfg(target_os = "macos")]
@@ -240,6 +364,7 @@ pub fn install(p: Priority) -> Result<()> {
 #[cfg(target_os = "macos")]
 pub fn uninstall() -> Result<()> {
     require_root()?;
+    let _ = std::fs::remove_file(definition_hash_path());
     let _ = sh("launchctl", &["bootout", "system", PLIST_PATH]);
     let _ = std::fs::remove_file(PLIST_PATH);
     let _ = std::fs::remove_file(install_path());
@@ -262,8 +387,45 @@ pub fn status() -> String {
 }
 
 // ---------------------------------------------------------------- Windows
+/// Keep the service set to start automatically, with restart on failure.
 #[cfg(windows)]
-pub fn refresh_definition() {}
+pub fn check_integrity() -> Vec<TamperReport> {
+    let mut out = vec![];
+    if !installed() {
+        return out;
+    }
+    let config = sh("sc.exe", &["qc", SERVICE_NAME]).map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
+    let start = config.lines().find(|l| l.contains("START_TYPE")).map(|l| l.trim().to_string()).unwrap_or_default();
+    let off = start.contains("DISABLED") || start.contains("DEMAND_START");
+    if off {
+        let _ = sh("sc.exe", &["config", SERVICE_NAME, "start=", "auto"]);
+        set_recovery();
+    }
+    once(
+        &mut out,
+        off,
+        kind::SERVICE_DISABLED,
+        format!("The service's startup type was changed ({start}); the agent set it back to Automatic"),
+    );
+    out
+}
+
+#[cfg(windows)]
+pub fn installed() -> bool {
+    use windows_service::service::ServiceAccess;
+    use windows_service::service_manager::{ServiceManager, ServiceManagerAccess};
+    ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)
+        .and_then(|m| m.open_service(SERVICE_NAME, ServiceAccess::QUERY_STATUS))
+        .is_ok()
+}
+
+/// Restart the agent whenever it stops unexpectedly, including when it
+/// exits with an error rather than crashing.
+#[cfg(windows)]
+fn set_recovery() {
+    let _ = sh("sc.exe", &["failure", SERVICE_NAME, "reset=", "86400", "actions=", "restart/5000/restart/5000/restart/30000"]);
+    let _ = sh("sc.exe", &["failureflag", SERVICE_NAME, "1"]);
+}
 
 #[cfg(windows)]
 pub fn install(p: Priority) -> Result<()> {
@@ -297,7 +459,7 @@ pub fn install(p: Priority) -> Result<()> {
     let svc = mgr.create_service(&info, ServiceAccess::CHANGE_CONFIG | ServiceAccess::START)?;
     svc.set_description("Keeps this computer managed by OpenDirectory: inventory, Group Policy, sign-in accounts and remote scripts.")?;
     // Restart automatically if the agent ever exits unexpectedly.
-    let _ = sh("sc.exe", &["failure", SERVICE_NAME, "reset=", "86400", "actions=", "restart/5000/restart/5000/restart/30000"]);
+    set_recovery();
     svc.start::<&str>(&[])?;
     Ok(())
 }
@@ -357,7 +519,12 @@ pub mod win {
     fn run_service() -> Result<()> {
         let (tx, rx) = watch::channel(false);
         let handler = move |event| match event {
-            ServiceControl::Stop | ServiceControl::Shutdown => {
+            ServiceControl::Shutdown => {
+                super::set_shutting_down();
+                let _ = tx.send(true);
+                ServiceControlHandlerResult::NoError
+            }
+            ServiceControl::Stop => {
                 let _ = tx.send(true);
                 ServiceControlHandlerResult::NoError
             }
@@ -391,7 +558,13 @@ pub mod win {
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
-pub fn refresh_definition() {}
+pub fn check_integrity() -> Vec<TamperReport> {
+    vec![]
+}
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+pub fn installed() -> bool {
+    false
+}
 #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 pub fn install(_p: Priority) -> Result<()> {
     bail!("Installing as a service isn't supported on this OS yet; use `opendirectory-agent run`")

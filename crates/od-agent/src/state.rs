@@ -56,6 +56,10 @@ pub struct AgentState {
     /// Managed-device notice acknowledgements, by user.
     #[serde(default)]
     pub notice_acks: BTreeMap<String, crate::enduser::NoticeAck>,
+    /// Tamper protection from the last check-in (whether leaving management
+    /// needs an unenroll code, and its hash for checking it offline).
+    #[serde(default)]
+    pub protection: od_core::protection::ProtectionPolicy,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

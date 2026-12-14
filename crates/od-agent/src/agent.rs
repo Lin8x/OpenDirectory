@@ -26,6 +26,8 @@ fn patch_report() -> Option<od_core::PatchReport> {
 const INVENTORY_EVERY: Duration = Duration::from_secs(60 * 60);
 const REAPPLY_EVERY: Duration = Duration::from_secs(15 * 60);
 const MAX_BACKOFF: Duration = Duration::from_secs(300);
+/// How often the agent checks that its service is intact and enabled.
+const INTEGRITY_EVERY: Duration = Duration::from_secs(5 * 60);
 
 pub async fn enroll(server: &str, token: &str, fingerprint: Option<String>) -> Result<AgentState> {
     let target = od_client::ServerTarget { url: server.trim_end_matches('/').to_string(), fingerprint };
@@ -45,6 +47,7 @@ pub async fn enroll(server: &str, token: &str, fingerprint: Option<String>) -> R
         servers: Vec::new(),
         epoch: 0,
         notice_acks: Default::default(),
+        protection: Default::default(),
     };
     state.save()?;
     Ok(state)
@@ -62,6 +65,15 @@ pub async fn run(mut shutdown: watch::Receiver<bool>) -> Result<bool> {
     let mut device_id = crate::identity::DeviceIdentity::default();
     device_id.init(&client);
     tracing::info!("Endpoint Agent {VERSION} reporting to {}", state.server.url);
+    // Tamper protection: was the agent off while the computer was on, and is
+    // its service still intact and enabled?
+    if let Some(r) = crate::protection::on_start() {
+        crate::protection::queue(r);
+    }
+    let mut last_integrity = Instant::now();
+    for r in crate::service::check_integrity() {
+        crate::protection::queue(r);
+    }
 
     let mut last_inventory: Option<Instant> = None;
     let mut last_apply: Option<Instant> = None;
@@ -101,6 +113,13 @@ pub async fn run(mut shutdown: watch::Receiver<bool>) -> Result<bool> {
     let mut help_desk = helpdesk::HelpDesk::default();
 
     loop {
+        crate::protection::heartbeat();
+        if last_integrity.elapsed() > INTEGRITY_EVERY {
+            last_integrity = Instant::now();
+            for r in crate::service::check_integrity() {
+                crate::protection::queue(r);
+            }
+        }
         // Device certificate for the Internet Gateway (needed before a
         // device enrolled over the internet can check in).
         device_id.maintain(&client).await;
@@ -131,8 +150,8 @@ pub async fn run(mut shutdown: watch::Receiver<bool>) -> Result<bool> {
             known_epoch: state.epoch,
             platform: crate::updater::PLATFORM.into(),
             chat_since: help_desk.since(),
-            tamper: Vec::new(),
-            protection: None,
+            tamper: crate::protection::pending(),
+            protection: Some(crate::protection::status()),
         };
 
         let wait = match client.post::<CheckinResponse, _>("/agent/checkin", &req).await {
@@ -145,6 +164,13 @@ pub async fn run(mut shutdown: watch::Receiver<bool>) -> Result<bool> {
             Ok(resp) => {
                 backoff = Duration::from_secs(5);
                 crate::updater::confirm();
+                crate::protection::sent(&req.tamper);
+                if resp.protection != state.protection {
+                    state.protection = resp.protection.clone();
+                    if let Err(e) = state.save() {
+                        tracing::error!("saving agent state: {e:#}");
+                    }
+                }
                 // Agent updates offered by the Management Server.
                 if let Some(u) = &resp.update {
                     if last_update_try.map(|t| t.elapsed() > Duration::from_secs(1800)).unwrap_or(true) {
@@ -278,6 +304,7 @@ pub async fn run(mut shutdown: watch::Receiver<bool>) -> Result<bool> {
             _ = shutdown.changed() => {
                 if *shutdown.borrow() {
                     tracing::info!("Endpoint Agent stopping");
+                    crate::protection::on_stop(&client).await;
                     return Ok(false);
                 }
             }
