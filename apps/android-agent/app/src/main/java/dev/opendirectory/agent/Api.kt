@@ -29,7 +29,12 @@ class Api(private val store: Store, private val identity: () -> Pair<PrivateKey,
         return first + (0 until n).filter { it !in first }
     }
 
-    fun post(path: String, body: JSONObject, targets: List<Target> = store.targets): JSONObject {
+    fun post(path: String, body: JSONObject, targets: List<Target> = store.targets): JSONObject = postText(path, body.toString(), targets)
+
+    /** For routes that take a JSON array (e.g. /agent/tamper). */
+    fun post(path: String, body: org.json.JSONArray): JSONObject = postText(path, body.toString(), store.targets)
+
+    private fun postText(path: String, body: String, targets: List<Target>): JSONObject {
         var last: IOException = IOException("No Management Server address is configured")
         if (targets.isEmpty()) throw last
         for (i in order(targets.size)) {
@@ -46,7 +51,7 @@ class Api(private val store: Store, private val identity: () -> Pair<PrivateKey,
         throw last
     }
 
-    private fun send(t: Target, path: String, body: JSONObject): JSONObject {
+    private fun send(t: Target, path: String, body: String): JSONObject {
         val conn = URL("${t.url.trimEnd('/')}/api/v1$path").openConnection() as HttpURLConnection
         try {
             if (conn is HttpsURLConnection) {
@@ -62,7 +67,7 @@ class Api(private val store: Store, private val identity: () -> Pair<PrivateKey,
             conn.setRequestProperty("content-type", "application/json")
             conn.setRequestProperty("user-agent", "OpenDirectory-Android/${BuildConfig.VERSION_NAME}")
             auth?.let { conn.setRequestProperty("authorization", it) }
-            conn.outputStream.use { it.write(body.toString().toByteArray()) }
+            conn.outputStream.use { it.write(body.toByteArray()) }
             val code = conn.responseCode
             val text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
             if (code !in 200..299) {

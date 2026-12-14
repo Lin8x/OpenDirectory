@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">OpenDirectory Agent</string>
+    <string name="admin_description">Keeps the OpenDirectory Agent from being uninstalled while this device is managed. Your IT team is told if it\'s turned off.</string>
 </resources>

@@ -105,6 +105,19 @@ class Store(ctx: Context) {
         get() = p.getString("chat", "[]") ?: "[]"
         set(v) = p.edit().putString("chat", v).apply()
 
+    /** Tamper protection from the last check-in. */
+    var requireUnenrollCode: Boolean
+        get() = p.getBoolean("require_unenroll_code", false)
+        set(v) = p.edit().putBoolean("require_unenroll_code", v).apply()
+    var unenrollCodeHash: String
+        get() = p.getString("unenroll_code_hash", "") ?: ""
+        set(v) = p.edit().putString("unenroll_code_hash", v).apply()
+
+    /** Tamper reports (od_core TamperReport JSON) waiting for the next check-in. */
+    var tamper: String
+        get() = p.getString("tamper", "[]") ?: "[]"
+        set(v) = p.edit().putString("tamper", v).apply()
+
     fun clear() {
         p.edit().clear().apply()
         runCatching { Tls.keystore().run { deleteEntry("${Tls.ALIAS}-a"); deleteEntry("${Tls.ALIAS}-b") } }

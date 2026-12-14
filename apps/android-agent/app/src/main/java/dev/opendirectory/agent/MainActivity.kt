@@ -231,9 +231,19 @@ class MainActivity : Activity() {
             AlertDialog.Builder(this)
                 .setTitle("Leave management?")
                 .setMessage("This device stops reporting to your organization. Tell IT so they can retire it in the Admin Center.")
-                .setPositiveButton("Leave") { _, _ -> CheckinJob.cancel(applicationContext); agent.store.clear(); render() }
+                .setPositiveButton("Leave") { _, _ -> leave() }
                 .setNegativeButton("Cancel", null)
                 .show()
+        }
+    }
+
+    /** Report leaving to the server (it's recorded for IT), then forget the enrollment. */
+    private fun leave() {
+        background({ agent.unenroll(null, "Leave management in the app") }) { e ->
+            if (e != null) {
+                AlertDialog.Builder(this).setTitle("Couldn't leave management").setMessage(e.message ?: e.toString()).setPositiveButton("OK", null).show()
+            }
+            render()
         }
     }
 

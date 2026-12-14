@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- No device policies are used: an active Device Admin only keeps the app
+     from being uninstalled until it's turned off (which IT is told about). -->
+<device-admin>
+    <uses-policies />
+</device-admin>

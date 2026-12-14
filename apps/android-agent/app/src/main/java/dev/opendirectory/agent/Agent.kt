@@ -54,6 +54,10 @@ class Agent(private val ctx: Context) {
             .put("known_epoch", store.epoch)
             .put("platform", "android")
             .put("chat_since", since)
+        val tamper = JSONArray(store.tamper)
+        if (tamper.length() > 0) req.put("tamper", tamper)
+        Protection.maintain(ctx)
+        req.put("protection", Protection.status(ctx))
         val r = try {
             api.post("/agent/checkin", req)
         } catch (e: Exception) {
@@ -62,6 +66,17 @@ class Agent(private val ctx: Context) {
         }
         store.lastError = ""
         store.lastCheckin = System.currentTimeMillis()
+        // Sent: drop those reports (new ones may have arrived meanwhile).
+        if (tamper.length() > 0) {
+            val q = JSONArray(store.tamper)
+            val left = JSONArray()
+            for (i in tamper.length() until q.length()) left.put(q.get(i))
+            store.tamper = left.toString()
+        }
+        r.optJSONObject("protection").let { p ->
+            store.requireUnenrollCode = p?.optBoolean("require_unenroll_code") ?: false
+            store.unenrollCodeHash = p?.optString("unenroll_code_hash").orEmpty()
+        }
         if (sendInv) {
             store.inventoryHash = hash
             store.inventoryAt = System.currentTimeMillis()
@@ -121,6 +136,36 @@ class Agent(private val ctx: Context) {
         for (i in maxOf(0, chat.length() - 200) until chat.length()) keep.put(chat.get(i))
         store.chat = keep.toString()
         if (!first && !MainActivity.visible) reply?.let { Notices.reply(ctx, it.optString("author"), it.optString("text")) }
+    }
+
+    /**
+     * Leave management: report it to the server, lift Device Admin / Device
+     * Owner protection, stop checking in and forget the enrollment. Throws
+     * [UnenrollRefused] (and changes nothing) if the server refuses or a
+     * required code can't be checked. Call off the main thread.
+     */
+    fun unenroll(code: String?, reason: String) {
+        if (!store.enrolled) return
+        val body = JSONObject().put("reason", reason).put("initiator", "Device user")
+        if (!code.isNullOrBlank()) body.put("code", code)
+        try {
+            api().post("/agent/unenroll", body)
+        } catch (e: ApiException) {
+            // 401: the server already retired this device.
+            if (e.status != 401) throw UnenrollRefused(e.message ?: "The Management Server refused")
+        } catch (e: java.io.IOException) {
+            if (store.requireUnenrollCode) {
+                val hash = store.unenrollCodeHash
+                if (code.isNullOrBlank() || hash.isEmpty() || Protection.codeHash(store.endpointId, code) != hash) {
+                    Protection.queue(store, Protection.report(Protection.UNENROLL_BLOCKED, "$reason; offline, without a valid code"))
+                    throw UnenrollRefused("Your organization requires an unenroll code, and the Management Server can't be reached to check it.")
+                }
+            }
+            // Can't reach the server: it will see the device go offline instead.
+        }
+        Protection.release(ctx)
+        CheckinJob.cancel(ctx)
+        store.clear()
     }
 
     /** Send a help desk message now. Returns the stored message. */
