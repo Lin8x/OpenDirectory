@@ -111,6 +111,10 @@ pub struct RunningServer {
     pub local_addr: Option<SocketAddr>,
     pub listen_addr: SocketAddr,
     tasks: Vec<tokio::task::JoinHandle<()>>,
+    /// The server's own runtime when started with [`start_isolated`]. Every
+    /// background task (housekeeping, alerts, sync, LDAP/DNS/DHCP/RADIUS)
+    /// runs on it, so stopping it closes the database and releases the ports.
+    runtime: Option<tokio::runtime::Runtime>,
 }
 
 impl RunningServer {
@@ -120,11 +124,25 @@ impl RunningServer {
             let _ = t.await;
         }
     }
-    /// Stop all listeners and release their ports.
+    /// Stop all listeners and release their ports. With [`start_isolated`],
+    /// also every background task, in the background.
     pub fn shutdown(self) {
+        let _ = self.stop();
+    }
+    /// Like [`shutdown`](Self::shutdown); the returned thread finishes once
+    /// the server's tasks are gone and its files (the database) are closed.
+    /// Windows can't delete open files, so wait for it before erasing the
+    /// data directory.
+    pub fn stop(self) -> std::thread::JoinHandle<()> {
         for t in self.tasks {
             t.abort();
         }
+        let rt = self.runtime;
+        std::thread::spawn(move || {
+            if let Some(rt) = rt {
+                rt.shutdown_timeout(std::time::Duration::from_secs(10));
+            }
+        })
     }
     pub fn local_url(&self) -> Option<String> {
         self.local_addr.map(|a| format!("http://{a}"))
@@ -240,6 +258,24 @@ fn detect_host() -> String {
         .unwrap_or_else(|_| "localhost".into())
 }
 
+/// Start the Management Server on a runtime of its own, for hosting it
+/// inside another app (the Admin Center). [`RunningServer::shutdown`] then
+/// stops everything it started, not just the listeners.
+pub async fn start_isolated(config: ServerConfig) -> Result<RunningServer> {
+    let rt = tokio::runtime::Builder::new_multi_thread().enable_all().thread_name("od-server").build()?;
+    let mut server = match rt.spawn(start(config)).await {
+        Ok(r) => r,
+        Err(e) => Err(anyhow::anyhow!("server start panicked: {e}")),
+    };
+    match &mut server {
+        Ok(s) => s.runtime = Some(rt),
+        Err(_) => {
+            std::thread::spawn(move || rt.shutdown_timeout(std::time::Duration::from_secs(5)));
+        }
+    }
+    server
+}
+
 /// Start the Management Server and return once it is listening.
 pub async fn start(config: ServerConfig) -> Result<RunningServer> {
     let _ = rustls::crypto::ring::default_provider().install_default();
@@ -343,5 +379,5 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer> {
         });
     }
     tracing::info!("Management Server {} listening on {} ({})", VERSION, listen_addr, info.endpoint_url);
-    Ok(RunningServer { info, local_addr, listen_addr, tasks })
+    Ok(RunningServer { info, local_addr, listen_addr, tasks, runtime: None })
 }

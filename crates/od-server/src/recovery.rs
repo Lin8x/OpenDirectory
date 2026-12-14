@@ -11,7 +11,7 @@
 use std::io::{BufRead, IsTerminal};
 use std::path::Path;
 
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{anyhow, bail, Result};
 use od_core::Role;
 
 use crate::crypto::Sealer;
@@ -305,8 +305,16 @@ pub fn factory_reset(data_dir: &Path, via: Option<String>) -> Result<String> {
     };
     for entry in std::fs::read_dir(data_dir)? {
         let path = entry?.path();
-        let removed = if path.is_dir() && !path.is_symlink() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
-        removed.with_context(|| format!("remove {}", path.display()))?;
+        remove_with_retry(&path).map_err(|e| {
+            if in_use(&e) {
+                anyhow!(
+                    "{} is still open in another program, so nothing more was erased. Stop the Management Server that uses this folder (close the Admin Center hosting it, or stop the \"OpenDirectory Management Server\" service) and try again. ({e})",
+                    path.display()
+                )
+            } else {
+                anyhow!("remove {}: {e}", path.display())
+            }
+        })?;
     }
     let note = ResetNote { at: chrono::Utc::now(), actor: operator(), previous_domain: domain.clone(), via };
     let note_path = data_dir.join(RESET_NOTE);
@@ -314,6 +322,29 @@ pub fn factory_reset(data_dir: &Path, via: Option<String>) -> Result<String> {
     #[cfg(unix)]
     std::os::unix::fs::chown(&note_path, Some(owner.0), Some(owner.1))?;
     Ok(domain)
+}
+
+/// Remove a file or folder. A file that was just closed can stay locked for
+/// a moment on Windows (antivirus scans, SQLite's WAL), so sharing
+/// violations are retried for a few seconds.
+fn remove_with_retry(path: &Path) -> std::io::Result<()> {
+    let mut tries = 0;
+    loop {
+        let r = if path.is_dir() && !path.is_symlink() { std::fs::remove_dir_all(path) } else { std::fs::remove_file(path) };
+        match r {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) if in_use(&e) && tries < 20 => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(250));
+            }
+            other => return other,
+        }
+    }
+}
+
+/// Windows ERROR_SHARING_VIOLATION (32) or ERROR_LOCK_VIOLATION (33).
+fn in_use(e: &std::io::Error) -> bool {
+    cfg!(windows) && matches!(e.raw_os_error(), Some(32) | Some(33))
 }
 
 /// Called at startup: record a factory reset done while the server was

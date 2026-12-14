@@ -100,7 +100,7 @@ async fn start_server(app: &App, data_dir: PathBuf, listen: String, mode: &str) 
         tls_cert: None,
         web_assets: Some(app.web_assets.clone()),
     };
-    let server = od_server::start(cfg).await.map_err(|e| {
+    let server = od_server::start_isolated(cfg).await.map_err(|e| {
         let msg = format!("{e:#}");
         if msg.contains("in use") || msg.contains("AddrInUse") {
             format!("Port {port} is already in use. Is another Management Server running on this computer?")
@@ -171,12 +171,12 @@ async fn reset_demo(app: State<'_, Arc<App>>) -> Result<ConnectionState, String>
     if app.inner.lock().await.state.mode.as_deref() != Some("demo") {
         return Err("Reset demo only works while the demo directory is open.".into());
     }
+    // Stop the server and everything it runs, and wait until it has closed
+    // the database: Windows can't delete files that are still open.
     if let Some(server) = app.inner.lock().await.server.take() {
-        server.shutdown();
+        let stopped = server.stop();
+        let _ = tauri::async_runtime::spawn_blocking(move || stopped.join()).await;
     }
-    // Let the server's tasks finish and close the database (Windows can't
-    // delete open files).
-    tokio::time::sleep(std::time::Duration::from_millis(800)).await;
     if app.demo_dir.exists() {
         std::fs::remove_dir_all(&app.demo_dir).map_err(|e| format!("Couldn't erase the demo directory: {e}"))?;
     }
