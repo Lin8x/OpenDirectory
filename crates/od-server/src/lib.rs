@@ -331,6 +331,16 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer> {
         }));
     }
 
+    if cfg!(windows) && !listen_addr.ip().is_loopback() {
+        let port = listen_addr.port();
+        std::thread::spawn(move || {
+            if let Err(e) = service::ensure_firewall_rule(port) {
+                tracing::warn!(
+                    "couldn't open TCP {port} in Windows Defender Firewall ({e:#}); other computers can't reach this Management Server until you run, as Administrator: New-NetFirewallRule -DisplayName \"OpenDirectory Management Server\" -Direction Inbound -Protocol TCP -LocalPort {port} -Action Allow"
+                );
+            }
+        });
+    }
     tracing::info!("Management Server {} listening on {} ({})", VERSION, listen_addr, info.endpoint_url);
     Ok(RunningServer { info, local_addr, listen_addr, tasks })
 }

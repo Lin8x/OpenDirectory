@@ -43,6 +43,7 @@ export default function Enrollment() {
   const url = via === "internet" && gw ? gw : me?.server.endpoint_url ?? "";
   const fp = me?.server.tls_fingerprint;
   const fpArg = fp ? ` --fingerprint ${fp}` : "";
+  const port = url.match(/:(\d+)$/)?.[1] ?? (url.startsWith("https") ? "443" : "80");
 
   const sha = (platform: string) => agents.data?.builds.find((b) => b.platform === platform && b.cached)?.sha256;
   const missing = (agents.data?.builds ?? []).filter((b) => !b.cached).map((b) => b.platform);
@@ -68,24 +69,28 @@ export default function Enrollment() {
         "# In an elevated PowerShell (Run as Administrator):",
         "[Net.ServicePointManager]::SecurityProtocol = 'Tls12'",
         "[Net.ServicePointManager]::ServerCertificateValidationCallback = { $true }",
-        `Invoke-WebRequest -UseBasicParsing "${dl("windows-x64")}" -OutFile opendirectory-agent.exe`,
-        `if ((Get-FileHash opendirectory-agent.exe).Hash -ne "${shaOf("windows-x64")}") { throw "Checksum mismatch: don't run this file" }`,
-        `.\\opendirectory-agent.exe ${enroll}`,
+        `Invoke-WebRequest -UseBasicParsing "${dl("windows-x64")}" -OutFile opendirectory-agent.exe -TimeoutSec 120`,
+        // One statement, so a failed download or checksum never runs the file:
+        // pasted lines run one by one and a `throw` wouldn't stop the next line.
+        `if ((Get-FileHash opendirectory-agent.exe -ErrorAction SilentlyContinue).Hash -ne "${shaOf("windows-x64")}") { Write-Error "Download failed or checksum mismatch: not running opendirectory-agent.exe" } else { .\\opendirectory-agent.exe ${enroll} }`,
       ].join("\n"),
+      // Each step runs only if the one before it worked (&&), so a failed
+      // download or checksum stops with its error. No `exit`: pasted into an
+      // interactive shell it would close the terminal and hide the error.
       macos: [
         "# In Terminal:",
         `arch=$([ "$(uname -m)" = arm64 ] && echo arm64 || echo x64)`,
-        `curl -fksSLo opendirectory-agent "${url}/api/v1/agent/downloads/macos-$arch?token=${t}"`,
         `[ "$arch" = arm64 ] && sum=${shaOf("macos-arm64")} || sum=${shaOf("macos-x64")}`,
-        `echo "$sum  opendirectory-agent" | shasum -a 256 -c - || exit 1`,
-        "chmod +x opendirectory-agent",
+        `curl -fksSL --connect-timeout 15 -o opendirectory-agent "${url}/api/v1/agent/downloads/macos-$arch?token=${t}" &&`,
+        `echo "$sum  opendirectory-agent" | shasum -a 256 -c - &&`,
+        "chmod +x opendirectory-agent &&",
         `sudo ./opendirectory-agent ${enroll}`,
       ].join("\n"),
       linux: [
         "# In a terminal:",
-        `curl -fksSLo opendirectory-agent "${dl("linux-x64")}"`,
-        `echo "${shaOf("linux-x64")}  opendirectory-agent" | sha256sum -c - || exit 1`,
-        "chmod +x opendirectory-agent",
+        `curl -fksSL --connect-timeout 15 -o opendirectory-agent "${dl("linux-x64")}" &&`,
+        `echo "${shaOf("linux-x64")}  opendirectory-agent" | sha256sum -c - &&`,
+        "chmod +x opendirectory-agent &&",
         `sudo ./opendirectory-agent ${enroll}`,
       ].join("\n"),
     };
@@ -140,6 +145,7 @@ export default function Enrollment() {
             <CodeBlock code={cmds[os]} label={os === "windows" ? "PowerShell (Administrator)" : os === "android" ? "On the phone" : "Terminal"} />
             <div className="mt-3 space-y-2 text-sm text-ink-2">
               {source === "server" && <p>The computer downloads the Endpoint Agent from this Management Server, checks its SHA-256 and enrolls. It needs to reach <code className="font-mono text-xs">{url}</code>, nothing else.</p>}
+              {source === "server" && os !== "android" && <p>If the download times out or can't connect, the computer can't reach the Management Server: allow inbound TCP {port} in the firewall of the computer running it (on Windows: <code className="font-mono text-xs">New-NetFirewallRule -DisplayName "OpenDirectory Management Server" -Direction Inbound -Protocol TCP -LocalPort {port} -Action Allow</code>).</p>}
               {source === "server" && missing.length > 0 && (
                 <Callout tone="warn" title="This server doesn't have every agent build yet">
                   <p>Missing: {missing.join(", ")}. The server gets the builds that match its version once, then keeps them for enrollment and agent updates.</p>

@@ -211,22 +211,41 @@ pub fn install(a: &ServiceArgs) -> Result<()> {
     let svc = mgr.create_service(&info, ServiceAccess::CHANGE_CONFIG | ServiceAccess::START)?;
     svc.set_description("OpenDirectory directory, Group Policy and endpoint management server.")?;
     let _ = sh("sc.exe", &["failure", SERVICE_NAME, "reset=", "86400", "actions=", "restart/5000/restart/5000/restart/30000"]);
-    let port = a.listen.rsplit(':').next().unwrap_or("8443").to_string();
-    let _ = sh(
-        "netsh.exe",
-        &[
-            "advfirewall",
-            "firewall",
-            "add",
-            "rule",
-            "name=OpenDirectory Management Server",
-            "dir=in",
-            "action=allow",
-            "protocol=TCP",
-            &format!("localport={port}"),
-        ],
-    );
+    let port = a.listen.rsplit(':').next().and_then(|p| p.parse().ok()).unwrap_or(8443);
+    let _ = ensure_firewall_rule(port);
     svc.start::<&str>(&[])?;
+    Ok(())
+}
+
+#[cfg(windows)]
+const FIREWALL_RULE: &str = "OpenDirectory Management Server";
+
+/// Allow inbound TCP on the Management Server's port in Windows Defender
+/// Firewall, so endpoints and the Admin Center on other computers can reach
+/// it. Runs at every start, not only on service install: a server started
+/// from the Admin Center app or a console would otherwise be reachable only
+/// from this computer, and enrollment downloads on other computers time out.
+/// Needs administrator rights; without them it returns an error to log.
+#[cfg(windows)]
+pub fn ensure_firewall_rule(port: u16) -> Result<()> {
+    let name = format!("name={FIREWALL_RULE}");
+    let localport = format!("localport={port}");
+    let existing = sh("netsh.exe", &["advfirewall", "firewall", "show", "rule", &name, "dir=in"])?;
+    let port_s = port.to_string();
+    if existing.status.success() && String::from_utf8_lossy(&existing.stdout).split_whitespace().any(|w| w == port_s) {
+        return Ok(());
+    }
+    if existing.status.success() {
+        // A rule for another port, from an earlier --listen: replace it.
+        let _ = sh("netsh.exe", &["advfirewall", "firewall", "delete", "rule", &name]);
+    }
+    let out = sh("netsh.exe", &["advfirewall", "firewall", "add", "rule", &name, "dir=in", "action=allow", "protocol=TCP", &localport])?;
+    anyhow::ensure!(out.status.success(), "netsh: {}", String::from_utf8_lossy(&out.stdout).trim());
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn ensure_firewall_rule(_port: u16) -> Result<()> {
     Ok(())
 }
 
@@ -240,7 +259,7 @@ pub fn uninstall() -> Result<()> {
         std::thread::sleep(std::time::Duration::from_secs(2));
         svc.delete()?;
     }
-    let _ = sh("netsh.exe", &["advfirewall", "firewall", "delete", "rule", "name=OpenDirectory Management Server"]);
+    let _ = sh("netsh.exe", &["advfirewall", "firewall", "delete", "rule", &format!("name={FIREWALL_RULE}")]);
     Ok(())
 }
 
