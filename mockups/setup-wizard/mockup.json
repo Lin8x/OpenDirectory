@@ -5,7 +5,7 @@
   "status": "approved",
   "approved_at": "2026-12-13",
   "approved_version": "0.18.1",
-  "approved_commit": "dab1cec",
+  "approved_commit": "bc0e96b",
   "drafted_at": "2026-12-13",
   "drafted_version": "0.18.1",
   "files": [
@@ -25,6 +25,7 @@
   ],
   "notes": [
     "Built after the fact (e0f607b) because the change only altered the existing error box; drafted for Dan to review.",
-    "Dan approved it on 2026-12-13 (\"ok push\")."
+    "Dan approved it on 2026-12-13 (\"ok push\").",
+    "2026-12-14: Dan asked for complete steps after the first version left out configuring the CA; steps rewritten at bc0e96b."
   ]
 }
