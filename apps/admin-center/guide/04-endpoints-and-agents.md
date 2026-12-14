@@ -147,6 +147,18 @@ When a computer is sold, broken or replaced, open its page and click **Retire**.
 
 ---
 
+## When an agent goes quiet or is removed
+
+You don't have to watch the Endpoints list to notice a missing device:
+
+- **Offline alerts.** An endpoint that stops checking in raises an **endpoint.offline** event: after 24 hours for computers, and after 4 hours for phones and tablets. After 14 days it's **endpoint.stale**. When it comes back, it's **endpoint.online**. Each change is raised once. Send them to your team with a webhook, Slack or Teams connection in **Integrations** (events starting with `endpoint.`).
+- **Leaving is reported.** When someone taps **Leave management** on a phone, or runs `sudo opendirectory-agent unenroll` on a computer, the agent tells the server first. You'll see **endpoint.unenroll** in the Audit Log, and a **Left management** warning on the Overview. Its credential stops working; retire it when you're ready.
+- **Tampering is reported.** Stopping or disabling the agent's service, editing its service settings, or turning off the Android agent's uninstall protection creates an **endpoint.tamper** event. A **Tamper event** warning stays on the Overview for 7 days. On computers the agent also puts its service back the way it was.
+
+Someone with full control of a device can always remove the agent in the end, for example by wiping it. Then the device simply goes offline, and the offline alert is what tells you. Company-owned Android phones can be set up so the agent can't be uninstalled and the phone can't be factory reset from Settings. The steps, and how to require a code from IT before anyone can remove the agent, are in the project's tamper protection guide (docs/tamper-protection.md on GitHub).
+
+---
+
 > **In Active Directory terms**
 >
 > | OpenDirectory | Active Directory / Windows |

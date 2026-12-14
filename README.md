@@ -52,7 +52,7 @@ One GPO applies through each platform's native mechanism (`net accounts`, `pwpol
 <td valign="top">
 
 ### Endpoint management
-Live inventory and compliance, a Script Library with 20 templates, patch management, remote shell, remote desktop in the browser (a GPU-encoded low-latency stream for games and creative apps, plus RDP and VNC), RDP/VNC/SSH tunnels and a help desk chat. No inbound ports needed.
+Live inventory and compliance, a Script Library with 20 templates, patch management, remote shell, remote desktop in the browser (a GPU-encoded low-latency stream for games and creative apps, plus RDP and VNC), RDP/VNC/SSH tunnels and a help desk chat. Agents report when they're removed, stopped or tampered with, and endpoints that go quiet raise alerts. No inbound ports needed.
 
 </td>
 <td valign="top">
@@ -529,7 +529,7 @@ The Management Server runs anywhere: inside the desktop Admin Center, as a syste
 # Documentation
 
 - [Beginner's guide](apps/admin-center/guide/README.md): domains, OUs, Group Policy and enrollment in plain language (also built into the app under **Guide**).
-- [Docker and self-hosting](docs/DOCKER.md) · [Verifying downloads](docs/verify.md) · [Packaging](packaging/README.md) · [Building for iOS](apps/ios/BUILD-iOS.md)
+- [Docker and self-hosting](docs/DOCKER.md) · [Tamper and removal protection](docs/tamper-protection.md) · [Verifying downloads](docs/verify.md) · [Packaging](packaging/README.md) · [Building for iOS](apps/ios/BUILD-iOS.md)
 - [Architecture](docs/ARCHITECTURE.md) · [Code tour](docs/GUIDE.md) · [Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md)
 
 <details>

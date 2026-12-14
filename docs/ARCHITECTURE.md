@@ -60,9 +60,13 @@ Settings an OS can't do are reported as *Unsupported* in compliance instead of f
 | --- | --- | --- |
 | Windows | Windows Service `OpenDirectoryAgent`, LocalSystem, automatic start, `sc failure` restart actions | `C:\ProgramData\OpenDirectory\agent` |
 | macOS | LaunchDaemon `dev.opendirectory.agent` with `KeepAlive` | `/Library/Application Support/OpenDirectory/agent` |
-| Linux | systemd unit `opendirectory-agent.service`, `Restart=always` | `/var/lib/opendirectory-agent` |
+| Linux | systemd unit `opendirectory-agent.service`, `Restart=always`, `StartLimitIntervalSec=0` | `/var/lib/opendirectory-agent` |
 
 The agent runs as SYSTEM / root because creating accounts and changing security settings requires it.
+
+### Tamper and removal protection
+
+Every agent (desktop, headless and Android) reports leaving management to the server first (`POST /agent/unenroll`, over its endpoint credential), and reports tamper events at once (`POST /agent/tamper`) or with the next check-in (`CheckinRequest.tamper`). Desktop agents restore a deleted or edited service definition and re-enable a disabled service. They report stops that aren't a shutdown, and notice at start, from a heartbeat file and the boot time, when they weren't running. The Android agent can hold Device Admin (blocks uninstall) or Device Owner (also blocks factory reset). The server records `endpoint.unenroll` and `endpoint.tamper`, revokes the credential on unenroll, and runs a monitor that raises `endpoint.offline`, `endpoint.stale` and `endpoint.online` once per transition (`api/protection.rs`). An optional policy requires a one-time unenroll code per endpoint; agents get its salted hash (`od_core::protection`) to check it offline. Details and limits: [tamper-protection.md](tamper-protection.md).
 
 ### Headless and low-footprint
 

@@ -86,6 +86,7 @@
 - Web console served by the desktop app's built-in server as well as standalone and Docker servers.
 - Remote desktop in the browser: a low-latency stream encoded on the endpoint's GPU (NVENC, AMF, Quick Sync, VAAPI, VideoToolbox, software fallback) with keyboard, mouse and game mode on Windows and Linux; RDP through guacd; VNC with noVNC.
 - Background mode: a hidden desktop session the signed-in user doesn't see. On Linux the agent runs a virtual display (Xvfb, Xvnc, or headless KWin with rootful Xwayland) with its own desktop session, streamed with XTEST input; on Windows Server it's a separate RDS session over browser RDP. Its own delegable permission (Background session), a Remote tools GPO switch, and background.open/close audit events. Needs agent 0.14.0.
+- Tamper and removal protection on every agent: signed unenroll reports, tamper events (service stopped, disabled or edited, agent not running, Android Device Admin turned off), offline/stale/online alerts with shorter mobile thresholds, an optional one-time unenroll code, and Android Device Admin and Device Owner. See [tamper-protection.md](tamper-protection.md).
 
 ## Next
 
@@ -94,4 +95,5 @@
 3. **Windows certificate store import** for auto-enrolled certificates, and EAP-TLS in the RADIUS server.
 4. **Over-the-air MDM.** Apple MDM (needs an APNs certificate) and Android Enterprise.
 5. **Remote desktop follow-ups.** Audio in the low-latency stream, multi-monitor selection, keyboard and mouse control on macOS (the stream is view-only there today), and clipboard sync. Browser RDP through guacd still needs testing against real Windows hosts. Background mode: a just-in-time local account for Windows Server background sessions (today the operator signs in with their own), keeping a background session alive across reconnects, and a GNOME (Wayland-only) desktop option.
+6. **Tamper protection follow-ups.** The Admin Center and Android screens (drafted in the tamper-protection mockup), Device Owner provisioning by QR code, remote lock, wipe and lost mode for Device Owner phones, and refusing service stops on computers once packaging can stop the agent another way.
 7. **DHCP failover** between primary and replica, and automatic promotion with a witness.
