@@ -87,7 +87,7 @@ export function PasswordGenerator({ value, onChange, policy, avoid = [], autoGen
             <label className="flex items-center gap-3">
               <span className="w-16 shrink-0">Length</span>
               <input type="range" className="min-w-0 flex-1" min={Math.max(MIN_LENGTH, policy?.min_length ?? 0)} max={64} value={opts.length} onChange={(e) => set({ length: Number(e.target.value) })} />
-              <Input type="number" className="w-16" min={Math.max(MIN_LENGTH, policy?.min_length ?? 0)} max={MAX_LENGTH} value={opts.length} onChange={(e) => set({ length: Number(e.target.value) })} />
+              <div className="w-20 shrink-0"><Input type="number" min={Math.max(MIN_LENGTH, policy?.min_length ?? 0)} max={MAX_LENGTH} value={opts.length} onChange={(e) => set({ length: Number(e.target.value) })} /></div>
             </label>
             {forced.has("length") && <p className="text-xs text-ink-3">The password policy needs at least {policy?.min_length} characters.</p>}
             <div className="grid gap-1.5 sm:grid-cols-2">
@@ -100,10 +100,10 @@ export function PasswordGenerator({ value, onChange, policy, avoid = [], autoGen
           </> : <>
             <div className="flex flex-wrap gap-4">
               <label className="flex items-center gap-2">Words
-                <Input type="number" className="w-16" min={MIN_WORDS} max={MAX_WORDS} value={opts.words} onChange={(e) => set({ words: Number(e.target.value) })} />
+                <div className="w-20"><Input type="number" min={MIN_WORDS} max={MAX_WORDS} value={opts.words} onChange={(e) => set({ words: Number(e.target.value) })} /></div>
               </label>
               <label className="flex items-center gap-2">Separator
-                <Input className="w-12 text-center font-mono" maxLength={1} value={o.separator} onChange={(e) => set({ separator: e.target.value.slice(0, 1) })} />
+                <div className="w-14"><Input className="text-center font-mono" maxLength={1} value={o.separator} onChange={(e) => set({ separator: e.target.value.slice(0, 1) })} /></div>
               </label>
             </div>
             <div className="grid gap-1.5 sm:grid-cols-2">
@@ -112,7 +112,7 @@ export function PasswordGenerator({ value, onChange, policy, avoid = [], autoGen
             </div>
             <p className="text-xs text-ink-3">Words come from the EFF long word list. More words are added if the policy needs a longer password.</p>
           </>}
-          {policy?.complexity && <p className="text-xs text-ink-3">Locked options are required by the password policy (at least three character types).</p>}
+          {[...forced].some((k) => k !== "length") && <p className="text-xs text-ink-3">Greyed-out options are required by the password policy (at least three character types).</p>}
         </div>
       )}
     </div>
