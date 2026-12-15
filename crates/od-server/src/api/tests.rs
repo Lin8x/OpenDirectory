@@ -211,6 +211,36 @@ async fn users_groups_and_guards() {
 }
 
 #[tokio::test]
+async fn domain_users_holds_every_user_and_cant_be_edited() {
+    let app = app();
+    let tok = setup(&app).await;
+    let auth = Some(tok.as_str());
+    let (_, alice) = call(&app, Method::POST, "/users", auth, Some(json!({"username":"alice","password":"password-123456"}))).await;
+    let alice_id = alice["id"].as_str().unwrap().to_string();
+    let (_, groups) = call(&app, Method::GET, "/groups", auth, None).await;
+    let du = groups.as_array().unwrap().iter().find(|g| g["name"] == "Domain Users").unwrap().clone();
+    let du_id = du["id"].as_str().unwrap().to_string();
+    let (_, users) = call(&app, Method::GET, "/users", auth, None).await;
+    assert_eq!(du["member_ids"].as_array().unwrap().len(), users.as_array().unwrap().len(), "every user account: {du}");
+
+    // Taking Domain Users out of a user's groups doesn't remove them: membership is implicit.
+    let (st, u) = call(&app, Method::PUT, &format!("/users/{alice_id}/groups"), auth, Some(json!({"ids": []}))).await;
+    assert_eq!(st, StatusCode::OK, "{u}");
+    assert!(u["group_ids"].as_array().unwrap().iter().any(|g| g == du_id.as_str()), "{u}");
+    let (_, g) = call(&app, Method::GET, &format!("/groups/{du_id}"), auth, None).await;
+    assert!(g["member_ids"].as_array().unwrap().iter().any(|m| m == alice_id.as_str()), "{g}");
+
+    // The member list can't be edited either way.
+    let (st, _) = call(&app, Method::PUT, &format!("/groups/{du_id}/members"), auth, Some(json!({"ids": []}))).await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    let (st, _) = call(&app, Method::PATCH, &format!("/groups/{du_id}"), auth, Some(json!({"member_ids": []}))).await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    // Its description still can.
+    let (st, _) = call(&app, Method::PATCH, &format!("/groups/{du_id}"), auth, Some(json!({"description": "Everyone"}))).await;
+    assert_eq!(st, StatusCode::OK);
+}
+
+#[tokio::test]
 async fn ou_cycles_and_nonempty_deletes_are_rejected() {
     let app = app();
     let tok = setup(&app).await;

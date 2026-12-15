@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use crate::db::DOMAIN_USERS;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
@@ -1328,7 +1329,15 @@ pub async fn set_user_groups(
 // membership in step whichever side an admin edits.
 
 const DOMAIN_ADMINS: &str = "Domain Admins";
-const BUILTIN_GROUPS: [&str; 2] = [DOMAIN_ADMINS, "Domain Users"];
+const BUILTIN_GROUPS: [&str; 2] = [DOMAIN_ADMINS, DOMAIN_USERS];
+
+/// Domain Users always holds every user account, so its member list can't be edited.
+fn refuse_domain_users_edit(g: &Group) -> ApiResult<()> {
+    if g.name == DOMAIN_USERS {
+        return Err(ApiError::conflict("Domain Users always contains every user account. Its membership can't be edited."));
+    }
+    Ok(())
+}
 
 fn domain_admins(s: &AppState) -> ApiResult<Option<Group>> {
     Ok(s.db.list_groups()?.into_iter().find(|g| g.name == DOMAIN_ADMINS))
@@ -1445,6 +1454,9 @@ pub async fn update_group(
         if n != g.name && BUILTIN_GROUPS.contains(&g.name.as_str()) {
             return Err(ApiError::conflict("Built-in groups can't be renamed"));
         }
+        if n != g.name && s.db.list_groups()?.iter().any(|x| x.id != g.id && x.name.eq_ignore_ascii_case(&n)) {
+            return Err(ApiError::conflict(format!("A group named \"{n}\" already exists")));
+        }
         g.name = n;
     }
     if let Some(d) = inp.description {
@@ -1455,6 +1467,7 @@ pub async fn update_group(
         g.ou_id = o;
     }
     if let Some(m) = &inp.member_ids {
+        refuse_domain_users_edit(&g)?;
         if g.name == DOMAIN_ADMINS {
             apply_domain_admin_members(&s, m)?;
         }
@@ -1475,6 +1488,7 @@ pub async fn set_group_members(
 ) -> ApiResult<Json<Group>> {
     super::ad_sync::guard(&s, id)?;
     let g = s.db.get_group(id)?.ok_or_else(|| ApiError::not_found("Group"))?;
+    refuse_domain_users_edit(&g)?;
     if g.name == DOMAIN_ADMINS {
         apply_domain_admin_members(&s, &inp.ids)?;
     }

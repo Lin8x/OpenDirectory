@@ -125,6 +125,10 @@ CREATE TABLE IF NOT EXISTS audit (
 /// Seconds without a check-in before an endpoint shows as offline.
 pub const ONLINE_WINDOW_SECS: i64 = 90;
 
+/// The built-in group that always contains every user account (AD's
+/// primary group for users). Its membership is computed, never stored.
+pub const DOMAIN_USERS: &str = "Domain Users";
+
 #[derive(Clone)]
 pub struct Db {
     conn: Arc<Mutex<Connection>>,
@@ -630,8 +634,16 @@ impl Db {
 
     fn fill_user_groups(c: &Connection, users: &mut [User]) -> rusqlite::Result<()> {
         let mut st = c.prepare("SELECT group_id FROM group_members WHERE user_id = ?")?;
+        // Like AD's primary group, every user account is in Domain Users without a stored membership.
+        let domain_users: Option<Uuid> =
+            c.query_row("SELECT id FROM groups WHERE name = ?", [DOMAIN_USERS], |r| r.get::<_, String>(0)).optional()?.map(uid);
         for u in users.iter_mut() {
             u.group_ids = st.query_map([u.id.to_string()], |r| r.get::<_, String>(0))?.filter_map(|g| g.ok().map(uid)).collect();
+            if let Some(du) = domain_users {
+                if !u.group_ids.contains(&du) {
+                    u.group_ids.push(du);
+                }
+            }
         }
         Ok(())
     }
@@ -799,7 +811,14 @@ impl Db {
     fn fill_members(c: &Connection, groups: &mut [Group]) -> rusqlite::Result<()> {
         let mut st = c.prepare("SELECT user_id FROM group_members WHERE group_id = ?")?;
         for g in groups.iter_mut() {
-            g.member_ids = st.query_map([g.id.to_string()], |r| r.get::<_, String>(0))?.filter_map(|u| u.ok().map(uid)).collect();
+            g.member_ids = if g.name == DOMAIN_USERS {
+                // Implicit: every user account, whatever is stored for the group.
+                let mut all = c.prepare_cached("SELECT id FROM users ORDER BY username COLLATE NOCASE")?;
+                let ids = all.query_map([], |r| r.get::<_, String>(0))?.filter_map(|u| u.ok().map(uid)).collect();
+                ids
+            } else {
+                st.query_map([g.id.to_string()], |r| r.get::<_, String>(0))?.filter_map(|u| u.ok().map(uid)).collect()
+            };
         }
         let mut st = c.prepare("SELECT endpoint_id FROM group_endpoints WHERE group_id = ?")?;
         for g in groups.iter_mut() {
