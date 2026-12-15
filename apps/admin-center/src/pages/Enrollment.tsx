@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { CheckCircle2, Download, FileDown, Loader2, PauseCircle, PlayCircle, RefreshCw } from "lucide-react";
 import { KeyRound, Plus, Trash2 } from "lucide-react";
@@ -48,6 +48,28 @@ export default function Enrollment() {
   const sha = (platform: string) => agents.data?.builds.find((b) => b.platform === platform && b.cached)?.sha256;
   const missing = (agents.data?.builds ?? []).filter((b) => !b.cached).map((b) => b.platform);
 
+  // After a server update the builds for the new version aren't cached yet.
+  // Get them once when the page opens, so the command carries real checksums.
+  const getBuilds = async (quiet: boolean) => {
+    setPreparing(true);
+    try {
+      const res = await post<{ platform: string; ok: boolean; error?: string }[]>("/agent-updates/fetch");
+      const bad = res.filter((x) => !x.ok);
+      if (bad.length) toast("bad", `Couldn't get: ${bad.map((b) => b.platform).join(", ")}. ${bad[0]?.error ?? ""}`);
+      else if (!quiet) toast("good", "Every agent build is ready");
+      void agents.reload();
+    } catch (e) {
+      if (!quiet) toast("bad", String(e));
+    } finally { setPreparing(false); }
+  };
+  const [autoFetched, setAutoFetched] = useState(false);
+  useEffect(() => {
+    if (!autoFetched && source === "server" && missing.length > 0) {
+      setAutoFetched(true);
+      void getBuilds(true);
+    }
+  }, [autoFetched, source, missing.length]);
+
   const cmds = useMemo(() => {
     const t = tok?.token ?? "<TOKEN>";
     const enroll = `enroll --server ${url} --token ${t}${fpArg} --install`;
@@ -56,7 +78,10 @@ export default function Enrollment() {
     // self-signed (the agent pins it with --fingerprint), so the download skips
     // the CA check and the SHA-256 of the build is verified instead.
     const dl = (platform: string) => `${url}/api/v1/agent/downloads/${platform}?token=${t}`;
-    const shaOf = (platform: string) => sha(platform) ?? "<SHA-256>";
+    // A build the server doesn't have yet has no known checksum. Then the
+    // command leaves the check out rather than carrying a placeholder that
+    // makes it fail; the agent still pins the server with --fingerprint.
+    const macSums = sha("macos-arm64") && sha("macos-x64");
     if (source === "copied") {
       return { android,
         windows: `# In an elevated PowerShell (Run as Administrator), from the folder with opendirectory-agent.exe:\n.\\opendirectory-agent.exe ${enroll}`,
@@ -69,10 +94,14 @@ export default function Enrollment() {
         "# In an elevated PowerShell (Run as Administrator):",
         "[Net.ServicePointManager]::SecurityProtocol = 'Tls12'",
         "[Net.ServicePointManager]::ServerCertificateValidationCallback = { $true }",
-        `Invoke-WebRequest -UseBasicParsing "${dl("windows-x64")}" -OutFile opendirectory-agent.exe -TimeoutSec 120`,
         // One statement, so a failed download or checksum never runs the file:
         // pasted lines run one by one and a `throw` wouldn't stop the next line.
-        `if ((Get-FileHash opendirectory-agent.exe -ErrorAction SilentlyContinue).Hash -ne "${shaOf("windows-x64")}") { Write-Error "Download failed or checksum mismatch: not running opendirectory-agent.exe" } else { .\\opendirectory-agent.exe ${enroll} }`,
+        ...(sha("windows-x64")
+          ? [
+              `Invoke-WebRequest -UseBasicParsing "${dl("windows-x64")}" -OutFile opendirectory-agent.exe -TimeoutSec 120`,
+              `if ((Get-FileHash opendirectory-agent.exe -ErrorAction SilentlyContinue).Hash -ne "${sha("windows-x64")}") { Write-Error "Download failed or checksum mismatch: not running opendirectory-agent.exe" } else { .\\opendirectory-agent.exe ${enroll} }`,
+            ]
+          : [`try { Invoke-WebRequest -UseBasicParsing "${dl("windows-x64")}" -OutFile opendirectory-agent.exe -TimeoutSec 120 -ErrorAction Stop; .\\opendirectory-agent.exe ${enroll} } catch { Write-Error "Download failed: $_" }`]),
       ].join("\n"),
       // Each step runs only if the one before it worked (&&), so a failed
       // download or checksum stops with its error. No `exit`: pasted into an
@@ -80,16 +109,16 @@ export default function Enrollment() {
       macos: [
         "# In Terminal:",
         `arch=$([ "$(uname -m)" = arm64 ] && echo arm64 || echo x64)`,
-        `[ "$arch" = arm64 ] && sum=${shaOf("macos-arm64")} || sum=${shaOf("macos-x64")}`,
+        ...(macSums ? [`[ "$arch" = arm64 ] && sum=${sha("macos-arm64")} || sum=${sha("macos-x64")}`] : []),
         `curl -fksSL --connect-timeout 15 -o opendirectory-agent "${url}/api/v1/agent/downloads/macos-$arch?token=${t}" &&`,
-        `echo "$sum  opendirectory-agent" | shasum -a 256 -c - &&`,
+        ...(macSums ? [`echo "$sum  opendirectory-agent" | shasum -a 256 -c - &&`] : []),
         "chmod +x opendirectory-agent &&",
         `sudo ./opendirectory-agent ${enroll}`,
       ].join("\n"),
       linux: [
         "# In a terminal:",
         `curl -fksSL --connect-timeout 15 -o opendirectory-agent "${dl("linux-x64")}" &&`,
-        `echo "${shaOf("linux-x64")}  opendirectory-agent" | sha256sum -c - &&`,
+        ...(sha("linux-x64") ? [`echo "${sha("linux-x64")}  opendirectory-agent" | sha256sum -c - &&`] : []),
         "chmod +x opendirectory-agent &&",
         `sudo ./opendirectory-agent ${enroll}`,
       ].join("\n"),
@@ -148,16 +177,9 @@ export default function Enrollment() {
               {source === "server" && os !== "android" && <p>If the download times out or can't connect, the computer can't reach the Management Server: allow inbound TCP {port} in the firewall of the computer running it (on Windows: <code className="font-mono text-xs">New-NetFirewallRule -DisplayName "OpenDirectory Management Server" -Direction Inbound -Protocol TCP -LocalPort {port} -Action Allow</code>).</p>}
               {source === "server" && missing.length > 0 && (
                 <Callout tone="warn" title="This server doesn't have every agent build yet">
-                  <p>Missing: {missing.join(", ")}. The server gets the builds that match its version once, then keeps them for enrollment and agent updates.</p>
-                  <Button size="sm" className="mt-2" loading={preparing} icon={<RefreshCw className="size-3.5" />} onClick={async () => {
-                    setPreparing(true);
-                    try {
-                      const res = await post<{ platform: string; ok: boolean; error?: string }[]>("/agent-updates/fetch");
-                      const bad = res.filter((x) => !x.ok);
-                      toast(bad.length ? "bad" : "good", bad.length ? `Couldn't get: ${bad.map((b) => b.platform).join(", ")}. ${bad[0]?.error ?? ""}` : "Every agent build is ready");
-                      void agents.reload();
-                    } finally { setPreparing(false); }
-                  }}>Get agent builds</Button>
+                  <p>Missing: {missing.join(", ")}. The server gets the builds that match its version once, then keeps them for enrollment and agent updates.{preparing ? " Getting them now." : ""}</p>
+                  <p>Until it has a build, the command for that OS skips the SHA-256 check; the agent still checks the server's certificate fingerprint. Wait for the build to get the checksum in the command.</p>
+                  <Button size="sm" className="mt-2" loading={preparing} icon={<RefreshCw className="size-3.5" />} onClick={() => void getBuilds(false)}>Get agent builds</Button>
                 </Callout>
               )}
               {source === "copied" && <p>Copy <code className="rounded bg-panel-2 px-1 font-mono text-xs">opendirectory-agent</code> for this OS to the computer with a USB drive or file share, for example from a computer that's already enrolled. It's a single file with no dependencies.</p>}
