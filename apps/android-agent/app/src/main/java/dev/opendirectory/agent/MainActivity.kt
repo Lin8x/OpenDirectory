@@ -3,6 +3,7 @@ package dev.opendirectory.agent
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.admin.DevicePolicyManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -194,7 +195,7 @@ class MainActivity : Activity() {
         val token = input("Enrollment token, e.g. K7QM-2XPA-9DWE-HT4C")
         val fp = input("TLS fingerprint (sha256:…)", mono = true)
         gap(8)
-        text("Once enrolled, IT can see this device's model, Android version, security patch level, storage, network addresses and whether a screen lock and encryption are on. IT can't see your apps' data, messages, photos or location, and can't control this phone remotely. You can leave at any time from this app.", 13f, muted = true)
+        text("Once enrolled, IT can see this device's model, Android version, security patch level, storage, network addresses and whether a screen lock and encryption are on. IT can't see your apps' data, messages, photos or location, and can't control this phone remotely. You can leave management from this app; your organization may require a code from IT to do that.", 13f, muted = true)
         val go = button("Enroll") {}
         go.setOnClickListener {
             go.isEnabled = false
@@ -223,6 +224,18 @@ class MainActivity : Activity() {
         text("Last check-in: $last")
         if (s.lastError.isNotEmpty()) text("Last error: ${s.lastError}", 13f)
         text(if (s.deviceCertPem.isNotEmpty()) "Device certificate: yes (works outside the office network)" else "Device certificate: not yet", 13f, muted = true)
+        val owner = Protection.isDeviceOwner(this)
+        val adminOn = Protection.isAdminActive(this)
+        text("Uninstall protection: " + when { owner -> "on (company phone)"; adminOn -> "on"; else -> "off" })
+        text("Leaving management: " + if (s.requireUnenrollCode) "needs a code from IT" else "allowed")
+        when {
+            owner -> text("This is a company phone: the app can't be uninstalled and factory reset is turned off in Settings while it's managed.", 13f, muted = true)
+            adminOn -> text("The app can't be uninstalled. Turning this off in Settings is reported to IT.", 13f, muted = true)
+            else -> {
+                button("Turn on uninstall protection") { askForDeviceAdmin() }
+                text("Stops this app from being uninstalled, by accident or by someone else, while the phone is managed. IT may ask you to turn it on.", 13f, muted = true)
+            }
+        }
         gap(8)
         text("Checks in about every 15 minutes, only when there's a network and the battery isn't low. Nothing runs in the background between check-ins.", 13f, muted = true)
         button("Check in now") { refresh(quiet = false) }
@@ -237,14 +250,58 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Android's own screen to turn on the agent's Device Admin (uninstall protection). */
+    private fun askForDeviceAdmin() {
+        val i = android.content.Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
+            .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, Protection.admin(this))
+            .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, getString(R.string.admin_description))
+        runCatching { startActivityForResult(i, REQUEST_ADMIN) }
+    }
+
+    @Deprecated("Activity result API isn't used: the app has no AndroidX")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        // Report the new protection status right away.
+        if (requestCode == REQUEST_ADMIN) refresh(quiet = true)
+    }
+
     /** Report leaving to the server (it's recorded for IT), then forget the enrollment. */
     private fun leave() {
-        background({ agent.unenroll(null, "Leave management in the app") }) { e ->
-            if (e != null) {
-                AlertDialog.Builder(this).setTitle("Couldn't leave management").setMessage(e.message ?: e.toString()).setPositiveButton("OK", null).show()
+        if (agent.store.requireUnenrollCode) askForCode(null) else leaveWith(null)
+    }
+
+    private fun leaveWith(code: String?) {
+        background({ agent.unenroll(code, "Leave management in the app") }) { e ->
+            when {
+                e == null -> render()
+                // The server needs a code (or it was wrong): ask for it.
+                e is UnenrollRefused && e.message.orEmpty().contains("unenroll code") ->
+                    askForCode(if (code == null) null else "That code is wrong or expired. IT can generate a new one. This attempt was reported to IT.")
+                else -> AlertDialog.Builder(this).setTitle("Couldn't leave management").setMessage(e.message ?: e.toString()).setPositiveButton("OK", null).show()
             }
-            render()
         }
+    }
+
+    private fun askForCode(error: String?) {
+        val box = EditText(this).apply {
+            hint = "XXXX-XXXX-XXXX"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            typeface = Typeface.MONOSPACE
+            textSize = 18f
+        }
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(8), dp(24), 0)
+            addView(box)
+            if (error != null) addView(TextView(this@MainActivity).apply { text = error; setTextColor(red); textSize = 13f; setPadding(0, dp(6), 0, 0) })
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Unenroll code")
+            .setMessage("Your organization requires a code from IT to leave management. Ask IT for this device's code.")
+            .setView(wrap)
+            .setPositiveButton("Leave") { _, _ -> leaveWith(box.text.toString().trim()) }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun noticeScreen() {
@@ -303,6 +360,7 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        private const val REQUEST_ADMIN = 7
         @Volatile var visible = false
     }
 }
