@@ -26,6 +26,9 @@ export interface ComplianceItem { setting: string; state: ComplianceState; messa
 export interface Endpoint {
   id: Uuid; hostname: string; os: OsFamily; ou_id: Uuid | null; notes: string; agent_version: string;
   enrolled_at: string; last_seen_at: string | null; online: boolean; inventory: Inventory; compliance: ComplianceItem[]; public_ip: string;
+  /** Tamper and removal protection (agent 0.20+). */
+  unenrolled_at?: string | null; unenroll_reason?: string; last_tamper_at?: string | null;
+  protection?: { mode: "device_owner" | "device_admin" | "service" | "none" | string; uninstall_blocked: boolean } | null;
 }
 export interface EnrollmentToken { token: string; description: string; ou_id: Uuid | null; uses: number; max_uses: number | null; expires_at: string | null; created_at: string; created_by: string }
 export type Shell = "default" | "powershell" | "bash" | "zsh" | "cmd";

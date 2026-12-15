@@ -5,6 +5,7 @@ import type { Endpoint, OrgUnit } from "../lib/types";
 import { ago, osLabel } from "../lib/format";
 import { Badge, Button, Card, EmptyState, ErrorNote, Explain, Loading, OsIcon, PageHeader, Row, StatusDot, Table, Td } from "../components/ui";
 import { ouFilter, ouPath } from "./Users";
+import { recentTamper } from "../components/EndpointProtection";
 import { ipKey, ListToolbar, NoMatches, useListView } from "../components/DataView";
 import { useDirectoryLinks } from "../lib/directory";
 
@@ -27,7 +28,8 @@ export default function Endpoints() {
     search: (e) => [e.hostname, e.inventory.serial_number, e.inventory.model, e.inventory.manufacturer, e.inventory.os_name, e.public_ip, ...e.inventory.interfaces.flatMap((i) => [i.mac, ...i.ips]), ...e.inventory.logged_in_users],
     filters: [
       { kind: "enum", key: "os", label: "OS", get: (e) => e.os, options: (["windows", "macos", "linux", "android"] as const).map((o) => ({ value: o, label: osLabel[o], icon: <OsIcon os={o} className="size-3.5" /> })) },
-      { kind: "enum", key: "status", label: "Status", get: (e) => (e.online ? "online" : "offline"), options: [{ value: "online", label: "Online" }, { value: "offline", label: "Offline" }] },
+      { kind: "enum", key: "status", label: "Status", get: (e) => (e.unenrolled_at ? "left" : e.online ? "online" : "offline"), options: [{ value: "online", label: "Online" }, { value: "offline", label: "Offline" }, { value: "left", label: "Left management" }] },
+      { kind: "enum", key: "tamper", label: "Tamper", get: (e) => (recentTamper(e) ? "tamper" : "none"), options: [{ value: "tamper", label: "Tamper event (7 days)" }, { value: "none", label: "No tamper events" }] },
       { kind: "enum", key: "compliance", label: "Compliance", get: (e) => (!e.compliance.length ? "pending" : issues(e) ? "issues" : "compliant"), options: [{ value: "compliant", label: "Compliant" }, { value: "issues", label: "Non-compliant" }, { value: "pending", label: "Pending" }] },
       { kind: "enum", key: "version", label: "OS version", get: (e) => [e.inventory.os_name, e.inventory.os_version].filter(Boolean).join(" ") || null },
       ouFilter(ouList, (e: Endpoint) => e.ou_id),
@@ -60,13 +62,13 @@ export default function Endpoints() {
             {list.map((e) => (
               <Row key={e.id} onClick={() => nav(`/endpoints/${e.id}`)}>
                 <Td><div className="flex items-center gap-2.5"><StatusDot online={e.online} /><span className="grid size-8 place-items-center rounded-lg bg-panel-2"><OsIcon os={e.os} /></span>
-                  <div><div className="font-medium">{e.hostname}</div><div className="text-xs text-ink-3">{[e.inventory.manufacturer, e.inventory.model].filter(Boolean).join(" ") || "—"}</div></div></div></Td>
+                  <div><div className="flex items-center gap-1.5 font-medium">{e.hostname}{recentTamper(e) && <Badge tone="warn">Tamper</Badge>}</div><div className="text-xs text-ink-3">{[e.inventory.manufacturer, e.inventory.model].filter(Boolean).join(" ") || "—"}</div></div></div></Td>
                 <Td><div className="text-ink-2">{e.inventory.os_name || e.os}</div><div className="text-xs text-ink-3">{e.inventory.os_edition || e.inventory.os_version}</div></Td>
                 <Td className="font-mono text-[12.5px] text-ink-2">{e.inventory.serial_number || "—"}</Td>
                 <Td className="font-mono text-[12.5px] text-ink-2">{ipv4(e)}</Td>
                 <Td className="text-ink-2">{ouPath(ous.data ?? [], e.ou_id)}</Td>
                 <Td>{complianceSummary(e)}</Td>
-                <Td className="text-ink-3">{e.online ? <span className="text-good">Online</span> : ago(e.last_seen_at)}</Td>
+                <Td className="text-ink-3">{e.unenrolled_at ? <Badge tone="bad">Left management</Badge> : e.online ? <span className="text-good">Online</span> : ago(e.last_seen_at)}</Td>
               </Row>
             ))}
           </Table>
