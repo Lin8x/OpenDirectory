@@ -1,24 +1,22 @@
 // Choose where something runs: all endpoints, or any mix of endpoints,
 // security groups (their computer members) and OUs (with child OUs).
-import { useState } from "react";
 import { FolderTree, Globe, Monitor, UsersRound, X } from "lucide-react";
 import type { Endpoint, Group, OrgUnit, RunTargets } from "../lib/types";
-import { ouPath, OuSelect } from "../pages/Users";
-import { Button, Select, Switch } from "./ui";
+import { ouPath } from "../pages/Users";
+import { osLabel } from "../lib/format";
+import { AddPicker } from "./AddPicker";
+import { OsIcon, Switch } from "./ui";
 
 export const NO_TARGETS: RunTargets = { all_endpoints: false, endpoint_ids: [], group_ids: [], ou_ids: [] };
 
 export function TargetPicker({ value, onChange, endpoints, groups, ous }: {
   value: RunTargets; onChange: (t: RunTargets) => void; endpoints: Endpoint[]; groups: Group[]; ous: OrgUnit[];
 }) {
-  const [ep, setEp] = useState("");
-  const [gr, setGr] = useState("");
-  const [ou, setOu] = useState<string | null>(null);
   const chip = (key: string, icon: React.ReactNode, label: string, remove: () => void) => (
     <span key={key} className="inline-flex items-center gap-1.5 rounded-full bg-panel-2 px-2.5 py-1 text-xs">{icon}{label}
       <button onClick={remove} className="text-ink-3 hover:text-bad" aria-label={`Remove ${label}`}><X className="size-3" /></button></span>
   );
-  const add = <K extends "endpoint_ids" | "group_ids" | "ou_ids">(k: K, id: string) => { if (id && !value[k].includes(id)) onChange({ ...value, [k]: [...value[k], id] }); };
+  const add = <K extends "endpoint_ids" | "group_ids" | "ou_ids">(k: K, ids: string[]) => onChange({ ...value, [k]: [...value[k], ...ids.filter((id) => !value[k].includes(id))] });
   const drop = <K extends "endpoint_ids" | "group_ids" | "ou_ids">(k: K, id: string) => onChange({ ...value, [k]: value[k].filter((x) => x !== id) });
   return (
     <div className="space-y-3">
@@ -31,19 +29,10 @@ export function TargetPicker({ value, onChange, endpoints, groups, ous }: {
             {value.ou_ids.map((id) => chip(id, <FolderTree className="size-3" />, ouPath(ous, id), () => drop("ou_ids", id)))}
             {value.endpoint_ids.length + value.group_ids.length + value.ou_ids.length === 0 && <span className="text-xs text-ink-3">Nothing chosen yet.</span>}
           </div>
-          <div className="grid gap-2 sm:grid-cols-3">
-            <div className="flex gap-1.5">
-              <Select value={ep} onChange={(e) => setEp(e.target.value)}><option value="">Endpoint…</option>{endpoints.filter((e) => !value.endpoint_ids.includes(e.id)).map((e) => <option key={e.id} value={e.id}>{e.hostname}</option>)}</Select>
-              <Button disabled={!ep} onClick={() => { add("endpoint_ids", ep); setEp(""); }}>Add</Button>
-            </div>
-            <div className="flex gap-1.5">
-              <Select value={gr} onChange={(e) => setGr(e.target.value)}><option value="">Security group…</option>{groups.filter((g) => !value.group_ids.includes(g.id)).map((g) => <option key={g.id} value={g.id}>{g.name} ({g.endpoint_ids.length} computers)</option>)}</Select>
-              <Button disabled={!gr} onClick={() => { add("group_ids", gr); setGr(""); }}>Add</Button>
-            </div>
-            <div className="flex gap-1.5">
-              <OuSelect ous={ous.filter((o) => !value.ou_ids.includes(o.id))} value={ou} onChange={setOu} none="OU…" />
-              <Button disabled={!ou} onClick={() => { add("ou_ids", ou!); setOu(null); }}>Add</Button>
-            </div>
+          <div className="flex flex-wrap gap-2">
+            <AddPicker label="Add endpoints" items={endpoints.map((e) => ({ id: e.id, label: e.hostname, sub: osLabel[e.os], icon: <OsIcon os={e.os} className="size-3.5 shrink-0" /> }))} exclude={value.endpoint_ids} onAdd={(ids) => add("endpoint_ids", ids)} />
+            <AddPicker label="Add groups" items={groups.map((g) => ({ id: g.id, label: g.name, sub: `${g.endpoint_ids.length} computers` }))} exclude={value.group_ids} onAdd={(ids) => add("group_ids", ids)} />
+            <AddPicker label="Add OUs" items={ous.map((o) => ({ id: o.id, label: ouPath(ous, o.id) })).sort((a, b) => a.label.localeCompare(b.label))} exclude={value.ou_ids} onAdd={(ids) => add("ou_ids", ids)} />
           </div>
           <p className="text-xs text-ink-3">Groups target their computer members. OUs include their child OUs, like GPO links.</p>
         </>

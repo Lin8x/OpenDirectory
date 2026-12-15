@@ -4,7 +4,8 @@ import { KeyRound, Plus, Trash2 } from "lucide-react";
 import { useQuery } from "../lib/hooks";
 import { del, post, put } from "../lib/api";
 import type { Group } from "../lib/types";
-import { Badge, Button, Card, Confirm, Dialog, Explain, Field, Input, PageHeader, Switch, Textarea, cx, useToast } from "../components/ui";
+import { Badge, Button, Card, Confirm, Dialog, Explain, Field, Input, PageHeader, Switch, Textarea, useToast } from "../components/ui";
+import { AddPicker } from "../components/AddPicker";
 
 interface Rules { min_length: number; complexity: boolean; history: number; max_age_days: number; lockout_threshold: number; lockout_minutes: number }
 interface Pso { id: string; name: string; description: string; precedence: number; group_ids: string[]; rules: Rules }
@@ -81,11 +82,18 @@ function PsoDialog({ pso, groups, onClose, onSaved }: { pso: Pso | null; groups:
           <Field label="Precedence"><Input type="number" value={p.precedence} onChange={(e) => setP({ ...p, precedence: Number(e.target.value) })} /></Field>
         </div>
         <Field label="Description"><Textarea rows={2} value={p.description} onChange={(e) => setP({ ...p, description: e.target.value })} /></Field>
-        <Field label="Applies to these security groups">
-          <div className="flex flex-wrap gap-1.5">{groups.map((g) => { const on = p.group_ids.includes(g.id); return (
-            <button key={g.id} onClick={() => setP({ ...p, group_ids: on ? p.group_ids.filter((x) => x !== g.id) : [...p.group_ids, g.id] })}
-              className={cx("rounded-full border px-3 py-1 text-xs", on ? "border-accent bg-accent-soft text-accent" : "border-line text-ink-2")}>{g.name}</button>); })}</div>
-        </Field>
+        <div className="space-y-1.5">
+          <span className="block text-[13px] font-medium text-ink">Applies to these security groups</span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {p.group_ids.map((id) => { const g = groups.find((x) => x.id === id); return g && (
+              <span key={id} className="inline-flex items-center gap-1 rounded-full border border-accent bg-accent-soft py-0.5 pl-3 pr-1 text-xs text-accent">{g.name}
+                <button type="button" aria-label={`Remove ${g.name}`} className="rounded-full px-1 hover:bg-accent/15" onClick={() => setP({ ...p, group_ids: p.group_ids.filter((x) => x !== id) })}>×</button>
+              </span>); })}
+            {!p.group_ids.length && <span className="text-xs text-ink-3">No groups yet.</span>}
+            <AddPicker label="Add groups" items={groups.map((g) => ({ id: g.id, label: g.name, sub: g.description || `${g.member_ids.length} members` }))} exclude={p.group_ids}
+              onAdd={(ids) => setP({ ...p, group_ids: [...p.group_ids, ...ids] })} />
+          </div>
+        </div>
         <RulesForm r={p.rules} set={(r) => setP({ ...p, rules: r })} />
       </div>
     </Dialog>

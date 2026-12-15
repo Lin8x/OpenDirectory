@@ -6,8 +6,9 @@ import { del, post, put } from "../lib/api";
 import type { CatalogEntry, Endpoint, Group, OrgUnit, OsFamily, PackageRule, Policy, Script, ScriptTrigger, Setting, SettingKind, SupportLevel } from "../lib/types";
 import { osLabel } from "../lib/format";
 import { Badge, Button, Card, Confirm, Dialog, Explain, Field, Input, Loading, OsIcon, Select, Switch, Textarea, cx, useToast, GuideLink } from "../components/ui";
-import { OuSelect, ouPath } from "./Users";
+import { ouPath } from "./Users";
 import { useCaRoot } from "./NetworkServices";
+import { AddPicker } from "../components/AddPicker";
 
 type Draft = Omit<Policy, "id" | "created_at" | "updated_at">;
 const EMPTY: Draft = { name: "", description: "", enabled: true, priority: 100, targets: { all_endpoints: true, ou_ids: [], endpoint_ids: [], os_families: [] }, settings: [] };
@@ -28,12 +29,10 @@ export default function PolicyEditor() {
   const scripts = useQuery<Script[]>("/scripts");
   const ous = useQuery<OrgUnit[]>("/ous");
   const endpoints = useQuery<Endpoint[]>("/endpoints");
-  const [addEp, setAddEp] = useState("");
   const [d, setD] = useState<Draft | null>(isNew ? EMPTY : null);
   const [picker, setPicker] = useState(false);
   const [saving, setSaving] = useState(false);
   const [confirm, setConfirm] = useState(false);
-  const [addOu, setAddOu] = useState<string | null>(null);
 
   useEffect(() => { if (existing.data) setD(existing.data); }, [existing.data]);
   useEffect(() => {
@@ -124,8 +123,8 @@ export default function PolicyEditor() {
                     {d.targets.ou_ids.length === 0 && <p className="text-xs text-warn">Not linked to any OU yet, so it applies nowhere.</p>}
                   </div>
                   <div className="flex gap-2">
-                    <OuSelect ous={(ous.data ?? []).filter((o) => !d.targets.ou_ids.includes(o.id))} value={addOu} onChange={setAddOu} none="Choose an OU…" />
-                    <Button disabled={!addOu} onClick={() => { setD({ ...d, targets: { ...d.targets, ou_ids: [...d.targets.ou_ids, addOu!] } }); setAddOu(null); }}>Link</Button>
+                    <AddPicker label="Link to OUs" title="Link to OUs" items={(ous.data ?? []).map((o) => ({ id: o.id, label: ouPath(ous.data ?? [], o.id) })).sort((a, b) => a.label.localeCompare(b.label))}
+                      exclude={d.targets.ou_ids} onAdd={(ids) => setD({ ...d, targets: { ...d.targets, ou_ids: [...d.targets.ou_ids, ...ids] } })} />
                   </div>
                   <p className="text-xs text-ink-3">Endpoints in child OUs receive it too.</p>
                   <div className="space-y-1.5 border-t border-line pt-3">
@@ -136,11 +135,8 @@ export default function PolicyEditor() {
                       </div>
                     ))}
                     <div className="flex gap-2">
-                      <Select value={addEp} onChange={(e) => setAddEp(e.target.value)}>
-                        <option value="">Choose an endpoint…</option>
-                        {(endpoints.data ?? []).filter((e) => !(d.targets.endpoint_ids ?? []).includes(e.id)).map((e) => <option key={e.id} value={e.id}>{e.hostname}</option>)}
-                      </Select>
-                      <Button disabled={!addEp} onClick={() => { setD({ ...d, targets: { ...d.targets, endpoint_ids: [...(d.targets.endpoint_ids ?? []), addEp] } }); setAddEp(""); }}>Add</Button>
+                      <AddPicker label="Add endpoints" items={(endpoints.data ?? []).map((e) => ({ id: e.id, label: e.hostname, sub: osLabel[e.os], icon: <OsIcon os={e.os} className="size-3.5 shrink-0" /> }))}
+                        exclude={d.targets.endpoint_ids ?? []} onAdd={(ids) => setD({ ...d, targets: { ...d.targets, endpoint_ids: [...(d.targets.endpoint_ids ?? []), ...ids] } })} />
                     </div>
                   </div>
                 </>

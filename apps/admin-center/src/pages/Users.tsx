@@ -12,6 +12,7 @@ import {
 } from "../components/ui";
 import { PasswordGenerator } from "../components/PasswordGenerator";
 import { meetsPolicy } from "../lib/password";
+import { AddPicker } from "../components/AddPicker";
 import { ListToolbar, NoMatches, useListView, type FilterDef } from "../components/DataView";
 
 export function ouPath(ous: OrgUnit[], id: string | null): string {
@@ -157,15 +158,18 @@ function CreateUser({ open, onClose, groups, ous, onCreated }: { open: boolean; 
         <Field label="Role" term="domain_admin" hint="Adds them to the Domain Admins group."><div className="pt-1.5"><Switch checked={f.admin} onChange={(v) => set("admin", v)} label="Domain Admin (can use the Admin Center)" /></div></Field>
       </div>
       {extra.length > 0 && (
-        <Field label="Security groups" term="group" hint="Every user is also added to Domain Users.">
-          <div className="flex flex-wrap gap-1.5">
-            {extra.map((g) => {
-              const on = f.group_ids.includes(g.id);
-              return <button key={g.id} type="button" onClick={() => set("group_ids", on ? f.group_ids.filter((x) => x !== g.id) : [...f.group_ids, g.id])}
-                className={`rounded-full border px-2.5 py-1 text-xs font-medium transition ${on ? "border-accent bg-accent-soft text-accent" : "border-line text-ink-2 hover:border-ink-3"}`}>{g.name}</button>;
-            })}
+        <div className="space-y-1.5">
+          <span className="block text-[13px] font-medium text-ink">Security groups</span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {f.group_ids.map((id) => { const g = extra.find((x) => x.id === id); return g && (
+              <span key={id} className="inline-flex items-center gap-1 rounded-full border border-accent bg-accent-soft py-0.5 pl-2.5 pr-1 text-xs font-medium text-accent">{g.name}
+                <button type="button" aria-label={`Remove ${g.name}`} className="rounded-full px-1 hover:bg-accent/15" onClick={() => set("group_ids", f.group_ids.filter((x) => x !== id))}>×</button>
+              </span>); })}
+            <AddPicker label="Add groups" items={extra.map((g) => ({ id: g.id, label: g.name, sub: g.description || `${g.member_ids.length} members` }))} exclude={f.group_ids}
+              onAdd={(ids) => set("group_ids", [...f.group_ids, ...ids])} />
           </div>
-        </Field>
+          <span className="block text-xs text-ink-3">Every user is also a member of Domain Users automatically.</span>
+        </div>
       )}
       {err && <ErrorNote message={err} />}
     </Dialog>
@@ -255,33 +259,36 @@ function Info({ label, value }: { label: string; value: React.ReactNode }) {
 
 function MemberOf({ user, groups, onChanged }: { user: User; groups: Group[]; onChanged: () => void }) {
   const toast = useToast();
-  const [sel, setSel] = useState(user.group_ids);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => setSel(user.group_ids), [user.group_ids]);
-  const dirty = [...sel].sort().join() !== [...user.group_ids].sort().join();
+  const ro = useReadOnly(user.id);
+  const mine = groups.filter((g) => user.group_ids.includes(g.id));
+  const save = async (ids: string[], msg: string) => {
+    try { await put(`/users/${user.id}/groups`, { ids }); toast("good", msg); onChanged(); } catch (e) { toast("bad", (e as Error).message); }
+  };
   return (
     <div className="space-y-3">
       <Explain term="group" />
+      <div className="flex justify-end">
+        <AddPicker label="Add to groups" disabled={ro} empty="Already in every group."
+          items={groups.map((g) => ({ id: g.id, label: g.name, sub: g.name === "Domain Admins" ? "Members are Domain Admins and can use the Admin Center" : g.description || `${g.member_ids.length} members`, icon: <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent"><UsersIcon className="size-3.5" /></span> }))}
+          exclude={user.group_ids}
+          onAdd={(ids) => save([...user.group_ids, ...ids], ids.length === 1 ? `Added to ${groups.find((g) => g.id === ids[0])?.name}` : `Added to ${ids.length} groups`)} />
+      </div>
       <div className="divide-y divide-line rounded-lg border border-line">
-        {groups.map((g) => {
-          const builtin = g.name === "Domain Users";
+        {mine.map((g) => {
+          const implicit = g.name === "Domain Users";
           return (
-            <label key={g.id} className={`flex items-center gap-3 px-3 py-2.5 ${builtin ? "opacity-70" : "cursor-pointer hover:bg-panel-2"}`}>
-              <input type="checkbox" disabled={builtin} className="size-4 accent-[var(--accent)]" checked={sel.includes(g.id)} onChange={(e) => setSel(e.target.checked ? [...sel, g.id] : sel.filter((x) => x !== g.id))} />
+            <div key={g.id} className="flex items-center gap-3 px-3 py-2.5">
               <div className="flex-1">
                 <div className="text-sm font-medium">{g.name}</div>
                 <div className="text-xs text-ink-3">
-                  {builtin ? "Every user is a member" : g.name === "Domain Admins" ? "Members are Domain Admins and can use the Admin Center" : g.description || `${g.member_ids.length} members`}
+                  {implicit ? "Every user account is a member. This can't be removed." : g.name === "Domain Admins" ? "Members are Domain Admins and can use the Admin Center" : g.description || `${g.member_ids.length} members`}
                 </div>
               </div>
-            </label>
+              {!implicit && <Button size="sm" variant="ghost" disabled={ro} onClick={() => void save(user.group_ids.filter((x) => x !== g.id), `Removed from ${g.name}`)}>Remove</Button>}
+            </div>
           );
         })}
       </div>
-      <div className="flex justify-end"><Button variant="primary" disabled={!dirty} loading={busy} onClick={async () => {
-        setBusy(true);
-        try { await put(`/users/${user.id}/groups`, { ids: sel }); toast("good", "Group membership updated"); onChanged(); } catch (e) { toast("bad", (e as Error).message); } finally { setBusy(false); }
-      }}>Save membership</Button></div>
     </div>
   );
 }

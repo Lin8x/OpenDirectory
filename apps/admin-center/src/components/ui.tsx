@@ -202,13 +202,22 @@ export function Callout({ tone = "info", title, children }: { tone?: "info" | "w
 }
 
 // ------------------------------------------------------------ overlays
-export function Dialog({ open, onClose, title, children, footer, wide }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
+// Open dialogs and drawers, newest last: Escape closes only the top one
+// (a picker opened from a drawer closes without closing the drawer).
+const layers: symbol[] = [];
+function useEscape(open: boolean, onClose: () => void) {
   useEffect(() => {
     if (!open) return;
-    const h = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const me = Symbol("layer");
+    layers.push(me);
+    const h = (e: KeyboardEvent) => { if (e.key === "Escape" && layers[layers.length - 1] === me) onClose(); };
     window.addEventListener("keydown", h);
-    return () => window.removeEventListener("keydown", h);
+    return () => { window.removeEventListener("keydown", h); layers.splice(layers.indexOf(me), 1); };
   }, [open, onClose]);
+}
+
+export function Dialog({ open, onClose, title, children, footer, wide }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
+  useEscape(open, onClose);
   if (!open) return null;
   return (
     <div className="anim-fade fixed inset-0 z-50 grid place-items-center bg-black/25 p-4 dark:bg-black/45" onMouseDown={onClose}>
@@ -225,12 +234,7 @@ export function Dialog({ open, onClose, title, children, footer, wide }: { open:
 }
 
 export function Drawer({ open, onClose, title, subtitle, children, actions }: { open: boolean; onClose: () => void; title: ReactNode; subtitle?: ReactNode; children: ReactNode; actions?: ReactNode }) {
-  useEffect(() => {
-    if (!open) return;
-    const h = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", h);
-    return () => window.removeEventListener("keydown", h);
-  }, [open, onClose]);
+  useEscape(open, onClose);
   if (!open) return null;
   return (
     <div className="anim-fade fixed inset-0 z-40 bg-black/15 dark:bg-black/35" onMouseDown={onClose}>

@@ -11,6 +11,7 @@ import type { Permission } from "../lib/session";
 import { Badge, Button, Callout, Card, Confirm, Dialog, EmptyState, ErrorNote, Field, Input, Loading, PageHeader, Select, Switch, Textarea, useToast } from "../components/ui";
 import { ouPath } from "./Users";
 import { PERMISSION_LABELS } from "./Operator";
+import { AddPicker } from "../components/AddPicker";
 
 interface ScopeItem { kind: "endpoint" | "ou" | "group"; id: string; include_children?: boolean }
 interface Delegation {
@@ -108,13 +109,12 @@ function Editor({ initial, users, groups, ous, eps, onClose, onSaved }: {
   const [perms, setPerms] = useState<Permission[]>(initial?.permissions ?? ["view_endpoints", "remote_desktop"]);
   const [expires, setExpires] = useState<string | null>(initial?.expires_at ?? null);
   const [enabled, setEnabled] = useState(initial?.enabled ?? true);
-  const [addKind, setAddKind] = useState<ScopeItem["kind"]>("endpoint");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const trustees = tKind === "user" ? users.filter((u) => u.role !== "admin") : groups.filter((g) => g.name !== "Domain Admins");
-  const options = addKind === "endpoint" ? eps.map((e) => ({ id: e.id, label: e.hostname }))
-    : addKind === "ou" ? ous.map((o) => ({ id: o.id, label: ouPath(ous, o.id) })).sort((a, b) => a.label.localeCompare(b.label))
-    : groups.map((g) => ({ id: g.id, label: g.name }));
+  const options = (k: ScopeItem["kind"]) => k === "endpoint" ? eps.map((e) => ({ id: e.id, label: e.hostname }))
+    : k === "ou" ? ous.map((o) => ({ id: o.id, label: ouPath(ous, o.id) })).sort((a, b) => a.label.localeCompare(b.label))
+    : groups.map((g) => ({ id: g.id, label: g.name, sub: `${g.member_ids.length} users, ${g.endpoint_ids.length} computers` }));
   const label = (i: ScopeItem) => i.kind === "endpoint" ? `Endpoint: ${eps.find((e) => e.id === i.id)?.hostname ?? "?"}` : i.kind === "ou" ? `OU: ${ouPath(ous, i.id)}` : `Group: ${groups.find((g) => g.id === i.id)?.name ?? "?"}`;
   const toggle = (p: Permission) => setPerms((ps) => ps.includes(p) ? ps.filter((x) => x !== p) : [...ps, p]);
   const save = async () => {
@@ -156,11 +156,11 @@ function Editor({ initial, users, groups, ous, eps, onClose, onSaved }: {
             {!scope.length && <span className="text-xs text-ink-3">Nothing yet.</span>}
           </div>
           <div className="mt-2 flex gap-2">
-            <Select value={addKind} onChange={(e) => setAddKind(e.target.value as ScopeItem["kind"])}><option value="endpoint">Endpoint</option><option value="ou">OU</option><option value="group">Security group</option></Select>
-            <Select value="" onChange={(e) => { const id = e.target.value; if (id && !scope.some((s) => s.kind === addKind && s.id === id)) setScope((s) => [...s, { kind: addKind, id, ...(addKind === "ou" ? { include_children: true } : {}) }]); }}>
-              <option value="">Add…</option>
-              {options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
-            </Select>
+            {(["endpoint", "ou", "group"] as const).map((k) => (
+              <AddPicker key={k} label={k === "endpoint" ? "Add endpoints" : k === "ou" ? "Add OUs" : "Add groups"} items={options(k)}
+                exclude={scope.filter((s) => s.kind === k).map((s) => s.id)}
+                onAdd={(ids) => setScope((s) => [...s, ...ids.map((id) => ({ kind: k, id, ...(k === "ou" ? { include_children: true } : {}) }))])} />
+            ))}
           </div>
           <p className="mt-1 text-xs text-ink-3">An OU covers its endpoints and users; a group covers its member computers and users. Domain Admins are never in a delegated scope.</p>
         </div>

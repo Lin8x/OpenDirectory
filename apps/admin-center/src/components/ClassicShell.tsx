@@ -17,6 +17,7 @@ import type { Endpoint, Group, OrgUnit, Policy, User } from "../lib/types";
 import { Button, Dialog, Field, Input, Switch, Tabs, Textarea, cx, useToast } from "./ui";
 import { BrandMark } from "../lib/branding";
 import { PasswordGenerator } from "./PasswordGenerator";
+import { AddPicker } from "./AddPicker";
 import { meetsPolicy, type GenPolicy } from "../lib/password";
 import { DemoBanner } from "./Demo";
 import { VersionStatus } from "../lib/updates";
@@ -333,10 +334,11 @@ function GroupProps({ group, users, endpoints, onClose, onSaved }: { group: Grou
   const [desc, setDesc] = useState(group.description);
   const [members, setMembers] = useState<string[]>(group.member_ids);
   const [computers, setComputers] = useState<string[]>(group.endpoint_ids);
+  const implicit = group.name === "Domain Users"; // every user account, like AD's primary group
   const save = async (close: boolean) => {
     try {
       await patch(`/groups/${group.id}`, { description: desc });
-      await put(`/groups/${group.id}/members`, { ids: members });
+      if (!implicit) await put(`/groups/${group.id}/members`, { ids: members });
       await put(`/groups/${group.id}/endpoints`, { ids: computers });
       toast("good", "Saved"); onSaved(); if (close) onClose();
     } catch (e) { toast("bad", (e as Error).message); }
@@ -347,12 +349,18 @@ function GroupProps({ group, users, endpoints, onClose, onSaved }: { group: Grou
       <Tabs value={tab} onChange={setTab} tabs={[{ id: "general", label: "General" }, { id: "members", label: "Members" }]} />
       <div className="min-h-64 space-y-3 pt-3">
         {tab === "general" && <><Field label="Group name"><Input value={group.name} disabled /></Field><Field label="Description"><Textarea rows={3} value={desc} onChange={(e) => setDesc(e.target.value)} /></Field><p className="text-xs text-ink-3">Group scope: Domain · Group type: Security</p></>}
-        {tab === "members" && (
+        {tab === "members" && <>
+          {implicit && <p className="text-xs text-ink-3">Every user account is a member automatically, like Domain Users in Active Directory. The list can't be edited.</p>}
           <div className="max-h-72 overflow-auto rounded border border-line">
-            {users.map((u) => <label key={u.id} className="flex items-center gap-2 border-b border-line px-2 py-1 text-sm"><input type="checkbox" checked={members.includes(u.id)} onChange={(e) => setMembers(e.target.checked ? [...members, u.id] : members.filter((x) => x !== u.id))} /><UserIcon className="size-3.5" />{u.display_name}</label>)}
-            {endpoints.map((c) => <label key={c.id} className="flex items-center gap-2 border-b border-line px-2 py-1 text-sm"><input type="checkbox" checked={computers.includes(c.id)} onChange={(e) => setComputers(e.target.checked ? [...computers, c.id] : computers.filter((x) => x !== c.id))} /><Monitor className="size-3.5" />{c.hostname}</label>)}
+            {users.filter((u) => members.includes(u.id)).map((u) => <div key={u.id} className="flex items-center gap-2 border-b border-line px-2 py-1 text-sm"><UserIcon className="size-3.5" /><span className="flex-1">{u.display_name}</span><span className="text-xs text-ink-3">{u.username}</span>{!implicit && <button className="px-1 text-xs text-ink-3 hover:text-bad" onClick={() => setMembers(members.filter((x) => x !== u.id))}>Remove</button>}</div>)}
+            {endpoints.filter((c) => computers.includes(c.id)).map((c) => <div key={c.id} className="flex items-center gap-2 border-b border-line px-2 py-1 text-sm"><Monitor className="size-3.5" /><span className="flex-1">{c.hostname}</span><button className="px-1 text-xs text-ink-3 hover:text-bad" onClick={() => setComputers(computers.filter((x) => x !== c.id))}>Remove</button></div>)}
+            {members.length + computers.length === 0 && <p className="px-2 py-4 text-center text-sm text-ink-3">No members</p>}
           </div>
-        )}
+          <div className="flex gap-2">
+            {!implicit && <AddPicker label="Add users…" title="Select Users" items={users.map((u) => ({ id: u.id, label: u.display_name || u.username, sub: u.username, icon: <UserIcon className="size-3.5 shrink-0" /> }))} exclude={members} onAdd={(ids) => setMembers([...members, ...ids])} />}
+            <AddPicker label="Add computers…" title="Select Computers" items={endpoints.map((c) => ({ id: c.id, label: c.hostname, icon: <Monitor className="size-3.5 shrink-0" /> }))} exclude={computers} onAdd={(ids) => setComputers([...computers, ...ids])} />
+          </div>
+        </>}
       </div>
     </Dialog>
   );
