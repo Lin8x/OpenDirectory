@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::required;
-use crate::auth::Admin;
+use crate::auth::{Admin, Operator};
 use crate::crypto::{hash_password, random_token, sha256_hex, verify_password};
 use crate::db::Db;
 use crate::error::{ApiError, ApiResult};
@@ -255,8 +255,11 @@ pub async fn delete_pso(State(s): State<AppState>, admin: Admin, Path(id): Path<
     Ok(StatusCode::NO_CONTENT)
 }
 
-pub async fn user_resultant(State(s): State<AppState>, _a: Admin, Path(id): Path<Uuid>) -> ApiResult<Json<Resultant>> {
-    s.db.get_user(id)?.ok_or_else(|| ApiError::not_found("User"))?;
+/// Also open to help desk operators who can reset this user's password, so
+/// the password generator can meet the rules that apply.
+pub async fn user_resultant(State(s): State<AppState>, op: Operator, Path(id): Path<Uuid>) -> ApiResult<Json<Resultant>> {
+    let u = s.db.get_user(id)?.ok_or_else(|| ApiError::not_found("User"))?;
+    op.need_user(&u, crate::rbac::Permission::ResetPasswords)?;
     Ok(Json(resultant(&s, Some(id))))
 }
 

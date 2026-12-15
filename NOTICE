@@ -2,3 +2,7 @@ OpenDirectory
 Copyright 2025-2026 Lin8x and the OpenDirectory contributors
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The Admin Center's passphrase generator uses the EFF Large Wordlist
+(https://www.eff.org/dice) by the Electronic Frontier Foundation,
+licensed under CC BY 3.0 US (https://creativecommons.org/licenses/by/3.0/us/).

@@ -12,7 +12,9 @@ import { useCan as useCanBase, useLearnMode, useSession } from "../lib/session";
 import { useFeatures } from "../lib/features";
 import type { Endpoint, User } from "../lib/types";
 import { ago, osLabel } from "../lib/format";
-import { Avatar, Badge, Button, Card, Dialog, EmptyState, ErrorNote, Field, Input, Loading, OsIcon, PageHeader, Select, StatusDot, Switch, cx, useToast } from "../components/ui";
+import { Avatar, Badge, Button, Card, Dialog, EmptyState, ErrorNote, Input, Loading, OsIcon, PageHeader, Select, StatusDot, Switch, cx, useToast } from "../components/ui";
+import { PasswordGenerator } from "../components/PasswordGenerator";
+import { meetsPolicy, type GenPolicy } from "../lib/password";
 import { RemoteViewer } from "../components/RemoteViewer";
 import { RemoteShell } from "../components/RemoteShell";
 import { ManageTab } from "../components/manage/Manage";
@@ -199,6 +201,7 @@ function OperatorUsers() {
   const toast = useToast();
   const [reset, setReset] = useState<User | null>(null);
   const [pw, setPw] = useState("");
+  const rules = useQuery<{ source: string; rules: GenPolicy }>(reset ? `/users/${reset.id}/resultant-password-policy` : null).data;
   const [must, setMust] = useState(true);
   if (users.loading && !users.data) return <Loading />;
   if (users.error && !users.data) return <ErrorNote message={users.error} onRetry={users.reload} />;
@@ -223,11 +226,15 @@ function OperatorUsers() {
         )}
       </Card>
       <Dialog open={!!reset} onClose={() => setReset(null)} title={`Reset password for ${reset?.username}`}
-        footer={<><Button onClick={() => setReset(null)}>Cancel</Button><Button variant="primary" disabled={pw.length < 8} onClick={async () => {
+        footer={<><Button onClick={() => setReset(null)}>Cancel</Button><Button variant="primary" disabled={!meetsPolicy(pw, rules?.rules)} onClick={async () => {
           try { await post(`/users/${reset!.id}/password`, { password: pw, must_change_password: must }); toast("good", "Password reset"); setReset(null); } catch (e) { toast("bad", (e as Error).message); }
         }}>Reset</Button></>}>
         <div className="space-y-3">
-          <Field label="New password"><Input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" /></Field>
+          {reset && <div className="space-y-1.5">
+            <span className="block text-[13px] font-medium text-ink">New password</span>
+            <PasswordGenerator value={pw} onChange={setPw} policy={rules?.rules} avoid={[reset.username, reset.display_name]} autoFocus />
+            {rules && <p className="text-xs text-ink-3">Rules from <b>{rules.source}</b>: at least {rules.rules.min_length} characters{rules.rules.complexity ? ", three of upper-case, lower-case, numbers and symbols" : ""}.</p>}
+          </div>}
           <Switch checked={must} onChange={setMust} label="Must change it at next sign-in" />
         </div>
       </Dialog>

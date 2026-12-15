@@ -16,6 +16,8 @@ import { useLearnMode, useSession } from "../lib/session";
 import type { Endpoint, Group, OrgUnit, Policy, User } from "../lib/types";
 import { Button, Dialog, Field, Input, Switch, Tabs, Textarea, cx, useToast } from "./ui";
 import { BrandMark } from "../lib/branding";
+import { PasswordGenerator } from "./PasswordGenerator";
+import { meetsPolicy, type GenPolicy } from "../lib/password";
 import { DemoBanner } from "./Demo";
 import { VersionStatus } from "../lib/updates";
 
@@ -387,16 +389,19 @@ function NewObject({ kind, ou, onClose, onSaved }: { kind: "new-user" | "new-gro
 function ResetPassword({ user, onClose }: { user: User; onClose: () => void }) {
   const toast = useToast();
   const [pw, setPw] = useState("");
-  const [pw2, setPw2] = useState("");
   const [must, setMust] = useState(true);
+  const rules = useQuery<{ source: string; rules: GenPolicy }>(`/users/${user.id}/resultant-password-policy`).data;
   return (
     <Dialog open onClose={onClose} title="Reset Password"
-      footer={<><Button variant="primary" disabled={!pw || pw !== pw2} onClick={async () => {
+      footer={<><Button variant="primary" disabled={!meetsPolicy(pw, rules?.rules)} onClick={async () => {
         try { await post(`/users/${user.id}/password`, { password: pw, must_change_password: must }); toast("good", `The password for ${user.display_name} has been changed.`); onClose(); } catch (e) { toast("bad", (e as Error).message); }
       }}>OK</Button><Button onClick={onClose}>Cancel</Button></>}>
       <div className="space-y-3">
-        <Field label="New password"><Input type="password" autoFocus value={pw} onChange={(e) => setPw(e.target.value)} /></Field>
-        <Field label="Confirm password"><Input type="password" value={pw2} onChange={(e) => setPw2(e.target.value)} /></Field>
+        <div className="space-y-1.5">
+          <span className="block text-[13px] font-medium text-ink">New password</span>
+          <PasswordGenerator value={pw} onChange={setPw} policy={rules?.rules} avoid={[user.username, user.display_name]} autoFocus />
+          {rules && <p className="text-xs text-ink-3">{rules.source}: at least {rules.rules.min_length} characters{rules.rules.complexity ? ", complexity required" : ""}.</p>}
+        </div>
         <Switch checked={must} onChange={setMust} label="User must change password at next logon" />
       </div>
     </Dialog>
