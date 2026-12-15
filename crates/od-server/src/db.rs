@@ -886,6 +886,7 @@ impl Db {
         let last_seen = parse_ts(r.get(7)?);
         let inv: String = r.get(8)?;
         let comp: String = r.get(9)?;
+        let unenrolled_at = parse_ts(r.get(11)?);
         Ok(Endpoint {
             id: uid(r.get(0)?),
             hostname: r.get(1)?,
@@ -894,12 +895,13 @@ impl Db {
             notes: r.get(4)?,
             agent_version: r.get(5)?,
             enrolled_at: req_ts(r.get(6)?),
-            online: last_seen.map(|t| (Utc::now() - t).num_seconds() < ONLINE_WINDOW_SECS).unwrap_or(false),
+            // An endpoint that left management is never online, even right after.
+            online: unenrolled_at.is_none() && last_seen.map(|t| (Utc::now() - t).num_seconds() < ONLINE_WINDOW_SECS).unwrap_or(false),
             last_seen_at: last_seen,
             inventory: serde_json::from_str(&inv).unwrap_or_default(),
             compliance: serde_json::from_str(&comp).unwrap_or_default(),
             public_ip: r.get(10)?,
-            unenrolled_at: parse_ts(r.get(11)?),
+            unenrolled_at,
             unenroll_reason: r.get(12)?,
             last_tamper_at: parse_ts(r.get(13)?),
             protection: r.get::<_, Option<String>>(14)?.and_then(|p| serde_json::from_str(&p).ok()),
