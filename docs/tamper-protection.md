@@ -18,7 +18,7 @@ The monitor checks every minute, on the primary Management Server only. It store
 
 ## Settings
 
-The Admin Center screens for these settings are drafted in the [tamper-protection mockup](../mockups/tamper-protection/) and waiting for approval. Until then the defaults apply, and Domain Admins can change them with the API:
+The Admin Center screens for these settings are drafted in the [Admin Center](../mockups/admin-center/) and [endpoint](../mockups/endpoint-desktop/) mockups (Settings › Endpoint protection, the endpoint page, and the Android phone view) and waiting for approval. Until then the defaults apply, and Domain Admins can change them with the API:
 
 ```bash
 # Read the settings (any signed-in admin).
@@ -132,8 +132,8 @@ Now you can add Google accounts. Factory reset protection (FRP) stays Android's 
 
 ## Not built yet
 
-- **Admin Center screens**: Settings › Endpoint protection, the endpoint's Protection section and **Generate unenroll code**, and the Left management and Tamper status in the endpoint list. They're drafted in the mockup, waiting for approval. The API above works today. The Overview already lists **Left management** and **Tamper event** warnings.
-- **Android screens**: the unenroll code field under Leave management, and the **Turn on uninstall protection** button. Both are in the mockup.
+- **Admin Center screens**: Settings › Endpoint protection, the endpoint's Protection section and **Generate unenroll code**, and the Left management and Tamper status in the endpoint list. They're drafted in the admin-center mockup, waiting for approval. The API above works today. The Overview already lists **Left management** and **Tamper event** warnings.
+- **Android screens**: the unenroll code field under Leave management, and the **Turn on uninstall protection** button. Both are in the endpoint-desktop mockup (Android phone).
 - **Device Owner by QR code**: needs Android's provisioning screens in the app. Use adb for now.
 - **Remote lock, wipe and lost mode** for Device Owner phones: these need new job types and Admin Center actions.
 - **Blocking the service stop itself** on computers (refusing Stop in Windows, `RefuseManualStop=` in systemd). Package upgrades and the .msi uninstaller stop the service, so this needs packaging changes first. Stops are reported instead.

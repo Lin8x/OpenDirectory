@@ -24,10 +24,54 @@ const S = {
   // Settings › Endpoint notifications in the Admin Center, as the device sees it.
   en: { k: "it_message", del: "native", title: null, body: null }, inbox: [],
 };
-try { const h = location.hash.slice(1).split("-"); if (["windows", "macos", "linux"].includes(h[0])) S.os = h[0]; if (["visible", "hidden"].includes(h[1])) S.mode = h[1]; } catch (e) { /* default view */ }
+try { const h = location.hash.slice(1).split("-"); if (["windows", "macos", "linux", "android"].includes(h[0])) S.os = h[0]; if (["visible", "hidden"].includes(h[1])) S.mode = h[1]; } catch (e) { /* default view */ }
 
 const NOW = { windows: "10:42\n08/12/2026", macos: "Tue 8 Dec  10:42", linux: "10:42\nTue 8 Dec" };
-const OS_NAME = { windows: "Windows 11", macos: "macOS", linux: "Linux (KDE Plasma)" };
+const OS_NAME = { windows: "Windows 11", macos: "macOS", linux: "Linux (KDE Plasma)", android: "Android phone" };
+// Android agent: tamper and removal protection (Settings › Endpoint protection in the Admin Center).
+S.an = { tab: "status", code: false, owner: false, admin: false, dlg: null, typed: "", left: false, events: [] };
+
+/* ---------- Android agent (phone): uninstall protection and leaving management ---------- */
+const AN_CODE = "7KQM2XPA9DWE";
+function anLog(t, d) { S.an.events.unshift([t, d]); S.an.events = S.an.events.slice(0, 6); }
+function anPhone() {
+  const A = S.an;
+  let body;
+  if (A.left) {
+    body = `<h2 class="an-h">OpenDirectory Agent</h2><p>This phone left management. ${A.admin || A.owner ? "Uninstall protection is off, so you can uninstall the app now." : "You can uninstall the app now."}</p><p class="an-m">Contoso IT was told when you left.</p><button class="an-b" data-an="reset">Start over (mockup)</button>`;
+  } else {
+    const prot = A.owner ? "On (company phone)" : A.admin ? "On" : "Off";
+    body = `<div class="an-seg">${[["status", "Status"], ["helpdesk", "Help desk"], ["about", "About"]].map(([k, l]) => `<span class="${A.tab === k ? "on" : ""}">${l}</span>`).join("")}</div>
+      <h2 class="an-h">This device is managed</h2><p class="an-m">Server: https://dc01.corp.contoso.example:8443</p><p>Last check-in: Today 10:41</p>
+      <div class="an-g"><div class="an-r"><span>Uninstall protection</span><span>${prot}</span></div><div class="an-r"><span>Leaving management</span><span>${A.code ? "Needs a code from IT" : "Allowed"}</span></div></div>
+      ${A.owner ? `<p class="an-m">This is a company phone: the app can't be uninstalled and factory reset is turned off in Settings while it's managed.</p>`
+        : A.admin ? `<p class="an-m">The app can't be uninstalled. Turning this off in Settings is reported to IT.</p>`
+        : `<button class="an-b" data-an="admin">Turn on uninstall protection</button><p class="an-m">Stops this app from being uninstalled, by accident or by someone else, while the phone is managed. IT may ask you to turn it on.</p>`}
+      <button class="an-b">Check in now</button>
+      <button class="an-b d" data-an="leave">Leave management</button>`;
+  }
+  let dlg = "";
+  if (A.dlg === "admin") dlg = `<div class="an-dlg"><div><h4>Activate device admin app?</h4><p><b>OpenDirectory Agent</b></p><p>Keeps the OpenDirectory Agent from being uninstalled while this device is managed. Your IT team is told if it's turned off.</p><p class="an-m">This is Android's own screen. The agent uses no other device admin powers: it can't lock, wipe or see more.</p><div class="acts"><button data-an="x">Cancel</button><button data-an="admin-yes">Activate</button></div></div></div>`;
+  if (A.dlg === "leave") dlg = `<div class="an-dlg"><div><h4>Leave management?</h4><p>This phone stops reporting to Contoso. IT is told that you left.</p><div class="acts"><button data-an="x">Cancel</button><button data-an="leave-go">Leave</button></div></div></div>`;
+  if (A.dlg === "code" || A.dlg === "wrong") dlg = `<div class="an-dlg"><div><h4>Unenroll code</h4><p>Contoso requires a code from IT to leave management. Ask IT for this phone's code.</p><input id="an-code" placeholder="XXXX-XXXX-XXXX" value="${esc(A.typed)}" autocomplete="off">${A.dlg === "wrong" ? `<p class="an-err">That code is wrong or expired. IT can generate a new one. This attempt was reported to IT.</p>` : ""}<div class="acts"><button data-an="x">Cancel</button><button data-an="code-go">Leave</button></div></div></div>`;
+  if (A.dlg === "deact") dlg = `<div class="an-dlg"><div><h4>Deactivate?</h4><p>Your IT team is told when this is turned off. Turning it off lets the OpenDirectory Agent be uninstalled, which takes this device out of management.</p><p class="an-m">Android shows this warning from the agent in Settings › Device admin apps.</p><div class="acts"><button data-an="x">Cancel</button><button data-an="deact-go">OK</button></div></div></div>`;
+  return `<div class="an-wrap"><div class="an-phone"><div class="an-scr"><div class="an-bar"><span>10:42</span><span>5G</span></div>${body}${dlg}</div></div></div>`;
+}
+function anPanel() {
+  const A = S.an;
+  const tog = (k, on, label, note) => `<button class="simx" data-an="t-${k}" style="text-align:left;width:100%">${ic(on ? "toggle-right" : "toggle-left")}<span>${label}<small>${note}</small></span></button>`;
+  return `<h2>What employees see</h2><p>The Android agent on a managed phone: tamper and removal protection.</p>
+  <h3>Set in the Admin Center</h3><div class="sim" style="grid-template-columns:1fr">
+    ${tog("code", A.code, `Require an unenroll code: <b>${A.code ? "on" : "off"}</b>`, "Settings › Endpoint protection. The code that works here is 7KQM-2XPA-9DWE.")}
+    ${tog("owner", A.owner, `Company phone (Device Owner): <b>${A.owner ? "yes" : "no"}</b>`, "Set up with adb or a QR code before enrollment. Blocks uninstall and factory reset.")}
+  </div>
+  <h3>Try on the phone</h3><div class="sim" style="grid-template-columns:1fr">
+    <button class="simx" data-an="leave" style="text-align:left;width:100%">${ic("log-out")}<span>Leave management<small>${A.code ? "Asks for the code" : "Reported to IT, then leaves"}</small></span></button>
+    ${A.admin && !A.owner ? `<button class="simx" data-an="deact" style="text-align:left;width:100%">${ic("settings")}<span>Turn off uninstall protection in Settings<small>Android shows the agent's warning; IT is told</small></span></button>` : ""}
+  </div>
+  <h3>What IT sees (Audit Log)</h3>${A.events.length ? `<div class="explain">${A.events.map(([t, d]) => `<b style="font-size:12px;margin:6px 0 2px">${t}</b>${d}`).join("")}</div>` : `<p>Nothing yet. Every step above that matters to IT shows here.</p>`}
+  <p style="margin-top:12px">Phones can't report being uninstalled or wiped. IT sees that as the phone going offline (after 4 hours by default).</p>`;
+}
 
 /* ---------- desktop chrome ---------- */
 function trayIcon() {
@@ -256,9 +300,10 @@ function camBanner() {
 
 /* ---------- render ---------- */
 function render() {
-  $("#oses").innerHTML = [["windows", "Windows 11"], ["macos", "macOS"], ["linux", "Linux (KDE)"]].map(([k, l]) => `<button class="${S.os === k ? "on" : ""}" data-os="${k}">${l}</button>`).join("");
+  $("#oses").innerHTML = [["windows", "Windows 11"], ["macos", "macOS"], ["linux", "Linux (KDE)"], ["android", "Android phone"]].map(([k, l]) => `<button class="${S.os === k ? "on" : ""}" data-os="${k}">${l}</button>`).join("");
   $("#modes").innerHTML = [["visible", "Visible"], ["hidden", "Hidden"]].map(([k, l]) => `<button class="${S.mode === k ? "on" : ""}" data-mode="${k}">${l}</button>`).join("");
   $("#consents").innerHTML = [["off", "No prompt"], ["notify", "Notify"], ["ask", "Ask"]].map(([k, l]) => `<button class="${S.consent === k ? "on" : ""}" data-consent="${k}">${l}</button>`).join("");
+  if (S.os === "android") { const sc = $("#screen"); sc.className = "screen os-android"; sc.innerHTML = anPhone(); $("#panel").innerHTML = anPanel(); icons(); const f = $("#an-code"); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } return; }
   const draft = $("#ct") ? $("#ct").value : "";
   const sc = $("#screen"); sc.className = `screen os-${S.os}`;
   sc.innerHTML = chrome()
@@ -360,7 +405,7 @@ function startSession() { S.session = true; log("monitor", "Remote desktop sessi
 function startCountdown() { let n = 60; clearInterval(S._cd); S._cd = setInterval(() => { n--; const e = $("#cd"); if (!e || n <= 0) { clearInterval(S._cd); if (e) { S.dlg = null; explain("Request declined", "Nobody answered within 60 seconds, so the session didn't start. The admin sees “The user didn't answer the remote session prompt within 60 seconds.”"); render(); } return; } e.textContent = n; }, 1000); }
 
 /* ---------- events ---------- */
-window.addEventListener("hashchange", () => { const h = location.hash.slice(1).split("-"); if (["windows", "macos", "linux"].includes(h[0])) S.os = h[0]; if (["visible", "hidden"].includes(h[1])) S.mode = h[1]; render(); });
+window.addEventListener("hashchange", () => { const h = location.hash.slice(1).split("-"); if (["windows", "macos", "linux", "android"].includes(h[0])) S.os = h[0]; if (["visible", "hidden"].includes(h[1])) S.mode = h[1]; render(); });
 const setHash = () => { try { history.replaceState(null, "", `#${S.os}-${S.mode}`); } catch (e) { /* ignore */ } };
 document.addEventListener("submit", (e) => {
   e.preventDefault();
@@ -392,6 +437,21 @@ document.addEventListener("click", (e) => {
   if (d.nti) { keep(); S.nt.imp = d.nti; render(); return; }
   if (d.ntshot) { keep(); S.nt.shot = d.ntshot === "1"; render(); return; }
   if (d.utk !== undefined) { S.utk = d.utk === "" ? S.chatTk : d.utk === "new" ? "new" : +d.utk; S.reopenAsk = null; render(); return; }
+  if (d.an) {
+    const A = S.an, v = d.an;
+    if (v === "t-code") A.code = !A.code;
+    else if (v === "t-owner") { A.owner = !A.owner; if (A.owner) A.admin = true; }
+    else if (v === "admin") A.dlg = "admin";
+    else if (v === "admin-yes") { A.dlg = null; A.admin = true; anLog("Uninstall protection on", "PX-AVERY · Device Admin turned on by the user"); }
+    else if (v === "x") A.dlg = null;
+    else if (v === "leave") { A.dlg = "leave"; A.typed = ""; }
+    else if (v === "leave-go") { if (A.code) A.dlg = "code"; else { A.dlg = null; A.left = true; anLog("endpoint.unenroll", "PX-AVERY · Leave management in the app, by Device user · credential revoked"); } }
+    else if (v === "code-go") { const f = $("#an-code"); A.typed = f ? f.value : ""; if (A.typed.replace(/[^a-z0-9]/gi, "").toUpperCase() === AN_CODE) { A.dlg = null; A.left = true; anLog("endpoint.unenroll", `PX-AVERY · Leave management in the app, by Device user, with a valid unenroll code${A.owner ? " · Device Owner removed" : ""}`); } else { A.dlg = "wrong"; anLog("endpoint.tamper", "PX-AVERY · Unenroll without a valid code blocked"); } }
+    else if (v === "deact") A.dlg = "deact";
+    else if (v === "deact-go") { A.dlg = null; A.admin = false; anLog("endpoint.tamper", "PX-AVERY · Device Admin deactivation requested"); anLog("endpoint.tamper", "PX-AVERY · Device Admin turned off; the app can now be uninstalled"); }
+    else if (v === "reset") Object.assign(A, { left: false, admin: false, owner: false, dlg: null, events: [] });
+    render(); return;
+  }
   if (d.os) { S.os = d.os; setHash(); render(); return; }
   if (d.mode) { S.mode = d.mode; S.menu = null; S.explain = null; setHash(); render(); return; }
   if (d.consent) { S.consent = d.consent; render(); return; }

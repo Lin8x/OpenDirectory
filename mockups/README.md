@@ -6,10 +6,9 @@ Clickable HTML prototypes of new or reworked screens. Each one is approved befor
 
 | Mockup | What it covers | Status | Link |
 |---|---|---|---|
-| [admin-center](admin-center/) | Tickets and ticketing connections, Remote Access Rules, remote sessions with clipboard and file transfer, managing an endpoint, the Help Desk technician role with limited permissions, web console sign-in with two-step codes and recovery codes, Settings → Sign-in & security, Settings → Linked devices (QR code, Find nearby, Type it in), Settings → About and updates, Backup & Restore, and the mobile app's PIN or password lock and server linking | Draft | [Open](https://claude.ai/artifact/FUHPbLWUEyQ9nZtvxj2LX9) |
-| [endpoint-desktop](endpoint-desktop/) | What employees see on a managed Windows, macOS or Linux computer, with the Endpoint Agent visible (tray icon, status window) or hidden (no icon), including the managed-device notice, remote session consent, Help Desk chat, restart prompts and compliance alerts | Draft | [Open](https://claude.ai/artifact/7hbuHYJ5zFPurRU8Vn3UU7) |
+| [admin-center](admin-center/) | Tickets and ticketing connections, Remote Access Rules, remote sessions with clipboard and file transfer, managing an endpoint, the Help Desk technician role with limited permissions, web console sign-in with two-step codes and recovery codes, Settings → Sign-in & security, Settings → Linked devices (QR code, Find nearby, Type it in), Settings → About and updates, Backup & Restore, the mobile app's PIN or password lock and server linking, and tamper and removal protection (Settings → Endpoint protection, Left management and Tamper status, one-time unenroll codes) | Draft | [Open](https://claude.ai/artifact/FUHPbLWUEyQ9nZtvxj2LX9) |
+| [endpoint-desktop](endpoint-desktop/) | What employees see on a managed Windows, macOS or Linux computer, with the Endpoint Agent visible (tray icon, status window) or hidden (no icon), including the managed-device notice, remote session consent, Help Desk chat, restart prompts and compliance alerts, plus an Android phone with the agent's uninstall protection and Leave management with a code | Draft | [Open](https://claude.ai/artifact/7hbuHYJ5zFPurRU8Vn3UU7) |
 | [setup-wizard](setup-wizard/) | The setup wizard's Connect to Active Directory step and what Test connection says for each failure (no LDAPS certificate, refused, timeout, DNS, certificate problems, LDAP 49 bind codes, base DN not found, StartTLS, LDAP signing), with next steps and the raw error behind Details; the same on Integrations | Approved | [Open](https://claude.ai/artifact/JEFpuFuR5x6WXYonXYo8Yk) |
-| [tamper-protection](tamper-protection/) | Agent tamper and removal protection: Settings → Endpoint protection (offline and stale alert thresholds for computers and mobile devices, Require an unenroll code), Left management and Tamper status on Endpoints and the endpoint page, the one-time unenroll code, the new audit events, and the Android agent's uninstall protection and Leave management with a code | Draft | [Open](https://claude.ai/artifact/DZ8AWTpCTf1gEXBnssU1py) |
 
 Run `./scripts/mockup-status.sh` (or `.ps1` on Windows) for the live list, including which mockups are stale.
 
@@ -47,4 +46,4 @@ The pages load their icons from unpkg.com, so they need a network connection. Fr
 python3 -m http.server 8000 --directory mockups
 ```
 
-Then open http://localhost:8000/admin-center/ or http://localhost:8000/endpoint-desktop/ or http://localhost:8000/setup-wizard/ or http://localhost:8000/tamper-protection/.
+Then open http://localhost:8000/admin-center/ or http://localhost:8000/endpoint-desktop/ or http://localhost:8000/setup-wizard/.
