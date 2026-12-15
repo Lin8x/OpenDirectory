@@ -67,6 +67,7 @@
   "Dan, 2026-12-10: booking a time isn't limited to a few offered slots. The user can pick any free 30-minute slot within the technician's working hours (from their Admin Center calendar and hours) over the next five working days, or choose 'Any time works' and let IT pick. Busy times are greyed out, and a booking can be changed.",
   "2026-12-12: Dan approved the Endpoint notifications screens (\"ok looks good\"). Built in the real app; the rest of this mockup is still a draft.",
   "2026-12-14: Android phone view added for tamper and removal protection. Computers get no new window (the agent stays headless; unenroll is a command).",
-  "2026-12-15: Dan approved the tamper and removal protection screens (\"looks good\"). Only those screens are approved; the rest of this mockup is still a draft."
+  "2026-12-15: Dan approved the tamper and removal protection screens (\"looks good\"). Only those screens are approved; the rest of this mockup is still a draft.",
+  "2026-12-15: Android tamper protection screens built from the approved mockup (MainActivity.kt: uninstall protection rows and button, unenroll code prompt)."
  ]
 }

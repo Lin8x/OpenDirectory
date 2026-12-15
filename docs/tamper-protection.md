@@ -18,7 +18,14 @@ The monitor checks every minute, on the primary Management Server only. It store
 
 ## Settings
 
-The Admin Center screens for these settings are drafted in the [Admin Center](../mockups/admin-center/) and [endpoint](../mockups/endpoint-desktop/) mockups (Settings › Endpoint protection, the endpoint page, and the Android phone view) and waiting for approval. Until then the defaults apply, and Domain Admins can change them with the API:
+In the Admin Center, open **Settings** and scroll to **Endpoint protection** (Domain Admins). Set:
+
+- **Alert when endpoints stop checking in**, with **Computers offline after** (hours, default 24), **Phones and tablets offline after** (hours, default 4) and **Stale after** (days, default 14).
+- **Require an unenroll code to remove the agent** (off by default).
+
+Click **Save**. The note next to it changes from "Unsaved changes" to "Saved", and the change is recorded in the Audit Log as `settings.endpoint_protection`.
+
+The same settings through the API, for scripts:
 
 ```bash
 # Read the settings (any signed-in admin).
@@ -36,7 +43,9 @@ The reply is the saved settings. Offline thresholds are 1 to 720 hours, and stal
 
 With `require_unenroll_code` on, nobody can remove the agent without a one-time code from IT. That covers Leave management on Android, and `opendirectory-agent unenroll` or `uninstall` on computers. Attempts without a valid code are refused and recorded as `endpoint.tamper`.
 
-To give someone a code, generate it for that endpoint (Domain Admins):
+To give someone a code (Domain Admins): open the endpoint in the Admin Center and click **Unenroll code** at the top (or **Generate code** in its **Protection** card), then **Generate**. The dialog shows the code once, and for a computer the exact command to run on it.
+
+With the API:
 
 ```bash
 curl -sk -X POST https://SERVER:8443/api/v1/endpoints/ENDPOINT_ID/unenroll-code -H "authorization: Bearer $TOKEN"
@@ -71,7 +80,7 @@ The agent runs as a service that starts at boot and restarts when it stops. In a
 - **Restart never gives up.** The systemd unit has `StartLimitIntervalSec=0`. On Windows, failure actions also apply when the agent exits with an error (`sc failureflag 1`).
 - **Events reach the server even when it's offline.** Each event is sent at once, or queued in the agent's data folder and sent with the next check-in.
 
-What you'll see: the endpoint's `last_tamper_at` field (in `GET /api/v1/endpoints/ID`), a **Tamper event** warning on the Overview for 7 days, and the Audit Log entry.
+What you'll see: a **Tamper** chip next to the endpoint in **Endpoints** and on its page (for 7 days), its **Protection** card showing when, a **Tamper event** warning on the Overview, and the Audit Log entry. **Endpoints** has a **Tamper** filter, and the **Status** filter has **Left management**.
 
 An administrator on the computer can still stop the agent for good: delete its files, block its network, or reinstall the OS. You'll then see the endpoint go **offline**, then **stale**, with no unenroll event. That silence is the alert.
 
@@ -79,24 +88,22 @@ An administrator on the computer can still stop the agent for good: delete its f
 
 ### Every phone
 
-- **Leave management** reports `endpoint.unenroll` before it forgets the enrollment. With codes required it's refused and the attempt is recorded. The app has no field to type a code yet; that screen is in the mockup. Until it's approved, turn codes on only for phones you set up as Device Owner, or have IT retire the phone from the Admin Center instead.
+- **Leave management** reports `endpoint.unenroll` before it forgets the enrollment. With codes required, the app asks for the **Unenroll code**. A wrong or expired code is refused, and the attempt is recorded. When the phone is offline, the app checks the code against the hash from its last check-in.
 - Uninstalling the app or clearing its data sends nothing; Android doesn't let an app know. The phone goes **offline** after the mobile threshold (4 hours by default).
 
 ### Device Admin (uninstall protection)
 
 While the agent's Device Admin is active, Android won't uninstall the app. Turning it off first shows the agent's warning. Both the request and the deactivation are reported as `endpoint.tamper` (`device_admin_disable_requested`, then `device_admin_disabled`). The agent uses no Device Admin policies: it can't lock, wipe or see anything more.
 
-Until the **Turn on uninstall protection** button is approved, turn it on with adb from a computer:
+To turn it on, the person with the phone opens the OpenDirectory Agent and taps **Turn on uninstall protection** on the Status screen, then **Activate this device admin app** on Android's screen. The Status screen then shows **Uninstall protection: on**, and the Admin Center shows it in the endpoint's **Protection** card at once. Check it on the phone in **Settings › Security & privacy › More security & privacy › Device admin apps**: **OpenDirectory Agent** is switched on.
 
-1. On the phone, turn on Developer options and **USB debugging**, then connect it by USB.
-2. Run:
+IT can also turn it on from a computer with adb (USB debugging on):
 
-   ```bash
-   adb shell dpm set-active-admin dev.opendirectory.agent/.AdminReceiver
-   ```
+```bash
+adb shell dpm set-active-admin dev.opendirectory.agent/.AdminReceiver
+```
 
-   It prints `Success: Active admin set to component dev.opendirectory.agent/.AdminReceiver`.
-3. Check it: on the phone, open **Settings › Security & privacy › More security & privacy › Device admin apps**. **OpenDirectory Agent** is switched on. In the Admin Center, the endpoint's `protection` field shows `"mode":"device_admin","uninstall_blocked":true` after its next check-in (tap **Check in now** in the app to send it at once).
+It prints `Success: Active admin set to component dev.opendirectory.agent/.AdminReceiver`.
 
 ### Device Owner (company-owned phones)
 
@@ -126,14 +133,12 @@ Android only allows a Device Owner to be set on a phone with no accounts added. 
    adb shell dumpsys user | grep -o no_factory_reset  # no_factory_reset
    ```
 
-   In the Admin Center, the endpoint's `protection` field shows `"mode":"device_owner","uninstall_blocked":true`.
+   In the Admin Center, the endpoint's **Protection** card says **Company phone (Device Owner)**. On the phone, the Status screen says **Uninstall protection: on (company phone)**.
 
 Now you can add Google accounts. Factory reset protection (FRP) stays Android's own: after a reset, the phone still asks for the last Google account that was on it.
 
 ## Not built yet
 
-- **Admin Center screens**: Settings › Endpoint protection, the endpoint's Protection section and **Generate unenroll code**, and the Left management and Tamper status in the endpoint list. They're drafted in the admin-center mockup, waiting for approval. The API above works today. The Overview already lists **Left management** and **Tamper event** warnings.
-- **Android screens**: the unenroll code field under Leave management, and the **Turn on uninstall protection** button. Both are in the endpoint-desktop mockup (Android phone).
 - **Device Owner by QR code**: needs Android's provisioning screens in the app. Use adb for now.
 - **Remote lock, wipe and lost mode** for Device Owner phones: these need new job types and Admin Center actions.
 - **Blocking the service stop itself** on computers (refusing Stop in Windows, `RefuseManualStop=` in systemd). Package upgrades and the .msi uninstaller stop the service, so this needs packaging changes first. Stops are reported instead.
