@@ -462,6 +462,7 @@ On Windows, run the same names with `.ps1` in PowerShell, for example `.\scripts
 | `check` | `lint` + `test`, exactly what CI runs |
 | `fmt` | Formats all Rust code |
 | `clean` | Deletes build output (`target/`, UI `dist/`) |
+| `trim [GB]` | Shrinks `target/` when it's over a size cap (default 40 GB). `build`, `test`, `lint`, `check`, `dev` and `release` do this automatically first; set `OD_TARGET_MAX_GB` to change the cap, or `0` to turn it off |
 | `commit` | Walks you through a Conventional Commit message |
 | `hooks` | Turns on the git hooks in `.githooks/` |
 | `version` | Shows the version in every manifest and whether they agree |

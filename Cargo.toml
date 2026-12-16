@@ -31,6 +31,15 @@ od-core = { path = "crates/od-core" }
 od-client = { path = "crates/od-client" }
 od-server = { path = "crates/od-server" }
 
+# Debug builds keep file:line in backtraces but skip full debug info, which
+# made up most of target/ (it had grown past 100 GB). Dependencies get none.
+# Need a debugger session? Build with CARGO_PROFILE_DEV_DEBUG=true.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 [profile.release]
 lto = "thin"
 codegen-units = 1

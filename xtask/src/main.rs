@@ -49,6 +49,9 @@ Everyday
   fmt                    Format all Rust code
   check                  lint + test (what CI runs)
   clean                  Remove build output (target/, UI dist/)
+  trim [GB]              Shrink target/ if it's over the cap (default 40 GB, or OD_TARGET_MAX_GB).
+                         build, test, lint, check, dev and release run this first.
+                         OD_TARGET_MAX_GB=0 turns the automatic trim off.
 
 Git
   commit                 Write a Conventional Commit interactively (feat:, fix:, ...)
@@ -82,6 +85,12 @@ fn run() -> Result<()> {
     let task = args.first().map(String::as_str).unwrap_or("help");
     let rest = &args[args.len().min(1)..];
     let flag = |f: &str| rest.iter().any(|a| a == f);
+    if matches!(task, "dev" | "build" | "test" | "lint" | "check" | "ci" | "release") {
+        // Never fail a task because the trim couldn't run.
+        if let Err(e) = trim(None, false) {
+            eprintln!("{} couldn't check the size of the build cache: {e:#}", paint("33", "note:"));
+        }
+    }
     match task {
         "doctor" => doctor(),
         "setup" => setup(),
@@ -92,6 +101,7 @@ fn run() -> Result<()> {
         "fmt" | "format" => sh("cargo", &["fmt", "--all"]),
         "check" | "ci" => lint().and_then(|_| test()),
         "clean" => clean(),
+        "trim" => trim(rest.first().map(|g| g.parse::<f64>().context("usage: cargo x trim [max size in GB]")).transpose()?, true),
         "commit" => commit(),
         "hooks" => hooks(),
         "version" | "versions" => versions(),
@@ -424,6 +434,101 @@ fn clean() -> Result<()> {
             fs::remove_dir_all(&d)?;
             println!("removed {d}");
         }
+    }
+    Ok(())
+}
+
+// ------------------------------------------------------------------ trim
+
+/// Default cap for target/. A full debug build of the workspace plus the
+/// Admin Center is well under this; it only grows past it from months of
+/// stale incremental caches and old dependency versions.
+const TARGET_MAX_GB: f64 = 40.0;
+
+fn target_dir() -> PathBuf {
+    env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("target"))
+}
+
+fn dir_size(p: &Path) -> u64 {
+    let Ok(rd) = fs::read_dir(p) else { return 0 };
+    rd.flatten()
+        .map(|e| match e.file_type() {
+            Ok(t) if t.is_dir() => dir_size(&e.path()),
+            Ok(t) if t.is_file() => e.metadata().map(|m| m.len()).unwrap_or(0),
+            _ => 0,
+        })
+        .sum()
+}
+
+fn gb(bytes: u64) -> f64 {
+    bytes as f64 / 1e9
+}
+
+/// True while another build (another terminal, an editor, an agent) is compiling.
+fn compiler_running() -> bool {
+    if cfg!(windows) {
+        output("tasklist", &["/FI", "IMAGENAME eq rustc.exe", "/NH"]).is_some_and(|o| o.contains("rustc.exe"))
+    } else {
+        output("pgrep", &["-x", "rustc"]).is_some_and(|o| !o.is_empty())
+    }
+}
+
+/// Keeps target/ under a size cap. First drops the incremental caches (cheap
+/// to rebuild); if that isn't enough, removes the whole build cache. Skips the
+/// trim while another build is compiling, so it never pulls files out from
+/// under it.
+fn trim(max_gb: Option<f64>, explicit: bool) -> Result<()> {
+    let max = match max_gb {
+        Some(g) => g,
+        None => match env::var("OD_TARGET_MAX_GB") {
+            Ok(v) => v.trim().parse().context("OD_TARGET_MAX_GB must be a number of GB (0 = off)")?,
+            Err(_) => TARGET_MAX_GB,
+        },
+    };
+    let dir = target_dir();
+    if max <= 0.0 || !dir.is_dir() {
+        if explicit {
+            println!("Nothing to trim.");
+        }
+        return Ok(());
+    }
+    let size = dir_size(&dir);
+    if size as f64 <= max * 1e9 {
+        if explicit {
+            println!("{} is {:.1} GB, under the {max} GB cap. Nothing to trim.", dir.display(), gb(size));
+        }
+        return Ok(());
+    }
+    if compiler_running() {
+        println!(
+            "{} {} is {:.1} GB (cap {max} GB), but another build is running, so it's left alone for now.",
+            paint("33", "note:"),
+            dir.display(),
+            gb(size)
+        );
+        return Ok(());
+    }
+    step(&format!("Trimming the build cache: {} is {:.1} GB, over the {max} GB cap", dir.display(), gb(size)));
+    // Incremental caches live in target/<profile>/incremental and
+    // target/<triple>/<profile>/incremental.
+    let mut incremental = Vec::new();
+    for e in fs::read_dir(&dir)?.flatten() {
+        let p = e.path();
+        incremental.push(p.join("incremental"));
+        if let Ok(rd) = fs::read_dir(&p) {
+            incremental.extend(rd.flatten().map(|e| e.path().join("incremental")));
+        }
+    }
+    for p in incremental.into_iter().filter(|p| p.is_dir()) {
+        fs::remove_dir_all(&p).with_context(|| format!("removing {}", p.display()))?;
+    }
+    let after = dir_size(&dir);
+    if after as f64 > max * 1e9 {
+        println!("Still {:.1} GB after dropping incremental caches; removing the whole build cache.", gb(after));
+        fs::remove_dir_all(&dir).with_context(|| format!("removing {}", dir.display()))?;
+        println!("Freed {:.1} GB. The next build starts from scratch.", gb(size));
+    } else {
+        println!("Freed {:.1} GB ({:.1} GB left).", gb(size - after), gb(after));
     }
     Ok(())
 }

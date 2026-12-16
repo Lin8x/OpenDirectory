@@ -229,7 +229,7 @@ The first build takes several minutes because Cargo downloads and compiles every
 | Fix formatting | `./scripts/fmt.sh` |
 | Build release binaries | `./scripts/build.sh` (add `--app` for the installer) |
 | Commit with a well-formed message | `./scripts/commit.sh` |
-| Free disk space | `./scripts/clean.sh` |
+| Free disk space | `./scripts/clean.sh` (the other scripts also trim the build cache automatically once it passes 40 GB) |
 | See every task | `./scripts/x.sh help` |
 
 On Windows, swap `./scripts/<name>.sh` for `.\scripts\<name>.ps1`.
