@@ -133,6 +133,78 @@ pub enum Setting {
     /// Software Installation: deploy, keep updated or uninstall apps with
     /// the OS package manager.
     SoftwareDeployment { packages: Vec<crate::manage::PackageRule> },
+
+    // ---- Added in 0.22: the extended catalog (see `catalog_extended`).
+    /// Days a password must be kept before it can be changed again.
+    PasswordMinAge { days: u32 },
+    /// The built-in Administrator account (Windows) / root password (Linux).
+    BuiltinAdminAccount { enabled: bool },
+    /// How many domain sign-ins Windows caches for offline use.
+    CachedLogons { count: u32 },
+    /// Require Ctrl+Alt+Del before signing in.
+    CtrlAltDel { required: bool },
+    /// Minutes sudo remembers a password (0 = ask every time).
+    SudoTimeout { minutes: u32 },
+    /// Windows User Account Control.
+    UserAccountControl { enabled: bool, prompt_for_credentials: bool },
+    /// Run LSASS as a protected process (RunAsPPL).
+    LsaProtection { enabled: bool },
+    /// Microsoft Defender cloud, PUA and network protection.
+    DefenderProtection { cloud_protection: bool, pua_protection: bool, network_protection: bool },
+    /// Microsoft Defender Attack Surface Reduction rules: "block", "audit" or "off".
+    AttackSurfaceReduction { mode: String },
+    /// Send NTLMv2 only; refuse LM and NTLM.
+    NtlmV2Only { enabled: bool },
+    /// Require SMB packet signing.
+    SmbSigning { required: bool },
+    /// PowerShell script block logging.
+    PowershellLogging { enabled: bool },
+    /// Audit process creation, with command lines.
+    ProcessAuditing { enabled: bool },
+    /// Maximum size of the system event logs.
+    EventLogSize { max_mb: u32 },
+    /// Log dropped firewall connections.
+    FirewallLogging { enabled: bool },
+    /// Bluetooth radio.
+    Bluetooth { enabled: bool },
+    /// Built-in and USB cameras.
+    Camera { enabled: bool },
+    /// Only administrators can install printer drivers (Point and Print).
+    PrinterDriverRestriction { enabled: bool },
+    /// The print spooler service.
+    PrintSpooler { enabled: bool },
+    /// NetBIOS over TCP/IP.
+    Netbios { enabled: bool },
+    /// System-wide web proxy ("host:port"); empty means connect directly.
+    Proxy { server: String, bypass: String },
+    /// Whether the OS may restart on its own after updates, and when.
+    UpdateRestart { automatic: bool, hour: u32 },
+    /// Leave drivers out of Windows quality updates.
+    ExcludeDriverUpdates { enabled: bool },
+    /// Chrome, Edge and Firefox home page and startup page.
+    BrowserHomepage { url: String },
+    /// The browsers' built-in password manager.
+    BrowserPasswordManager { enabled: bool },
+    /// Safe Browsing (Chrome) / SmartScreen (Edge).
+    BrowserSafeBrowsing { enabled: bool },
+    /// Incognito / InPrivate / private windows.
+    BrowserPrivateBrowsing { allowed: bool },
+    /// Signing in to the browser to sync data to a personal account.
+    BrowserSync { allowed: bool },
+    /// Minutes idle before the computer sleeps (0 = never).
+    SleepTimeout { plugged_in_minutes: u32, on_battery_minutes: u32 },
+    /// Minutes idle before the display turns off (0 = never).
+    DisplayTimeout { plugged_in_minutes: u32, on_battery_minutes: u32 },
+    /// Diagnostic data sent to the OS vendor: "off", "required" or "optional".
+    DiagnosticData { mode: String },
+    /// Time zone, as an IANA name like "America/New_York".
+    TimeZone { zone: String },
+    /// Windows consumer experiences (suggested apps, Store promotions).
+    ConsumerFeatures { enabled: bool },
+    /// Require Network Level Authentication for Remote Desktop.
+    RdpNla { required: bool },
+    /// sshd: root sign-in and password authentication.
+    SshHardening { permit_root_login: bool, password_authentication: bool },
     /// A setting from a newer version. Agents skip it and report it as unsupported.
     #[serde(other)]
     Unknown,
@@ -200,6 +272,41 @@ impl Setting {
             Setting::RemoteTools { .. } => "remote_tools",
             Setting::ManagementTools { .. } => "management_tools",
             Setting::SoftwareDeployment { .. } => "software_deployment",
+            Setting::PasswordMinAge { .. } => "password_min_age",
+            Setting::BuiltinAdminAccount { .. } => "builtin_admin_account",
+            Setting::CachedLogons { .. } => "cached_logons",
+            Setting::CtrlAltDel { .. } => "ctrl_alt_del",
+            Setting::SudoTimeout { .. } => "sudo_timeout",
+            Setting::UserAccountControl { .. } => "user_account_control",
+            Setting::LsaProtection { .. } => "lsa_protection",
+            Setting::DefenderProtection { .. } => "defender_protection",
+            Setting::AttackSurfaceReduction { .. } => "attack_surface_reduction",
+            Setting::NtlmV2Only { .. } => "ntlm_v2_only",
+            Setting::SmbSigning { .. } => "smb_signing",
+            Setting::PowershellLogging { .. } => "powershell_logging",
+            Setting::ProcessAuditing { .. } => "process_auditing",
+            Setting::EventLogSize { .. } => "event_log_size",
+            Setting::FirewallLogging { .. } => "firewall_logging",
+            Setting::Bluetooth { .. } => "bluetooth",
+            Setting::Camera { .. } => "camera",
+            Setting::PrinterDriverRestriction { .. } => "printer_driver_restriction",
+            Setting::PrintSpooler { .. } => "print_spooler",
+            Setting::Netbios { .. } => "netbios",
+            Setting::Proxy { .. } => "proxy",
+            Setting::UpdateRestart { .. } => "update_restart",
+            Setting::ExcludeDriverUpdates { .. } => "exclude_driver_updates",
+            Setting::BrowserHomepage { .. } => "browser_homepage",
+            Setting::BrowserPasswordManager { .. } => "browser_password_manager",
+            Setting::BrowserSafeBrowsing { .. } => "browser_safe_browsing",
+            Setting::BrowserPrivateBrowsing { .. } => "browser_private_browsing",
+            Setting::BrowserSync { .. } => "browser_sync",
+            Setting::SleepTimeout { .. } => "sleep_timeout",
+            Setting::DisplayTimeout { .. } => "display_timeout",
+            Setting::DiagnosticData { .. } => "diagnostic_data",
+            Setting::TimeZone { .. } => "time_zone",
+            Setting::ConsumerFeatures { .. } => "consumer_features",
+            Setting::RdpNla { .. } => "rdp_nla",
+            Setting::SshHardening { .. } => "ssh_hardening",
         }
     }
 
@@ -343,7 +450,87 @@ impl Setting {
                     v.join("; ")
                 }
             }
+            Setting::PasswordMinAge { days: 0 } => "Passwords can be changed any time".into(),
+            Setting::PasswordMinAge { days } => format!("Passwords kept at least {days} days"),
+            Setting::BuiltinAdminAccount { enabled } => onoff(*enabled, "Built-in Administrator on", "Built-in Administrator off"),
+            Setting::CachedLogons { count } => format!("Cache {count} domain sign-ins"),
+            Setting::CtrlAltDel { required } => onoff(*required, "Ctrl+Alt+Del required to sign in", "Ctrl+Alt+Del not required"),
+            Setting::SudoTimeout { minutes: 0 } => "sudo asks for a password every time".into(),
+            Setting::SudoTimeout { minutes } => format!("sudo remembers the password for {minutes} min"),
+            Setting::UserAccountControl { enabled: false, .. } => "UAC not enforced".into(),
+            Setting::UserAccountControl { prompt_for_credentials, .. } => {
+                onoff(*prompt_for_credentials, "UAC on, admins re-enter credentials", "UAC on, admins confirm")
+            }
+            Setting::LsaProtection { enabled } => onoff(*enabled, "LSA protection on", "LSA protection not enforced"),
+            Setting::DefenderProtection { cloud_protection, pua_protection, network_protection } => {
+                let all = [(*cloud_protection, "cloud"), (*pua_protection, "PUA"), (*network_protection, "network")];
+                let on: Vec<&str> = all.iter().filter(|(v, _)| *v).map(|(_, n)| *n).collect();
+                if on.is_empty() {
+                    "Defender extras not enforced".into()
+                } else {
+                    format!("Defender {} protection on", on.join(", "))
+                }
+            }
+            Setting::AttackSurfaceReduction { mode } => match mode.as_str() {
+                "block" => "ASR rules block".into(),
+                "audit" => "ASR rules audit".into(),
+                _ => "ASR rules off".into(),
+            },
+            Setting::NtlmV2Only { enabled } => onoff(*enabled, "NTLMv2 only (LM and NTLM refused)", "NTLM level not enforced"),
+            Setting::SmbSigning { required } => onoff(*required, "SMB signing required", "SMB signing not enforced"),
+            Setting::PowershellLogging { enabled } => {
+                onoff(*enabled, "PowerShell script block logging on", "PowerShell logging not enforced")
+            }
+            Setting::ProcessAuditing { enabled } => onoff(*enabled, "Process creation auditing on", "Process auditing not enforced"),
+            Setting::EventLogSize { max_mb } => format!("Event logs up to {max_mb} MB"),
+            Setting::FirewallLogging { enabled } => onoff(*enabled, "Firewall logs dropped connections", "Firewall logging off"),
+            Setting::Bluetooth { enabled } => onoff(*enabled, "Bluetooth allowed", "Bluetooth off"),
+            Setting::Camera { enabled } => onoff(*enabled, "Camera allowed", "Camera off"),
+            Setting::PrinterDriverRestriction { enabled } => {
+                onoff(*enabled, "Only admins install printer drivers", "Printer driver installs not restricted")
+            }
+            Setting::PrintSpooler { enabled } => onoff(*enabled, "Print spooler on", "Print spooler off"),
+            Setting::Netbios { enabled } => onoff(*enabled, "NetBIOS over TCP/IP on", "NetBIOS over TCP/IP off"),
+            Setting::Proxy { server, .. } if server.trim().is_empty() => "No proxy (direct connection)".into(),
+            Setting::Proxy { server, .. } => format!("Proxy {server}"),
+            Setting::UpdateRestart { automatic: false, .. } => "No automatic restart after updates".into(),
+            Setting::UpdateRestart { hour, .. } => format!("Restart after updates at {hour:02}:00"),
+            Setting::ExcludeDriverUpdates { enabled } => {
+                onoff(*enabled, "Drivers left out of Windows Update", "Drivers come from Windows Update")
+            }
+            Setting::BrowserHomepage { url } => format!("Browser home page {url}"),
+            Setting::BrowserPasswordManager { enabled } => onoff(*enabled, "Browser password manager on", "Browser password manager off"),
+            Setting::BrowserSafeBrowsing { enabled } => onoff(*enabled, "Safe Browsing on", "Safe Browsing off"),
+            Setting::BrowserPrivateBrowsing { allowed } => onoff(*allowed, "Private browsing allowed", "Private browsing off"),
+            Setting::BrowserSync { allowed } => onoff(*allowed, "Browser sync allowed", "Browser sync off"),
+            Setting::SleepTimeout { plugged_in_minutes, on_battery_minutes } => {
+                format!("Sleep {} plugged in, {} on battery", mins(*plugged_in_minutes), mins(*on_battery_minutes))
+            }
+            Setting::DisplayTimeout { plugged_in_minutes, on_battery_minutes } => {
+                format!("Display off {} plugged in, {} on battery", mins(*plugged_in_minutes), mins(*on_battery_minutes))
+            }
+            Setting::DiagnosticData { mode } => match mode.as_str() {
+                "off" => "Diagnostic data off".into(),
+                "optional" => "Optional diagnostic data allowed".into(),
+                _ => "Required diagnostic data only".into(),
+            },
+            Setting::TimeZone { zone } => format!("Time zone {zone}"),
+            Setting::ConsumerFeatures { enabled } => onoff(*enabled, "Consumer experiences on", "Consumer experiences off"),
+            Setting::RdpNla { required } => onoff(*required, "Remote Desktop requires NLA", "RDP NLA not enforced"),
+            Setting::SshHardening { permit_root_login, password_authentication } => format!(
+                "SSH: root sign-in {}, passwords {}",
+                if *permit_root_login { "allowed" } else { "denied" },
+                if *password_authentication { "allowed" } else { "denied (keys only)" }
+            ),
         }
+    }
+}
+
+fn mins(m: u32) -> String {
+    if m == 0 {
+        "never".into()
+    } else {
+        format!("after {m} min")
     }
 }
 
@@ -459,6 +646,7 @@ pub fn catalog() -> Vec<CatalogEntry> {
             e.support.push(ps(OsFamily::Android, SupportLevel::ReportOnly, mech));
         }
     }
+    c.extend(catalog_extended());
     c.extend(catalog_end_user());
     c
 }
@@ -734,7 +922,7 @@ fn catalog_desktop() -> Vec<CatalogEntry> {
             Setting::AppReputation { enabled: true },
         ),
         e(
-            "security_auditing", "Security auditing", "Security",
+            "security_auditing", "Security auditing", "Auditing",
             "Records sign-ins, failed sign-ins and account changes in the computer's security log, so incidents can be investigated.",
             "Advanced Audit Policy: Logon/Logoff and Account Management",
             [(Enforced, "auditpol success and failure for logon and account management"), (ReportOnly, "Unified log records sign-ins by default"), (Enforced, "auditd service enabled (if installed)")],
@@ -746,6 +934,288 @@ fn catalog_desktop() -> Vec<CatalogEntry> {
             "Windows Update for Business: Select when Quality/Feature Updates are received",
             [(Enforced, "DeferQualityUpdatesPeriodInDays / DeferFeatureUpdatesPeriodInDays"), (ReportOnly, "Needs an MDM profile (enforcedSoftwareUpdateDelay); reports only"), (Unsupported, "Use a scheduled script from the Script Library")],
             Setting::UpdateDeferral { quality_days: 7, feature_days: 30 },
+        ),
+    ]
+}
+
+/// The extended catalog (0.22): more of the settings admins reach for in
+/// Group Policy, Intune and macOS/Linux hardening guides.
+fn catalog_extended() -> Vec<CatalogEntry> {
+    use SupportLevel::*;
+    const NA_MAC: &str = "Not applicable on macOS";
+    const NA_LINUX: &str = "Not applicable on Linux";
+    const BROWSER_WIN: &str = "Chrome, Edge and Firefox policies under HKLM\\SOFTWARE\\Policies";
+    const BROWSER_MAC: &str = "Chrome and Edge Managed Preferences; Firefox policies.json in the app bundle";
+    const BROWSER_LINUX: &str = "Chrome, Chromium and Edge managed policy JSON; Firefox /etc/firefox/policies";
+    vec![
+        // ---------------------------------------------------------- Accounts
+        e(
+            "password_min_age", "Minimum password age", "Accounts",
+            "How many days a password must be kept before it can be changed again. Stops people cycling through the password history to get back to an old favorite.",
+            "Password Policy: Minimum password age",
+            [(Enforced, "net accounts /minpwage"), (Unsupported, "pwpolicy has no minimum password age"), (Enforced, "PASS_MIN_DAYS in /etc/login.defs (new passwords)")],
+            Setting::PasswordMinAge { days: 1 },
+        ),
+        e(
+            "builtin_admin_account", "Built-in administrator account", "Accounts",
+            "Turns off the well-known built-in Administrator (Windows) or the root password (Linux), so attackers can't guess its password. Use named admin accounts or LAPS instead.",
+            "Accounts: Administrator account status",
+            [(Enforced, "Disables the local account with the -500 SID"), (ReportOnly, "Reports whether the root user is enabled"), (Enforced, "Locks the root password (passwd -l root)")],
+            Setting::BuiltinAdminAccount { enabled: false },
+        ),
+        e(
+            "cached_logons", "Cached domain sign-ins", "Accounts",
+            "How many previous domain sign-ins a computer remembers so people can sign in while away from the network. Lower is safer; 0 stops offline sign-in.",
+            "Interactive logon: Number of previous logons to cache",
+            [(Enforced, "Winlogon CachedLogonsCount"), (Unsupported, NA_MAC), (Unsupported, "Set SSSD cache_credentials instead")],
+            Setting::CachedLogons { count: 4 },
+        ),
+        e(
+            "ctrl_alt_del", "Require Ctrl+Alt+Del", "Accounts",
+            "People press Ctrl+Alt+Del before signing in. Only Windows can trap that key combination, so a fake sign-in screen can't capture the password.",
+            "Interactive logon: Do not require CTRL+ALT+DEL (Disabled)",
+            [(Enforced, "Winlogon DisableCAD = 0"), (Unsupported, NA_MAC), (Unsupported, NA_LINUX)],
+            Setting::CtrlAltDel { required: true },
+        ),
+        e(
+            "sudo_timeout", "sudo password timeout", "Accounts",
+            "How many minutes sudo remembers an admin's password before asking again. 0 asks for every command.",
+            "sudoers: Defaults timestamp_timeout",
+            [(Unsupported, "Not applicable: UAC asks every time"), (Enforced, "/etc/sudoers.d/opendirectory (checked with visudo)"), (Enforced, "/etc/sudoers.d/opendirectory (checked with visudo)")],
+            Setting::SudoTimeout { minutes: 5 },
+        ),
+        // ---------------------------------------------------------- Security
+        e(
+            "user_account_control", "User Account Control (UAC)", "Security",
+            "Admins run as standard users until they approve an elevation prompt on the secure desktop. Optionally they must type their credentials instead of just clicking Yes.",
+            "User Account Control: Run all administrators in Admin Approval Mode / Behavior of the elevation prompt for administrators",
+            [(Enforced, "EnableLUA, ConsentPromptBehaviorAdmin, PromptOnSecureDesktop"), (Unsupported, "Not applicable: see sudo password timeout"), (Unsupported, "Not applicable: see sudo password timeout")],
+            Setting::UserAccountControl { enabled: true, prompt_for_credentials: false },
+        ),
+        e(
+            "lsa_protection", "LSA protection", "Security",
+            "Runs the Local Security Authority (LSASS) as a protected process, which blocks credential-dumping tools like Mimikatz. Takes effect after a restart.",
+            "Configure LSASS to run as a protected process (RunAsPPL)",
+            [(Enforced, "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa RunAsPPL = 1"), (Unsupported, NA_MAC), (Unsupported, NA_LINUX)],
+            Setting::LsaProtection { enabled: true },
+        ),
+        e(
+            "defender_protection", "Microsoft Defender protection features", "Security",
+            "Turns on Defender's cloud-delivered protection, blocking of potentially unwanted apps (PUA) and network protection (blocks connections to malicious sites).",
+            "Microsoft Defender Antivirus: MAPS, PUA protection, Network protection",
+            [(Enforced, "Set-MpPreference MAPSReporting, PUAProtection, EnableNetworkProtection"), (Unsupported, "Microsoft Defender for Endpoint needs its own onboarding"), (Unsupported, "Microsoft Defender for Endpoint needs its own onboarding")],
+            Setting::DefenderProtection { cloud_protection: true, pua_protection: true, network_protection: true },
+        ),
+        CatalogEntry {
+            kind: "attack_surface_reduction",
+            title: "Attack Surface Reduction rules",
+            category: "Security",
+            summary: "Microsoft's standard ASR rules: stop Office macros and scripts from launching malware, block credential theft from LSASS, block untrusted programs from USB drives, and more. Start with Audit, check the Defender event log, then switch to Block.",
+            ad_equivalent: "Microsoft Defender Exploit Guard: Attack Surface Reduction rules",
+            support: vec![
+                ps(OsFamily::Windows, Enforced, "Add-MpPreference AttackSurfaceReductionRules_Ids (12 standard rules)"),
+                ps(OsFamily::Macos, Unsupported, NA_MAC),
+                ps(OsFamily::Linux, Unsupported, NA_LINUX),
+            ],
+            default: Setting::AttackSurfaceReduction { mode: "audit".into() },
+            choices: vec![FieldChoice { field: "mode", options: vec![("block", "Block"), ("audit", "Audit only"), ("off", "Off")] }],
+        },
+        e(
+            "ntlm_v2_only", "NTLMv2 only", "Security",
+            "Sends only NTLMv2 responses and refuses the old LM and NTLMv1 protocols, whose hashes are easy to crack.",
+            "Network security: LAN Manager authentication level (Send NTLMv2 response only. Refuse LM & NTLM)",
+            [(Enforced, "Lsa LmCompatibilityLevel = 5"), (Enforced, "Not applicable: macOS uses NTLMv2"), (Enforced, "Samba ntlm auth = ntlmv2-only (if Samba is installed)")],
+            Setting::NtlmV2Only { enabled: true },
+        ),
+        // ---------------------------------------------------------- Network
+        e(
+            "smb_signing", "SMB signing", "Network",
+            "Requires file-sharing (SMB) traffic to be signed, which stops relay and tampering attacks on the network.",
+            "Microsoft network server/client: Digitally sign communications (always)",
+            [(Enforced, "Set-SmbServerConfiguration / Set-SmbClientConfiguration RequireSecuritySignature"), (Enforced, "/etc/nsmb.conf signing_required=yes"), (Enforced, "Samba server signing = mandatory, client signing = required (if installed)")],
+            Setting::SmbSigning { required: true },
+        ),
+        e(
+            "netbios", "NetBIOS over TCP/IP", "Network",
+            "NetBIOS name service is a legacy broadcast protocol that attackers abuse like LLMNR. Turn it off when you have DNS.",
+            "NetBT: Configure NetBIOS settings (Disable NetBIOS name resolution)",
+            [(Enforced, "NetbiosOptions = 2 on every network interface"), (Enforced, "netbiosd launch daemon disabled"), (Enforced, "nmbd service (if Samba is installed)")],
+            Setting::Netbios { enabled: false },
+        ),
+        e(
+            "proxy", "Web proxy", "Network",
+            "Sends web traffic through your proxy server (host:port). Leave the server empty to connect directly. The bypass list holds hosts that skip the proxy, separated by commas.",
+            "Proxy settings (WinHTTP and Internet Settings) / Configure the proxy server",
+            [(Enforced, "netsh winhttp set proxy and machine-wide Internet Settings"), (Enforced, "networksetup web and secure web proxy on every network service"), (Enforced, "http_proxy/https_proxy/no_proxy in /etc/environment and GNOME proxy settings")],
+            Setting::Proxy { server: String::new(), bypass: "localhost,127.0.0.1".into() },
+        ),
+        // ---------------------------------------------------------- Auditing
+        e(
+            "powershell_logging", "PowerShell script block logging", "Auditing",
+            "Records the code of every PowerShell script that runs in the event log, so malicious scripts can be found and investigated.",
+            "Windows PowerShell: Turn on PowerShell Script Block Logging",
+            [(Enforced, "ScriptBlockLogging EnableScriptBlockLogging = 1"), (Unsupported, NA_MAC), (Unsupported, NA_LINUX)],
+            Setting::PowershellLogging { enabled: true },
+        ),
+        e(
+            "process_auditing", "Process creation auditing", "Auditing",
+            "Logs every program that starts, with its command line. One of the most useful logs when investigating an incident.",
+            "Audit Process Creation / Include command line in process creation events",
+            [(Enforced, "auditpol Process Creation and ProcessCreationIncludeCmdLine_Enabled"), (Unsupported, "Needs an Endpoint Security client"), (Enforced, "auditd execve rule in /etc/audit/rules.d (if auditd is installed)")],
+            Setting::ProcessAuditing { enabled: true },
+        ),
+        e(
+            "event_log_size", "Event log size", "Auditing",
+            "Maximum size of the system logs in megabytes. Bigger logs keep history longer for investigations.",
+            "Event Log Service: Specify the maximum log file size",
+            [(Enforced, "wevtutil sl for the Security, System and Application logs"), (Unsupported, "The unified log manages its own size"), (Enforced, "systemd-journald SystemMaxUse")],
+            Setting::EventLogSize { max_mb: 256 },
+        ),
+        e(
+            "firewall_logging", "Firewall logging", "Auditing",
+            "Logs connections the firewall drops, so blocked attacks and misconfigured apps show up in the logs.",
+            "Windows Defender Firewall: Logging (Log dropped packets)",
+            [(Enforced, "netsh advfirewall set allprofiles logging droppedconnections enable"), (Enforced, "socketfilterfw --setloggingmode on"), (Enforced, "ufw logging on or firewalld LogDenied=all")],
+            Setting::FirewallLogging { enabled: true },
+        ),
+        // ---------------------------------------------------------- Devices
+        e(
+            "bluetooth", "Bluetooth", "Devices",
+            "Turns Bluetooth off where it isn't needed, which removes a wireless attack surface. Bluetooth keyboards and mice stop working too.",
+            "Bluetooth Support Service / Connectivity: Allow Bluetooth",
+            [(Enforced, "Bluetooth Support Service (bthserv) disabled"), (Enforced, "com.apple.Bluetooth ControllerPowerState"), (Enforced, "rfkill and bluetooth.service")],
+            Setting::Bluetooth { enabled: false },
+        ),
+        e(
+            "camera", "Camera", "Devices",
+            "Turns off built-in and USB cameras, for secure areas or shared computers.",
+            "Camera: Allow Use of Camera",
+            [(Enforced, "Policies\\Microsoft\\Camera AllowCamera"), (Unsupported, "Needs an MDM restrictions profile (allowCamera)"), (Enforced, "uvcvideo kernel module blocked via modprobe.d")],
+            Setting::Camera { enabled: false },
+        ),
+        e(
+            "printer_driver_restriction", "Restrict printer driver installation", "Devices",
+            "Only administrators can install printer drivers. This closes the PrintNightmare class of attacks.",
+            "Point and Print: Limits print driver installation to Administrators",
+            [(Enforced, "PointAndPrint RestrictDriverInstallationToAdministrators = 1"), (Enforced, "Not applicable: CUPS needs admin rights to add printers"), (Enforced, "Not applicable: CUPS needs admin rights to add printers")],
+            Setting::PrinterDriverRestriction { enabled: true },
+        ),
+        e(
+            "print_spooler", "Print spooler", "Devices",
+            "The print service. Turn it off on servers and domain controllers that never print; it has a long history of vulnerabilities.",
+            "System Services: Print Spooler (Disabled)",
+            [(Enforced, "Spooler service"), (Unsupported, "cupsd starts on demand and can't be turned off safely"), (Enforced, "cups.service and cups.socket")],
+            Setting::PrintSpooler { enabled: false },
+        ),
+        // ---------------------------------------------------------- Updates
+        e(
+            "update_restart", "Restart after updates", "Updates",
+            "Whether the computer may restart on its own to finish installing updates, and at which hour (0 to 23, local time).",
+            "Configure Automatic Updates: Scheduled install time / No auto-restart with logged on users",
+            [(Enforced, "AUOptions 4, ScheduledInstallTime, NoAutoRebootWithLoggedOnUsers"), (Enforced, "Software Update AutomaticallyInstallMacOSUpdates"), (Enforced, "unattended-upgrades Automatic-Reboot-Time or dnf-automatic reboot")],
+            Setting::UpdateRestart { automatic: true, hour: 3 },
+        ),
+        e(
+            "exclude_driver_updates", "Exclude drivers from Windows Update", "Updates",
+            "Stops Windows Update from installing hardware drivers, for organizations that test and deploy drivers themselves.",
+            "Do not include drivers with Windows Updates",
+            [(Enforced, "WindowsUpdate ExcludeWUDriversInQualityUpdate = 1"), (Unsupported, NA_MAC), (Unsupported, NA_LINUX)],
+            Setting::ExcludeDriverUpdates { enabled: true },
+        ),
+        // ---------------------------------------------------------- Browser
+        e(
+            "browser_homepage", "Browser home page", "Browser",
+            "Sets the home page and startup page of Chrome, Edge and Firefox, for example your intranet.",
+            "Google Chrome / Microsoft Edge: HomepageLocation and RestoreOnStartupURLs",
+            [(Enforced, BROWSER_WIN), (Enforced, BROWSER_MAC), (Enforced, BROWSER_LINUX)],
+            Setting::BrowserHomepage { url: "https://intranet.example.com".into() },
+        ),
+        e(
+            "browser_password_manager", "Browser password manager", "Browser",
+            "Turn off the browsers' built-in password saving when your organization uses its own password manager.",
+            "PasswordManagerEnabled",
+            [(Enforced, BROWSER_WIN), (Enforced, BROWSER_MAC), (Enforced, BROWSER_LINUX)],
+            Setting::BrowserPasswordManager { enabled: false },
+        ),
+        e(
+            "browser_safe_browsing", "Safe Browsing", "Browser",
+            "Keeps Chrome Safe Browsing and Edge SmartScreen on, which warn about phishing and malware sites. Firefox keeps its Safe Browsing on by default.",
+            "SafeBrowsingProtectionLevel (Chrome) / SmartScreenEnabled (Edge)",
+            [(Enforced, BROWSER_WIN), (Enforced, BROWSER_MAC), (Enforced, BROWSER_LINUX)],
+            Setting::BrowserSafeBrowsing { enabled: true },
+        ),
+        e(
+            "browser_private_browsing", "Private browsing", "Browser",
+            "Incognito (Chrome), InPrivate (Edge) and private windows (Firefox). Turning it off keeps browsing inside managed history and filters.",
+            "IncognitoModeAvailability / InPrivateModeAvailability / DisablePrivateBrowsing",
+            [(Enforced, BROWSER_WIN), (Enforced, BROWSER_MAC), (Enforced, BROWSER_LINUX)],
+            Setting::BrowserPrivateBrowsing { allowed: true },
+        ),
+        e(
+            "browser_sync", "Browser sync", "Browser",
+            "Signing in to the browser with a personal account copies bookmarks, passwords and history off the device. Turn it off to keep work data on work devices.",
+            "SyncDisabled / DisableFirefoxAccounts",
+            [(Enforced, BROWSER_WIN), (Enforced, BROWSER_MAC), (Enforced, BROWSER_LINUX)],
+            Setting::BrowserSync { allowed: false },
+        ),
+        // ---------------------------------------------------------- Power
+        e(
+            "sleep_timeout", "Sleep timeout", "Power",
+            "Minutes of inactivity before the computer sleeps, plugged in and on battery. 0 means never, which suits servers and kiosks.",
+            "Power Management: Specify the system sleep timeout (plugged in / on battery)",
+            [(Enforced, "powercfg /change standby-timeout-ac and -dc"), (Enforced, "pmset -c sleep / pmset -b sleep"), (Enforced, "GNOME dconf and KDE powerdevilrc defaults")],
+            Setting::SleepTimeout { plugged_in_minutes: 30, on_battery_minutes: 15 },
+        ),
+        e(
+            "display_timeout", "Display timeout", "Power",
+            "Minutes of inactivity before the display turns off, plugged in and on battery. 0 means never.",
+            "Power Management: Turn off the display (plugged in / on battery)",
+            [(Enforced, "powercfg /change monitor-timeout-ac and -dc"), (Enforced, "pmset -c displaysleep / pmset -b displaysleep"), (Enforced, "GNOME dconf and KDE powerdevilrc defaults")],
+            Setting::DisplayTimeout { plugged_in_minutes: 15, on_battery_minutes: 5 },
+        ),
+        // ---------------------------------------------------------- System
+        CatalogEntry {
+            kind: "diagnostic_data",
+            title: "Diagnostic data",
+            category: "System",
+            summary: "How much usage and crash data the OS sends to its vendor. Off is only honored by Windows Enterprise and Education; other editions send required data.",
+            ad_equivalent: "Data Collection and Preview Builds: Allow Diagnostic Data",
+            support: vec![
+                ps(OsFamily::Windows, Enforced, "DataCollection AllowTelemetry"),
+                ps(OsFamily::Macos, Enforced, "Diagnostics & Usage AutoSubmit"),
+                ps(OsFamily::Linux, Enforced, "apport, whoopsie and ubuntu-report (where installed)"),
+            ],
+            default: Setting::DiagnosticData { mode: "required".into() },
+            choices: vec![FieldChoice { field: "mode", options: vec![("off", "Off"), ("required", "Required only"), ("optional", "Optional")] }],
+        },
+        e(
+            "time_zone", "Time zone", "System",
+            "Sets the time zone, using an IANA name such as America/New_York or Europe/London. Windows time zone names like \"Eastern Standard Time\" also work on Windows.",
+            "Time zone (tzutil) / Intune Time zone",
+            [(Enforced, "tzutil /s (IANA names mapped to Windows names)"), (Enforced, "systemsetup -settimezone"), (Enforced, "timedatectl set-timezone")],
+            Setting::TimeZone { zone: "America/New_York".into() },
+        ),
+        e(
+            "consumer_features", "Windows consumer experiences", "System",
+            "Turns off suggested apps, Microsoft Store promotions and the apps Windows installs on its own. Honored by Windows Enterprise and Education.",
+            "Cloud Content: Turn off Microsoft consumer experiences",
+            [(Enforced, "CloudContent DisableWindowsConsumerFeatures = 1"), (Unsupported, NA_MAC), (Unsupported, NA_LINUX)],
+            Setting::ConsumerFeatures { enabled: false },
+        ),
+        // ---------------------------------------------------------- Remote access
+        e(
+            "rdp_nla", "Remote Desktop: require NLA", "Remote access",
+            "Remote Desktop users must authenticate before a session is created (Network Level Authentication), over TLS. Stops unauthenticated attacks on the RDP service.",
+            "Require user authentication for remote connections by using Network Level Authentication",
+            [(Enforced, "RDP-Tcp UserAuthentication = 1, SecurityLayer = 2"), (Enforced, "Not applicable: Screen Sharing always authenticates first"), (Enforced, "xrdp security_layer = tls (if xrdp is installed)")],
+            Setting::RdpNla { required: true },
+        ),
+        e(
+            "ssh_hardening", "SSH server hardening", "Remote access",
+            "Denies SSH sign-in as root and, optionally, password sign-in so only SSH keys work. Make sure admins have keys before turning passwords off.",
+            "OpenSSH sshd_config: PermitRootLogin, PasswordAuthentication",
+            [(Enforced, "ProgramData\\ssh\\sshd_config"), (Enforced, "/etc/ssh/sshd_config.d/00-opendirectory.conf (checked with sshd -t)"), (Enforced, "/etc/ssh/sshd_config.d/00-opendirectory.conf (checked with sshd -t)")],
+            Setting::SshHardening { permit_root_login: false, password_authentication: true },
         ),
     ]
 }
@@ -955,6 +1425,45 @@ const SETTING_SINCE: &[(&str, &str)] = &[
     ("management_tools", crate::manage::MIN_AGENT),
     ("software_deployment", crate::manage::MIN_AGENT),
 ];
+/// Kinds from [`catalog_extended`]: the first agent that understands them.
+const EXTENDED_SINCE: &str = "0.22.0";
+const EXTENDED_SETTINGS: &[&str] = &[
+    "password_min_age",
+    "builtin_admin_account",
+    "cached_logons",
+    "ctrl_alt_del",
+    "sudo_timeout",
+    "user_account_control",
+    "lsa_protection",
+    "defender_protection",
+    "attack_surface_reduction",
+    "ntlm_v2_only",
+    "smb_signing",
+    "powershell_logging",
+    "process_auditing",
+    "event_log_size",
+    "firewall_logging",
+    "bluetooth",
+    "camera",
+    "printer_driver_restriction",
+    "print_spooler",
+    "netbios",
+    "proxy",
+    "update_restart",
+    "exclude_driver_updates",
+    "browser_homepage",
+    "browser_password_manager",
+    "browser_safe_browsing",
+    "browser_private_browsing",
+    "browser_sync",
+    "sleep_timeout",
+    "display_timeout",
+    "diagnostic_data",
+    "time_zone",
+    "consumer_features",
+    "rdp_nla",
+    "ssh_hardening",
+];
 const V02_SETTINGS: &[&str] = &[
     "automatic_updates",
     "disk_encryption",
@@ -972,6 +1481,9 @@ impl Setting {
         let k = self.kind();
         if let Some((_, v)) = SETTING_SINCE.iter().find(|(n, _)| *n == k) {
             return v;
+        }
+        if EXTENDED_SETTINGS.contains(&k) {
+            return EXTENDED_SINCE;
         }
         if V02_SETTINGS.contains(&k) {
             "0.0.0"
@@ -1093,6 +1605,28 @@ mod tests {
                 assert!(e.support.iter().any(|p| p.os == os), "{} must list {os:?}", e.kind);
             }
         }
+    }
+
+    #[test]
+    fn catalog_kinds_match_serde_tags_and_versions() {
+        let cat = catalog();
+        let mut seen = std::collections::HashSet::new();
+        for e in &cat {
+            assert!(seen.insert(e.kind), "duplicate catalog kind {}", e.kind);
+            let v = serde_json::to_value(&e.default).unwrap();
+            assert_eq!(v["kind"], e.kind, "serde tag must match kind()");
+            let back: Setting = serde_json::from_value(v).unwrap();
+            assert_eq!(back, e.default);
+            for c in &e.choices {
+                let cur = serde_json::to_value(&e.default).unwrap()[c.field].clone();
+                assert!(c.options.iter().any(|(v, _)| cur == *v), "{} default {} isn't a choice", e.kind, c.field);
+            }
+        }
+        for k in EXTENDED_SETTINGS {
+            assert!(seen.contains(k), "{k} is gated but not in the catalog");
+        }
+        assert_eq!(Setting::Bluetooth { enabled: false }.min_agent_version(), EXTENDED_SINCE);
+        assert!(cat.len() >= 70);
     }
 
     #[test]

@@ -105,12 +105,12 @@ pub fn set_ini_key(path: &std::path::Path, section: &str, key: &str, value: &str
 
 // ====================================================================== Linux
 #[cfg(target_os = "linux")]
-async fn unit_exists(unit: &str) -> bool {
+pub(crate) async fn unit_exists(unit: &str) -> bool {
     run("systemctl", &["cat", unit]).await.map(|o| o.ok()).unwrap_or(false)
 }
 
 #[cfg(target_os = "linux")]
-async fn set_service(unit: &str, on: bool) -> anyhow::Result<bool> {
+pub(crate) async fn set_service(unit: &str, on: bool) -> anyhow::Result<bool> {
     let args: &[&str] = if on { &["enable", "--now", unit] } else { &["disable", "--now", unit] };
     Ok(run("systemctl", args).await?.ok())
 }
@@ -124,7 +124,7 @@ fn pam_uses(module: &str) -> bool {
 }
 
 #[cfg(target_os = "linux")]
-async fn dconf_local(name: &str, body: &str) -> anyhow::Result<Option<bool>> {
+pub(crate) async fn dconf_local(name: &str, body: &str) -> anyhow::Result<Option<bool>> {
     use std::path::Path;
     if !Path::new("/etc/dconf").exists() || !which("dconf") {
         return Ok(None);
@@ -411,7 +411,7 @@ pub async fn apply(s: &Setting) -> anyhow::Result<ComplianceItem> {
             }
             item(s, st(c), format!("{name} is a trusted root"))
         }
-        _ => item(s, Unsupported, "Not supported by this agent version"),
+        _ => return crate::policy_more::apply(s).await,
     })
 }
 
@@ -542,7 +542,7 @@ pub async fn apply(s: &Setting) -> anyhow::Result<ComplianceItem> {
             let o = run("security", &["add-trusted-cert", "-d", "-r", "trustRoot", "-k", "/Library/Keychains/System.keychain", &p]).await?;
             ok_or_failed(s, o.ok(), format!("{name} added to the System keychain as a trusted root"), o.message())
         }
-        _ => item(s, Unsupported, "Not supported by this agent version"),
+        _ => return crate::policy_more::apply(s).await,
     })
 }
 
@@ -784,7 +784,7 @@ Remove-Item -Recurse -Force $d
                 "Couldn't write Windows Update for Business policy",
             )
         }
-        _ => item(s, Unsupported, "Not supported by this agent version"),
+        _ => return crate::policy_more::apply(s).await,
     })
 }
 

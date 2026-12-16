@@ -15,6 +15,7 @@ mod notify;
 mod patches;
 mod policy;
 mod policy_ext;
+mod policy_more;
 mod policy_scripts;
 mod protection;
 mod service;

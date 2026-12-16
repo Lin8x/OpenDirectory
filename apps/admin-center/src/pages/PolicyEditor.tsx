@@ -31,6 +31,7 @@ export default function PolicyEditor() {
   const endpoints = useQuery<Endpoint[]>("/endpoints");
   const [d, setD] = useState<Draft | null>(isNew ? EMPTY : null);
   const [picker, setPicker] = useState(false);
+  const [pickQ, setPickQ] = useState("");
   const [saving, setSaving] = useState(false);
   const [confirm, setConfirm] = useState(false);
 
@@ -161,21 +162,36 @@ export default function PolicyEditor() {
         </div>
       </div>
 
-      <Dialog open={picker} onClose={() => setPicker(false)} title="Add a setting" wide>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {(catalog.data ?? []).map((c) => {
-            const disabled = used.has(c.kind);
-            return (
-              <button key={c.kind} disabled={disabled} onClick={() => { setD({ ...d, settings: [...d.settings, defaultFor(c, groups.data ?? [])] }); setPicker(false); }}
-                className={cx("rounded-xl border border-line p-4 text-left transition", disabled ? "opacity-40" : "hover:border-accent hover:shadow-md")}>
-                <div className="flex items-center justify-between"><span className="text-sm font-semibold">{c.title}</span><Badge>{c.category}</Badge></div>
-                <p className="mt-1 text-xs leading-relaxed text-ink-3">{c.summary}</p>
-                <div className="mt-2.5 flex gap-1.5">{c.support.map((p) => <span key={p.os} className="flex items-center gap-1 text-[11px] text-ink-3"><OsIcon os={p.os} className="size-3" />{levelLabel[p.level]}</span>)}</div>
-                <div className="mt-1.5 text-[11px] text-ink-3">AD: {c.ad_equivalent}</div>
-              </button>
-            );
-          })}
-        </div>
+      <Dialog open={picker} onClose={() => { setPicker(false); setPickQ(""); }} title="Add a setting" wide>
+        <Input autoFocus value={pickQ} onChange={(e) => setPickQ(e.target.value)} placeholder={`Search ${(catalog.data ?? []).length} settings: BitLocker, USB, proxy, sudo…`} className="mb-4" />
+        {(() => {
+          const terms = pickQ.toLowerCase().split(/\s+/).filter(Boolean);
+          const hits = (catalog.data ?? []).filter((c) => {
+            const hay = `${c.title} ${c.category} ${c.summary} ${c.ad_equivalent} ${c.kind} ${c.support.map((p) => p.mechanism).join(" ")}`.toLowerCase();
+            return terms.every((t) => hay.includes(t));
+          });
+          if (hits.length === 0) return <p className="py-6 text-center text-sm text-ink-3">No settings match “{pickQ}”.</p>;
+          const cats = [...new Set(hits.map((c) => c.category))];
+          return cats.map((cat) => (
+            <div key={cat} className="mb-5 last:mb-0">
+              <h3 className="mb-2 text-sm font-semibold text-ink-2">{cat}</h3>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {hits.filter((c) => c.category === cat).map((c) => {
+                  const disabled = used.has(c.kind);
+                  return (
+                    <button key={c.kind} disabled={disabled} onClick={() => { setD({ ...d, settings: [...d.settings, defaultFor(c, groups.data ?? [])] }); setPicker(false); setPickQ(""); }}
+                      className={cx("rounded-xl border border-line p-4 text-left transition", disabled ? "opacity-40" : "hover:border-accent hover:shadow-md")}>
+                      <div className="flex items-center justify-between"><span className="text-sm font-semibold">{c.title}</span><Badge>{c.category}</Badge></div>
+                      <p className="mt-1 text-xs leading-relaxed text-ink-3">{c.summary}</p>
+                      <div className="mt-2.5 flex gap-1.5">{c.support.map((p) => <span key={p.os} title={p.mechanism} className="flex items-center gap-1 text-[11px] text-ink-3"><OsIcon os={p.os} className="size-3" />{levelLabel[p.level]}</span>)}</div>
+                      <div className="mt-1.5 text-[11px] text-ink-3">AD: {c.ad_equivalent}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ));
+        })()}
       </Dialog>
       <Confirm open={confirm} onClose={() => setConfirm(false)} danger title={`Delete ${d.name}?`} confirmLabel="Delete GPO"
         body="Endpoints stop receiving these settings. Settings already applied stay as they are on each computer."
@@ -312,7 +328,12 @@ function ScriptSettingForm({ v, onChange, scripts }: { v: Extract<Setting, { kin
 const LABELS: Record<string, string> = {
   enabled: "On", required: "Required", allowed: "Allowed", threshold: "Wrong passwords before lockout", duration_minutes: "Lockout duration (minutes)",
   days: "Days (0 = never)", require_acknowledgement: "Users must acknowledge", unattended_access: "Allow when nobody is signed in", contact: "Other ways to reach IT (optional)", remote_shell: "Remote shell", remote_desktop: "Remote desktop", background_sessions: "Background mode (hidden sessions)", services: "Services", software: "Apps (software)", processes: "Processes", containers: "Containers", count: "Passwords remembered", server: "Time server", quality_days: "Quality update delay (days)", feature_days: "Feature update delay (days)", mode: "Mode",
+  minutes: "Minutes (0 = ask every time)", prompt_for_credentials: "Admins must type credentials", cloud_protection: "Cloud-delivered protection", pua_protection: "Block potentially unwanted apps (PUA)", network_protection: "Network protection",
+  max_mb: "Maximum size (MB)", bypass: "Bypass list (comma-separated)", automatic: "Restart automatically", hour: "Restart hour (0–23, local time)", url: "Home page URL",
+  plugged_in_minutes: "Plugged in (minutes, 0 = never)", on_battery_minutes: "On battery (minutes, 0 = never)", zone: "Time zone (IANA name)", permit_root_login: "Allow root sign-in", password_authentication: "Allow password sign-in",
 };
+/** Placeholders for text fields whose meaning depends on the setting. */
+const PLACEHOLDERS: Record<string, string> = { server: "proxy.corp.example:3128", url: "https://intranet.example.com", zone: "America/New_York" };
 
 function GenericSettingForm({ s, onChange, entry }: { s: Setting; onChange: (s: Setting) => void; entry?: CatalogEntry }) {
   const fields = Object.entries(s).filter(([k]) => k !== "kind");
@@ -328,7 +349,8 @@ function GenericSettingForm({ s, onChange, entry }: { s: Setting; onChange: (s: 
         if (typeof val === "number") return <Field key={k} label={label}><Input type="number" value={val} onChange={(e) => set(Number(e.target.value))} /></Field>;
         if (k === "text") return <div key={k} className="sm:col-span-2"><Field label={label}><Textarea rows={4} value={String(val)} onChange={(e) => set(e.target.value)} /></Field></div>;
         if (Array.isArray(val)) return <div key={k} className="sm:col-span-2"><Field label={label}><PackageList value={val as string[]} onChange={set} /></Field></div>;
-        return <Field key={k} label={label}><Input value={String(val)} onChange={(e) => set(e.target.value)} /></Field>;
+        const lbl = s.kind === "proxy" && k === "server" ? "Proxy server (host:port, empty = direct)" : label;
+        return <Field key={k} label={lbl}><Input value={String(val)} placeholder={PLACEHOLDERS[k]} onChange={(e) => set(e.target.value)} /></Field>;
       })}
     </div>
   );

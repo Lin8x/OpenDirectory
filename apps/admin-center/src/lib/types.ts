@@ -76,7 +76,42 @@ export type Setting =
   | { kind: "help_desk"; enabled: boolean; contact: string }
   | { kind: "remote_tools"; remote_shell: boolean; remote_desktop: boolean; background_sessions?: boolean }
   | { kind: "management_tools"; services: boolean; software: boolean; processes: boolean; containers: boolean }
-  | { kind: "software_deployment"; packages: PackageRule[] };
+  | { kind: "software_deployment"; packages: PackageRule[] }
+  | { kind: "password_min_age"; days: number }
+  | { kind: "builtin_admin_account"; enabled: boolean }
+  | { kind: "cached_logons"; count: number }
+  | { kind: "ctrl_alt_del"; required: boolean }
+  | { kind: "sudo_timeout"; minutes: number }
+  | { kind: "user_account_control"; enabled: boolean; prompt_for_credentials: boolean }
+  | { kind: "lsa_protection"; enabled: boolean }
+  | { kind: "defender_protection"; cloud_protection: boolean; pua_protection: boolean; network_protection: boolean }
+  | { kind: "attack_surface_reduction"; mode: "block" | "audit" | "off" }
+  | { kind: "ntlm_v2_only"; enabled: boolean }
+  | { kind: "smb_signing"; required: boolean }
+  | { kind: "powershell_logging"; enabled: boolean }
+  | { kind: "process_auditing"; enabled: boolean }
+  | { kind: "event_log_size"; max_mb: number }
+  | { kind: "firewall_logging"; enabled: boolean }
+  | { kind: "bluetooth"; enabled: boolean }
+  | { kind: "camera"; enabled: boolean }
+  | { kind: "printer_driver_restriction"; enabled: boolean }
+  | { kind: "print_spooler"; enabled: boolean }
+  | { kind: "netbios"; enabled: boolean }
+  | { kind: "proxy"; server: string; bypass: string }
+  | { kind: "update_restart"; automatic: boolean; hour: number }
+  | { kind: "exclude_driver_updates"; enabled: boolean }
+  | { kind: "browser_homepage"; url: string }
+  | { kind: "browser_password_manager"; enabled: boolean }
+  | { kind: "browser_safe_browsing"; enabled: boolean }
+  | { kind: "browser_private_browsing"; allowed: boolean }
+  | { kind: "browser_sync"; allowed: boolean }
+  | { kind: "sleep_timeout"; plugged_in_minutes: number; on_battery_minutes: number }
+  | { kind: "display_timeout"; plugged_in_minutes: number; on_battery_minutes: number }
+  | { kind: "diagnostic_data"; mode: "off" | "required" | "optional" }
+  | { kind: "time_zone"; zone: string }
+  | { kind: "consumer_features"; enabled: boolean }
+  | { kind: "rdp_nla"; required: boolean }
+  | { kind: "ssh_hardening"; permit_root_login: boolean; password_authentication: boolean };
 export type SettingKind = Setting["kind"];
 
 export interface PolicyTargets { all_endpoints: boolean; ou_ids: Uuid[]; endpoint_ids?: Uuid[]; os_families?: OsFamily[] }

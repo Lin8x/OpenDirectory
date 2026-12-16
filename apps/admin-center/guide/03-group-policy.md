@@ -19,6 +19,23 @@ A **Group Policy Object** (GPO, said "gee-pee-oh") is a named bundle of settings
 
 *Adding a setting to a GPO. Each card shows the category, what it does, and how well each operating system supports it.*
 
+There are more than 70 settings, grouped by category. Type in the search box at the top of **Add a setting** to find one by its name, its Group Policy name (for example "RunAsPPL" or "LmCompatibilityLevel") or the tool it uses (for example "sudo" or "pmset"). The categories are:
+
+| Category | Examples |
+| --- | --- |
+| Accounts | Password length, age, history and complexity, account lockout, built-in administrator, cached sign-ins, Ctrl+Alt+Del, sudo password timeout, LAPS |
+| Security | Screen lock, firewall, disk encryption, UAC, LSA protection, Microsoft Defender, Attack Surface Reduction rules, NTLMv2 only, trusted root certificates |
+| Auditing | Security auditing, PowerShell script block logging, process creation auditing, event log size, firewall logging |
+| Devices | USB storage, AutoRun, Bluetooth, camera, printer driver restriction, print spooler |
+| Network | SMBv1, SMB signing, LLMNR, NetBIOS, web proxy |
+| Updates | Automatic updates, update deferral (patch rings), restart after updates, drivers from Windows Update |
+| Browser | Home page, password manager, Safe Browsing, private browsing and sync for Chrome, Edge and Firefox |
+| Power | Sleep and display timeouts, plugged in and on battery |
+| System | Time server, time zone, diagnostic data, Windows consumer experiences |
+| Remote access | Remote Desktop, Remote Desktop NLA, SSH server, SSH hardening |
+
+Settings that only exist on one operating system, such as UAC on Windows or the sudo timeout on macOS and Linux, are marked **Unsupported** on the others and skipped there.
+
 Each setting describes **what you want**, not how to do it. "Lock the screen after 10 minutes" is the same request whether the computer runs Windows, macOS or Linux. The agent on each computer translates it into that system's own method: a registry setting on Windows, a system preference on a Mac, a desktop setting on Linux. That's why one GPO can cover a whole mixed fleet.
 
 The GPO editor shows exactly how each setting is applied on every operating system, and labels each one:
