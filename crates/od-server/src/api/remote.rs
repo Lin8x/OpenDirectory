@@ -4,7 +4,8 @@
 //! the agent's outbound tunnel, so the endpoint never opens an inbound port:
 //!
 //! * **VNC**: the browser runs noVNC and speaks RFB over the session
-//!   WebSocket straight to the endpoint's VNC / Screen Sharing service.
+//!   WebSocket straight to the endpoint's VNC / Screen Sharing service, or
+//!   to the agent's built-in VNC server when the endpoint has none.
 //! * **RDP**: the browser runs the Guacamole client; this server relays it to
 //!   `guacd` (Apache Guacamole's proxy daemon, run as a sidecar container),
 //!   and guacd's RDP connection is carried to the endpoint's port 3389.
@@ -156,7 +157,9 @@ pub async fn start(State(s): State<AppState>, op: Operator, Path(id): Path<Uuid>
         }
     }
     let (port, stream) = match inp.protocol {
-        Protocol::Vnc => (5900, None),
+        // The screen and view-only choice, for the agent's built-in VNC
+        // server (used when the endpoint has no VNC server of its own).
+        Protocol::Vnc => (5900, inp.stream.map(|o| StreamOptions { background: None, vnc: false, ..o })),
         Protocol::Rdp => {
             if guacd_addr().is_none() {
                 return Err(ApiError::bad_request(

@@ -44,10 +44,18 @@ pub fn spawn(req: ShellRequest, client: od_client::Client, rules: crate::enduser
             // Tell the admin's terminal (or stream viewer) why, then hang up.
             if let Ok(ws) = client.websocket(&format!("/agent/shell/{}", req.session_id)).await {
                 let (mut sink, _) = ws.split();
-                if req.tunnel_port.is_none() {
-                    let _ = sink.send(WsMessage::Binary(format!("\r\n[{why}]\r\n").into_bytes().into())).await;
-                } else if req.stream.is_some() {
-                    let _ = sink.send(WsMessage::Binary(crate::stream::status(&why, true).into())).await;
+                match req.tunnel_port {
+                    None => {
+                        let _ = sink.send(WsMessage::Binary(format!("\r\n[{why}]\r\n").into_bytes().into())).await;
+                    }
+                    Some(od_core::protocol::STREAM_PORT) => {
+                        let _ = sink.send(WsMessage::Binary(crate::stream::status(&why, true).into())).await;
+                    }
+                    // The browser's VNC viewer shows text messages as errors.
+                    Some(VNC_PORT) => {
+                        let _ = sink.send(WsMessage::Text(serde_json::json!({ "error": why }).to_string().into())).await;
+                    }
+                    Some(_) => {}
                 }
                 let _ = sink.send(WsMessage::Close(None)).await;
             }
@@ -67,6 +75,7 @@ pub fn spawn(req: ShellRequest, client: od_client::Client, rules: crate::enduser
             Some(od_core::protocol::STREAM_PORT) => {
                 crate::stream::session(req.session_id, req.stream.clone().unwrap_or_default(), client).await
             }
+            Some(VNC_PORT) => vnc(req.session_id, req.stream.clone().unwrap_or_default(), client).await,
             Some(port) => tunnel(req.session_id, port, client).await,
             None => run(req, client).await,
         };
@@ -155,19 +164,44 @@ async fn run(req: ShellRequest, client: od_client::Client) -> anyhow::Result<()>
     Ok(())
 }
 
+const VNC_PORT: u16 = 5900;
+
+/// VNC: the endpoint's own VNC server (macOS Screen Sharing, x11vnc, krfb,
+/// TigerVNC...) if one listens on 5900, otherwise the agent's built-in one,
+/// which captures the console like the low-latency stream does.
+async fn vnc(session: uuid::Uuid, opts: od_core::protocol::StreamOptions, client: od_client::Client) -> anyhow::Result<()> {
+    match tokio::net::TcpStream::connect(("127.0.0.1", VNC_PORT)).await {
+        Ok(tcp) => {
+            tracing::info!("VNC session: using the VNC server on port {VNC_PORT}");
+            pipe(session, tcp, client).await
+        }
+        Err(_) => {
+            tracing::info!("VNC session: nothing listens on port {VNC_PORT}; using the built-in VNC server");
+            let opts = od_core::protocol::StreamOptions { vnc: true, background: None, ..opts };
+            crate::stream::session(session, opts, client).await
+        }
+    }
+}
+
 /// TCP tunnel: connect to a service on this computer (Remote Desktop, VNC,
 /// SSH) and pipe it through the WebSocket. Only loopback is reachable.
 async fn tunnel(session: uuid::Uuid, port: u16, client: od_client::Client) -> anyhow::Result<()> {
+    match tokio::net::TcpStream::connect(("127.0.0.1", port)).await {
+        Ok(tcp) => pipe(session, tcp, client).await,
+        Err(e) => {
+            if let Ok(ws) = client.websocket(&format!("/agent/shell/{session}")).await {
+                let (mut sink, _) = ws.split();
+                let _ = sink.send(WsMessage::Close(None)).await;
+            }
+            anyhow::bail!("nothing is listening on port {port} ({e}); turn the service on first");
+        }
+    }
+}
+
+async fn pipe(session: uuid::Uuid, tcp: tokio::net::TcpStream, client: od_client::Client) -> anyhow::Result<()> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let ws = client.websocket(&format!("/agent/shell/{session}")).await?;
     let (mut sink, mut stream) = ws.split();
-    let tcp = match tokio::net::TcpStream::connect(("127.0.0.1", port)).await {
-        Ok(t) => t,
-        Err(e) => {
-            let _ = sink.send(WsMessage::Close(None)).await;
-            anyhow::bail!("nothing is listening on port {port} ({e}); turn the service on first");
-        }
-    };
     let (mut rd, mut wr) = tcp.into_split();
     let mut buf = vec![0u8; 32 * 1024];
     loop {

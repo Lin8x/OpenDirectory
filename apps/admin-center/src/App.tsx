@@ -3,6 +3,7 @@ import { PrefsProvider, SessionProvider, useLearnMode, useSession } from "./lib/
 import ClassicShell from "./components/ClassicShell";
 import { Loading, ToastProvider } from "./components/ui";
 import Shell from "./components/Shell";
+import { RemoteSessions } from "./components/SessionTabs";
 import { ConnectPage, Frame as CenterFrame, LoginPage, SetupWizard, UnreachablePage } from "./pages/Onboarding";
 import { MfaRequired } from "./components/Mfa";
 import OperatorConsole from "./pages/Operator";
@@ -54,10 +55,11 @@ function Gate() {
     case "mfa": return <CenterFrame><MfaRequired /></CenterFrame>;
     case "ready":
       // Delegated operators get a console with only what they were given.
-      if (me && !me.domain_admin) return <FeaturesProvider><OperatorConsole /></FeaturesProvider>;
+      if (me && !me.domain_admin) return <FeaturesProvider><RemoteSessions><OperatorConsole /></RemoteSessions></FeaturesProvider>;
       return (
         <FeaturesProvider>
         <DirectoryLinksProvider>
+        <RemoteSessions>
         <Frame>
           <Routes>
             <Route path="/" element={<Overview />} />
@@ -94,6 +96,7 @@ function Gate() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Frame>
+        </RemoteSessions>
         </DirectoryLinksProvider>
         </FeaturesProvider>
       );

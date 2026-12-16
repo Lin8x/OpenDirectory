@@ -3,7 +3,8 @@
 //    browser decodes it with WebCodecs. Lowest latency, for games and
 //    creative apps.
 //  - RDP: Windows Remote Desktop through the server's guacd gateway.
-//  - VNC: macOS Screen Sharing or any VNC server, straight to noVNC.
+//  - VNC: the endpoint's own VNC server (macOS Screen Sharing, x11vnc...),
+//    or the agent's built-in one when it has none, in noVNC.
 // Every option goes through the agent's outbound tunnel; the endpoint opens
 // no inbound port.
 //
@@ -11,31 +12,31 @@
 // signed-in user's screen: a virtual display the agent starts (Linux, over
 // the stream) or a separate Remote Desktop Services session (Windows Server,
 // over RDP). The user keeps working and sees nothing.
+//
+// Sessions open as tabs next to the Admin Center (see SessionTabs). This
+// file has the dialog that asks how to connect, and the session view: the
+// session bar (screen and quality pickers, Ctrl+Alt+Del, screenshot, full
+// screen, end) above the picture.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { EyeOff, Gamepad2, Keyboard, Maximize, MonitorPlay, Plug, X } from "lucide-react";
+import { Camera, EyeOff, Gamepad2, Keyboard, Maximize, MonitorPlay, Eye, Plug, RotateCw, X } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { apiBase, isDesktop, post } from "../lib/api";
 import { useQuery } from "../lib/hooks";
 import type { Endpoint } from "../lib/types";
-import { Badge, Button, Callout, Card, Field, Input, Select, Switch, cx } from "./ui";
+import { Button, Callout, Dialog, Field, Input, Select, Switch, cx } from "./ui";
 import { useDemo } from "./Demo";
 import { DemoDesktop } from "./DemoDesktop";
 import { SessionLimit } from "./SessionLimit";
+import {
+  ALL_SCREENS, KIND_LABEL, MAIN_SCREEN, PRESETS, VNC_BUILTIN_MIN_AGENT, agentAtLeast,
+  type ConnectOptions, type Preset, type Protocol, type RemoteSession, type SessionKind,
+} from "../lib/remoteSessions";
 
-type Protocol = "stream" | "rdp" | "vnc";
 interface Caps { vnc: boolean; rdp: boolean; stream: boolean; rdp_note: string | null }
 interface Started { session_id: string; ticket: string; ws_path: string }
+/** One of the endpoint's screens, as the agent reports it. */
+export interface Screen { index: number; name: string; x: number; y: number; width: number; height: number; primary: boolean }
 
-const PRESETS = {
-  balanced: { label: "Balanced: 1080p, 60 fps, 15 Mbit/s", fps: 60, bitrate_kbps: 15000, max_height: 1080 },
-  speed: { label: "Fast network not needed: 720p, 60 fps, 6 Mbit/s", fps: 60, bitrate_kbps: 6000, max_height: 720 },
-  quality: { label: "Best quality: native resolution, 60 fps, 30 Mbit/s", fps: 60, bitrate_kbps: 30000, max_height: 0 },
-  smooth: { label: "Competitive games: native, 120 fps, 40 Mbit/s", fps: 120, bitrate_kbps: 40000, max_height: 0 },
-  office: { label: "Office work, low bandwidth: 1080p, 30 fps, 4 Mbit/s", fps: 30, bitrate_kbps: 4000, max_height: 1080 },
-} as const;
-type Preset = keyof typeof PRESETS;
-
-type Mode = "attended" | "background";
 const DESKTOPS = [
   ["auto", "Automatic (first one installed)"], ["plasma", "KDE Plasma"], ["xfce", "Xfce"], ["mate", "MATE"],
   ["cinnamon", "Cinnamon"], ["lxqt", "LXQt"], ["openbox", "Openbox"], ["xterm", "Terminal only (xterm)"],
@@ -51,13 +52,13 @@ async function h264Unavailable(): Promise<string | null> {
   try { ok = !!VD && !!(await VD.isConfigSupported({ codec: "avc1.640028", optimizeForLatency: true })).supported; } catch { ok = false; }
   if (ok) return null;
   if (isDesktop && /Linux/.test(navigator.userAgent)) {
-    return "This computer can't play the stream's H.264 video yet: the Admin Center's web engine needs GStreamer's H.264 decoder. Install it (Ubuntu/Debian: sudo apt install gstreamer1.0-libav; Fedora: sudo dnf install gstreamer1-plugin-libav; Arch: sudo pacman -S gst-libav), then restart the Admin Center. Or open the web console in Chrome, Edge or Firefox.";
+    return "This computer can't play the stream's H.264 video yet: the Admin Center's web engine needs GStreamer's H.264 decoder. Install it (Ubuntu/Debian: sudo apt install gstreamer1.0-libav; Fedora: sudo dnf install gstreamer1-plugin-libav; Arch: sudo pacman -S gst-libav), then restart the Admin Center. Or choose VNC, or open the web console in Chrome, Edge or Firefox.";
   }
-  return "This browser can't decode the stream's H.264 video (no WebCodecs). Use a current Chrome, Edge, Safari or Firefox, over HTTPS.";
+  return "This browser can't decode the stream's H.264 video (no WebCodecs). Use a current Chrome, Edge, Safari or Firefox over HTTPS, or choose VNC.";
 }
 
 /** Where background mode works, and how. */
-function backgroundSupport(e: Endpoint): { ok: boolean; proto?: Protocol; note: string } {
+export function backgroundSupport(e: Endpoint): { ok: boolean; proto?: Protocol; note: string } {
   if (e.os === "linux") return { ok: true, proto: "stream", note: "The agent starts a virtual display with its own desktop session. Needs Xvfb (or Xvnc, or KDE's KWin) and FFmpeg on the endpoint." };
   if (e.os === "windows") {
     const what = `${e.inventory.os_name} ${e.inventory.os_edition}`.toLowerCase();
@@ -73,10 +74,15 @@ function backgroundSupport(e: Endpoint): { ok: boolean; proto?: Protocol; note: 
 // (ws_bridge), which already is a full ws:// URL.
 const wsUrl = (path: string) => (path.startsWith("ws") ? path : `${apiBase().replace(/^http/, "ws")}${path}`);
 
-export function RemoteViewer({ endpoint, canInput = true, attended = true, background = true, initialMode }: { endpoint: Endpoint; canInput?: boolean; attended?: boolean; background?: boolean; initialMode?: Mode }) {
+const screenLabel = (s: Screen) => `Screen ${s.index + 1}${s.primary ? " (main)" : ""} · ${s.width}×${s.height}`;
+
+// ------------------------------------------------------------------ connect dialog
+
+/** Asks how to connect, then opens the session in a new tab. */
+export function ConnectDialog({ endpoint, kind, onClose, onConnect }: { endpoint: Endpoint; kind: Exclude<SessionKind, "shell">; onClose: () => void; onConnect: (o: ConnectOptions) => void }) {
   const caps = useQuery<Caps>("/remote/capabilities");
   const bgSupport = backgroundSupport(endpoint);
-  const [mode, setMode] = useState<Mode>(initialMode === "background" && background && bgSupport.ok ? "background" : attended ? "attended" : "background");
+  const bg = kind === "bg";
   const [proto, setProto] = useState<Protocol>("stream");
   const [runAs, setRunAs] = useState("console_user");
   const [account, setAccount] = useState("");
@@ -84,71 +90,35 @@ export function RemoteViewer({ endpoint, canInput = true, attended = true, backg
   const [res, setRes] = useState("1920x1080");
   const [preset, setPreset] = useState<Preset>("balanced");
   const [encoder, setEncoder] = useState("auto");
-  const [viewOnly, setViewOnly] = useState(!canInput);
+  const [monitor, setMonitor] = useState(endpoint.os === "windows" ? MAIN_SCREEN : ALL_SCREENS);
+  const [viewOnly, setViewOnly] = useState(kind === "observe");
   const [rdpUser, setRdpUser] = useState("");
   const [rdpPass, setRdpPass] = useState("");
   const [rdpDomain, setRdpDomain] = useState("");
-  const [session, setSession] = useState<{ proto: Protocol; started: Started; background: boolean } | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const demo = useDemo();
-
-  if (endpoint.os === "android") return null;
-
-  const bg = mode === "background";
   const effProto: Protocol = bg ? (bgSupport.proto ?? "stream") : proto;
-  const start = async () => {
-    setErr(null); setBusy(true);
-    if (demo) {
-      // Simulated endpoints: open the sample desktop instead of a real session.
-      setTimeout(() => { setSession({ proto: effProto, started: { session_id: "demo", ticket: "", ws_path: "" }, background: bg }); setBusy(false); }, 600);
-      return;
-    }
-    try {
-      if (effProto === "stream") {
-        const why = await h264Unavailable();
-        if (why) { setErr(why); return; }
-      }
-      const p = PRESETS[preset];
-      const [width, height] = res.split("x").map(Number);
-      const started = await post<Started>(`/endpoints/${endpoint.id}/remote-desktop`, {
-        protocol: effProto,
-        ...(effProto === "stream" ? { stream: { encoder, fps: p.fps, bitrate_kbps: p.bitrate_kbps, max_height: bg ? 0 : p.max_height, input: !viewOnly } } : {}),
-        ...(effProto === "rdp" ? { rdp: { username: rdpUser, password: rdpPass, domain: rdpDomain } } : {}),
-        ...(bg ? { background: { run_as: runAs === "account" ? account.trim() : runAs, desktop: desktopEnv, width, height } } : {}),
-      });
-      if (isDesktop) started.ws_path = await invoke<string>("ws_bridge", { path: started.ws_path });
-      setRdpPass("");
-      setSession({ proto: effProto, started, background: bg });
-    } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
-  };
-
-  if (session) {
-    return <Viewer endpoint={endpoint} proto={session.proto} started={session.started} background={session.background} viewOnly={viewOnly} onClose={(why) => { setSession(null); if (why) setErr(why); }} />;
-  }
-
   const c = caps.data;
+  const oldAgent = !agentAtLeast(endpoint.agent_version, VNC_BUILTIN_MIN_AGENT);
+
+  const go = () => {
+    const [width, height] = res.split("x").map(Number);
+    onConnect({
+      proto: effProto, preset, encoder, monitor, viewOnly: kind === "observe" || viewOnly,
+      ...(effProto === "rdp" ? { rdp: { username: rdpUser, password: rdpPass, domain: rdpDomain } } : {}),
+      ...(bg ? { background: { run_as: runAs === "account" ? account.trim() : runAs, desktop: desktopEnv, width, height } } : {}),
+    });
+  };
+  const title = `${KIND_LABEL[kind]} · ${endpoint.hostname}`;
+  const blocked = bg && (!bgSupport.ok || (runAs === "account" && !account.trim()));
   return (
-    <Card title={<span className="flex items-center gap-2"><MonitorPlay className="size-4" />{isDesktop ? "Remote desktop" : "Remote desktop in the browser"}</span>}
-      subtitle="See and control the screen, or open a hidden background session, right here. Nothing is opened to the network; it travels through the agent's own connection.">
+    <Dialog open onClose={onClose} wide title={<span className="flex items-center gap-2">{kind === "bg" ? <EyeOff className="size-4" /> : kind === "observe" ? <Eye className="size-4" /> : <MonitorPlay className="size-4" />}{title}</span>}
+      footer={<>
+        <span className="mr-auto text-xs text-ink-3">{!endpoint.online ? "The endpoint is offline; the session starts when it next checks in." : bg ? "The signed-in user isn't asked or notified. Recorded in the Audit Log." : "If the endpoint's consent policy asks its user, the session starts once they allow it."}</span>
+        <Button onClick={onClose}>Cancel</Button>
+        <Button variant="primary" icon={bg ? <EyeOff className="size-4" /> : <Plug className="size-4" />} disabled={blocked} onClick={go}>{bg ? "Start background session" : "Connect"}</Button>
+      </>}>
       <div className="space-y-4">
-        {background && (
-          <div className="grid gap-2 sm:grid-cols-2">
-            {([
-              ["attended", "The user's screen", "See and control what the signed-in user sees", attended],
-              ["background", "Background mode", bgSupport.ok ? "A separate, hidden desktop session. The user keeps working and sees nothing" : bgSupport.note, bgSupport.ok],
-            ] as const).map(([id, label, sub, ok]) => (
-              <button key={id} type="button" disabled={!ok} onClick={() => setMode(id)}
-                className={cx("rounded-lg border p-3 text-left transition", mode === id ? "border-accent bg-accent-soft" : "border-line hover:bg-panel-2", !ok && "cursor-not-allowed opacity-50")}>
-                <div className="flex items-center gap-1.5 text-sm font-medium">{id === "background" && <EyeOff className="size-3.5" />}{label}</div>
-                <div className="mt-0.5 text-xs text-ink-3">{!attended && id === "attended" ? "Your delegation doesn't include the user's screen" : sub}</div>
-              </button>
-            ))}
-          </div>
-        )}
-        {bg && bgSupport.ok && (
-          <Callout tone="info">{bgSupport.note} The session ends, and the apps in it are closed, when you disconnect. It's recorded in the audit log.</Callout>
-        )}
+        {kind === "observe" && <Callout tone="info">View only: you see the user's real screen, and no clicks or keystrokes are sent. It follows the endpoint's remote session consent policy and is recorded in the Audit Log.</Callout>}
+        {bg && <Callout tone={bgSupport.ok ? "info" : "warn"}>{bgSupport.note}{bgSupport.ok && " The session ends, and the apps in it are closed, when you end it."}</Callout>}
         {bg && bgSupport.proto === "stream" && (
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label="Run as" hint={runAs === "console_user" ? "Their apps, settings and files. Apps that allow one copy per user (some browsers) may refuse a second one." : runAs === "system" ? "Needs the Remote shell permission too." : undefined}>
@@ -172,27 +142,34 @@ export function RemoteViewer({ endpoint, canInput = true, attended = true, backg
           </div>
         )}
         {!bg && (
-        <div className="grid gap-2 sm:grid-cols-3">
-          {([
-            ["stream", "Low-latency stream", "GPU-encoded video for games, video and creative apps (needs FFmpeg on the endpoint)"],
-            ["rdp", "Remote Desktop (RDP)", endpoint.os === "windows" ? "Full Windows Remote Desktop session" : "Needs an RDP server such as xrdp"],
-            ["vnc", "VNC", endpoint.os === "macos" ? "macOS Screen Sharing" : "Any VNC server on the endpoint"],
-          ] as const).map(([id, label, sub]) => {
-            const off = id === "rdp" && c && !c.rdp;
-            return (
-              <button key={id} type="button" disabled={!!off} onClick={() => setProto(id)}
-                className={cx("rounded-lg border p-3 text-left transition", proto === id ? "border-accent bg-accent-soft" : "border-line hover:bg-panel-2", off && "cursor-not-allowed opacity-50")}>
-                <div className="text-sm font-medium">{label}</div>
-                <div className="mt-0.5 text-xs text-ink-3">{off ? c?.rdp_note : sub}</div>
-              </button>
-            );
-          })}
-        </div>
+          <div className="grid gap-2 sm:grid-cols-3">
+            {([
+              ["stream", "Low-latency stream", "GPU-encoded video for games, video and creative apps (needs FFmpeg on the endpoint)"],
+              ["rdp", "Remote Desktop (RDP)", endpoint.os === "windows" ? "Full Windows Remote Desktop session" : "Needs an RDP server such as xrdp"],
+              ["vnc", "VNC", oldAgent ? (endpoint.os === "macos" ? "macOS Screen Sharing" : "Needs a VNC server on the endpoint (update the agent for the built-in one)") : endpoint.os === "macos" ? "macOS Screen Sharing, or the agent's built-in VNC server" : "The endpoint's VNC server, or the agent's built-in one if it has none"],
+            ] as const).map(([id, label, sub]) => {
+              const off = id === "rdp" && c && !c.rdp;
+              return (
+                <button key={id} type="button" disabled={!!off} onClick={() => setProto(id)}
+                  className={cx("rounded-lg border p-3 text-left transition", proto === id ? "border-accent bg-accent-soft" : "border-line hover:bg-panel-2", off && "cursor-not-allowed opacity-50")}>
+                  <div className="text-sm font-medium">{label}</div>
+                  <div className="mt-0.5 text-xs text-ink-3">{off ? c?.rdp_note : sub}</div>
+                </button>
+              );
+            })}
+          </div>
         )}
-
+        {(effProto === "stream" || effProto === "vnc") && !bg && (
+          <Field label="Screen" hint="On an endpoint with more than one screen. You can switch screens in the session bar while connected.">
+            <Select value={monitor} onChange={(e) => setMonitor(Number(e.target.value))}>
+              <option value={ALL_SCREENS}>All screens</option>
+              <option value={MAIN_SCREEN}>Main screen</option>
+            </Select>
+          </Field>
+        )}
         {effProto === "stream" && (!bg || bgSupport.ok) && (
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Quality">
+            <Field label="Quality" hint="You can change it in the session bar while connected.">
               <Select value={preset} onChange={(e) => setPreset(e.target.value as Preset)}>
                 {Object.entries(PRESETS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
               </Select>
@@ -217,26 +194,79 @@ export function RemoteViewer({ endpoint, canInput = true, attended = true, backg
             <Field label="Domain (optional)"><Input value={rdpDomain} onChange={(e) => setRdpDomain(e.target.value)} autoComplete="off" /></Field>
           </div>
         )}
-        {canInput && <Switch checked={viewOnly} onChange={setViewOnly} label="View only (don't send keyboard or mouse)" />}
-        {err && <Callout tone="warn">{err}</Callout>}
-        <div className="flex flex-wrap items-center gap-3">
-          <Button variant="primary" icon={bg ? <EyeOff className="size-4" /> : <Plug className="size-4" />} loading={busy} disabled={bg && (!bgSupport.ok || (runAs === "account" && !account.trim()))} onClick={start}>{bg ? "Start background session" : "Connect"}</Button>
-          <span className="text-xs text-ink-3">{!endpoint.online ? "The endpoint is offline; the session starts when it next checks in." : bg ? "The signed-in user isn't asked or notified." : "If the endpoint asks its user for consent, the session starts once they accept."}</span>
-        </div>
+        {kind === "live" && <Switch checked={viewOnly} onChange={setViewOnly} label="View only (don't send keyboard or mouse)" />}
       </div>
-    </Card>
+    </Dialog>
   );
 }
 
-// ------------------------------------------------------------------ viewer frame
+// ------------------------------------------------------------------ session view
 
-function Viewer({ endpoint, proto, started, background, viewOnly, onClose }: { endpoint: Endpoint; proto: Protocol; started: Started; background: boolean; viewOnly: boolean; onClose: (why?: string) => void }) {
-  const frame = useRef<HTMLDivElement>(null);
-  const [status, setStatus] = useState(started.session_id === "demo" ? "Connected to the sample desktop (simulated)" : "Waiting for the endpoint…");
+/** Controls a player offers to the session bar. */
+interface PlayerCtl {
+  cad?: () => void;
+  monitor?: (i: number) => void;
+  quality?: (p: Preset) => void;
+  shot?: () => string | null;
+}
+
+/** A remote desktop session in its tab: starts it, then shows the picture
+ * under the session bar. Ending the tab ends the session. */
+export function RemoteSessionView({ s, front, onEnd }: { s: RemoteSession; front: boolean; onEnd: () => void }) {
+  const opts = s.opts!;
+  const endpoint = s.endpoint;
+  const bg = s.kind === "bg";
+  const demo = useDemo();
+  const [started, setStarted] = useState<Started | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [ended, setEnded] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [status, setStatus] = useState("Starting the session…");
   const [info, setInfo] = useState<string | null>(null);
+  const [screens, setScreens] = useState<Screen[]>([]);
+  const [monitor, setMonitor] = useState<number>(opts.monitor);
+  const [preset, setPreset] = useState<Preset>(opts.preset);
   const [game, setGame] = useState(false);
-  const [startedAt] = useState(() => Date.now());
-  const ctrlAltDel = useRef<(() => void) | null>(null);
+  const [startedAt, setStartedAt] = useState(() => Date.now());
+  const frame = useRef<HTMLDivElement>(null);
+  const ctl = useRef<PlayerCtl>({});
+  const viewOnly = opts.viewOnly;
+
+  // Start (deferred so React's development double-mount doesn't open two sessions).
+  useEffect(() => {
+    let live = true;
+    const t = setTimeout(async () => {
+      setErr(null); setEnded(null); setStarted(null); setScreens([]); setStatus("Starting the session…");
+      if (demo) { setStarted({ session_id: "demo", ticket: "", ws_path: "" }); setStatus("Connected to the sample desktop (simulated)"); return; }
+      try {
+        if (opts.proto === "stream") {
+          const why = await h264Unavailable();
+          if (why) { setErr(why); return; }
+        }
+        const p = PRESETS[preset];
+        const body = {
+          protocol: opts.proto,
+          ...(opts.proto === "stream" ? { stream: { encoder: opts.encoder, fps: p.fps, bitrate_kbps: p.bitrate_kbps, max_height: bg ? 0 : p.max_height, input: !viewOnly, ...(bg ? {} : { monitor }) } } : {}),
+          ...(opts.proto === "vnc" ? { stream: { fps: 20, input: !viewOnly, monitor } } : {}),
+          ...(opts.proto === "rdp" ? { rdp: opts.rdp } : {}),
+          ...(opts.background ? { background: opts.background } : {}),
+        };
+        const st = await post<Started>(`/endpoints/${endpoint.id}/remote-desktop`, body);
+        if (isDesktop) st.ws_path = await invoke<string>("ws_bridge", { path: st.ws_path });
+        // The RDP password is used once, by the server; don't keep it here.
+        if (opts.rdp) opts.rdp.password = "";
+        if (!live) return;
+        setStatus(endpoint.online ? "Waiting for the endpoint…" : "Waiting for the endpoint to check in…");
+        setStartedAt(Date.now());
+        setStarted(st);
+      } catch (e) { if (live) setErr((e as Error).message); }
+    }, 0);
+    return () => { live = false; clearTimeout(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attempt]);
+
+  const onClose = useCallback((why?: string) => { setStarted(null); setEnded(why ?? "The session ended."); }, []);
+  const onScreens = useCallback((list: Screen[], current: number) => { setScreens(list); setMonitor(current); }, []);
 
   const fullscreen = async () => {
     const el = frame.current;
@@ -246,36 +276,74 @@ function Viewer({ endpoint, proto, started, background, viewOnly, onClose }: { e
     const kb = (navigator as unknown as { keyboard?: { lock?: () => Promise<void> } }).keyboard;
     await kb?.lock?.().catch(() => {});
   };
+  const screenshot = () => {
+    const url = ctl.current.shot?.();
+    if (!url) return;
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${endpoint.hostname}-${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}.png`;
+    a.click();
+  };
+  const connected = !!started;
+  const proto = opts.proto;
+  const pill = s.kind === "live" ? { tone: "bg-[#ff453a]/20 text-[#ff8a80]", text: viewOnly ? "User's screen · view only" : "User's screen" }
+    : s.kind === "observe" ? { tone: "bg-white/10 text-white/80", text: "View only · nothing is sent" }
+    : { tone: "bg-white/10 text-white/80", text: "Hidden from the user" };
+  const barBtn = "flex h-7 items-center gap-1 rounded-md bg-white/10 px-2 text-xs text-white/90 hover:bg-white/20 disabled:opacity-40";
+  const barSel = "h-7 rounded-md border border-white/15 bg-[#2a2a2d] px-1.5 text-xs text-white/90 outline-none";
 
   return (
-    <div ref={frame} className="overflow-hidden rounded-xl border border-line bg-black">
-      <div className="flex flex-wrap items-center gap-2 border-b border-white/10 bg-[#11151c] px-3 py-2 text-sm text-white/80">
-        <MonitorPlay className="size-4" /><b className="text-white">{endpoint.hostname}</b>
-        <Badge tone="accent">{proto === "stream" ? "Stream" : proto.toUpperCase()}</Badge>
-        {background && <Badge tone="warn">Background</Badge>}
-        <span className="truncate text-xs text-white/60">{status}{info ? ` · ${info}` : ""}</span>
-        <div className="ml-auto flex items-center gap-1.5">
-          {started.session_id !== "demo" && <SessionLimit startedAt={startedAt} dark />}
-          {proto === "stream" && !viewOnly && (
-            <button className={cx("flex h-7 items-center gap-1 rounded px-2 text-xs hover:bg-white/10", game && "bg-white/15 text-white")} title="Lock the mouse to the stream (relative movement for games). Press Esc to release."
-              onClick={() => setGame((g) => !g)}><Gamepad2 className="size-3.5" />Game mode</button>
-          )}
-          {proto !== "stream" && !viewOnly && <button className="flex h-7 items-center gap-1 rounded px-2 text-xs hover:bg-white/10" onClick={() => ctrlAltDel.current?.()}><Keyboard className="size-3.5" />Ctrl+Alt+Del</button>}
-          <button className="flex h-7 items-center gap-1 rounded px-2 text-xs hover:bg-white/10" onClick={fullscreen}><Maximize className="size-3.5" />Full screen</button>
-          <button className="flex h-7 items-center gap-1 rounded px-2 text-xs hover:bg-white/10" onClick={() => onClose()}><X className="size-3.5" />Disconnect</button>
-        </div>
+    <div ref={frame} className="flex h-full flex-col bg-[#111114] text-[#f5f5f7]">
+      <div className="flex flex-wrap items-center gap-2.5 border-b border-[#333] bg-[#1f1f22] px-3 py-2 text-sm">
+        <b className="flex items-center gap-1.5 font-semibold">{bg ? <EyeOff className="size-4" /> : s.kind === "observe" ? <Eye className="size-4" /> : <MonitorPlay className="size-4" />}{KIND_LABEL[s.kind]} · {endpoint.hostname}</b>
+        {started && started.session_id !== "demo" && <SessionLimit startedAt={startedAt} dark />}
+        <span className={cx("rounded-full px-2 py-0.5 text-[11px] font-medium", pill.tone)}>{pill.text}</span>
+        <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-white/80">{proto === "stream" ? "Stream" : proto.toUpperCase()}</span>
+        <span className="min-w-0 flex-1 basis-24 truncate text-xs text-white/55" title={info ?? undefined}>{ended ? "Ended" : err ? "Couldn't start" : status}{info ? ` · ${info}` : ""}</span>
+        {connected && proto === "stream" && !bg && (
+          <select className={barSel} aria-label="Quality" value={preset} onChange={(e) => { const p = e.target.value as Preset; setPreset(p); ctl.current.quality?.(p); }}>
+            {Object.entries(PRESETS).map(([k, v]) => <option key={k} value={k}>{v.short}</option>)}
+          </select>
+        )}
+        {connected && screens.length > 1 && (
+          <select className={barSel} aria-label="Screen" value={monitor} onChange={(e) => { const i = Number(e.target.value); setMonitor(i); ctl.current.monitor?.(i); }}>
+            <option value={ALL_SCREENS}>All screens</option>
+            {screens.map((x) => <option key={x.index} value={x.index}>{screenLabel(x)}</option>)}
+          </select>
+        )}
+        {connected && proto === "stream" && !viewOnly && (
+          <button className={cx(barBtn, game && "bg-accent text-white")} title="Lock the mouse to the stream (relative movement for games). Press Esc to release." onClick={() => setGame((g) => !g)}><Gamepad2 className="size-3.5" />Game mode</button>
+        )}
+        {connected && proto !== "stream" && !viewOnly && <button className={barBtn} onClick={() => ctl.current.cad?.()}><Keyboard className="size-3.5" />Ctrl+Alt+Del</button>}
+        {connected && <button className={barBtn} title="Save a screenshot of what you see" aria-label="Screenshot" onClick={screenshot}><Camera className="size-3.5" /></button>}
+        {connected && <button className={barBtn} onClick={fullscreen}><Maximize className="size-3.5" />Full screen</button>}
+        <button className="flex h-7 items-center gap-1 rounded-md bg-[#ff453a] px-2.5 text-xs font-medium text-white hover:bg-[#ff5c52]" onClick={onEnd}><X className="size-3.5" />End session</button>
       </div>
-      <div className="relative h-[min(75vh,900px)] w-full [:fullscreen_&]:h-[calc(100vh-44px)]">
-        {started.session_id === "demo" && <DemoDesktop endpoint={endpoint} background={background} />}
-        {started.session_id !== "demo" && proto === "stream" && <StreamPlayer started={started} viewOnly={viewOnly} game={game} onGameEnd={() => setGame(false)} setStatus={setStatus} setInfo={setInfo} onClose={onClose} />}
-        {started.session_id !== "demo" && proto === "vnc" && <VncPlayer started={started} viewOnly={viewOnly} setStatus={setStatus} onClose={onClose} cad={ctrlAltDel} />}
-        {started.session_id !== "demo" && proto === "rdp" && <RdpPlayer started={started} viewOnly={viewOnly} setStatus={setStatus} onClose={onClose} cad={ctrlAltDel} />}
+      <div className="relative min-h-0 flex-1 bg-black">
+        {started && started.session_id === "demo" && <DemoDesktop endpoint={endpoint} background={bg} />}
+        {started && started.session_id !== "demo" && proto === "stream" && <StreamPlayer started={started} viewOnly={viewOnly} game={game} front={front} onGameEnd={() => setGame(false)} setStatus={setStatus} setInfo={setInfo} onClose={onClose} onScreens={onScreens} ctl={ctl} />}
+        {started && started.session_id !== "demo" && proto === "vnc" && <VncPlayer started={started} viewOnly={viewOnly} endpoint={endpoint} setStatus={setStatus} onClose={onClose} onScreens={onScreens} ctl={ctl} />}
+        {started && started.session_id !== "demo" && proto === "rdp" && <RdpPlayer started={started} viewOnly={viewOnly} setStatus={setStatus} onClose={onClose} ctl={ctl} />}
+        {!connected && (err || ended) && (
+          <div className="absolute inset-0 grid place-items-center p-6">
+            <div className="max-w-lg space-y-3 rounded-xl bg-panel p-5 text-ink shadow-xl">
+              <div className="text-sm font-semibold">{err ? "The session didn't start" : "The session ended"}</div>
+              <p className="whitespace-pre-wrap text-sm text-ink-2">{err ?? ended}</p>
+              {proto === "rdp" && <p className="text-xs text-ink-3">To sign in again, open a new Remote Desktop session from the endpoint (the password isn't kept).</p>}
+              <div className="flex gap-2">
+                {proto !== "rdp" && <Button variant="primary" icon={<RotateCw className="size-4" />} onClick={() => setAttempt((n) => n + 1)}>Connect again</Button>}
+                <Button onClick={onEnd}>Close tab</Button>
+              </div>
+            </div>
+          </div>
+        )}
+        {!connected && !err && !ended && <div className="absolute inset-0 grid place-items-center text-sm text-white/60">{status}</div>}
       </div>
     </div>
   );
 }
 
-interface PlayerProps { started: Started; viewOnly: boolean; setStatus: (s: string) => void; onClose: (why?: string) => void }
+interface PlayerProps { started: Started; viewOnly: boolean; setStatus: (s: string) => void; onClose: (why?: string) => void; ctl: React.MutableRefObject<PlayerCtl> }
 
 // ------------------------------------------------------------------ low-latency stream
 
@@ -297,8 +365,9 @@ function frameMsg(type: number, body: Uint8Array): Uint8Array {
   out.set(body, 5);
   return out;
 }
+const INPUT = 10, CONTROL = 11;
 
-function StreamPlayer({ started, viewOnly, game, onGameEnd, setStatus, setInfo, onClose }: PlayerProps & { game: boolean; onGameEnd: () => void; setInfo: (s: string | null) => void }) {
+function StreamPlayer({ started, viewOnly, game, front, onGameEnd, setStatus, setInfo, onClose, onScreens, ctl }: PlayerProps & { game: boolean; front: boolean; onGameEnd: () => void; setInfo: (s: string | null) => void; onScreens: (s: Screen[], current: number) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const ws = useRef<WebSocket | null>(null);
   const enc = useRef(new TextEncoder());
@@ -306,7 +375,7 @@ function StreamPlayer({ started, viewOnly, game, onGameEnd, setStatus, setInfo, 
   const send = useCallback((ev: object) => {
     const w = ws.current;
     if (!w || w.readyState !== 1 || viewOnly) return;
-    w.send(frameMsg(10, enc.current.encode(JSON.stringify(ev))));
+    w.send(frameMsg(INPUT, enc.current.encode(JSON.stringify(ev))));
   }, [viewOnly]);
 
   useEffect(() => {
@@ -362,6 +431,12 @@ function StreamPlayer({ started, viewOnly, game, onGameEnd, setStatus, setInfo, 
     const sock = new WebSocket(wsUrl(started.ws_path));
     sock.binaryType = "arraybuffer";
     ws.current = sock;
+    const control = (o: object) => { if (sock.readyState === 1) sock.send(frameMsg(CONTROL, enc.current.encode(JSON.stringify(o)))); };
+    ctl.current = {
+      monitor: (i) => control({ monitor: i }),
+      quality: (p) => { const q = PRESETS[p]; control({ quality: { fps: q.fps, bitrate_kbps: q.bitrate_kbps, max_height: q.max_height } }); },
+      shot: () => (cv.width ? cv.toDataURL("image/png") : null),
+    };
     sock.onmessage = (e) => {
       if (typeof e.data === "string") return;
       const chunk = new Uint8Array(e.data as ArrayBuffer);
@@ -376,9 +451,13 @@ function StreamPlayer({ started, viewOnly, game, onGameEnd, setStatus, setInfo, 
         off += 5 + len;
         if (type === 2) onFrame(body);
         else if (type === 1) {
+          // Hello: sent at the start and whenever the picture changes
+          // (another screen, new quality); a new keyframe follows.
           const h = JSON.parse(new TextDecoder().decode(body));
           encoderLabel = h.background ? `${h.background} · ${h.encoder}` : `${h.encoder} · ${h.capture}`;
           setStatus(h.input ? "Connected" : `Connected, view only${h.input_note ? ` (${h.input_note})` : ""}`);
+          if (Array.isArray(h.screens)) onScreens(h.screens as Screen[], typeof h.monitor === "number" ? h.monitor : ALL_SCREENS);
+          needKey = true; configured = "";
         } else if (type === 3) {
           const s = JSON.parse(new TextDecoder().decode(body));
           if (s.error) closedWhy = s.message; else setStatus(s.message);
@@ -386,14 +465,14 @@ function StreamPlayer({ started, viewOnly, game, onGameEnd, setStatus, setInfo, 
       }
       buf = merged.slice(off);
     };
-    sock.onclose = () => onClose(closedWhy ?? (frames === 0 ? "The stream didn't start. The endpoint's user may have declined, or remote desktop is off for it." : undefined));
+    sock.onclose = () => onClose(closedWhy ?? (frames === 0 && !encoderLabel ? "The stream didn't start. The endpoint's user may have declined, or remote desktop is off for it." : undefined));
     const stats = setInterval(() => {
       const now = performance.now();
       const s = (now - last) / 1000;
       if (frames > 0) setInfo(`${encoderLabel} · ${Math.round(frames / s)} fps · ${((bytes * 8) / s / 1e6).toFixed(1)} Mbit/s · ${cv.width}×${cv.height}`);
       frames = 0; bytes = 0; last = now;
     }, 1000);
-    return () => { clearInterval(stats); sock.onclose = null; sock.close(); if (decoder && decoder.state !== "closed") decoder.close(); };
+    return () => { clearInterval(stats); sock.onclose = null; sock.close(); ctl.current = {}; if (decoder && decoder.state !== "closed") decoder.close(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [started.ws_path]);
 
@@ -406,6 +485,8 @@ function StreamPlayer({ started, viewOnly, game, onGameEnd, setStatus, setInfo, 
     document.addEventListener("pointerlockchange", onChange);
     return () => document.removeEventListener("pointerlockchange", onChange);
   }, [game, onGameEnd]);
+  // Let go of held keys when the tab goes to the back.
+  useEffect(() => { if (!front) send({ t: "r" }); }, [front, send]);
 
   // Where on the picture a pointer event lands (the canvas is letterboxed).
   const pos = (e: React.PointerEvent | React.WheelEvent) => {
@@ -438,7 +519,31 @@ function StreamPlayer({ started, viewOnly, game, onGameEnd, setStatus, setInfo, 
 
 // ------------------------------------------------------------------ VNC (noVNC)
 
-function VncPlayer({ started, viewOnly, setStatus, onClose, cad }: PlayerProps & { cad: React.MutableRefObject<(() => void) | null> }) {
+/** The session WebSocket as noVNC's channel, minus our text messages: the
+ * agent's built-in VNC server sends its screens (or an error) as JSON text
+ * before RFB starts, and takes `{"monitor": n}` as text to switch screens. */
+class FilteredChannel {
+  binaryType: BinaryType = "arraybuffer";
+  onopen: ((e: Event) => void) | null = null;
+  onmessage: ((e: MessageEvent) => void) | null = null;
+  onclose: ((e: CloseEvent) => void) | null = null;
+  onerror: ((e: Event) => void) | null = null;
+  private ws: WebSocket;
+  constructor(ws: WebSocket, onText: (t: string) => void) {
+    this.ws = ws;
+    ws.binaryType = "arraybuffer";
+    ws.onopen = (e) => this.onopen?.(e);
+    ws.onmessage = (e) => { if (typeof e.data === "string") onText(e.data); else this.onmessage?.(e); };
+    ws.onclose = (e) => this.onclose?.(e);
+    ws.onerror = (e) => this.onerror?.(e);
+  }
+  get protocol() { return this.ws.protocol; }
+  get readyState() { return this.ws.readyState; }
+  send(d: ArrayBufferLike | ArrayBufferView | string) { this.ws.send(d as ArrayBuffer); }
+  close() { this.ws.close(); }
+}
+
+function VncPlayer({ started, viewOnly, endpoint, setStatus, onClose, onScreens, ctl }: PlayerProps & { endpoint: Endpoint; onScreens: (s: Screen[], current: number) => void }) {
   const host = useRef<HTMLDivElement>(null);
   const [needPw, setNeedPw] = useState(false);
   const [pw, setPw] = useState("");
@@ -446,28 +551,55 @@ function VncPlayer({ started, viewOnly, setStatus, onClose, cad }: PlayerProps &
   useEffect(() => {
     let rfb: import("@novnc/novnc").default | null = null;
     let cancelled = false;
+    let builtIn = false;
+    let failure: string | null = null;
+    let connected = false;
+    const ws = new WebSocket(wsUrl(started.ws_path));
+    const chan = new FilteredChannel(ws, (text) => {
+      try {
+        const m = JSON.parse(text);
+        if (m.error) { failure = m.error; return; }
+        builtIn = true;
+        if (Array.isArray(m.screens)) onScreens(m.screens as Screen[], typeof m.monitor === "number" ? m.monitor : ALL_SCREENS);
+        if (!m.input && !viewOnly && m.input_note) setStatus(`Connected, view only (${m.input_note})`);
+      } catch { /* not ours */ }
+    });
+    ctl.current = {
+      monitor: (i) => { if (builtIn && ws.readyState === 1) ws.send(JSON.stringify({ monitor: i })); },
+      shot: () => { try { return rfb?.toDataURL("image/png") ?? null; } catch { return null; } },
+    };
     void import("@novnc/novnc").then(({ default: RFB }) => {
       if (cancelled) return;
-      rfb = new RFB(host.current!, wsUrl(started.ws_path));
+      rfb = new RFB(host.current!, chan as unknown as WebSocket);
       rfb.scaleViewport = true;
       rfb.resizeSession = false;
       rfb.viewOnly = viewOnly;
       rfb.focusOnClick = true;
       rfbRef.current = rfb;
-      cad.current = () => rfb?.sendCtrlAltDel();
-      rfb.addEventListener("connect", () => setStatus("Connected"));
+      ctl.current.cad = () => rfb?.sendCtrlAltDel();
+      rfb.addEventListener("connect", () => { connected = true; setStatus(builtIn ? "Connected · built-in VNC server" : "Connected"); });
       rfb.addEventListener("credentialsrequired", () => { setNeedPw(true); setStatus("The VNC server wants a password"); });
-      rfb.addEventListener("securityfailure", (e) => setStatus(`Sign-in failed: ${(e as CustomEvent).detail?.reason ?? ""}`));
-      rfb.addEventListener("disconnect", (e) => onClose((e as CustomEvent).detail?.clean ? undefined : "The VNC connection closed. Is a VNC server (or Screen Sharing) running on the endpoint?"));
-    });
-    return () => { cancelled = true; try { rfb?.disconnect(); } catch { /* gone */ } };
+      rfb.addEventListener("securityfailure", (e) => { failure = (e as CustomEvent).detail?.reason || failure; setStatus(`Sign-in failed: ${(e as CustomEvent).detail?.reason ?? ""}`); });
+      rfb.addEventListener("disconnect", (e) => {
+        if ((e as CustomEvent).detail?.clean && !failure) { onClose(); return; }
+        if (failure) { onClose(failure); return; }
+        if (!connected) {
+          onClose(agentAtLeast(endpoint.agent_version, VNC_BUILTIN_MIN_AGENT)
+            ? "The VNC connection closed before it started. The endpoint's user may have declined, or remote desktop is off for it."
+            : `The VNC connection closed: nothing on the endpoint listens on port 5900. Its agent (${endpoint.agent_version || "unknown version"}) is older than ${VNC_BUILTIN_MIN_AGENT}, which brings a built-in VNC server. Update the agent, turn on a VNC server (macOS: System Settings › General › Sharing › Screen Sharing), or use the Low-latency stream.`);
+          return;
+        }
+        onClose("The VNC connection closed.");
+      });
+    }).catch((e) => onClose(`The VNC viewer didn't load: ${(e as Error).message}`));
+    return () => { cancelled = true; ctl.current = {}; try { rfb?.disconnect(); } catch { /* gone */ } if (!rfb) ws.close(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [started.ws_path]);
   return (
     <>
       <div ref={host} className="h-full w-full" />
       {needPw && (
-        <form className="absolute inset-x-0 top-6 mx-auto w-72 space-y-2 rounded-lg bg-panel p-4 shadow-xl" onSubmit={(e) => { e.preventDefault(); rfbRef.current?.sendCredentials({ password: pw }); setNeedPw(false); setPw(""); }}>
+        <form className="absolute inset-x-0 top-6 mx-auto w-72 space-y-2 rounded-lg bg-panel p-4 text-ink shadow-xl" onSubmit={(e) => { e.preventDefault(); rfbRef.current?.sendCredentials({ password: pw }); setNeedPw(false); setPw(""); }}>
           <Field label="VNC password"><Input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoFocus /></Field>
           <Button type="submit" variant="primary" className="w-full">Send</Button>
         </form>
@@ -478,7 +610,7 @@ function VncPlayer({ started, viewOnly, setStatus, onClose, cad }: PlayerProps &
 
 // ------------------------------------------------------------------ RDP (Guacamole)
 
-function RdpPlayer({ started, viewOnly, setStatus, onClose, cad }: PlayerProps & { cad: React.MutableRefObject<(() => void) | null> }) {
+function RdpPlayer({ started, viewOnly, setStatus, onClose, ctl }: PlayerProps) {
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let client: import("guacamole-common-js").default.Client | null = null;
@@ -496,11 +628,12 @@ function RdpPlayer({ started, viewOnly, setStatus, onClose, cad }: PlayerProps &
       el.appendChild(de);
       const fit = () => {
         const w = display.getWidth(), h = display.getHeight();
-        if (w && h) display.scale(Math.min(el.clientWidth / w, el.clientHeight / h));
+        if (w && h && el.clientWidth) display.scale(Math.min(el.clientWidth / w, el.clientHeight / h));
       };
       display.onresize = fit;
       ro = new ResizeObserver(fit);
       ro.observe(el);
+      ctl.current.shot = () => { try { return display.flatten().toDataURL("image/png"); } catch { return null; } };
       const states = ["Idle", "Connecting…", "Waiting for the endpoint…", "Connected", "Disconnecting…", "Disconnected"];
       c.onstatechange = (s) => { setStatus(states[s] ?? ""); if (s === 5) onClose(); };
       c.onerror = (st) => onClose(st.message || "The Remote Desktop connection failed. Check the username and password, and that Remote Desktop is on.");
@@ -513,13 +646,13 @@ function RdpPlayer({ started, viewOnly, setStatus, onClose, cad }: PlayerProps &
         kb.onkeyup = (ks) => c.sendKeyEvent(0, ks);
         de.addEventListener("mousedown", () => el.focus());
         // Ctrl+Alt+Del keysyms: Control_L, Alt_L, Delete.
-        cad.current = () => { for (const k of [0xffe3, 0xffe9, 0xffff]) c.sendKeyEvent(1, k); for (const k of [0xffff, 0xffe9, 0xffe3]) c.sendKeyEvent(0, k); };
+        ctl.current.cad = () => { for (const k of [0xffe3, 0xffe9, 0xffff]) c.sendKeyEvent(1, k); for (const k of [0xffff, 0xffe9, 0xffe3]) c.sendKeyEvent(0, k); };
       }
       const w = Math.round(el.clientWidth * (window.devicePixelRatio || 1));
       const h = Math.round(el.clientHeight * (window.devicePixelRatio || 1));
       c.connect(`ticket=${encodeURIComponent(started.ticket)}&width=${w}&height=${h}&dpi=${Math.round(96 * (window.devicePixelRatio || 1))}`);
     });
-    return () => { cancelled = true; ro?.disconnect(); kb?.reset(); try { client?.disconnect(); } catch { /* gone */ } };
+    return () => { cancelled = true; ro?.disconnect(); kb?.reset(); ctl.current = {}; try { client?.disconnect(); } catch { /* gone */ } };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [started.ws_path]);
   return <div ref={host} className="grid h-full w-full place-items-center overflow-hidden outline-none" />;

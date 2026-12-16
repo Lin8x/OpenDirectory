@@ -13,14 +13,21 @@
 //! WebSocket, so the browser talks to the host through the Management Server.
 //!
 //! Wire format, both directions: `[type: u8][length: u32 BE][payload]`.
-//! Host to browser: 1 = hello (JSON), 2 = video frame (`[flags u8][µs u64 BE]
-//! [Annex B access unit]`, flag 1 = keyframe), 3 = status or error (JSON).
-//! Browser to host: 10 = input event (JSON).
+//! Host to browser: 1 = hello (JSON, sent again whenever the picture
+//! changes, with the endpoint's screens and the one shown), 2 = video frame
+//! (`[flags u8][µs u64 BE][Annex B access unit]`, flag 1 = keyframe),
+//! 3 = status or error (JSON). Browser to host: 10 = input event (JSON),
+//! 11 = control (JSON [`Control`]: switch screens or quality).
+//!
+//! The same host also serves VNC (`vnc` in the options) for endpoints
+//! without a VNC server of their own; see [`vnc`].
 
 mod background;
 mod input;
 mod keys;
 mod launch;
+mod screens;
+mod vnc;
 
 use std::process::Stdio;
 use std::time::{Duration, Instant};
@@ -38,6 +45,7 @@ pub const HELLO: u8 = 1;
 pub const FRAME: u8 = 2;
 pub const STATUS: u8 = 3;
 pub const INPUT: u8 = 10;
+pub const CONTROL: u8 = 11;
 
 pub fn frame(kind: u8, payload: &[u8]) -> Vec<u8> {
     let mut v = Vec::with_capacity(payload.len() + 5);
@@ -55,9 +63,18 @@ pub(crate) fn status(msg: &str, error: bool) -> Vec<u8> {
 
 /// Run one stream session for the Management Server: start the host in the
 /// user's session and pipe it through the session WebSocket.
+/// With `opts.vnc`, the host speaks RFB instead: it first sends one line
+/// of JSON (its screens, or an error), which goes to the browser as a text
+/// message; text messages from the browser (`{"monitor": n}`) go to the
+/// host as RFB message 250 (`[250][len u32 BE][JSON]`), which only this
+/// host understands.
 pub async fn session(session: uuid::Uuid, opts: StreamOptions, client: od_client::Client) -> Result<()> {
     let ws = client.websocket(&format!("/agent/shell/{session}")).await?;
     let (mut sink, mut stream) = ws.split();
+    let vnc = opts.vnc;
+    // How to tell the viewer that something failed before the session started.
+    let fail =
+        |m: &str| if vnc { WsMessage::Text(json!({ "error": m }).to_string().into()) } else { WsMessage::Binary(status(m, true).into()) };
     // Background mode: a hidden session of its own, kept for as long as the
     // viewer stays connected (dropping it stops everything started in it).
     let bg = match &opts.background {
@@ -67,7 +84,7 @@ pub async fn session(session: uuid::Uuid, opts: StreamOptions, client: od_client
                 Ok(s) => Some(s),
                 Err(e) => {
                     tracing::warn!("background session: {e:#}");
-                    let _ = sink.send(WsMessage::Binary(status(&format!("{e:#}"), true).into())).await;
+                    let _ = sink.send(fail(&format!("{e:#}"))).await;
                     let _ = sink.send(WsMessage::Close(None)).await;
                     return Err(e);
                 }
@@ -79,12 +96,26 @@ pub async fn session(session: uuid::Uuid, opts: StreamOptions, client: od_client
     let host = match start_host(&opts, target.as_ref()).await {
         Ok(h) => h,
         Err(e) => {
-            let _ = sink.send(WsMessage::Binary(status(&format!("{e:#}"), true).into())).await;
+            let _ = sink.send(fail(&format!("{e:#}"))).await;
             let _ = sink.send(WsMessage::Close(None)).await;
             return Err(e);
         }
     };
-    let (mut rd, mut wr) = host.into_split();
+    let (rd, mut wr) = host.into_split();
+    let mut rd = tokio::io::BufReader::with_capacity(256 * 1024, rd);
+    if vnc {
+        let mut line = String::new();
+        match tokio::time::timeout(Duration::from_secs(30), rd.read_line(&mut line)).await {
+            Ok(Ok(n)) if n > 0 => {
+                let _ = sink.send(WsMessage::Text(line.trim_end().to_string().into())).await;
+            }
+            _ => {
+                let _ = sink.send(fail("The built-in VNC server didn't start on the endpoint.")).await;
+                let _ = sink.send(WsMessage::Close(None)).await;
+                bail!("VNC host sent no hello");
+            }
+        }
+    }
     let mut buf = vec![0u8; 256 * 1024];
     loop {
         tokio::select! {
@@ -94,6 +125,12 @@ pub async fn session(session: uuid::Uuid, opts: StreamOptions, client: od_client
             },
             msg = stream.next() => match msg {
                 Some(Ok(WsMessage::Binary(b))) => { if wr.write_all(&b).await.is_err() { break; } }
+                Some(Ok(WsMessage::Text(t))) if vnc && t.len() <= 4096 => {
+                    let mut m = vec![vnc::OD_CONTROL];
+                    m.extend_from_slice(&(t.len() as u32).to_be_bytes());
+                    m.extend_from_slice(t.as_bytes());
+                    if wr.write_all(&m).await.is_err() { break; }
+                }
                 Some(Ok(WsMessage::Close(_))) | None | Some(Err(_)) => break,
                 _ => {}
             },
@@ -150,6 +187,16 @@ async fn start_host(opts: &StreamOptions, target: Option<&(background::Target, S
 
 // ------------------------------------------------------------ host side
 
+/// What the browser can change while connected (message type [`CONTROL`]).
+#[derive(Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum Control {
+    /// Show this screen (`-1` = all screens).
+    Monitor(i32),
+    /// New quality settings; the encoder restarts with them.
+    Quality { fps: u32, bitrate_kbps: u32, max_height: u32 },
+}
+
 /// Entry point of `opendirectory-agent stream-host`.
 /// With `display`, capture and control that X display (a background
 /// session) instead of the console.
@@ -161,11 +208,13 @@ pub async fn host_main(
     xauthority: Option<String>,
     session_label: Option<String>,
 ) -> Result<()> {
-    let opts: StreamOptions = serde_json::from_slice(&hex::decode(options_hex)?)?;
+    let mut opts: StreamOptions = serde_json::from_slice(&hex::decode(options_hex)?)?;
     if let Some(x) = &xauthority {
         // Before any threads read the environment; libX11 reads it too.
         std::env::set_var("XAUTHORITY", x);
     }
+    #[cfg(windows)]
+    screens::windows_dpi_aware();
     let mut tcp = TcpStream::connect(&connect).await.context("connect to the agent")?;
     tcp.write_all(format!("{token}\n").as_bytes()).await?;
     let (mut rd, wr) = tcp.into_split();
@@ -174,16 +223,25 @@ pub async fn host_main(
     let ffmpeg = match find_ffmpeg() {
         Some(f) => f,
         None => {
-            let _ = wr.lock().await.write_all(&status(FFMPEG_MISSING, true)).await;
+            let mut w = wr.lock().await;
+            if opts.vnc {
+                let _ = w.write_all(format!("{}\n", json!({ "error": FFMPEG_MISSING })).as_bytes()).await;
+            } else {
+                let _ = w.write_all(&status(FFMPEG_MISSING, true)).await;
+            }
             bail!("FFmpeg not found");
         }
     };
-    let encoder = pick_encoder(&ffmpeg, &opts.encoder).await;
-    let capture = match &display {
-        Some(d) => Capture::X11 { display: d.clone(), xauthority: xauthority.clone() },
+    let base = match &display {
+        Some(d) => Capture::X11 { display: d.clone(), xauthority: xauthority.clone(), region: None },
         None => Capture::detect().await?,
     };
-    let mut injector: Option<input::Input> = if !opts.input {
+    if let (None, Capture::X11 { xauthority: Some(x), .. }) = (&display, &base) {
+        // So this process can read the screen layout from the X server.
+        std::env::set_var("XAUTHORITY", x);
+    }
+    let layout = base.layout();
+    let injector: Option<input::Input> = if !opts.input {
         None
     } else {
         match &display {
@@ -194,26 +252,134 @@ pub async fn host_main(
             None => input::Injector::new().map(input::Input::Native).map_err(|e| tracing::warn!("input: {e:#}")).ok(),
         }
     };
-    let hello = json!({
-        "encoder": encoder.label(),
-        "capture": capture.label(),
-        "input": injector.is_some(),
-        "input_note": if opts.input && injector.is_none() { Some(input::UNAVAILABLE) } else { None },
-        "fps": opts.fps.clamp(10, 240),
-        "background": session_label,
-    });
-    wr.lock().await.write_all(&frame(HELLO, hello.to_string().as_bytes())).await?;
+    let input_note = if opts.input && injector.is_none() { Some(input::UNAVAILABLE) } else { None };
+    let mapping = std::sync::Arc::new(std::sync::Mutex::new(screens::Mapping::default()));
 
-    let args = ffmpeg_args(&capture, &encoder, &opts);
-    tracing::info!("stream host: {} {}", ffmpeg.display(), args.join(" "));
-    let mut cmd = tokio::process::Command::new(&ffmpeg);
-    cmd.args(&args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
-    capture.env(&mut cmd);
-    #[cfg(windows)]
-    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    let mut child = cmd.spawn().context("start FFmpeg")?;
-    let mut out = child.stdout.take().expect("piped");
-    let err = child.stderr.take().expect("piped");
+    if opts.vnc {
+        return vnc::serve(vnc::Host { rd, wr, ffmpeg, base, layout, injector, input_note, mapping, opts }).await;
+    }
+
+    let encoder = pick_encoder(&ffmpeg, &opts.encoder).await;
+    // Input and control messages from the browser.
+    let (ctl_tx, mut ctl_rx) = tokio::sync::mpsc::unbounded_channel::<Control>();
+    let m2 = mapping.clone();
+    let mut injector = injector;
+    // Input goes straight to the injector (it isn't Send, so this runs in
+    // this task alongside the video loop below).
+    let control = async move {
+        let mut hdr = [0u8; 5];
+        loop {
+            rd.read_exact(&mut hdr).await?;
+            let len = u32::from_be_bytes([hdr[1], hdr[2], hdr[3], hdr[4]]) as usize;
+            if len > 64 * 1024 {
+                bail!("oversized input message");
+            }
+            let mut body = vec![0u8; len];
+            rd.read_exact(&mut body).await?;
+            match hdr[0] {
+                INPUT => {
+                    if let (Some(inj), Ok(mut ev)) = (injector.as_mut(), serde_json::from_slice::<InputEvent>(&body)) {
+                        if let InputEvent::Move { x, y } = &mut ev {
+                            (*x, *y) = m2.lock().unwrap_or_else(|e| e.into_inner()).map(*x, *y);
+                        }
+                        inj.apply(&ev);
+                    }
+                }
+                CONTROL => {
+                    if let Ok(c) = serde_json::from_slice::<Control>(&body) {
+                        let _ = ctl_tx.send(c);
+                    }
+                }
+                _ => {}
+            }
+        }
+        #[allow(unreachable_code)]
+        anyhow::Ok(())
+    };
+
+    let mut sel = opts.monitor;
+    let main = async move {
+        loop {
+            let (capture, region, shown) = base.select(&layout, sel);
+            *mapping.lock().unwrap_or_else(|e| e.into_inner()) = screens::Mapping { region, desktop: layout.desktop };
+            let hello = json!({
+                "encoder": encoder.label(),
+                "capture": capture.label(),
+                "input": injector_present(&input_note, &opts),
+                "input_note": input_note,
+                "fps": opts.fps.clamp(10, 240),
+                "background": session_label,
+                "screens": layout.screens,
+                "monitor": shown,
+            });
+            wr.lock().await.write_all(&frame(HELLO, hello.to_string().as_bytes())).await?;
+
+            let args = ffmpeg_args(&capture, &encoder, &opts);
+            tracing::info!("stream host: {} {}", ffmpeg.display(), args.join(" "));
+            let mut cmd = tokio::process::Command::new(&ffmpeg);
+            cmd.args(&args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+            capture.env(&mut cmd);
+            #[cfg(windows)]
+            cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+            let mut child = cmd.spawn().context("start FFmpeg")?;
+            let mut out = child.stdout.take().expect("piped");
+            let tail = keep_tail(child.stderr.take().expect("piped"));
+
+            // Video: split FFmpeg's Annex B output into access units.
+            let w2 = wr.clone();
+            let video = async move {
+                let start = Instant::now();
+                let mut splitter = AuSplitter::default();
+                let mut buf = vec![0u8; 512 * 1024];
+                loop {
+                    let n = out.read(&mut buf).await?;
+                    if n == 0 {
+                        break;
+                    }
+                    for (au, key) in splitter.push(&buf[..n]) {
+                        let mut p = Vec::with_capacity(au.len() + 9);
+                        p.push(key as u8);
+                        p.extend_from_slice(&(start.elapsed().as_micros() as u64).to_be_bytes());
+                        p.extend_from_slice(&au);
+                        w2.lock().await.write_all(&frame(FRAME, &p)).await?;
+                    }
+                }
+                anyhow::Ok(())
+            };
+            let next = tokio::select! {
+                r = video => Err((r, tail)),
+                c = ctl_rx.recv() => Ok(c),
+            };
+            let _ = child.start_kill();
+            let _ = child.wait().await;
+            match next {
+                Ok(Some(Control::Monitor(m))) => sel = Some(m),
+                Ok(Some(Control::Quality { fps, bitrate_kbps, max_height })) => {
+                    (opts.fps, opts.bitrate_kbps, opts.max_height) = (fps, bitrate_kbps, max_height);
+                }
+                // The browser went away.
+                Ok(None) => break Ok(()),
+                Err((r, tail)) => {
+                    let t = tail.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect::<Vec<_>>().join("\n");
+                    let msg = if t.is_empty() { "The stream ended.".to_string() } else { format!("The stream ended. FFmpeg said:\n{t}") };
+                    let _ = wr.lock().await.write_all(&status(&msg, true)).await;
+                    break r;
+                }
+            }
+        }
+    };
+    tokio::select! {
+        r = control => r,
+        r = main => r,
+    }
+}
+
+fn injector_present(note: &Option<&str>, opts: &StreamOptions) -> bool {
+    opts.input && note.is_none()
+}
+
+/// Keep the last lines FFmpeg writes to stderr, for error messages.
+fn keep_tail(err: tokio::process::ChildStderr) -> std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<String>>> {
     let tail = std::sync::Arc::new(std::sync::Mutex::new(std::collections::VecDeque::<String>::new()));
     let t2 = tail.clone();
     tokio::spawn(async move {
@@ -226,60 +392,7 @@ pub async fn host_main(
             }
         }
     });
-
-    // Video: split FFmpeg's Annex B output into access units.
-    let w2 = wr.clone();
-    let video = async move {
-        let start = Instant::now();
-        let mut splitter = AuSplitter::default();
-        let mut buf = vec![0u8; 512 * 1024];
-        loop {
-            let n = out.read(&mut buf).await?;
-            if n == 0 {
-                break;
-            }
-            for (au, key) in splitter.push(&buf[..n]) {
-                let mut p = Vec::with_capacity(au.len() + 9);
-                p.push(key as u8);
-                p.extend_from_slice(&(start.elapsed().as_micros() as u64).to_be_bytes());
-                p.extend_from_slice(&au);
-                w2.lock().await.write_all(&frame(FRAME, &p)).await?;
-            }
-        }
-        anyhow::Ok(())
-    };
-    // Input from the browser.
-    let control = async move {
-        let mut hdr = [0u8; 5];
-        loop {
-            rd.read_exact(&mut hdr).await?;
-            let len = u32::from_be_bytes([hdr[1], hdr[2], hdr[3], hdr[4]]) as usize;
-            if len > 64 * 1024 {
-                bail!("oversized input message");
-            }
-            let mut body = vec![0u8; len];
-            rd.read_exact(&mut body).await?;
-            if hdr[0] == INPUT {
-                if let (Some(inj), Ok(ev)) = (injector.as_mut(), serde_json::from_slice::<InputEvent>(&body)) {
-                    inj.apply(&ev);
-                }
-            }
-        }
-        #[allow(unreachable_code)]
-        anyhow::Ok(())
-    };
-    let res = tokio::select! {
-        r = video => r,
-        r = control => r,
-    };
-    let _ = child.start_kill();
-    let ended = child.try_wait().ok().flatten();
-    if res.is_ok() || ended.is_some() {
-        let t = tail.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect::<Vec<_>>().join("\n");
-        let msg = if t.is_empty() { "The stream ended.".to_string() } else { format!("The stream ended. FFmpeg said:\n{t}") };
-        let _ = wr.lock().await.write_all(&status(&msg, true)).await;
-    }
-    Ok(())
+    tail
 }
 
 const FFMPEG_MISSING: &str = "FFmpeg isn't installed on this endpoint, and the low-latency stream needs it. \
@@ -484,11 +597,17 @@ async fn probe(ffmpeg: &std::path::Path, e: Encoder) -> bool {
 
 // ------------------------------------------------------------ capture
 
+#[derive(Debug, Clone)]
 enum Capture {
-    /// Windows Desktop Duplication.
-    DdaGrab,
-    /// X11, with the session's display and authority file.
-    X11 { display: String, xauthority: Option<String> },
+    /// Windows Desktop Duplication of one output (GPU frames; output 0 is
+    /// the main screen).
+    DdaGrab { output: u32 },
+    /// Windows GDI capture of the whole virtual screen or a part of it (for
+    /// all screens at once, or a screen other than the main one).
+    GdiGrab { region: Option<screens::Rect> },
+    /// X11, with the session's display and authority file; the whole root
+    /// window, or one monitor's part of it.
+    X11 { display: String, xauthority: Option<String>, region: Option<screens::Rect> },
     /// Wayland (or no X): straight from the kernel's framebuffer (root only).
     KmsGrab,
     /// macOS screen capture.
@@ -498,7 +617,7 @@ enum Capture {
 impl Capture {
     async fn detect() -> Result<Capture> {
         if cfg!(windows) {
-            return Ok(Capture::DdaGrab);
+            return Ok(Capture::DdaGrab { output: 0 });
         }
         if cfg!(target_os = "macos") {
             return Ok(Capture::AvFoundation);
@@ -506,25 +625,108 @@ impl Capture {
         // Linux: find a process in the active graphical session with DISPLAY.
         if let Some((display, xauthority, wayland)) = linux_session_env() {
             if !wayland && !display.is_empty() {
-                return Ok(Capture::X11 { display, xauthority });
+                return Ok(Capture::X11 { display, xauthority, region: None });
             }
         }
         Ok(Capture::KmsGrab)
     }
     fn label(&self) -> &'static str {
         match self {
-            Capture::DdaGrab => "Desktop Duplication",
+            Capture::DdaGrab { .. } => "Desktop Duplication",
+            Capture::GdiGrab { .. } => "GDI",
             Capture::X11 { .. } => "X11",
             Capture::KmsGrab => "KMS (Wayland)",
             Capture::AvFoundation => "AVFoundation",
         }
     }
     fn env(&self, cmd: &mut tokio::process::Command) {
-        if let Capture::X11 { display, xauthority } = self {
+        if let Capture::X11 { display, xauthority, .. } = self {
             cmd.env("DISPLAY", display);
             if let Some(x) = xauthority {
                 cmd.env("XAUTHORITY", x);
             }
+        }
+    }
+    /// The screens this capture can show. Empty where the platform's
+    /// capture can't pick a screen (KMS, macOS): the viewer then shows no
+    /// screen picker.
+    fn layout(&self) -> screens::Layout {
+        match self {
+            #[cfg(target_os = "linux")]
+            Capture::X11 { display, .. } => screens::x11(display),
+            #[cfg(windows)]
+            Capture::DdaGrab { .. } | Capture::GdiGrab { .. } => screens::windows(),
+            _ => screens::Layout::default(),
+        }
+    }
+    /// The capture for a screen choice (`None` = this platform's default,
+    /// `-1` = all screens), the part of the desktop it shows, and the
+    /// choice actually made, for the viewer.
+    fn select(&self, l: &screens::Layout, sel: Option<i32>) -> (Capture, Option<screens::Rect>, i32) {
+        // -2: the main screen, wherever it is.
+        let sel = match sel {
+            Some(-2) => Some(l.primary().map(|p| p.index).unwrap_or(-1)),
+            s => s,
+        };
+        let one = |i: i32| l.screen(i).map(|r| (i, r.even()));
+        match self {
+            Capture::X11 { display, xauthority, .. } => {
+                let x11 = |region| Capture::X11 { display: display.clone(), xauthority: xauthority.clone(), region };
+                match sel.filter(|i| *i >= 0 && l.screens.len() > 1).and_then(one) {
+                    Some((i, r)) => (x11(Some(r)), Some(r), i),
+                    None => (x11(None), l.desktop, -1),
+                }
+            }
+            Capture::DdaGrab { .. } | Capture::GdiGrab { .. } => {
+                let primary = l.primary().map(|p| p.index);
+                let main = |r: Option<screens::Rect>, i: i32| (Capture::DdaGrab { output: 0 }, r, i);
+                match sel.or(primary) {
+                    Some(-1) if l.screens.len() > 1 => {
+                        let d = l.desktop.map(|d| d.even());
+                        (Capture::GdiGrab { region: d }, d, -1)
+                    }
+                    Some(i) => match one(i) {
+                        Some((i, r)) if Some(i) == primary => main(Some(r), i),
+                        Some((i, r)) => (Capture::GdiGrab { region: Some(r) }, Some(r), i),
+                        None => main(primary.and_then(one).map(|x| x.1), primary.unwrap_or(0)),
+                    },
+                    None => main(None, 0),
+                }
+            }
+            other => (other.clone(), None, -1),
+        }
+    }
+}
+
+/// FFmpeg's input arguments for a capture.
+fn input_args(cap: &Capture, fps: u32) -> Vec<String> {
+    let fps = fps.to_string();
+    match cap {
+        Capture::DdaGrab { output } => {
+            ["-f", "lavfi", "-i", &format!("ddagrab=output_idx={output}:framerate={fps}:draw_mouse=1")].map(String::from).to_vec()
+        }
+        Capture::GdiGrab { region } => {
+            let mut a: Vec<String> = ["-f", "gdigrab", "-framerate", &fps, "-draw_mouse", "1"].map(String::from).to_vec();
+            if let Some(r) = region {
+                a.extend(
+                    ["-offset_x", &r.x.to_string(), "-offset_y", &r.y.to_string(), "-video_size", &format!("{}x{}", r.w, r.h)]
+                        .map(String::from),
+                );
+            }
+            a.extend(["-i", "desktop"].map(String::from));
+            a
+        }
+        Capture::X11 { display, region, .. } => {
+            let mut a: Vec<String> = ["-f", "x11grab", "-framerate", &fps, "-draw_mouse", "1"].map(String::from).to_vec();
+            match region {
+                Some(r) => a.extend(["-video_size".into(), format!("{}x{}", r.w, r.h), "-i".into(), format!("{display}+{},{}", r.x, r.y)]),
+                None => a.extend(["-i".into(), display.clone()]),
+            }
+            a
+        }
+        Capture::KmsGrab => ["-device", "/dev/dri/card0", "-f", "kmsgrab", "-framerate", &fps, "-i", "-"].map(String::from).to_vec(),
+        Capture::AvFoundation => {
+            ["-f", "avfoundation", "-capture_cursor", "1", "-framerate", &fps, "-i", "Capture screen 0:none"].map(String::from).to_vec()
         }
     }
 }
@@ -565,23 +767,7 @@ fn ffmpeg_args(cap: &Capture, enc: &Encoder, o: &StreamOptions) -> Vec<String> {
     let mut a: Vec<String> =
         ["-hide_banner", "-loglevel", "error", "-fflags", "nobuffer", "-flags", "low_delay"].map(String::from).to_vec();
     a.extend(enc.device_args());
-    match cap {
-        Capture::DdaGrab => {
-            a.extend(["-f", "lavfi", "-i", &format!("ddagrab=output_idx=0:framerate={fps}:draw_mouse=1")].map(String::from));
-        }
-        Capture::X11 { display, .. } => {
-            a.extend(["-f", "x11grab", "-framerate", &fps.to_string(), "-draw_mouse", "1", "-i", display].map(String::from));
-        }
-        Capture::KmsGrab => {
-            a.extend(["-device", "/dev/dri/card0", "-f", "kmsgrab", "-framerate", &fps.to_string(), "-i", "-"].map(String::from));
-        }
-        Capture::AvFoundation => {
-            a.extend(
-                ["-f", "avfoundation", "-capture_cursor", "1", "-framerate", &fps.to_string(), "-i", "Capture screen 0:none"]
-                    .map(String::from),
-            );
-        }
-    }
+    a.extend(input_args(cap, fps));
     // Filters: get frames into a format the encoder takes, scaling if asked.
     let scale = (o.max_height > 0).then(|| o.max_height.clamp(240, 4320));
     let vf: Option<String> = match (cap, enc) {
@@ -592,9 +778,9 @@ fn ffmpeg_args(cap: &Capture, enc: &Encoder, o: &StreamOptions) -> Vec<String> {
         (Capture::KmsGrab, _) => {
             Some(format!("hwmap=derive_device=vaapi,scale_vaapi=format=nv12,hwdownload,format=nv12{}", sw_scale(scale)))
         }
-        (Capture::DdaGrab, Encoder::Nvenc | Encoder::Amf) if scale.is_none() => None,
-        (Capture::DdaGrab, Encoder::Qsv) if scale.is_none() => Some("hwmap=derive_device=qsv,format=qsv".into()),
-        (Capture::DdaGrab, _) => Some(format!("hwdownload,format=bgra{},format=yuv420p", sw_scale(scale))),
+        (Capture::DdaGrab { .. }, Encoder::Nvenc | Encoder::Amf) if scale.is_none() => None,
+        (Capture::DdaGrab { .. }, Encoder::Qsv) if scale.is_none() => Some("hwmap=derive_device=qsv,format=qsv".into()),
+        (Capture::DdaGrab { .. }, _) => Some(format!("hwdownload,format=bgra{},format=yuv420p", sw_scale(scale))),
         (_, Encoder::Vaapi) => Some(match scale {
             Some(h) => format!("hwupload,scale_vaapi=w=-2:h={h}:format=nv12"),
             None => "hwupload,scale_vaapi=format=nv12".into(),
@@ -766,11 +952,52 @@ mod tests {
     #[test]
     fn ffmpeg_command_shapes() {
         let o = StreamOptions::default();
-        let a = ffmpeg_args(&Capture::DdaGrab, &Encoder::Nvenc, &o).join(" ");
+        let a = ffmpeg_args(&Capture::DdaGrab { output: 0 }, &Encoder::Nvenc, &o).join(" ");
         assert!(a.contains("ddagrab") && a.contains("h264_nvenc") && !a.contains("-vf"));
-        let a = ffmpeg_args(&Capture::X11 { display: ":0".into(), xauthority: None }, &Encoder::Vaapi, &o).join(" ");
+        let a = ffmpeg_args(&Capture::X11 { display: ":0".into(), xauthority: None, region: None }, &Encoder::Vaapi, &o).join(" ");
         assert!(a.contains("x11grab") && a.contains("hwupload") && a.contains("-vaapi_device"));
-        let a = ffmpeg_args(&Capture::X11 { display: ":0".into(), xauthority: None }, &Encoder::X264, &o).join(" ");
+        let a = ffmpeg_args(&Capture::X11 { display: ":0".into(), xauthority: None, region: None }, &Encoder::X264, &o).join(" ");
         assert!(a.contains("zerolatency") && a.ends_with("pipe:1"));
+        // One screen of two.
+        let r = screens::Rect { x: 1920, y: 0, w: 1920, h: 1080 };
+        let a = ffmpeg_args(&Capture::X11 { display: ":0".into(), xauthority: None, region: Some(r) }, &Encoder::X264, &o).join(" ");
+        assert!(a.contains("-video_size 1920x1080 -i :0+1920,0"), "{a}");
+        let a = ffmpeg_args(&Capture::GdiGrab { region: Some(screens::Rect { x: -1920, y: 0, w: 1920, h: 1080 }) }, &Encoder::X264, &o)
+            .join(" ");
+        assert!(a.contains("gdigrab") && a.contains("-offset_x -1920 -offset_y 0 -video_size 1920x1080 -i desktop"), "{a}");
+    }
+
+    #[test]
+    fn screen_choice_picks_the_capture() {
+        use od_core::protocol::ScreenInfo;
+        let l = screens::Layout {
+            screens: screens::order(vec![
+                ScreenInfo { index: 0, name: "DP-0".into(), x: 0, y: 0, width: 1920, height: 1080, primary: false },
+                ScreenInfo { index: 0, name: "HDMI-0".into(), x: 1920, y: 0, width: 1920, height: 1080, primary: true },
+            ]),
+            desktop: Some(screens::Rect { x: 0, y: 0, w: 3840, h: 1080 }),
+        };
+        let x = Capture::X11 { display: ":0".into(), xauthority: None, region: None };
+        let (c, r, i) = x.select(&l, None);
+        assert!(matches!(c, Capture::X11 { region: None, .. }) && i == -1 && r == l.desktop);
+        let (c, r, i) = x.select(&l, Some(1));
+        assert!(matches!(c, Capture::X11 { region: Some(_), .. }) && i == 1 && r.unwrap().x == 1920);
+        // Windows: the main screen uses Desktop Duplication, others GDI.
+        let w = Capture::DdaGrab { output: 0 };
+        let (c, _, i) = w.select(&l, None);
+        assert!(matches!(c, Capture::DdaGrab { output: 0 }) && i == 1);
+        let (c, r, i) = w.select(&l, Some(0));
+        assert!(matches!(c, Capture::GdiGrab { region: Some(_) }) && i == 0 && r.unwrap().x == 0);
+        let (c, _, i) = w.select(&l, Some(-1));
+        assert!(matches!(c, Capture::GdiGrab { region: Some(_) }) && i == -1);
+        // -2 is the main screen.
+        assert_eq!(x.select(&l, Some(-2)).2, 1);
+        assert!(matches!(w.select(&l, Some(-2)).0, Capture::DdaGrab { .. }));
+        // Control messages parse.
+        assert_eq!(serde_json::from_str::<Control>(r#"{"monitor":-1}"#).unwrap(), Control::Monitor(-1));
+        assert!(matches!(
+            serde_json::from_str::<Control>(r#"{"quality":{"fps":30,"bitrate_kbps":4000,"max_height":720}}"#).unwrap(),
+            Control::Quality { fps: 30, .. }
+        ));
     }
 }

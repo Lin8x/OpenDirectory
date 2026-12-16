@@ -140,8 +140,13 @@ pub(crate) fn start_session(
     rdp_background: bool,
 ) -> ApiResult<Opened> {
     let id = e.id;
-    let stream = if tunnel_port == Some(od_core::protocol::STREAM_PORT) { Some(stream.unwrap_or_default()) } else { None };
-    let bg_stream = stream.as_ref().and_then(|o| o.background.clone());
+    let stream = match tunnel_port {
+        Some(od_core::protocol::STREAM_PORT) => Some(stream.unwrap_or_default()),
+        // VNC: settings for the agent's built-in VNC server (never a background session).
+        Some(5900) => stream.map(|o| od_core::protocol::StreamOptions { background: None, vnc: false, ..o }),
+        _ => None,
+    };
+    let bg_stream = stream.as_ref().filter(|_| tunnel_port == Some(od_core::protocol::STREAM_PORT)).and_then(|o| o.background.clone());
     let background = rdp_background || bg_stream.is_some();
     if background {
         // Background mode is its own right: an operator can have it without

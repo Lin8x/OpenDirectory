@@ -48,7 +48,10 @@
   "crates/od-server/src/api/endpoint_notifications.rs",
   "crates/od-core/src/notify.rs",
   "crates/od-server/src/api/protection.rs",
-  "apps/admin-center/src/components/EndpointProtection.tsx"
+  "apps/admin-center/src/components/EndpointProtection.tsx",
+  "apps/admin-center/src/components/SessionTabs.tsx",
+  "apps/admin-center/src/components/RemoteViewer.tsx",
+  "apps/admin-center/src/lib/remoteSessions.tsx"
  ],
  "screens": [
   "Web console sign-in: first-run setup code, password with wrong-try backoff, two-step code, recovery code, local host without password",
@@ -149,6 +152,7 @@
   "2026-12-12: Dan approved the Endpoint notifications screens (\"ok looks good\"). Built in the real app; the rest of this mockup is still a draft.",
   "2026-12-14: tamper and removal protection added in place (Dan asked for the mockup to show it as planned, inside the real screens). Backend and agents already shipped with safe defaults (78021ff, e4e1d9d, 29864b7); these screens wait for approval.",
   "2026-12-15: Dan approved the tamper and removal protection screens (\"looks good\"). Only those screens are approved; the rest of this mockup is still a draft.",
-  "2026-12-15: tamper protection screens built from the approved mockup (components/EndpointProtection.tsx). Real Settings is one page of cards, so Endpoint protection is a card there rather than a tab."
+  "2026-12-15: tamper protection screens built from the approved mockup (components/EndpointProtection.tsx). Real Settings is one page of cards, so Endpoint protection is a card there rather than a tab.",
+  "2026-12-15: Dan asked to bring the real remote desktop up to this mockup. Built: the session tab bar (Admin Center tab, a tab per session with a red dot for live sessions, x to end, + for a new tab on the endpoint in front, '+N more' overflow, Ctrl+` to switch), full-window sessions with the session bar (time left, Quality and Display pickers, Ctrl+Alt+Del, screenshot, full screen, End session), and the endpoint's Remote desktop menu (Live session, Observe screen, Background session). The Display picker lists the endpoint's real screens plus All screens. Not built yet: the user picker, Clipboard, Files, Chat, Black out screen and the 'IT is connected' bar on the endpoint."
  ]
 }

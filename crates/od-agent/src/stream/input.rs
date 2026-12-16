@@ -428,10 +428,11 @@ mod win {
         pub fn apply(&mut self, ev: &InputEvent) {
             match ev {
                 InputEvent::Move { x, y } => {
-                    // Absolute coordinates on the primary monitor (the one captured).
+                    // 0..1 across the whole virtual screen (every monitor); the
+                    // stream host maps the picture's coordinates to it.
                     let ax = (x.clamp(0.0, 1.0) * 65535.0) as i32;
                     let ay = (y.clamp(0.0, 1.0) * 65535.0) as i32;
-                    send(&[mouse(ax, ay, 0, MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE)]);
+                    send(&[mouse(ax, ay, 0, MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK)]);
                 }
                 InputEvent::MoveBy { dx, dy } => {
                     send(&[mouse(dx.clamp(-2000.0, 2000.0) as i32, dy.clamp(-2000.0, 2000.0) as i32, 0, MOUSEEVENTF_MOVE)]);

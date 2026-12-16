@@ -14,6 +14,7 @@ declare module "@novnc/novnc" {
     sendCredentials(c: { username?: string; password?: string; target?: string }): void;
     sendCtrlAltDel(): void;
     focus(): void;
+    toDataURL(type?: string, quality?: number): string;
   }
 }
 
@@ -26,6 +27,7 @@ declare module "guacamole-common-js" {
       getWidth(): number;
       getHeight(): number;
       scale(s: number): void;
+      flatten(): HTMLCanvasElement;
       onresize: ((w: number, h: number) => void) | null;
     }
     class Client {

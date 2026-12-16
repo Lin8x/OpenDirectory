@@ -8,10 +8,10 @@ import { openShell, type ShellConn } from "../lib/shell";
 import { openDemoShell } from "../lib/demoShell";
 import { useDemo } from "./Demo";
 import type { Endpoint } from "../lib/types";
-import { Button, Callout } from "./ui";
+import { Button, Callout, cx } from "./ui";
 import { SessionLimit } from "./SessionLimit";
 
-export function RemoteShell({ endpoint, container, autoConnect }: { endpoint: Endpoint; container?: { id: string; name: string; command: string }; autoConnect?: boolean }) {
+export function RemoteShell({ endpoint, container, autoConnect, fill }: { endpoint: Endpoint; container?: { id: string; name: string; command: string }; autoConnect?: boolean; /** Fill the parent's height (a session tab). */ fill?: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const term = useRef<Terminal | null>(null);
   const conn = useRef<ShellConn | null>(null);
@@ -49,7 +49,7 @@ export function RemoteShell({ endpoint, container, autoConnect }: { endpoint: En
   };
 
   return (
-    <div className="space-y-3">
+    <div className={fill ? "flex h-full flex-col gap-3" : "space-y-3"}>
       <div className="flex flex-wrap items-center gap-2">
         {state === "open" ? <Button icon={<PlugZap className="size-4" />} onClick={() => conn.current?.close()}>Disconnect</Button>
           : <Button variant="primary" icon={<Plug className="size-4" />} loading={state === "connecting"} onClick={connect}>{state === "closed" ? "Reconnect" : container ? "Open console" : "Open remote shell"}</Button>}
@@ -57,7 +57,7 @@ export function RemoteShell({ endpoint, container, autoConnect }: { endpoint: En
         {state === "open" && !demo && <SessionLimit startedAt={openedAt} />}
       </div>
       {err && <Callout tone="warn">{err}</Callout>}
-      <div ref={host} className="h-[460px] overflow-hidden rounded-xl border border-line bg-[#0f1218] p-2" />
+      <div ref={host} className={cx(fill ? "min-h-0 flex-1" : "h-[460px]", "overflow-hidden rounded-xl border border-line bg-[#0f1218] p-2")} />
     </div>
   );
 }

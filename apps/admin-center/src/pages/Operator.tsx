@@ -3,7 +3,7 @@
 // was delegated to them, and only the actions their permissions allow.
 import { useState, type ReactNode } from "react";
 import { Link, NavLink, Navigate, Route, Routes, useParams } from "react-router-dom";
-import { ArrowLeft, KeyRound, LifeBuoy, LogOut, Monitor, MonitorPlay, Moon, RefreshCw, RotateCw, Search, Sun, UserCog, UsersRound } from "lucide-react";
+import { ArrowLeft, KeyRound, TerminalSquare, LifeBuoy, LogOut, Monitor, MonitorPlay, Moon, RefreshCw, RotateCw, Search, Sun, UserCog, UsersRound } from "lucide-react";
 import { BrandMark } from "../lib/branding";
 import { VersionStatus } from "../lib/updates";
 import { useQuery, useScrollReset } from "../lib/hooks";
@@ -15,8 +15,8 @@ import { ago, osLabel } from "../lib/format";
 import { Avatar, Badge, Button, Card, Dialog, EmptyState, ErrorNote, Input, Loading, OsIcon, PageHeader, Select, StatusDot, Switch, cx, useToast } from "../components/ui";
 import { PasswordGenerator } from "../components/PasswordGenerator";
 import { meetsPolicy, type GenPolicy } from "../lib/password";
-import { RemoteViewer } from "../components/RemoteViewer";
-import { RemoteShell } from "../components/RemoteShell";
+import { OpenSessionsHint, RemoteDesktopMenu } from "../components/SessionTabs";
+import { useRemoteSessions } from "../lib/remoteSessions";
 import { ManageTab } from "../components/manage/Manage";
 import { HelpDeskChat } from "../components/HelpDeskChat";
 import { MfaCard } from "../components/Mfa";
@@ -153,6 +153,7 @@ function OperatorDevice() {
   const ep = useQuery<Endpoint>(`/endpoints/${id}`, { poll: 8000 });
   const can = useCan();
   const toast = useToast();
+  const sessions = useRemoteSessions();
   if (ep.loading && !ep.data) return <Loading />;
   if (ep.error && !ep.data) return <ErrorNote message={ep.error} onRetry={ep.reload} />;
   const e = ep.data!;
@@ -179,9 +180,14 @@ function OperatorDevice() {
           </div>
         )}
       </div>
-      {(can("remote_desktop") || can("background_session")) && <RemoteViewer endpoint={e} attended={can("remote_desktop")} background={can("background_session")} />}
+      {e.os !== "android" && (can("remote_desktop") || can("background_session") || can("remote_shell")) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {(can("remote_desktop") || can("background_session")) && <RemoteDesktopMenu endpoint={e} attended={can("remote_desktop")} background={can("background_session")} />}
+          {can("remote_shell") && <Button icon={<TerminalSquare className="size-4" />} onClick={() => sessions?.connect(e, "shell")}>Remote shell</Button>}
+          <OpenSessionsHint endpoint={e} />
+        </div>
+      )}
       {can("read_laps") && <LapsCard id={e.id} />}
-      {can("remote_shell") && e.os !== "android" && <RemoteShell endpoint={e} />}
       {e.os !== "android" && manageTools.length > 0 && <Card title="Manage" padded={false}><div className="p-4"><ManageTab endpoint={e} tools={manageTools} /></div></Card>}
       {can("help_desk") && <Card title="Help desk" padded={false}><HelpDeskChat endpointId={e.id} hostname={e.hostname} /></Card>}
       <Card title="About this device">

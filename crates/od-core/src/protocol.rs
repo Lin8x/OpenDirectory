@@ -168,7 +168,10 @@ pub struct ShellRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exec: Option<crate::manage::ContainerExec>,
     /// With `tunnel_port == Some(STREAM_PORT)`: start the low-latency desktop
-    /// stream host with these options and tunnel to it.
+    /// stream host with these options and tunnel to it. With port 5900: the
+    /// settings for the agent's built-in VNC server, used when nothing on
+    /// the endpoint listens on 5900 (agents older than
+    /// [`VNC_BUILTIN_MIN_AGENT`] ignore it and only tunnel).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stream: Option<StreamOptions>,
 }
@@ -199,7 +202,38 @@ pub struct StreamOptions {
     /// the console. The signed-in user's screen is never captured or touched.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub background: Option<BackgroundOptions>,
+    /// Which screen to show on an endpoint with several: `-1` for all of
+    /// them as one picture, `-2` for the main screen, or a screen's index
+    /// (see [`ScreenInfo`]). Unset
+    /// keeps the platform's default (all screens on Linux, the main screen
+    /// on Windows). The viewer can switch while connected.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub monitor: Option<i32>,
+    /// Serve VNC (RFB) instead of the H.264 stream: the agent's built-in
+    /// VNC server, for endpoints that don't run one of their own.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub vnc: bool,
 }
+
+/// One of the endpoint's screens, as the stream host reports it to the
+/// viewer. Positions are in the desktop's pixel coordinates.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ScreenInfo {
+    pub index: i32,
+    /// The output's name, such as `HDMI-A-0` or `\\.\DISPLAY2`.
+    #[serde(default)]
+    pub name: String,
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+    #[serde(default)]
+    pub primary: bool,
+}
+
+/// The oldest Endpoint Agent with the built-in VNC server and the screen
+/// picker. Older agents need a VNC server on the endpoint itself.
+pub const VNC_BUILTIN_MIN_AGENT: &str = "0.22.0";
 
 /// The oldest Endpoint Agent that understands background mode. Older agents
 /// would ignore the option and stream the console, so the server refuses.
@@ -251,7 +285,16 @@ fn yes() -> bool {
 }
 impl Default for StreamOptions {
     fn default() -> Self {
-        StreamOptions { encoder: auto(), fps: fps(), bitrate_kbps: bitrate(), max_height: 0, input: true, background: None }
+        StreamOptions {
+            encoder: auto(),
+            fps: fps(),
+            bitrate_kbps: bitrate(),
+            max_height: 0,
+            input: true,
+            background: None,
+            monitor: None,
+            vnc: false,
+        }
     }
 }
 

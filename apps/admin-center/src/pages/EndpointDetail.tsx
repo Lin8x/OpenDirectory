@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Cpu, KeyRound, EyeOff, MonitorPlay, HardDrive, MemoryStick, MessageSquare, Network, Play, RefreshCw, RotateCw, ShieldCheck, Trash2, UserRound } from "lucide-react";
+import { ArrowLeft, Cpu, KeyRound, TerminalSquare, HardDrive, MemoryStick, MessageSquare, Network, Play, RefreshCw, RotateCw, ShieldCheck, Trash2, UserRound } from "lucide-react";
 import { useQuery } from "../lib/hooks";
 import { del, get, patch, post } from "../lib/api";
 import type { Endpoint, Job, OrgUnit, RsopEntry, Shell } from "../lib/types";
@@ -8,9 +8,8 @@ import { ago, bytes, osLabel, uptime } from "../lib/format";
 import { Badge, Button, Callout, Card, Confirm, CopyButton, ErrorNote, Explain, Field, Loading, OsIcon, Select, StatusDot, Tabs, Textarea, complianceLabel, complianceTone, useToast, GuideLink } from "../components/ui";
 import { OuSelect } from "./Users";
 import { JobRow } from "./Jobs";
-import { RemoteShell } from "../components/RemoteShell";
-import { RemoteDesktop } from "../components/RemoteDesktop";
-import { RemoteViewer } from "../components/RemoteViewer";
+import { OpenSessionsHint, RemoteDesktopMenu } from "../components/SessionTabs";
+import { useRemoteSessions } from "../lib/remoteSessions";
 import { HelpDeskChat } from "../components/HelpDeskChat";
 import { useFeatures } from "../lib/features";
 import { ManageTab } from "../components/manage/Manage";
@@ -25,9 +24,8 @@ export default function EndpointDetail() {
   const ep = useQuery<Endpoint>(`/endpoints/${id}`, { poll: 8000 });
   const ous = useQuery<OrgUnit[]>("/ous");
   const { features } = useFeatures();
-  const [tab, setTab] = useState<"overview" | "policy" | "manage" | "scripts" | "desktop" | "shell" | "helpdesk">("overview");
-  const [rdMode, setRdMode] = useState<{ mode: "attended" | "background"; n: number }>({ mode: "attended", n: 0 });
-  const openDesktop = (mode: "attended" | "background") => { setRdMode((m) => ({ mode, n: m.n + 1 })); setTab("desktop"); };
+  const [tab, setTab] = useState<"overview" | "policy" | "manage" | "scripts" | "helpdesk">("overview");
+  const sessions = useRemoteSessions();
   const [confirm, setConfirm] = useState(false);
   const [codeOpen, setCodeOpen] = useState(false);
   const { me } = useSession();
@@ -54,8 +52,9 @@ export default function EndpointDetail() {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          {e.os !== "android" && <Button variant="primary" icon={<MonitorPlay className="size-4" />} onClick={() => openDesktop("attended")}>Remote desktop</Button>}
-          {(e.os === "linux" || e.os === "windows") && <Button icon={<EyeOff className="size-4" />} onClick={() => openDesktop("background")}>Background mode</Button>}
+          <OpenSessionsHint endpoint={e} />
+          <RemoteDesktopMenu endpoint={e} />
+          {e.os !== "android" && <Button icon={<TerminalSquare className="size-4" />} onClick={() => sessions?.connect(e, "shell")}>Remote shell</Button>}
           <Button icon={<RefreshCw className="size-4" />} onClick={() => action("refresh_inventory", "Inventory refresh requested")}>Refresh inventory</Button>
           <Button icon={<MessageSquare className="size-4" />} onClick={() => setNotify({ title: "Message from IT", message: "" })}>Message user</Button>
           {e.os !== "android" && <Button icon={<RotateCw className="size-4" />} onClick={() => action("restart_agent", "Agent restart requested")}>Restart agent</Button>}
@@ -66,7 +65,7 @@ export default function EndpointDetail() {
 
       <Tabs value={tab} onChange={setTab} tabs={[
         { id: "overview", label: "Overview" }, { id: "policy", label: "Policy & compliance" },
-        ...(e.os === "android" ? [] : [{ id: "desktop" as const, label: "Remote desktop" }, { id: "shell" as const, label: "Remote shell" }, { id: "manage" as const, label: "Manage" }, { id: "scripts" as const, label: "Remote scripts" }]),
+        ...(e.os === "android" ? [] : [{ id: "manage" as const, label: "Manage" }, { id: "scripts" as const, label: "Remote scripts" }]),
         ...(features.helpdesk ? [{ id: "helpdesk" as const, label: "Help desk" }] : []),
       ]} />
       {tab === "helpdesk" && features.helpdesk && <div className="rounded-xl border border-line bg-panel"><HelpDeskChat endpointId={e.id} hostname={e.hostname} /></div>}
@@ -137,8 +136,6 @@ export default function EndpointDetail() {
       {tab === "policy" && <PolicyTab e={e} />}
       {tab === "manage" && <ManageTab endpoint={e} />}
       {tab === "scripts" && <ScriptsTab e={e} />}
-      {tab === "desktop" && <div className="space-y-5"><RemoteViewer key={rdMode.n} endpoint={e} initialMode={rdMode.mode} /><RemoteDesktop endpoint={e} /></div>}
-      {tab === "shell" && <RemoteShell endpoint={e} />}
 
       <Confirm open={confirm} onClose={() => setConfirm(false)} danger title={`Retire ${e.hostname}?`} confirmLabel="Retire endpoint"
         body="The agent's credentials are revoked and the endpoint is removed from the directory. Settings and accounts already applied stay on the computer. To manage it again, enroll it with a new token."
