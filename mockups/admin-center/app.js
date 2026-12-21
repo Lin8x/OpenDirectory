@@ -136,7 +136,7 @@ const callout = (tone, title, body, icon) => `<div class="callout ${tone}">${ic(
 const card = (title, body, opts = {}) => `<section class="card"><header><div><h3>${title}</h3>${opts.sub ? `<p>${opts.sub}</p>` : ""}</div>${opts.act || ""}</header><div class="bd ${opts.flush ? "flush" : ""}">${body}</div></section>`;
 function toast(msg) {
   const t = document.createElement("div"); t.className = "toast"; t.innerHTML = `${ic("circle-check")}<span>${esc(msg)}</span>`;
-  document.body.appendChild(t); icons(); setTimeout(() => t.remove(), 3200);
+  ($("#frame") || document.body).appendChild(t); icons(); setTimeout(() => t.remove(), 3200);
 }
 // Redraws replace whole blocks of HTML. Without this, every click while a menu,
 // sheet or side panel is open would replay its entrance animation and flicker.
@@ -796,7 +796,7 @@ function fitTabs() {
   icons();
 }
 function renderSession() {
-  let el = $("#session"); if (!el) { el = document.createElement("div"); el.id = "session"; document.body.appendChild(el); }
+  let el = $("#session"); if (!el) { el = document.createElement("div"); el.id = "session"; ($("#frame") || document.body).appendChild(el); }
   document.body.classList.toggle("stabs-on", !!S._in);
   // A session fades in only when it comes to the front, not on every redraw.
   const vk = S.sess ? S.sess.id : null, same = vk === S._vk; S._vk = vk;
@@ -1088,7 +1088,7 @@ function shell(content) {
   const nav = navSecs.map(([sec, items]) => [sec, tech ? items.filter(([, l]) => TECH_OK.includes(l)) : items]).filter(([, items]) => items.length).map(([sec, items]) => `${sec ? `<h6>${sec}</h6>` : ""}${items.map(([i, l, r, isNew]) => {
     const on = r && (r === S.route || (r === "endpoints" && S.route === "endpoint") || (l === "Settings" && settingsRoutes.includes(S.route) && S.route !== "linked-devices"));
     const badge = l === "Tickets" ? `<span class="cnt2">${S.tickets.filter((t) => inOrg(t) && OPEN.includes(t.status)).length}</span>` : isNew ? `<span class="new">New</span>` : "";
-    return `<a ${r ? `href="#${r}"` : `data-act="other"`} class="${on ? "on" : ""}" tabindex="0">${ic(i)}${l}${badge}</a>`;
+    return `<a ${r ? `href="#${r}"` : `data-act="other"`} class="${on ? "on" : ""}" tabindex="0" title="${l}">${ic(i)}${l}${badge}</a>`;
   }).join("")}`).join("");
   const o = orgOf(S.org);
   const orgMenu = S.menu2 === "org" ? orgSwitcher() : "";
@@ -1098,6 +1098,7 @@ function shell(content) {
   const q = S.gq || "";
   const hits = q.length > 1 ? [...S.tickets.filter(() => featOn("tickets")).filter((t) => (`#${t.id} ${t.subj} ${t.contact}`).toLowerCase().includes(q.toLowerCase())).slice(0, 4).map((t) => [`#${t.id} ${t.subj}`, `Ticket · ${orgOf(t.org).name} · ${t.contact}`, `tk:${t.id}`]), ...ENDPOINTS.filter((e) => e.n.toLowerCase().includes(q.toLowerCase())).slice(0, 3).map((e) => [e.n, `Endpoint · ${orgOf(e.org).name}`, "endpoint"]), ...USERS.filter((u) => u[0].toLowerCase().includes(q.toLowerCase())).slice(0, 3).map((u) => [u[0], `User · ${u[2]}`, "users"])] : [];
   return `<aside class="side"><button class="orgbtn" data-act="org-menu" aria-haspopup="menu"><div class="logo">${allOrgs() ? ic("layers") : `<b style="font-size:12px">${o.name.split(" ").map((w) => w[0]).slice(0, 2).join("")}</b>`}</div><div style="flex:1;min-width:0;text-align:left"><div class="n">${o.name}</div><div class="d">${allOrgs() ? MSP : o.domain}</div></div>${ic("chevrons-up-down")}</button>${orgMenu}
+    <button class="railmore" data-more-nav aria-label="All pages">${ic("menu")}More</button>
     <nav class="nav">${nav}</nav>
     <div class="foot"><a href="#learn" class="${S.route === "learn" ? "on" : ""}">${ic("book-open")}Learn</a>
       <div class="ver" data-go="updates">${S.upd.status === "available" ? `<span class="dot"></span>Update available: 0.18.0` : `${ic("circle-check")}Version 0.17.0 · up to date`}</div></div></aside>
@@ -1109,7 +1110,9 @@ function shell(content) {
       <span class="split"><button class="btn sm ghost iconb" data-act="bell" aria-label="Notifications">${ic("bell")}<span class="bdot">${featOn("tickets") ? 4 : 2}</span></button>${bell}</span>
       <button class="me2" data-go="profile" title="My profile">${tech ? `<span class="av" style="width:26px;height:26px;background:linear-gradient(160deg,#ffb35c,#e8590c)">RP</span>` : `<span class="av" style="width:26px;height:26px">JS</span>`}<span class="muted" style="font-size:12px">${tech ? "Riley Park" : "Jordan Smith"}</span></button>
     </header>
-    <main id="main"><div class="page">${content}</div></main></div>`;
+    <main id="main"><div class="page">${content}</div></main>
+    <nav class="bnav" aria-label="Navigation">${[["layout-dashboard", "Overview", "overview"], ...(featOn("tickets") ? [["ticket", "Tickets", "tickets"]] : [["users", "Users", "users"]]), ["monitor", "Endpoints", "endpoints"], ["shield-check", "Policy", "gpos"]].map(([i, l, r]) => `<a href="#${r}" class="${S.route === r || (r === "endpoints" && S.route === "endpoint") ? "on" : ""}">${ic(i)}${l}</a>`).join("")}<button data-more-nav>${ic("menu")}More</button></nav></div>
+    <div class="side-scrim" data-more-nav></div>`;
 }
 
 /* ---------- Overview: my work ---------- */
@@ -1593,7 +1596,7 @@ function timeModal() {
     <div class="ntfoot">${m.i != null ? `<button class="btn sm dng" data-act="tm-del">Delete</button>` : ""}<span style="flex:1"></span><button class="btn sm" data-act="tm-close">Cancel</button><button class="btn sm pri" data-act="tm-save">Save</button></div></div>`;
 }
 function overlays() {
-  let el = $("#overlays"); if (!el) { el = document.createElement("div"); el.id = "overlays"; document.body.appendChild(el); }
+  let el = $("#overlays"); if (!el) { el = document.createElement("div"); el.id = "overlays"; ($("#frame") || document.body).appendChild(el); }
   redraw(el, sidePanel() + newTicketModal() + timeModal() + shotModal()); icons();
   const pq = $("#popq"); if (pq && S.pop && S.pop.startsWith("nt|")) { pq.focus(); pq.setSelectionRange(pq.value.length, pq.value.length); }
 }
@@ -2988,8 +2991,46 @@ function dirInput(e) {
 PAGES.delegation = delegationPage; PAGES.gpos = gposPage; PAGES.domains = domainsPage; PAGES.iam = iamPage; PAGES.gpo = gpoPage;
 
 /* ---------- render ---------- */
+/* ---------- Adaptive layout: Window switch ----------
+   Same breakpoints as apps/window-shapes.json (and the real apps). "Fit"
+   uses this browser window, so dragging it narrower or shorter switches
+   layouts live, like the real app. */
+const WIN_BP = { compact: 600, expanded: 840, extraLarge: 1600, veryShort: 360, short: 480, tallMaxAspect: 0.62, tallMaxWidth: 840 };
+const WINDOW_SHAPES = [["fit", "Fit", null], ["narrow", "Narrow", [390, 844]], ["medium", "Medium", [720, 1000]], ["wide", "Wide", [1280, 800]], ["very-wide", "Very wide", [2200, 1000]], ["short-wide", "Short", [844, 390]], ["very-short", "Very short", [1200, 330]]];
+function shapeOf(w, h) {
+  if (h < WIN_BP.veryShort) return "very-short";
+  if (h < WIN_BP.short) return "short-wide";
+  if (w < WIN_BP.compact || (w / h <= WIN_BP.tallMaxAspect && w < WIN_BP.tallMaxWidth)) return "narrow";
+  if (w < WIN_BP.expanded) return "medium";
+  if (w < WIN_BP.extraLarge) return "wide";
+  return "very-wide";
+}
+function applyWindow() {
+  const f = $("#frame"); if (!f) return;
+  const preset = (WINDOW_SHAPES.find(([k]) => k === (S.win || "fit")) || [])[2];
+  let w, h;
+  if (preset) {
+    [w, h] = preset;
+    const fs = Math.min(1, (innerWidth - 24) / w, (innerHeight - 62) / h);
+    f.style.setProperty("--fw", w + "px"); f.style.setProperty("--fh", h + "px"); f.style.setProperty("--fs", fs);
+  } else { w = innerWidth; h = innerHeight - 38; }
+  f.classList.toggle("preset", !!preset); document.body.classList.toggle("framed", !!preset);
+  const shape = shapeOf(w, h), nav = shape === "narrow" ? "bottom" : shape === "wide" || shape === "very-wide" ? "sidebar" : "rail";
+  f.dataset.shape = shape; f.dataset.nav = nav; f.classList.toggle("more-open", !!S.moreNav && nav !== "sidebar");
+  let lab = $(".winlabel"); if (!lab) { lab = document.createElement("div"); lab.className = "winlabel"; document.body.appendChild(lab); }
+  lab.textContent = preset ? `${w} × ${h} · ${shape.replace("-", " ")} layout` : "";
+  const ws = $("#wins"); if (ws) ws.innerHTML = WINDOW_SHAPES.map(([k, l]) => `<button class="${(S.win || "fit") === k ? "on" : ""}" data-win="${k}">${l}</button>`).join("");
+}
+addEventListener("resize", () => { const was = $("#frame")?.dataset.shape; applyWindow(); if ($("#frame")?.dataset.shape !== was) icons(); });
+document.addEventListener("click", (e) => {
+  const w = e.target.closest("[data-win]"); if (w) { S.win = w.dataset.win; S.moreNav = false; applyWindow(); e.stopPropagation(); return; }
+  const m = e.target.closest("[data-more-nav]"); if (m) { S.moreNav = !S.moreNav; applyWindow(); e.stopPropagation(); return; }
+  if (S.moreNav && e.target.closest("aside.side a[href]")) { S.moreNav = false; applyWindow(); }
+}, true);
+
 function render() {
   applyLook();
+  applyWindow();
   $("#screens").innerHTML = SCREENS.map(([k, l]) => `<button class="${S.route === k ? "on" : ""}" data-go="${k}">${l}</button>`).join("");
   $("#roles").innerHTML = [["admin", "Domain Admin"], ["tech", "Help Desk tech"]].map(([k, l]) => `<button class="${S.role === k ? "on" : ""}" data-role="${k}">${l}</button>`).join("");
   $("#states").innerHTML = ["normal", "empty", "loading", "error"].map((k) => `<button class="${S.state === k ? "on" : ""}" data-state="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join("");
@@ -3000,7 +3041,7 @@ function render() {
   const adminOnly = ["notif", "billing", "security", "linked-devices", "updates", "backups", "remote-rules", "remote-access", "endpoint-notif", "endpoint-protection", "gpos", "ous", "delegation", "patches", "enroll", "recycle", "password-policies", "features"].includes(r) && S.role === "tech";
   redraw($("#app"), page === null ? signinPage() : shell(adminOnly ? deniedPage() : routeOff(r) ? featureOffPage(r) : page));
   const wasIn = S._in; S._in = page !== null;
-  if (S._in !== wasIn || (S._in && !$("#session .stabs"))) { let el = $("#session"); if (!el) { el = document.createElement("div"); el.id = "session"; document.body.appendChild(el); } document.body.classList.toggle("stabs-on", S._in); el.innerHTML = S._in ? sessTabs() + sessionView() : ""; fitTabs(); }
+  if (S._in !== wasIn || (S._in && !$("#session .stabs"))) { let el = $("#session"); if (!el) { el = document.createElement("div"); el.id = "session"; ($("#frame") || document.body).appendChild(el); } document.body.classList.toggle("stabs-on", S._in); el.innerHTML = S._in ? sessTabs() + sessionView() : ""; fitTabs(); }
   collapseLists();
   icons();
   overlays();

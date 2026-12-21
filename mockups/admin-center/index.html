@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OpenDirectory Admin Center mockup</title>
-<meta name="claude:search" content="A clickable mockup of the OpenDirectory Admin Center, a directory and endpoint management console. It walks through the sign-in page with two-step verification and recovery codes, sign-in and security settings, linking phones and other consoles by QR code, nearby discovery or typed address, About and updates with signature verification, backup plans with restore dry runs, and the mobile app's PIN lock, plus editable endpoint notification templates and endpoint protection settings for offline alerts and one-time unenroll codes. It looks like a macOS-style admin console with a translucent sidebar; all data is made up.">
+<meta name="claude:search" content="A clickable mockup of the OpenDirectory Admin Center, a directory and endpoint management console. It walks through the sign-in page with two-step verification and recovery codes, sign-in and security settings, linking phones and other consoles by QR code, nearby discovery or typed address, About and updates with signature verification, backup plans with restore dry runs, and the mobile app's PIN lock, an adaptive layout that follows the window size (bottom navigation when narrow, a rail when medium or short, a sidebar when wide), plus editable endpoint notification templates and endpoint protection settings for offline alerts and one-time unenroll codes. It looks like a macOS-style admin console with a translucent sidebar; all data is made up.">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -14,11 +14,12 @@
   <span>Signed in as</span><span class="seg" id="roles"></span>
   <span>State</span><span class="seg" id="states"></span>
   <span class="seg" id="themes"></span>
+  <span>Window</span><span class="seg" id="wins" title="Preview the layout at a window size. Fit uses this browser window, so you can also resize it."></span>
   <span class="sp"></span>
   <span style="opacity:.7">Made-up data. Nothing connects anywhere.</span>
 </div>
-<div class="app" id="app"><p style="padding:40px">Loading the mockup…</p></div>
-<div id="layer"></div>
+<div id="frame"><div class="app" id="app"><p style="padding:40px">Loading the mockup…</p></div>
+<div id="layer"></div></div>
 <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
 <script src="app.js"></script>
 </body>
