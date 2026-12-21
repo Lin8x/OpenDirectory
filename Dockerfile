@@ -11,6 +11,8 @@ WORKDIR /src/apps/admin-center
 COPY apps/admin-center/package.json apps/admin-center/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY apps/admin-center/ ./
+# Shared window-size breakpoints (docs/adaptive-layout.md).
+COPY apps/window-shapes.json ../window-shapes.json
 RUN npx tsc -b && npx vite build
 
 # ---- server and CLI (Rust)
