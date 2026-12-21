@@ -415,7 +415,9 @@ fn test() -> Result<()> {
     step("Rust tests");
     sh("cargo", &["test", "--workspace", "--exclude", "od-admin-center"])?;
     step("UI typecheck");
-    sh_in(APP_DIR, "npx", &["tsc", "-b"])
+    sh_in(APP_DIR, "npx", &["tsc", "-b"])?;
+    step("window-size breakpoints");
+    sh("node", &["scripts/window-shapes-check.mjs"])
 }
 
 fn lint() -> Result<()> {
@@ -424,7 +426,9 @@ fn lint() -> Result<()> {
     step("clippy");
     sh("cargo", &["clippy", "--workspace", "--exclude", "od-admin-center", "--all-targets", "--", "-D", "warnings"])?;
     step("UI typecheck");
-    sh_in(APP_DIR, "npx", &["tsc", "-b"])
+    sh_in(APP_DIR, "npx", &["tsc", "-b"])?;
+    step("window-size breakpoints");
+    sh("node", &["scripts/window-shapes-check.mjs"])
 }
 
 fn clean() -> Result<()> {

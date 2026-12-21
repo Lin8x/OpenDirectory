@@ -23,6 +23,7 @@ import { MfaCard } from "../components/Mfa";
 import { LapsCard } from "./EndpointDetail";
 import HelpDesk from "./HelpDesk";
 import { DemoBanner } from "../components/Demo";
+import { useWindowShape } from "../lib/windowShape";
 
 /** Permissions, minus the ones for features turned off in Settings › Features. */
 function useCan() {
@@ -60,32 +61,80 @@ function OperatorShell({ children }: { children: ReactNode }) {
     { to: "/account", label: "My account", icon: <UserCog className="size-4" /> },
   ];
   const scroller = useScrollReset<HTMLElement>();
+  // Layout follows the window (lib/windowShape.ts): sidebar when wide, an
+  // icon rail when medium or short, bottom navigation in the phone layout.
+  // The account panel (role, theme, updates, sign out) is a bottom sheet there.
+  const { nav } = useWindowShape();
+  const [account, setAccount] = useState(false);
+  const footer = (
+    <>
+      <RoleSwitcher />
+      <div className="space-y-1 border-t border-[var(--hairline)] px-2.5 py-2">
+        <VersionStatus />
+        <button onClick={() => setTheme(dark ? "light" : "dark")} className="flex h-[28px] w-full items-center gap-2 rounded-md px-2 text-[13px] text-ink hover:bg-fill narrow:h-11 narrow:text-[15px]">{dark ? <Sun className="size-4" /> : <Moon className="size-4" />}{dark ? "Light theme" : "Dark theme"}</button>
+        <div className="flex items-center gap-2.5 px-2 py-1.5">
+          <Avatar name={me?.user.display_name || me?.user.username || "?"} className="size-7" />
+          <div className="min-w-0 flex-1 leading-tight">
+            <div className="truncate text-[13px] font-semibold">{me?.user.display_name || me?.user.username}</div>
+            <div className="truncate text-[11px] text-ink-3">{me?.assumed_role ? `Role: ${me.assumed_role.name}` : "Delegated operator"}</div>
+          </div>
+          <button title="Sign out" className="rounded-md p-1 text-ink-3 hover:bg-fill hover:text-ink narrow:p-2.5" onClick={() => void signOut()}><LogOut className="size-4" /></button>
+        </div>
+      </div>
+    </>
+  );
   return (
-    <div className="flex h-full">
-      <aside className="material-sidebar relative z-10 flex w-[232px] shrink-0 flex-col border-r border-[var(--hairline)]">
-        <div className="flex items-center gap-2.5 px-4 pb-3 pt-4"><BrandMark sub={me?.domain} /></div>
-        <nav className="flex-1 space-y-0.5 px-2.5">
+    <div className={cx("flex h-full overflow-hidden", nav === "bottom" && "flex-col")}>
+      {nav === "sidebar" ? (
+        <aside className="material-sidebar relative z-10 flex w-[232px] shrink-0 flex-col border-r border-[var(--hairline)] transition-[width] duration-200">
+          <div className="flex items-center gap-2.5 px-4 pb-3 pt-4"><BrandMark sub={me?.domain} /></div>
+          <nav className="flex-1 space-y-0.5 overflow-y-auto px-2.5">
+            {items.map((i) => (
+              <NavLink key={i.to} to={i.to} end={i.to === "/"} className={({ isActive }) => cx("flex h-[28px] items-center gap-2 rounded-md px-2 text-[13px] text-ink transition-colors", isActive ? "bg-ink/[0.09] font-medium dark:bg-white/[0.12]" : "hover:bg-ink/[0.045] dark:hover:bg-white/[0.06]")}>
+                <span className="text-accent">{i.icon}</span>{i.label}
+              </NavLink>
+            ))}
+          </nav>
+          {footer}
+        </aside>
+      ) : nav === "rail" ? (
+        <aside aria-label="Navigation" className="material-sidebar relative z-10 flex w-[76px] shrink-0 flex-col items-center gap-0.5 overflow-y-auto border-r border-[var(--hairline)] py-3 transition-[width] duration-200 short:w-[64px] short:py-1.5">
           {items.map((i) => (
-            <NavLink key={i.to} to={i.to} end={i.to === "/"} className={({ isActive }) => cx("flex h-[28px] items-center gap-2 rounded-md px-2 text-[13px] text-ink transition-colors", isActive ? "bg-ink/[0.09] font-medium dark:bg-white/[0.12]" : "hover:bg-ink/[0.045] dark:hover:bg-white/[0.06]")}>
-              <span className="text-accent">{i.icon}</span>{i.label}
+            <NavLink key={i.to} to={i.to} end={i.to === "/"} title={i.label} className={({ isActive }) => cx("flex w-[64px] flex-col items-center gap-0.5 rounded-xl py-1.5 short:w-[52px] short:py-2", isActive ? "bg-ink/[0.09] font-medium text-ink dark:bg-white/[0.12]" : "text-ink-2 hover:bg-ink/[0.045]")}>
+              <span className="text-accent">{i.icon}</span><span className="w-full truncate px-0.5 text-center text-[10.5px] leading-tight short:hidden">{i.label}</span>
+            </NavLink>
+          ))}
+          <div className="flex-1" />
+          <button onClick={() => setAccount(true)} aria-label="Account" title="Account, role and sign out" className="rounded-full"><Avatar name={me?.user.display_name || me?.user.username || "?"} className="size-8" /></button>
+        </aside>
+      ) : null}
+      <main ref={scroller} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+        {nav === "bottom" && (
+          <div className="material sticky top-0 z-20 box-content flex h-12 items-center gap-2 border-b border-[var(--hairline)] px-4 pt-[env(safe-area-inset-top)]">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5"><BrandMark className="size-7" sub={me?.domain} /></div>
+            <button onClick={() => setAccount(true)} aria-label="Account" className="rounded-full p-1"><Avatar name={me?.user.display_name || me?.user.username || "?"} className="size-8" /></button>
+          </div>
+        )}
+        <div className="very-short:hidden"><DemoBanner compact={nav !== "sidebar"} /></div>
+        <div className="mx-auto max-w-[1280px] px-9 py-8 very-wide:max-w-[1560px] medium:px-6 medium:py-6 narrow:px-4 narrow:py-4 short:px-5 short:py-3 very-short:py-2">{children}</div>
+      </main>
+      {nav === "bottom" && (
+        <nav aria-label="Navigation" className="material z-20 flex shrink-0 border-t border-[var(--hairline)] pb-[env(safe-area-inset-bottom)] keyboard:hidden">
+          {items.map((i) => (
+            <NavLink key={i.to} to={i.to} end={i.to === "/"} className={({ isActive }) => cx("flex min-h-[56px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-[10.5px] font-medium", isActive ? "text-accent" : "text-ink-3")}>
+              <span className="[&_svg]:size-[22px]">{i.icon}</span><span className="max-w-full truncate">{i.label}</span>
             </NavLink>
           ))}
         </nav>
-        <RoleSwitcher />
-        <div className="space-y-1 border-t border-[var(--hairline)] px-2.5 py-2">
-          <VersionStatus />
-          <button onClick={() => setTheme(dark ? "light" : "dark")} className="flex h-[28px] w-full items-center gap-2 rounded-md px-2 text-[13px] text-ink hover:bg-fill">{dark ? <Sun className="size-4" /> : <Moon className="size-4" />}{dark ? "Light theme" : "Dark theme"}</button>
-          <div className="flex items-center gap-2.5 px-2 py-1.5">
-            <Avatar name={me?.user.display_name || me?.user.username || "?"} className="size-7" />
-            <div className="min-w-0 flex-1 leading-tight">
-              <div className="truncate text-[13px] font-semibold">{me?.user.display_name || me?.user.username}</div>
-              <div className="truncate text-[11px] text-ink-3">{me?.assumed_role ? `Role: ${me.assumed_role.name}` : "Delegated operator"}</div>
-            </div>
-            <button title="Sign out" className="rounded-md p-1 text-ink-3 hover:bg-fill hover:text-ink" onClick={() => void signOut()}><LogOut className="size-4" /></button>
+      )}
+      {account && nav !== "sidebar" && (
+        <div className="anim-fade fixed inset-x-0 top-0 z-40 h-[var(--app-height,100dvh)] bg-black/20 dark:bg-black/40" onMouseDown={() => setAccount(false)}>
+          <div role="dialog" aria-label="Account" onMouseDown={(e) => e.stopPropagation()} onClick={(e) => { if ((e.target as HTMLElement).closest("a")) setAccount(false); }}
+            className={cx("material elev-3 absolute overflow-y-auto", nav === "bottom" ? "anim-sheet inset-x-0 bottom-0 max-h-[88%] rounded-t-2xl pb-[env(safe-area-inset-bottom)]" : "anim-slide-left bottom-0 left-0 top-0 w-[300px] max-w-[85%] rounded-r-2xl")}>
+            {footer}
           </div>
         </div>
-      </aside>
-      <main ref={scroller} className="min-w-0 flex-1 overflow-y-auto"><DemoBanner /><div className="mx-auto max-w-[1280px] px-9 py-8">{children}</div></main>
+      )}
     </div>
   );
 }

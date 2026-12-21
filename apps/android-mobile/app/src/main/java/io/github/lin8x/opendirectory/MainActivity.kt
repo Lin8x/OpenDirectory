@@ -22,9 +22,9 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import dev.opendirectory.shared.AboutView
+import dev.opendirectory.shared.AdaptiveFrame
 import dev.opendirectory.shared.UpdateJob
 import org.json.JSONArray
 import org.json.JSONObject
@@ -49,11 +49,15 @@ class MainActivity : Activity() {
     private var data: Any? = null
     private var filter = ""
     private var pendingConnect: Pair<String, String>? = null
+    private lateinit var frame: AdaptiveFrame
+    private var searchBox: EditText? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(24), dp(20), dp(24)) }
-        setContentView(ScrollView(this).apply { fitsSystemWindows = true; addView(root) })
+        // The layout follows this window's size, not the device type (AdaptiveFrame, apps/window-shapes.json).
+        frame = AdaptiveFrame(this)
+        root = frame.content
+        setContentView(frame.root)
         val url = prefs.getString("url", null)
         val fp = prefs.getString("fingerprint", null)
         val token = prefs.getString("token", null)
@@ -61,6 +65,12 @@ class MainActivity : Activity() {
         UpdateJob.schedule(applicationContext)
         handle(intent)
         render()
+    }
+
+    /** Resizing, rotating, folding or split screen: move the navigation, keep the page and what's typed. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        frame.onResize()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -172,7 +182,8 @@ class MainActivity : Activity() {
 
     private fun render() {
         root.removeAllViews()
-        if (api == null) return signIn()
+        searchBox = null
+        if (api == null) { frame.setNav(emptyList(), null) {}; return signIn() }
         nav()
         when (tab) {
             "about" -> AboutView(this, "OpenDirectory.apk").render(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; root.addView(this) }).also { signOutButton() }
@@ -194,27 +205,15 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun nav() {
-        val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            background = rounded(fill, 9)
-            setPadding(dp(2), dp(2), dp(2), dp(2))
-        }
-        root.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, dp(36)))
-        for ((id, name) in listOf("overview" to "Overview", "users" to "Users", "endpoints" to "Devices", "audit" to "Audit", "about" to "About")) {
-            bar.addView(Button(this).apply {
-                text = name
-                isAllCaps = false
-                textSize = 13f
-                setPadding(0, 0, 0, 0)
-                stateListAnimator = null
-                setTextColor(label)
-                background = if (tab == id) rounded(card, 7) else null
-                setOnClickListener { if (tab != id) { tab = id; data = null; filter = ""; render() } }
-            }, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-        }
-        gap()
-    }
+    private val destinations = listOf(
+        AdaptiveFrame.Destination("overview", "Overview"),
+        AdaptiveFrame.Destination("users", "Users"),
+        AdaptiveFrame.Destination("endpoints", "Devices"),
+        AdaptiveFrame.Destination("audit", "Audit log", "Audit"),
+        AdaptiveFrame.Destination("about", "About and updates", "About"),
+    )
+
+    private fun nav() = frame.setNav(destinations, tab) { id -> tab = id; data = null; filter = ""; render() }
 
     private fun load() {
         val a = api ?: return
@@ -230,7 +229,7 @@ class MainActivity : Activity() {
             r.onSuccess { if (tab == which) { data = it; render() } }
                 .onFailure { e ->
                     if (e is Api.Failure && e.status == 401) { signOut(); alert("Your session ended. Sign in again."); return@onFailure }
-                    root.removeAllViews(); nav()
+                    root.removeAllViews()
                     text(e.message ?: e.toString(), color = red)
                     button("Try again") { render() }
                     signOutButton()
@@ -264,13 +263,14 @@ class MainActivity : Activity() {
 
     private fun search(hint: String) {
         val box = input(hint, filter)
+        searchBox = box
         box.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun afterTextChanged(s: Editable?) {
                 filter = s?.toString() ?: ""
                 ui.removeCallbacksAndMessages("search")
-                ui.postAtTime({ render(); (root.getChildAt(2) as? EditText)?.apply { requestFocus(); setSelection(text.length) } }, "search", android.os.SystemClock.uptimeMillis() + 400)
+                ui.postAtTime({ render(); searchBox?.apply { requestFocus(); setSelection(text.length) } }, "search", android.os.SystemClock.uptimeMillis() + 400)
             }
         })
     }

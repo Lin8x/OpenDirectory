@@ -38,6 +38,9 @@ class MainActivity : Activity() {
     private lateinit var root: LinearLayout
     private val ui = Handler(Looper.getMainLooper())
     private var screen = "status"
+    private lateinit var frame: dev.opendirectory.shared.AdaptiveFrame
+    private var draft = ""
+    private var draftFocused = false
     private val poll = object : Runnable {
         override fun run() {
             if (screen == "helpdesk") refresh(quiet = true)
@@ -48,14 +51,22 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         agent = Agent(applicationContext)
-        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(24), dp(20), dp(24)) }
-        // Android 15 draws apps edge to edge; keep content clear of the status and navigation bars.
-        setContentView(ScrollView(this).apply { fitsSystemWindows = true; addView(root) })
+        // The layout follows this window's size, not the device type (AdaptiveFrame,
+        // apps/window-shapes.json). The frame keeps content clear of the system bars.
+        frame = dev.opendirectory.shared.AdaptiveFrame(this)
+        root = frame.content
+        setContentView(frame.root)
         screen = intent.getStringExtra("screen") ?: "status"
         // Force-stopping an app cancels its jobs; put the check-in back.
         if (agent.store.enrolled) CheckinJob.schedule(applicationContext)
         dev.opendirectory.shared.UpdateJob.schedule(applicationContext)
         render()
+    }
+
+    /** Resizing, rotating, folding or split screen: move the navigation, keep the page and what's typed. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        frame.onResize()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -149,34 +160,14 @@ class MainActivity : Activity() {
     // ------------------------------------------------------------ screens
     private fun render() {
         root.removeAllViews()
-        if (!agent.store.enrolled) return enrollScreen()
-        // Segmented control: a gray track with the selected segment raised.
-        val nav = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            background = rounded(fill, 9)
-            setPadding(dp(2), dp(2), dp(2), dp(2))
+        if (!agent.store.enrolled) { frame.setNav(emptyList(), null) {}; return enrollScreen() }
+        val tabs = buildList {
+            add(dev.opendirectory.shared.AdaptiveFrame.Destination("status", "Status"))
+            if (agent.setting("consent_notice") != null) add(dev.opendirectory.shared.AdaptiveFrame.Destination("notice", "Notice"))
+            if (agent.helpDesk() != null) add(dev.opendirectory.shared.AdaptiveFrame.Destination("helpdesk", "Help desk"))
+            add(dev.opendirectory.shared.AdaptiveFrame.Destination("about", "About and updates", "About"))
         }
-        root.addView(nav, LinearLayout.LayoutParams(MATCH_PARENT, dp(36)))
-        fun tab(id: String, label: String) = nav.addView(Button(this).apply {
-            text = label
-            isAllCaps = false
-            isEnabled = screen != id
-            textSize = 13f
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            stateListAnimator = null
-            minHeight = 0
-            minimumHeight = 0
-            setPadding(0, 0, 0, 0)
-            setTextColor(this@MainActivity.label)
-            background = if (screen == id) rounded(if (dark) 0xFF636366.toInt() else Color.WHITE, 7).apply { setStroke(1, 0x14000000) } else null
-            elevation = if (screen == id) dp(1).toFloat() else 0f
-            setOnClickListener { screen = id; render() }
-        }, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-        tab("status", "Status")
-        if (agent.setting("consent_notice") != null) tab("notice", "Notice")
-        if (agent.helpDesk() != null) tab("helpdesk", "Help desk")
-        tab("about", "About")
-        gap(8)
+        frame.setNav(tabs, screen) { screen = it; render() }
         when (screen) {
             "about" -> dev.opendirectory.shared.AboutView(this, "OpenDirectory-Agent-android.apk").render(
                 LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; root.addView(this) },
@@ -346,7 +337,20 @@ class MainActivity : Activity() {
             }
         }
         gap(8)
-        val box = input("Type a message…").apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE; maxLines = 5 }
+        // The draft and focus survive the 10-second refresh and layout changes.
+        val box = input("Type a message…").apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            maxLines = 5
+            setText(draft)
+            setSelection(draft.length)
+            if (draftFocused) post { requestFocus() }
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: android.text.Editable?) { draft = s?.toString() ?: "" }
+            })
+            setOnFocusChangeListener { _, f -> draftFocused = f }
+        }
         val send = button("Send") {}
         send.setOnClickListener {
             val t = box.text.toString().trim()
@@ -354,7 +358,7 @@ class MainActivity : Activity() {
             send.isEnabled = false
             background({ agent.sendChat(t) }) { e ->
                 send.isEnabled = true
-                if (e != null) AlertDialog.Builder(this).setMessage("Couldn't send: ${e.message}").setPositiveButton("OK", null).show() else render()
+                if (e != null) AlertDialog.Builder(this).setMessage("Couldn't send: ${e.message}").setPositiveButton("OK", null).show() else { draft = ""; render() }
             }
         }
     }

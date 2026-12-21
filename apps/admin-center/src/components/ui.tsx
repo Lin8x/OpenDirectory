@@ -24,7 +24,7 @@ export function Button({ variant = "secondary", size = "md", loading, icon, chil
   }[variant];
   return (
     <button {...rest} disabled={disabled || loading}
-      className={cx("inline-flex items-center justify-center gap-1.5 rounded-md font-medium transition-[filter,background-color,box-shadow] duration-100 disabled:opacity-45 disabled:pointer-events-none whitespace-nowrap",
+      className={cx("od-btn inline-flex items-center justify-center gap-1.5 rounded-md font-medium transition-[filter,background-color,box-shadow] duration-100 disabled:opacity-45 disabled:pointer-events-none whitespace-nowrap",
         size === "sm" ? "h-[26px] px-2.5 text-[12.5px]" : "h-[30px] px-3.5 text-[13px]", v, className)}>
       {loading ? <Loader2 className="size-4 animate-spin" /> : icon}
       {children}
@@ -32,7 +32,7 @@ export function Button({ variant = "secondary", size = "md", loading, icon, chil
   );
 }
 
-const fieldBase = "w-full rounded-md border border-black/10 bg-panel px-2.5 text-[13px] text-ink shadow-[inset_0_0.5px_1px_rgb(0_0_0/0.06)] placeholder:text-ink-3 outline-none transition-shadow focus:border-accent/60 focus:ring-[3.5px] focus:ring-accent/35 disabled:opacity-55 dark:border-white/12 dark:bg-white/5";
+const fieldBase = "od-field w-full rounded-md border border-black/10 bg-panel px-2.5 text-[13px] text-ink shadow-[inset_0_0.5px_1px_rgb(0_0_0/0.06)] placeholder:text-ink-3 outline-none transition-shadow focus:border-accent/60 focus:ring-[3.5px] focus:ring-accent/35 disabled:opacity-55 dark:border-white/12 dark:bg-white/5";
 export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={cx(fieldBase, "h-[30px]", props.className)} />;
 }
@@ -92,13 +92,13 @@ export function GuideLink({ to, className }: { to: string; className?: string })
 
 export function PageHeader({ title, subtitle, actions, term, guide }: { title: string; subtitle?: ReactNode; actions?: ReactNode; term?: string; guide?: string }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h1 className="flex flex-wrap items-baseline gap-x-3 text-[26px] font-bold leading-8 tracking-[-0.022em]">{title}{guide && <GuideLink to={guide} />}</h1>
-        {subtitle && <p className="mt-1 text-[13px] text-ink-3 max-w-3xl">{subtitle}</p>}
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-3 narrow:mb-4 short:mb-3">
+      <div className="min-w-0">
+        <h1 className="flex flex-wrap items-baseline gap-x-3 text-[26px] font-bold leading-8 tracking-[-0.022em] narrow:text-[22px] narrow:leading-7 short:text-[19px] short:leading-6">{title}{guide && <GuideLink to={guide} />}</h1>
+        {subtitle && <p className="mt-1 text-[13px] text-ink-3 max-w-3xl very-short:hidden">{subtitle}</p>}
       </div>
-      <div className="flex items-center gap-2">{actions}</div>
-      {term && <div className="w-full"><Explain term={term} /></div>}
+      <div className="flex flex-wrap items-center gap-2">{actions}</div>
+      {term && <div className="w-full very-short:hidden"><Explain term={term} /></div>}
     </div>
   );
 }
@@ -162,7 +162,7 @@ export function Explain({ term, children }: { term?: string; children?: ReactNod
   if (!learn) return null;
   const t = term ? GLOSSARY[term] : undefined;
   return (
-    <div className="anim-fade flex gap-3 rounded-[10px] bg-accent-soft/70 px-3.5 py-3 text-[13px] leading-relaxed text-ink-2">
+    <div className="anim-fade flex gap-3 rounded-[10px] bg-accent-soft/70 px-3.5 py-3 text-[13px] leading-relaxed text-ink-2 short:py-2 very-short:hidden">
       <Lightbulb className="mt-0.5 size-4 shrink-0 text-accent" />
       <div>
         {t && <><span className="font-semibold text-ink">{t.term}{t.adName ? <span className="font-normal text-ink-3"> · AD: {t.adName}</span> : null}</span><br />{t.long}</>}
@@ -220,8 +220,8 @@ export function Dialog({ open, onClose, title, children, footer, wide }: { open:
   useEscape(open, onClose);
   if (!open) return null;
   return (
-    <div className="anim-fade fixed inset-0 z-50 grid place-items-center bg-black/25 p-4 dark:bg-black/45" onMouseDown={onClose}>
-      <div className={cx("anim-pop elev-3 flex max-h-[88vh] w-full flex-col rounded-2xl bg-panel dark:bg-[#252528]", wide ? "max-w-3xl" : "max-w-lg")} onMouseDown={(e) => e.stopPropagation()}>
+    <div className="anim-fade fixed inset-x-0 top-0 z-50 grid h-[var(--app-height,100dvh)] place-items-center bg-black/25 p-4 dark:bg-black/45 narrow:place-items-end narrow:p-0 short:p-2" onMouseDown={onClose}>
+      <div className={cx("anim-pop elev-3 flex max-h-[88%] w-full flex-col rounded-2xl bg-panel dark:bg-[#252528] narrow:anim-sheet narrow:max-h-[92%] narrow:max-w-none narrow:rounded-b-none narrow:pb-[env(safe-area-inset-bottom)] short:max-h-full", wide ? "max-w-3xl" : "max-w-lg")} onMouseDown={(e) => e.stopPropagation()}>
         <header className="flex items-center justify-between gap-3 px-5 pb-2 pt-4">
           <h2 className="text-[15px] font-bold tracking-[-0.01em]">{title}</h2>
           <button onClick={onClose} className="grid size-[22px] place-items-center rounded-full bg-fill text-ink-3 hover:text-ink" aria-label="Close"><X className="size-3" strokeWidth={2.5} /></button>
@@ -237,13 +237,13 @@ export function Drawer({ open, onClose, title, subtitle, children, actions }: { 
   useEscape(open, onClose);
   if (!open) return null;
   return (
-    <div className="anim-fade fixed inset-0 z-40 bg-black/15 dark:bg-black/35" onMouseDown={onClose}>
-      <aside className="anim-slide elev-3 absolute bottom-2 right-2 top-2 flex w-[calc(100%-1rem)] max-w-xl flex-col overflow-hidden rounded-2xl bg-panel dark:bg-[#232326]" onMouseDown={(e) => e.stopPropagation()}>
-        <header className="flex items-start justify-between gap-3 border-b border-line/70 px-5 py-4">
+    <div className="anim-fade fixed inset-x-0 top-0 z-40 h-[var(--app-height,100dvh)] bg-black/15 dark:bg-black/35" onMouseDown={onClose}>
+      <aside className="anim-slide elev-3 absolute bottom-2 right-2 top-2 flex w-[calc(100%-1rem)] max-w-xl flex-col overflow-hidden rounded-2xl bg-panel dark:bg-[#232326] narrow:anim-sheet narrow:inset-x-0 narrow:bottom-0 narrow:top-[8%] narrow:w-full narrow:max-w-none narrow:rounded-b-none narrow:pb-[env(safe-area-inset-bottom)] short:bottom-1 short:top-1" onMouseDown={(e) => e.stopPropagation()}>
+        <header className="flex items-start justify-between gap-3 border-b border-line/70 px-5 py-4 narrow:px-4 short:py-2">
           <div className="min-w-0"><h2 className="truncate text-[17px] font-bold tracking-[-0.015em]">{title}</h2>{subtitle && <div className="mt-0.5 text-[13px] text-ink-3">{subtitle}</div>}</div>
           <div className="flex items-center gap-1">{actions}<button onClick={onClose} className="ml-1 grid size-[22px] place-items-center rounded-full bg-fill text-ink-3 hover:text-ink" aria-label="Close"><X className="size-3" strokeWidth={2.5} /></button></div>
         </header>
-        <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        <div className="flex-1 overflow-y-auto px-5 py-4 narrow:px-4 short:py-2">{children}</div>
       </aside>
     </div>
   );
@@ -251,10 +251,10 @@ export function Drawer({ open, onClose, title, subtitle, children, actions }: { 
 
 export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: T; label: ReactNode }[]; value: T; onChange: (t: T) => void }) {
   return (
-    <div role="tablist" className="mb-5 inline-flex max-w-full flex-wrap gap-0.5 rounded-lg bg-fill p-[2px]">
+    <div role="tablist" className="mb-5 inline-flex max-w-full flex-wrap gap-0.5 rounded-lg bg-fill p-[2px] narrow:flex-nowrap narrow:overflow-x-auto short:mb-3">
       {tabs.map((t) => (
         <button key={t.id} role="tab" aria-selected={value === t.id} onClick={() => onChange(t.id)}
-          className={cx("inline-flex h-[24px] items-center gap-1.5 rounded-[6px] px-3 text-[13px] font-medium transition", value === t.id ? "bg-panel text-ink shadow-[0_0_0_0.5px_rgb(0_0_0/0.08),0_1px_2px_rgb(0_0_0/0.12)] dark:bg-[#636366]" : "text-ink-2 hover:text-ink")}>
+          className={cx("inline-flex h-[24px] shrink-0 items-center gap-1.5 rounded-[6px] px-3 text-[13px] font-medium transition", value === t.id ? "bg-panel text-ink shadow-[0_0_0_0.5px_rgb(0_0_0/0.08),0_1px_2px_rgb(0_0_0/0.12)] dark:bg-[#636366]" : "text-ink-2 hover:text-ink")}>
           {t.label}
         </button>
       ))}

@@ -111,7 +111,7 @@ function ShellView({ s, onEnd }: { s: RemoteSession; onEnd: () => void }) {
 }
 
 /** How many session tabs fit next to Admin Center, More and +. */
-const tabsThatFit = () => Math.max(2, Math.min(8, Math.floor((window.innerWidth - 420) / 190)));
+const tabsThatFit = () => Math.max(2, Math.min(8, Math.floor((window.innerWidth - (window.innerWidth < 600 ? 160 : 420)) / 190)));
 
 function TabBar() {
   const ctx = useContextStrict();
@@ -134,7 +134,7 @@ function TabBar() {
   const label = (s: RemoteSession) => `${KIND_LABEL[s.kind]} · ${s.endpoint.hostname}`;
 
   return (
-    <div ref={bar} role="tablist" aria-label="Open sessions" className="relative z-30 flex h-9 shrink-0 items-end gap-0.5 border-b border-[#333] bg-[#1a1a1d] px-2 text-xs text-[#b8b8bf]">
+    <div ref={bar} role="tablist" aria-label="Open sessions" className={cx("relative z-30 flex h-9 shrink-0 items-end gap-0.5 border-b border-[#333] bg-[#1a1a1d] px-2 text-xs text-[#b8b8bf] narrow:h-8 short:h-8", !sessions.length && "very-short:hidden")}>
       <button role="tab" aria-selected={view === null} onClick={() => show(null)}
         className={cx("flex h-[30px] items-center gap-1.5 rounded-t-lg px-3", view === null ? "bg-[#2f2f34] text-white shadow-[inset_0_2px_0_var(--color-accent)]" : "hover:bg-[#2a2a2e] hover:text-white")}>
         <LayoutDashboard className="size-3.5" />Admin Center

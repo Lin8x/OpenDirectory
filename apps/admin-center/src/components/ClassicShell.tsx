@@ -21,6 +21,7 @@ import { AddPicker } from "./AddPicker";
 import { meetsPolicy, type GenPolicy } from "../lib/password";
 import { DemoBanner } from "./Demo";
 import { VersionStatus } from "../lib/updates";
+import { useShape } from "../lib/windowShape";
 
 type Node =
   | { kind: "root" } | { kind: "aduc" } | { kind: "domain" } | { kind: "ou"; id: string } | { kind: "users" } | { kind: "computers" }
@@ -47,12 +48,15 @@ export default function ClassicShell({ children }: { children: ReactNode }) {
   const [menu, setMenu] = useState<{ x: number; y: number; item: Item | null } | null>(null);
   const [dialog, setDialog] = useState<null | { kind: "user-props"; user: User } | { kind: "group-props"; group: Group } | { kind: "new-user" | "new-group" | "new-ou" } | { kind: "reset"; user: User } | { kind: "delete"; item: Item }>(null);
   const [menubar, setMenubar] = useState<string | null>(null);
+  // Phone layout: the console tree and the details pane take turns (one pane at a time).
+  const narrow = useShape() === "narrow";
+  const [treeOpen, setTreeOpen] = useState(false);
   const reload = () => { void ous.reload(); void users.reload(); void groups.reload(); void eps.reload(); void gpos.reload(); };
   const domain = me?.domain ?? "domain";
 
   // Leaving a classic node for a page shows that page in the right pane.
   useEffect(() => { if (loc.pathname !== "/" && sel.kind !== "page") setSel({ kind: "page", to: loc.pathname }); }, [loc.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
-  const go = (n: Node) => { setSel(n); setPicked(null); if (n.kind === "page") nav(n.to); else if (loc.pathname !== "/") nav("/"); };
+  const go = (n: Node) => { setSel(n); setPicked(null); setTreeOpen(false); if (n.kind === "page") nav(n.to); else if (loc.pathname !== "/") nav("/"); };
   const toggle = (n: Node) => setOpen((o) => { const s = new Set(o); const k = key(n); if (s.has(k)) s.delete(k); else s.add(k); return s; });
 
   const ouList = ous.data ?? [];
@@ -152,12 +156,12 @@ export default function ClassicShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex h-full flex-col bg-[#f0f0f0] text-[12px] text-[#1b1b1b] dark:bg-[#1f1f1f] dark:text-[#e6e6e6]" onClick={() => { setMenu(null); setMenubar(null); }}>
-      <div className="flex h-7 items-center gap-2 border-b border-[#d9d9d9] bg-white px-2 dark:border-white/10 dark:bg-[#2b2b2b]">
+      <div className="flex h-7 shrink-0 items-center gap-2 border-b border-[#d9d9d9] bg-white px-2 very-short:hidden dark:border-white/10 dark:bg-[#2b2b2b]">
         <div className="flex items-center gap-1.5 [&_img]:size-4 [&_div.leading-tight]:hidden"><BrandMark /></div>
         <span className="font-medium">{me?.organization ?? "OpenDirectory"} Admin Center</span>
       </div>
       <DemoBanner compact />
-      <div className="relative flex h-6 items-center border-b border-[#d9d9d9] bg-[#f8f8f8] px-1 dark:border-white/10 dark:bg-[#252525]">
+      <div className="relative flex h-6 shrink-0 items-center border-b border-[#d9d9d9] bg-[#f8f8f8] px-1 dark:border-white/10 dark:bg-[#252525]">
         {Object.keys(MENUS).map((m) => (
           <div key={m} className="relative">
             <button className={cx("px-2 py-0.5", menubar === m && "bg-[#cce8ff] dark:bg-[#264f78]")} onClick={(e) => { e.stopPropagation(); setMenubar(menubar === m ? null : m); }}>{m}</button>
@@ -165,7 +169,8 @@ export default function ClassicShell({ children }: { children: ReactNode }) {
           </div>
         ))}
       </div>
-      <div className="flex h-8 items-center gap-1 border-b border-[#d9d9d9] bg-[#f8f8f8] px-2 dark:border-white/10 dark:bg-[#252525]">
+      <div className="flex h-8 shrink-0 items-center gap-1 overflow-x-auto border-b border-[#d9d9d9] bg-[#f8f8f8] px-2 narrow:h-11 dark:border-white/10 dark:bg-[#252525]">
+        {narrow && <button className={cx("mr-1 flex shrink-0 items-center gap-1 rounded border border-[#ccc] px-2 py-1.5 dark:border-white/15", treeOpen ? "bg-[#cce8ff] dark:bg-[#264f78]" : "bg-white dark:bg-[#333]")} onClick={() => setTreeOpen((t) => !t)}><LayoutGrid className="size-3.5" />Console tree</button>}
         <ToolBtn title="Refresh" onClick={reload}><RefreshCw className="size-3.5" /></ToolBtn>
         <span className="mx-1 h-4 w-px bg-[#ccc]" />
         <ToolBtn title="New User" disabled={!canCreate} onClick={() => setDialog({ kind: "new-user" })}><UserIcon className="size-3.5" /></ToolBtn>
@@ -174,10 +179,10 @@ export default function ClassicShell({ children }: { children: ReactNode }) {
         <ToolBtn title="Properties" disabled={!pickedItem} onClick={() => pickedItem && activate(pickedItem)}><FileText className="size-3.5" /></ToolBtn>
         <ToolBtn title="Reset Password" disabled={pickedItem?.type !== "user"} onClick={() => { const u = users.data?.find((x) => x.id === picked); if (u) setDialog({ kind: "reset", user: u }); }}><KeyRound className="size-3.5" /></ToolBtn>
         <div className="flex-1" />
-        <button className="rounded border border-[#ccc] bg-white px-2 py-0.5 hover:bg-[#e5f3ff] dark:border-white/15 dark:bg-[#333]" onClick={() => setUi("modern")}>Modern interface</button>
+        <button className="shrink-0 rounded border border-[#ccc] bg-white px-2 py-0.5 hover:bg-[#e5f3ff] dark:border-white/15 dark:bg-[#333]" onClick={() => setUi("modern")}>Modern interface</button>
       </div>
       <div className="flex min-h-0 flex-1">
-        <div className="w-64 shrink-0 overflow-auto border-r border-[#d9d9d9] bg-white py-1 dark:border-white/10 dark:bg-[#252526]">
+        <div className={cx("w-64 shrink-0 overflow-auto border-r border-[#d9d9d9] bg-white py-1 medium:w-52 short:w-52 dark:border-white/10 dark:bg-[#252526]", narrow && (treeOpen ? "w-full border-r-0 text-[14px]" : "hidden"))}>
           <T n={{ kind: "root" }} depth={0} label="Admin Center" icon={<LayoutGrid className="size-3.5" />} kids={<>
             <T n={{ kind: "aduc" }} depth={1} label="Users and Computers" icon={<UsersRound className="size-3.5 text-sky-600" />} kids={
               <T n={{ kind: "domain" }} depth={2} label={domain} icon={<Globe className="size-3.5 text-sky-700" />} kids={<>
@@ -209,8 +214,8 @@ export default function ClassicShell({ children }: { children: ReactNode }) {
             <T n={{ kind: "page", to: "/settings" }} depth={1} label="Settings" icon={<Settings className="size-3.5" />} />
           </>} />
         </div>
-        <div ref={scroller} className="min-w-0 flex-1 overflow-auto bg-white dark:bg-[#1e1e1e]">
-          {sel.kind === "page" ? <div className="p-5 text-sm">{children}</div> : ["root", "aduc", "gpmc"].includes(sel.kind) ? (
+        <div ref={scroller} className={cx("min-w-0 flex-1 overflow-auto bg-white dark:bg-[#1e1e1e]", narrow && treeOpen && "hidden")}>
+          {sel.kind === "page" ? <div className="p-5 text-sm narrow:p-3 short:p-3">{children}</div> : ["root", "aduc", "gpmc"].includes(sel.kind) ? (
             <div className="p-6 text-[13px] leading-relaxed text-ink-2">
               <h2 className="mb-2 text-base font-semibold text-ink">{sel.kind === "gpmc" ? "Group Policy Management" : sel.kind === "aduc" ? "Users and Computers" : "Admin Center"}</h2>
               <p>Select an item in the console tree. Double-click an object to open its properties, or right-click for actions.</p>

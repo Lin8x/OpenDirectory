@@ -20,14 +20,19 @@ struct OpenDirectoryApp: App {
 
 struct MainView: View {
     let api: Api
+    @StateObject private var browse = Browse()
     var body: some View {
-        TabView {
-            NavigationStack { OverviewView(api: api) }.tabItem { Label("Overview", systemImage: "square.grid.2x2") }
-            NavigationStack { UsersView(api: api) }.tabItem { Label("Users", systemImage: "person.2") }
-            NavigationStack { DevicesView(api: api) }.tabItem { Label("Devices", systemImage: "desktopcomputer") }
-            NavigationStack { AuditView(api: api) }.tabItem { Label("Audit", systemImage: "list.bullet.rectangle") }
-            NavigationStack { AboutView() }.tabItem { Label("About", systemImage: "info.circle") }
+        // The layout follows this window's size, not the device (WindowShape.swift).
+        AdaptiveFrame(browse: browse) { d in
+            switch d {
+            case .overview: OverviewView(api: api)
+            case .users: UsersView(api: api)
+            case .devices: DevicesView(api: api)
+            case .audit: AuditView(api: api)
+            case .about: AboutView()
+            }
         }
+        .environmentObject(browse)
     }
 }
 
@@ -99,10 +104,10 @@ struct OverviewView: View {
 
 struct UsersView: View {
     let api: Api
-    @State private var q = ""
+    @EnvironmentObject private var browse: Browse
     var body: some View {
         Loader(load: { try await api.get("/users", as: [User].self) }) { users in
-            List(users.filter { q.isEmpty || "\($0.display_name) \($0.username) \($0.email) \($0.department)".localizedCaseInsensitiveContains(q) }) { u in
+            List(users.filter { browse.userQuery.isEmpty || "\($0.display_name) \($0.username) \($0.email) \($0.department)".localizedCaseInsensitiveContains(browse.userQuery) }) { u in
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
                         Text(u.display_name.isEmpty ? u.username : u.display_name)
@@ -113,7 +118,7 @@ struct UsersView: View {
                     Text("Last sign-in \(ago(u.last_login_at))").font(.caption).foregroundStyle(.tertiary)
                 }
             }
-            .searchable(text: $q)
+            .searchable(text: $browse.userQuery)
         }
         .navigationTitle("Users")
     }
@@ -121,10 +126,10 @@ struct UsersView: View {
 
 struct DevicesView: View {
     let api: Api
-    @State private var q = ""
+    @EnvironmentObject private var browse: Browse
     var body: some View {
         Loader(load: { try await api.get("/endpoints", as: [Endpoint].self) }) { list in
-            List(list.filter { q.isEmpty || "\($0.hostname) \($0.inventory?.os_name ?? $0.os) \($0.public_ip)".localizedCaseInsensitiveContains(q) }) { e in
+            List(list.filter { browse.deviceQuery.isEmpty || "\($0.hostname) \($0.inventory?.os_name ?? $0.os) \($0.public_ip)".localizedCaseInsensitiveContains(browse.deviceQuery) }) { e in
                 HStack(alignment: .top) {
                     Circle().fill(e.online ? Color.green : Color.gray).frame(width: 9, height: 9).padding(.top, 6)
                     VStack(alignment: .leading, spacing: 2) {
@@ -135,7 +140,7 @@ struct DevicesView: View {
                     }
                 }
             }
-            .searchable(text: $q)
+            .searchable(text: $browse.deviceQuery)
         }
         .navigationTitle("Devices")
     }
@@ -154,11 +159,11 @@ struct AuditRow: View {
 
 struct AuditView: View {
     let api: Api
-    @State private var q = ""
+    @EnvironmentObject private var browse: Browse
     var body: some View {
         Loader(load: { try await api.get("/audit?limit=200", as: [AuditEntry].self) }) { list in
-            List(list.filter { q.isEmpty || "\($0.action) \($0.target) \($0.actor) \($0.details)".localizedCaseInsensitiveContains(q) }) { AuditRow(e: $0) }
-                .searchable(text: $q)
+            List(list.filter { browse.auditQuery.isEmpty || "\($0.action) \($0.target) \($0.actor) \($0.details)".localizedCaseInsensitiveContains(browse.auditQuery) }) { AuditRow(e: $0) }
+                .searchable(text: $browse.auditQuery)
         }
         .navigationTitle("Audit log")
     }

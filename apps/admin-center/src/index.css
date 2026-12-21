@@ -3,6 +3,22 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
+ * Window shapes. lib/windowShape.ts measures the window's real width and
+ * height and writes <html data-shape data-nav>; these variants follow it.
+ * Breakpoints: apps/window-shapes.json (shared with Android and iOS).
+ */
+@custom-variant narrow (&:where([data-shape=narrow] *));
+@custom-variant medium (&:where([data-shape=medium] *));
+@custom-variant wide (&:where([data-shape=wide] *, [data-shape=very-wide] *));
+@custom-variant very-wide (&:where([data-shape=very-wide] *));
+@custom-variant short (&:where([data-shape=short-wide] *, [data-shape=very-short] *));
+@custom-variant very-short (&:where([data-shape=very-short] *));
+@custom-variant nav-bottom (&:where([data-nav=bottom] *));
+@custom-variant nav-rail (&:where([data-nav=rail] *));
+@custom-variant nav-sidebar (&:where([data-nav=sidebar] *));
+@custom-variant keyboard (&:where([data-keyboard] *));
+
+/*
  * Visual language follows Apple's Human Interface Guidelines for macOS:
  * the system font (SF Pro where available), the macOS text-style scale
  * (body 13pt, callout 12pt, subheadline 11pt), the system color palette in
@@ -10,6 +26,14 @@
  * notifications, and continuous rounded corners on controls and sheets.
  */
 @theme {
+  /* sm/md/lg/xl match the shared breakpoints in apps/window-shapes.json
+     (width.compact, width.expanded, width.large, width.extraLarge) so the
+     page-level sm:/md:/lg:/xl: classes switch at the same widths as the frame. */
+  --breakpoint-sm: 600px;
+  --breakpoint-md: 840px;
+  --breakpoint-lg: 1200px;
+  --breakpoint-xl: 1600px;
+
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro", "Helvetica Neue", Inter, "Segoe UI Variable Text", "Segoe UI", "Noto Sans", Ubuntu, Cantarell, system-ui, sans-serif;
   --font-mono: "SF Mono", ui-monospace, Menlo, "Cascadia Code", Consolas, "Liberation Mono", monospace;
 
@@ -103,7 +127,10 @@
   color-scheme: dark;
 }
 
-html, body, #root { height: 100%; }
+html, body { height: 100%; }
+/* --app-height: the window height, or the part above the on-screen keyboard while it is open (lib/windowShape.ts). */
+#root { height: var(--app-height, 100%); }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body {
   margin: 0;
   background: var(--bg);
@@ -156,11 +183,28 @@ input, textarea, select, code, pre, .selectable { user-select: text; }
 @keyframes fade-in { from { opacity: 0 } to { opacity: 1 } }
 @keyframes pop-in { from { opacity: 0; transform: translateY(-4px) scale(.97) } to { opacity: 1; transform: none } }
 @keyframes slide-in { from { transform: translateX(24px); opacity: 0 } to { transform: none; opacity: 1 } }
+@keyframes slide-in-left { from { transform: translateX(-24px); opacity: 0 } to { transform: none; opacity: 1 } }
+@keyframes sheet-in { from { transform: translateY(40px); opacity: 0 } to { transform: none; opacity: 1 } }
 @keyframes banner-in { from { transform: translateX(calc(100% + 24px)); } to { transform: none } }
-.anim-fade { animation: fade-in .18s ease-out }
-.anim-pop { animation: pop-in .22s cubic-bezier(.2, .9, .3, 1.1) }
-.anim-slide { animation: slide-in .25s cubic-bezier(.2, .8, .2, 1) }
-.anim-banner { animation: banner-in .35s cubic-bezier(.2, .9, .25, 1.05) }
+/* Utilities (not plain classes) so the window-shape variants can swap them,
+   for example `anim-slide narrow:anim-sheet` for a drawer that becomes a bottom sheet. */
+@utility anim-fade { animation: fade-in .18s ease-out }
+@utility anim-pop { animation: pop-in .22s cubic-bezier(.2, .9, .3, 1.1) }
+@utility anim-slide { animation: slide-in .25s cubic-bezier(.2, .8, .2, 1) }
+@utility anim-slide-left { animation: slide-in-left .25s cubic-bezier(.2, .8, .2, 1) }
+@utility anim-sheet { animation: sheet-in .28s cubic-bezier(.2, .8, .2, 1) }
+@utility anim-banner { animation: banner-in .35s cubic-bezier(.2, .9, .25, 1.05) }
 @media (prefers-reduced-motion: reduce) {
-  .anim-fade, .anim-pop, .anim-slide, .anim-banner { animation: none }
+  [class*="anim-"] { animation: none !important }
+  *, *::before, *::after { transition-duration: 0s !important }
 }
+
+/* Phone layout: larger touch targets, and 16px text in fields so mobile
+   browsers don't zoom in when one is focused. */
+[data-shape=narrow] .od-btn { min-height: 40px; padding-inline: 0.875rem; }
+[data-shape=narrow] .od-field:not(textarea) { min-height: 40px; }
+[data-shape=narrow] .od-field { font-size: 16px; }
+[data-shape=narrow] [role=tab] { min-height: 36px; }
+/* Short windows: buttons and fields shrink so the content keeps the height. */
+[data-shape=short-wide] .od-btn, [data-shape=very-short] .od-btn { height: 26px; }
+[data-shape=short-wide] .od-field:not(textarea), [data-shape=very-short] .od-field:not(textarea) { height: 26px; }

@@ -4,6 +4,10 @@ import { HashRouter } from "react-router-dom";
 import "./index.css";
 import App from "./App";
 import { isDesktop } from "./lib/api";
+import { installWindowShape } from "./lib/windowShape";
+
+// Pick the layout from the window's real size before the first frame.
+installWindowShape();
 
 // In the desktop app, open external links in the system browser.
 if (isDesktop) {

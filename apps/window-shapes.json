@@ -1,0 +1,29 @@
+{
+  "$comment": "The one place the window-size breakpoints are named. Every OpenDirectory app (Admin Center web and desktop, Android, iOS) picks its layout from the window's own width and height with these numbers, never from the device type. Units are dp: CSS px on the web, dp on Android, points on iOS. Change a number here and in the mirrors listed in docs/adaptive-layout.md; ./scripts/test.sh fails until they match.",
+  "width": {
+    "compact": 600,
+    "expanded": 840,
+    "large": 1200,
+    "extraLarge": 1600
+  },
+  "height": {
+    "veryShort": 360,
+    "short": 480
+  },
+  "tall": {
+    "maxAspect": 0.62,
+    "maxWidth": 840
+  },
+  "readableWidth": {
+    "regular": 1280,
+    "veryWide": 1560
+  },
+  "shapes": [
+    { "id": "very-short", "rule": "height < height.veryShort", "navigation": "rail", "example": "split screen top and bottom" },
+    { "id": "short-wide", "rule": "height < height.short", "navigation": "rail", "example": "phone in landscape, short laptop window, docked window" },
+    { "id": "narrow", "rule": "width < width.compact, or width / height <= tall.maxAspect and width < tall.maxWidth", "navigation": "bottom", "example": "phone in portrait, narrow window, folded foldable, Slide Over" },
+    { "id": "medium", "rule": "width < width.expanded", "navigation": "rail", "example": "small tablet, unfolded foldable, half-screen window" },
+    { "id": "wide", "rule": "width < width.extraLarge", "navigation": "sidebar", "example": "tablet in landscape, laptop, desktop" },
+    { "id": "very-wide", "rule": "otherwise", "navigation": "sidebar", "example": "ultrawide monitor, TV" }
+  ]
+}
