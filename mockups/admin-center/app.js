@@ -3007,13 +3007,16 @@ function shapeOf(w, h) {
 }
 function applyWindow() {
   const f = $("#frame"); if (!f) return;
+  // The strip wraps onto a second row in narrow browser windows; the app starts below it.
+  const sh = Math.ceil($(".strip")?.getBoundingClientRect().height || 38);
+  document.documentElement.style.setProperty("--strip", sh + "px"); document.documentElement.style.setProperty("--strip-h", sh + "px");
   const preset = (WINDOW_SHAPES.find(([k]) => k === (S.win || "fit")) || [])[2];
   let w, h;
   if (preset) {
     [w, h] = preset;
-    const fs = Math.min(1, (innerWidth - 24) / w, (innerHeight - 62) / h);
+    const fs = Math.min(1, (innerWidth - 24) / w, (innerHeight - sh - 24) / h);
     f.style.setProperty("--fw", w + "px"); f.style.setProperty("--fh", h + "px"); f.style.setProperty("--fs", fs);
-  } else { w = innerWidth; h = innerHeight - 38; }
+  } else { w = innerWidth; h = innerHeight - sh; }
   f.classList.toggle("preset", !!preset); document.body.classList.toggle("framed", !!preset);
   const shape = shapeOf(w, h), nav = shape === "narrow" ? "bottom" : shape === "wide" || shape === "very-wide" ? "sidebar" : "rail";
   f.dataset.shape = shape; f.dataset.nav = nav; f.classList.toggle("more-open", !!S.moreNav && nav !== "sidebar");
@@ -3021,6 +3024,12 @@ function applyWindow() {
   lab.textContent = preset ? `${w} × ${h} · ${shape.replace("-", " ")} layout` : "";
   const ws = $("#wins"); if (ws) ws.innerHTML = WINDOW_SHAPES.map(([k, l]) => `<button class="${(S.win || "fit") === k ? "on" : ""}" data-win="${k}">${l}</button>`).join("");
 }
+// The strip's dropdowns: Screen and Data.
+document.addEventListener("change", (e) => {
+  if (e.target.id === "screens") { e.stopPropagation(); go(e.target.value); }
+  else if (e.target.id === "states") { e.stopPropagation(); S.state = e.target.value; render(); }
+  else if (e.target.id === "themes") { e.stopPropagation(); S.theme = e.target.value; S.cmode = null; saveLook(); render(); }
+}, true);
 addEventListener("resize", () => { const was = $("#frame")?.dataset.shape; applyWindow(); if ($("#frame")?.dataset.shape !== was) icons(); });
 document.addEventListener("click", (e) => {
   const w = e.target.closest("[data-win]"); if (w) { S.win = w.dataset.win; S.moreNav = false; applyWindow(); e.stopPropagation(); return; }
@@ -3031,10 +3040,10 @@ document.addEventListener("click", (e) => {
 function render() {
   applyLook();
   applyWindow();
-  $("#screens").innerHTML = SCREENS.map(([k, l]) => `<button class="${S.route === k ? "on" : ""}" data-go="${k}">${l}</button>`).join("");
+  $("#screens").innerHTML = SCREENS.map(([k, l]) => `<option value="${k}"${S.route === k ? " selected" : ""}>${l}</option>`).join("") + (SCREENS.some(([k]) => k === S.route) ? "" : `<option selected disabled>Other page</option>`);
   $("#roles").innerHTML = [["admin", "Domain Admin"], ["tech", "Help Desk tech"]].map(([k, l]) => `<button class="${S.role === k ? "on" : ""}" data-role="${k}">${l}</button>`).join("");
-  $("#states").innerHTML = ["normal", "empty", "loading", "error"].map((k) => `<button class="${S.state === k ? "on" : ""}" data-state="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join("");
-  $("#themes").innerHTML = [["system", "System"], ["light", "Light"], ["dark", "Dark"]].map(([k, l]) => `<button class="${S.theme === k ? "on" : ""}" data-theme-set="${k}">${l}</button>`).join("");
+  $("#states").innerHTML = ["normal", "empty", "loading", "error"].map((k) => `<option value="${k}"${S.state === k ? " selected" : ""}>${k[0].toUpperCase() + k.slice(1)}</option>`).join("");
+  $("#themes").innerHTML = [["system", "System"], ["light", "Light"], ["dark", "Dark"]].map(([k, l]) => `<option value="${k}"${S.theme === k ? " selected" : ""}>${l}</option>`).join("");
   const r = S.route;
   const page = r === "security" ? securityPage() : r === "linked-devices" ? devicesPage() : r === "endpoint" ? endpointPage() : r === "endpoints" ? endpointsPage() : r === "overview" ? (featOn("tickets") ? overviewPage() : serverOverviewPage()) : r === "users" ? dirUsersPage() : r === "helpdesk" ? helpdeskPage() : r === "audit" ? auditPage() : r === "profile" ? profilePage() : r === "tickets" ? ticketsPage() : r === "orgs" ? orgsPage() : r === "user" ? userPage() : r === "notif" ? notifPage() : r === "reports" ? reportsPage() : r === "calendar" ? calendarPage() : r === "billing" ? billingPage() : r === "kb" || r === "docs" ? docsPage() : r === "passwords" ? passwordsPage() : r === "company" ? companyPage() : r === "remote-rules" ? rulesPage() : r === "learn" ? learnPage() : PAGES[r] ? PAGES[r]() : r === "replicas" ? replicasPage() : r === "remote-access" ? remoteAccessPage() : r === "endpoint-notif" ? endpointNotifPage() : r === "endpoint-protection" ? epProtPage() : r === "features" ? featuresPage() : r === "updates" ? updatesPage() : r === "appearance" ? appearancePage() : r === "backups" ? backupsPage() : r === "mobile-app" ? mobilePage() : r === "netsvc" ? netsvcPage() : r === "replication" ? replPage() : null;
   const m0 = $("#main"), keepTop = m0 && S._rr === r ? m0.scrollTop : 0; S._rr = r; // same page: stay where you are

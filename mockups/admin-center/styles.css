@@ -40,15 +40,19 @@ svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none;
 .sel { user-select: text; }
 
 /* mockup strip (not part of the product) */
-.strip { position: fixed; inset: 0 0 auto 0; height: 38px; z-index: 50; display: flex; align-items: center; gap: 8px; padding: 0 12px; background: #2b2b30; color: #f5f5f7; font-size: 12px; overflow-x: auto; white-space: nowrap; }
+.strip { position: fixed; inset: 0 0 auto 0; min-height: 38px; flex-wrap: wrap; row-gap: 4px; padding-block: 4px; z-index: 50; display: flex; align-items: center; gap: 8px; padding: 4px 12px; background: #2b2b30; color: #f5f5f7; font-size: 12px; overflow-x: auto; white-space: nowrap; }
 .strip > *, .strip .seg button { flex: none; }
-.strip { scrollbar-width: none; }
+.strip { scrollbar-width: none; overflow-x: visible !important; white-space: normal !important; }
 .strip b { font-weight: 600; margin-right: 4px; }
 .strip .seg { display: inline-flex; background: rgb(255 255 255 / .1); border-radius: 7px; padding: 2px; }
 .strip .seg button { border: 0; background: none; color: #ddd; padding: 3px 9px; border-radius: 5px; cursor: pointer; }
 .strip .seg button.on { background: #f5f5f7; color: #1d1d1f; }
 .strip .sp { flex: 1; }
 .strip a { color: #9ecbff; }
+.strip .grp { display: inline-flex; align-items: center; gap: 6px; padding-left: 10px; border-left: 1px solid rgb(255 255 255 / .15); color: #b8b8bf; }
+.strip select { height: 24px; border: 0; border-radius: 6px; padding: 0 8px; background: rgb(255 255 255 / .12); color: #f5f5f7; font: inherit; cursor: pointer; }
+.strip select option { color: #1d1d1f; background: #fff; }
+.strip .note { opacity: .6; }
 
 .app { position: fixed; inset: var(--strip) 0 0 0; display: flex; }
 aside.side { width: 244px; flex: none; display: flex; flex-direction: column; background: var(--sidebar); backdrop-filter: blur(30px); border-right: 1px solid var(--hairline); }
@@ -629,9 +633,9 @@ a.btn { text-decoration: none; }
    follow the frame, so a preset size behaves like a real window that size. */
 :root { --strip: 38px; }
 #frame { position: fixed; inset: 0; container: win / size; }
-#frame.preset { inset: auto; top: 50px; left: 50%; width: var(--fw); height: var(--fh); --strip: 0px; transform: translateX(-50%) scale(var(--fs)); transform-origin: top center; background: var(--bg); box-shadow: 0 0 0 1px rgb(0 0 0 / .25), 0 20px 60px rgb(0 0 0 / .35); border-radius: 10px; overflow: hidden; }
+#frame.preset { inset: auto; top: calc(var(--strip-h, 38px) + 12px); left: 50%; width: var(--fw); height: var(--fh); --strip: 0px; transform: translateX(-50%) scale(var(--fs)); transform-origin: top center; background: var(--bg); box-shadow: 0 0 0 1px rgb(0 0 0 / .25), 0 20px 60px rgb(0 0 0 / .35); border-radius: 10px; overflow: hidden; }
 body.framed { background: #3a3a40; }
-.winlabel { position: fixed; top: 40px; left: 0; right: 0; text-align: center; font-size: 11px; color: #ccc; z-index: 49; pointer-events: none; }
+.winlabel { position: fixed; top: calc(var(--strip-h, 38px) + 1px); left: 0; right: 0; text-align: center; font-size: 11px; color: #ccc; z-index: 49; pointer-events: none; }
 .bnav, .side-scrim { display: none; }
 [data-shape] .app, [data-shape] aside.side, [data-shape] .page { transition: width .2s ease, padding .2s ease; }
 /* narrow (phone-shaped): one pane, bottom navigation, bottom sheets, big touch targets */
