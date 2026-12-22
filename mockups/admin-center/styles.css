@@ -479,7 +479,7 @@ aside.side { z-index: 30; }
 @container win (max-width: 1100px) { .tview { grid-template-columns: minmax(0, 1fr); } .tsidebar { position: static; } .trow .tmeta { display: none; } }
 
 select.in.fchip, .bulkbar select.in { width: auto; }
-.av2.empty { border-width: 1.5px; box-sizing: border-box; }
+.av2.empty { border-width: 1.5px; box-sizing: border-box; padding: 0; }
 
 /* ===== MSP scale, documentation, passwords ===== */
 .orgmenu { top: 52px; left: 10px; width: 320px; max-height: 70vh; overflow-y: auto; }
@@ -633,7 +633,7 @@ a.btn { text-decoration: none; }
    follow the frame, so a preset size behaves like a real window that size. */
 :root { --strip: 38px; }
 #frame { position: fixed; inset: 0; container: win / size; }
-#frame.preset { inset: auto; top: calc(var(--strip-h, 38px) + 12px); left: 50%; width: var(--fw); height: var(--fh); --strip: 0px; transform: translateX(-50%) scale(var(--fs)); transform-origin: top center; background: var(--bg); box-shadow: 0 0 0 1px rgb(0 0 0 / .25), 0 20px 60px rgb(0 0 0 / .35); border-radius: 10px; overflow: hidden; }
+#frame.winsize { inset: auto; top: calc(var(--strip-h, 38px) + 12px); left: 50%; width: var(--fw); height: var(--fh); --strip: 0px; transform: translateX(-50%) scale(var(--fs)); transform-origin: top center; background: var(--bg); box-shadow: 0 0 0 1px rgb(0 0 0 / .25), 0 20px 60px rgb(0 0 0 / .35); border-radius: 10px; overflow: hidden; }
 body.framed { background: #3a3a40; }
 .winlabel { position: fixed; top: calc(var(--strip-h, 38px) + 1px); left: 0; right: 0; text-align: center; font-size: 11px; color: #ccc; z-index: 49; pointer-events: none; }
 .bnav, .side-scrim { display: none; }
@@ -681,3 +681,51 @@ body.framed { background: #3a3a40; }
 [data-shape=very-short] .ph p, [data-shape=very-short] .callout, [data-shape=very-short] .tpill, [data-shape=very-short] .orgbtn { display: none; }
 /* very wide: more room, but content keeps a readable width instead of stretching */
 [data-shape=very-wide] .page { max-width: 1560px; }
+/* narrow, continued: every multi-column layout stacks into one column, and
+   rows that were built for a wide window wrap instead of squeezing or overlapping */
+.code .mono { min-width: 0; }
+[data-shape=narrow] .page .grid2, [data-shape=narrow] .page .grid3, [data-shape=narrow] .page .docs, [data-shape=narrow] .page .tkgrid,
+[data-shape=narrow] .page .tkwrap, [data-shape=narrow] .page .tview, [data-shape=narrow] .modecards, [data-shape=narrow] .endel,
+[data-shape=narrow] .page [style*="grid-template-columns"] { grid-template-columns: minmax(0, 1fr) !important; }
+[data-shape=narrow] .page .kpis, [data-shape=narrow] .page [style*="grid-template-columns:repeat("] { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+[data-shape=narrow] .page [style*="grid-column"] { grid-column: 1 / -1 !important; }
+[data-shape=narrow] .docs .dside { grid-template-columns: minmax(0, 1fr); }
+[data-shape=narrow] .topbar { padding: 0 10px; }
+[data-shape=narrow] .topbar > span[style*="flex:1"] { display: none; }
+[data-shape=narrow] .gsearch { min-width: 0; }
+[data-shape=narrow] .topbar .split > .btn.pri { font-size: 0; gap: 0; width: 40px; padding: 0; justify-content: center; }
+[data-shape=narrow] .lhead { flex-wrap: wrap; align-items: center; row-gap: 8px; }
+[data-shape=narrow] .lhead > * { flex-shrink: 0; max-width: 100%; }
+[data-shape=narrow] .lhead > span[style*="flex:1"] { flex-basis: 100%; height: 0; }
+[data-shape=narrow] .lhead .btn { white-space: normal; text-align: left; height: auto; }
+[data-shape=narrow] .card > header { flex-wrap: wrap; row-gap: 8px; }
+[data-shape=narrow] .card > header > * { min-width: 0; }
+[data-shape=narrow] .card > header .search2 { min-width: 0; flex: 1 1 100%; }
+[data-shape=narrow] .row { flex-wrap: wrap; }
+/* ticket rows: number and subject on the first line, labels, due time, people and age on the second */
+[data-shape=narrow] .trow { flex-wrap: wrap; height: auto; min-height: 52px; padding: 8px 14px; row-gap: 4px; column-gap: 8px; }
+[data-shape=narrow] .trow .ttl { flex: 1 0 calc(100% - 140px); }
+[data-shape=narrow] .trow .tid, [data-shape=narrow] .trow .sla, [data-shape=narrow] .trow .tupd { width: auto; }
+[data-shape=narrow] .trow .tupd { margin-left: auto; }
+/* tables keep their first columns and let long values wrap */
+[data-shape=narrow] .t th, [data-shape=narrow] .t td { padding-left: 12px; padding-right: 12px; }
+[data-shape=narrow] .t td { overflow-wrap: anywhere; }
+[data-shape=narrow] .t td .pill { white-space: normal; }
+/* the mockup's own control strip: the window sizes scroll sideways on a phone */
+.strip .grp { max-width: 100%; min-width: 0; }
+.strip .seg { overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+[data-shape=narrow] .page .docs > * { grid-column: 1 / -1 !important; }
+[data-shape=narrow] .dtree { position: static; max-height: none; }
+[data-shape=narrow] .propfoot { flex-wrap: wrap; } [data-shape=narrow] .propfoot > .muted { flex-basis: 100%; } [data-shape=narrow] .propfoot > .btn { flex-shrink: 0; }
+[data-shape=narrow] .row > .btn { flex-shrink: 0; }
+/* the week calendar keeps readable day columns and scrolls sideways */
+[data-shape=narrow] .cal { overflow-x: auto; }
+[data-shape=narrow] .cal > .calhead, [data-shape=narrow] .cal > .calbody { min-width: 600px; }
+/* at every size: headers and footers wrap instead of squeezing their buttons */
+.lhead { flex-wrap: wrap; row-gap: 8px; } .lhead > h1, .lhead > .btn, .lhead > .split { flex-shrink: 0; }
+.card > header { flex-wrap: wrap; row-gap: 8px; }
+.propfoot { flex-wrap: wrap; } .propfoot > .btn, .row > .btn { flex-shrink: 0; }
+.hrow > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .hrow > span:first-child { flex-shrink: 0; max-width: 60%; }
+.trow .lbl { flex-shrink: 0; }
+.vbtn .muted { flex-shrink: 0; }
+.pf > span { overflow-wrap: anywhere; }

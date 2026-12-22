@@ -3017,7 +3017,7 @@ function applyWindow() {
     const fs = Math.min(1, (innerWidth - 24) / w, (innerHeight - sh - 24) / h);
     f.style.setProperty("--fw", w + "px"); f.style.setProperty("--fh", h + "px"); f.style.setProperty("--fs", fs);
   } else { w = innerWidth; h = innerHeight - sh; }
-  f.classList.toggle("preset", !!preset); document.body.classList.toggle("framed", !!preset);
+  f.classList.toggle("winsize", !!preset); document.body.classList.toggle("framed", !!preset);
   const shape = shapeOf(w, h), nav = shape === "narrow" ? "bottom" : shape === "wide" || shape === "very-wide" ? "sidebar" : "rail";
   f.dataset.shape = shape; f.dataset.nav = nav; f.classList.toggle("more-open", !!S.moreNav && nav !== "sidebar");
   let lab = $(".winlabel"); if (!lab) { lab = document.createElement("div"); lab.className = "winlabel"; document.body.appendChild(lab); }
