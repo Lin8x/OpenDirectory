@@ -729,3 +729,4 @@ body.framed { background: #3a3a40; }
 .trow .lbl { flex-shrink: 0; }
 .vbtn .muted { flex-shrink: 0; }
 .pf > span { overflow-wrap: anywhere; }
+.strip { gap: 6px; } .strip .grp { padding-left: 8px; gap: 5px; } .strip .seg button { padding: 3px 7px; }
