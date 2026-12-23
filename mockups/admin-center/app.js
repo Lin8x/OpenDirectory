@@ -7,7 +7,7 @@ const icons = () => { try { window.lucide && lucide.createIcons({ attrs: { class
 
 const SCREENS = [
   ["sign-in", "Sign-in page"], ["overview", "Overview"], ["endpoint", "Manage an endpoint"], ["tickets", "Tickets"], ["calendar", "Calendar"], ["user", "User details"], ["reports", "Reports"], ["notif", "Notifications"], ["billing", "Billing"], ["docs", "Documentation"], ["passwords", "Passwords"], ["orgs", "Organizations"], ["company", "Company page"], ["remote-rules", "Remote Access Rules"], ["learn", "Learn"], ["profile", "My profile"], ["endpoints", "Endpoints"], ["users", "Users"], ["helpdesk", "Help Desk chat"], ["audit", "Audit Log"], ["gpos", "Group Policy"], ["groups", "Security Groups"], ["ous", "OUs"], ["delegation", "Delegation"], ["scripts", "Script Library"], ["patches", "Patches"], ["enroll", "Enrollment"], ["mobile", "Mobile Devices"], ["recycle", "Recycle Bin"], ["password-policies", "Password Policies"], ["security", "Sign-in & security"], ["linked-devices", "Linked devices"],
-  ["updates", "About and updates"], ["appearance", "Appearance"], ["backups", "Backup & Restore"], ["mobile-app", "Mobile app"], ["netsvc", "Network Services"], ["replication", "Replication & Failover"], ["replicas", "All replica servers"], ["domains", "Domains & naming"], ["iam", "Access Policies"], ["gpo", "Edit a GPO"], ["remote-access", "Remote access settings"], ["endpoint-notif", "Endpoint notifications"], ["endpoint-protection", "Endpoint protection"], ["features", "Features & server mode"],
+  ["updates", "About and updates"], ["appearance", "Appearance"], ["app-icon", "App icon concepts"], ["backups", "Backup & Restore"], ["mobile-app", "Mobile app"], ["netsvc", "Network Services"], ["replication", "Replication & Failover"], ["replicas", "All replica servers"], ["domains", "Domains & naming"], ["iam", "Access Policies"], ["gpo", "Edit a GPO"], ["remote-access", "Remote access settings"], ["endpoint-notif", "Endpoint notifications"], ["endpoint-protection", "Endpoint protection"], ["features", "Features & server mode"],
 ];
 const S = {
   route: "sign-in", state: "normal", theme: "light", role: "admin", etab: "overview", req: true, laps: false, agentVis: "visible", avisOverride: false, agentNotif: "all", notifOverride: false, blk: null, nstab: "dns", pcaps: null, pcapId: 3, pcapDef: 5, pcapMax: 60, sessMax: 120, rq: "", rf: "all", odvis: "hidden", odShow: false, rd: null, access: [],
@@ -165,6 +165,10 @@ const NAV = [
   ["Monitoring", [["network", "Topology Map"], ["scroll-text", "Audit Log", "audit"], ["copy-plus", "Replication & Failover", "replication"]]],
   ["Administration", [["globe", "Network Services", "netsvc"], ["database-backup", "Backup & Restore", "backups"], ["link", "Linked Devices", "linked-devices", true], ["settings", "Settings", "updates"]]],
 ];
+// One color per section, used for the icon tiles in the sidebar and in card headers.
+const SEC_COLOR = { "": "#0a84ff", Directory: "#2f7bf6", Endpoints: "#5e5ce6", "Service Desk": "#f08a1d", Policy: "#24a148", Monitoring: "#a550dc", Administration: "#76767e" };
+const SET_COLOR = { security: "#24a148", "linked-devices": "#2f7bf6", "remote-access": "#5e5ce6", "endpoint-notif": "#e5484d", "endpoint-protection": "#0f9f94", features: "#a550dc", appearance: "#e0439b", updates: "#76767e" };
+function secColor(r) { const at = { endpoint: "endpoints", user: "users", company: "orgs", replicas: "replication", gpo: "gpos", kb: "docs" }[r] || r; const sec = NAV.find(([, items]) => items.some((x) => x[2] === at)); return SET_COLOR[r] || (sec ? SEC_COLOR[sec[0]] : SEC_COLOR[""]); }
 function settingsTabs() {
   const t = [["server", "Server & connection"], ["security", "Sign-in & security"], ["linked-devices", "Linked devices"], ["remote-access", "Remote access"], ["endpoint-notif", "Endpoint notifications"], ["endpoint-protection", "Endpoint protection"], ["features", "Features"], ["appearance", "Appearance"], ["updates", "About and updates"]];
   return `<div class="ph"><div><h1>Settings</h1><p>How this Management Server is reached, who can sign in, which devices are linked, and how OpenDirectory stays up to date.</p></div></div>
@@ -174,7 +178,7 @@ function settingsTabs() {
 /* ---------- sign-in page ---------- */
 function signinPage() {
   const s = S.signin;
-  const brand = `<div style="display:flex;justify-content:center"><div class="logo" style="width:52px;height:52px;border-radius:13px">${ic("network", 'style="width:28px;height:28px"')}</div></div>`;
+  const brand = `<div style="display:flex;justify-content:center">${myIcon(64)}</div>`;
   let body;
   if (S.state === "loading") body = `<h1>Contoso IT</h1><p class="sub">Connecting to the Management Server…</p><div class="skel"></div><div class="skel"></div><div class="skel" style="width:60%"></div>`;
   else if (S.state === "error") body = `<h1>Contoso IT</h1><p class="sub">OpenDirectory Admin Center</p>${callout("bad", "Too many sign-in attempts from this address", "Sign-in is paused for this address for <b>4:12</b>. Endpoints and linked devices aren't affected. If this wasn't you, check the Audit Log after signing in.")}`;
@@ -343,6 +347,103 @@ function updatesPage() {
   </div></div>`;
 }
 
+/* ---------- app icon ----------
+   The drawings come from design/icons/concepts (icons.js is built from them by
+   scripts/icons.sh). The App icon concepts page only exists in this mockup, for
+   picking one; Settings > Appearance > App icon is the real setting. */
+const OD_IC = window.OD_ICONS || { shape: "", icons: [] };
+S.icon = { sel: 1, pick: null, liked: [], variant: "default", os: "windows" };
+try { const t = JSON.parse(localStorage.getItem("od-mock-icons") || "null"); if (t) Object.assign(S.icon, t); } catch (e) { /* no storage */ }
+const saveIcon = () => { try { localStorage.setItem("od-mock-icons", JSON.stringify(S.icon)); } catch (e) { /* ignore */ } };
+const iconNo = (n) => OD_IC.icons.find((x) => x.n === n) || OD_IC.icons[0];
+const curIcon = () => iconNo(S.icon.pick || S.icon.sel);
+const ICON_VARIANTS = [["default", "Default"], ["dark", "Dark", "#4a4e5a", "#131418"], ["light", "Light", "#ffffff", "#dde4ef"], ["minimal", "Minimal"], ["ocean", "Ocean", "#5fd4ff", "#0a5fd0"], ["forest", "Forest", "#7fe08f", "#0c7a45"], ["sunset", "Sunset", "#ffb45c", "#e8344e"], ["grape", "Grape", "#c79bff", "#5b21c9"]];
+// Draws one icon as an <img>. At 32 px and below it uses the simpler small layer.
+// full: square to the edges, for platforms that cut the shape themselves. mono: one color, no background.
+const iconCache = {};
+function iconSrc(I, { v = "default", small = false, full = false, mono = "" } = {}) {
+  const key = [I.id, v, small, full, mono].join();
+  if (iconCache[key]) return iconCache[key];
+  const [, , a, b] = ICON_VARIANTS.find(([k]) => k === v) || ICON_VARIANTS[0];
+  const flat = v === "minimal", tone = v === "dark" || v === "light" ? v : a ? "color" : "";
+  let defs = I.defs;
+  const stops = (tag, x, y) => tag.replace(/(<stop offset="0" stop-color=")[^"]*/, "$1" + x).replace(/(<stop offset="1" stop-color=")[^"]*/, "$1" + y);
+  if (a) defs = defs.replace(/<linearGradient id="bg"[\s\S]*?<\/linearGradient>/, (m) => stops(m, a, b));
+  if (tone) defs = defs.replace(/<linearGradient [^>]*>[\s\S]*?<\/linearGradient>/g, (m) => { const t = m.match(new RegExp(`data-${tone}="(\\S+) ([^"]+)"`)); return t ? stops(m, t[1], t[2]) : m; });
+  const sq = full ? `<rect x="100" y="100" width="824" height="824" fill="F"/>` : `<path d="${OD_IC.shape}" fill="F"/>`;
+  const bg = mono ? "" : flat ? sq.replace('"F"', `"${I.accent}"`) : sq.replace('"F"', '"url(#bg)"') + sq.replace('"F"', '"url(#light)"') + (full ? "" : `<path d="${OD_IC.shape}" fill="none" stroke="url(#rim)" stroke-width="10" clip-path="url(#shape)"/>`);
+  const art = mono ? I.mono.replaceAll("#fff", mono) : flat ? I.mono : small ? I.small : I.object;
+  return (iconCache[key] = "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="100 100 824 824"><defs>${defs}</defs>${bg}<g${full ? "" : ` clip-path="url(#shape)"`}>${art}</g></svg>`));
+}
+const appIcon = (I, px, o = {}) => `<img class="appicon ${o.mono || o.full ? "flat" : ""}" src="${iconSrc(I, { ...o, small: o.small ?? px <= 32 })}" width="${px}" height="${px}" alt="${o.alt || ""}" draggable="false">`;
+const myIcon = (px) => (OD_IC.icons.length ? appIcon(curIcon(), px, { v: S.icon.variant }) : "");
+
+function iconConceptsPage() {
+  if (S.state === "loading") return loading();
+  if (S.state === "error" || !OD_IC.icons.length) return errorBox("icons");
+  const X = S.icon, I = iconNo(X.sel), liked = X.liked.includes(I.n);
+  const tiles = OD_IC.icons.map((c) => `<button class="icpt ${c.n === I.n ? "on" : ""}" data-ic="sel" data-n="${c.n}" aria-pressed="${c.n === I.n}">${appIcon(c, 104)}<span class="tn">${c.n}. ${c.name}</span><span class="muted">${X.pick === c.n ? "Your pick" : X.liked.includes(c.n) ? "Liked" : "&nbsp;"}</span></button>`).join("");
+  const sizes = [["Light", "#f5f5f7", "#1d1d1f"], ["Dark", "#1c1c1f", "#f5f5f7"], ["Color", "linear-gradient(120deg,#3f7bd9,#a64fc4 60%,#f0885a)", "#fff"]].map(([n, bg, ink]) => `<div class="icrow" style="background:${bg};color:${ink}"><span class="lbl2">${n}</span>${[16, 24, 32, 48, 64, 128].map((p) => `<span class="icsz">${appIcon(I, p)}<small>${p}</small></span>`).join("")}</div>`).join("");
+  const wall = "linear-gradient(135deg,#8fb7e8,#c3a6e0)";
+  const spot = (label, body, bg = wall) => `<figure class="icspot"><div style="background:${bg}">${body}</div><figcaption>${label}</figcaption></figure>`;
+  const crop = (o, r, px = 64) => `<span class="iccrop" style="border-radius:${r};width:${px}px;height:${px}px">${appIcon(I, px, { full: true, ...o })}</span>`;
+  const spots = [
+    spot("macOS Dock", `<span class="icdock">${appIcon(I, 60)}</span>`),
+    spot("Windows and Linux taskbar", `<span class="icbar">${appIcon(I, 24)}${appIcon(I, 32)}</span>`),
+    spot("iPhone: light, dark", crop({}, "23%", 58) + crop({ v: "dark" }, "23%", 58)),
+    spot("iPhone: tinted", `<span class="iccrop" style="border-radius:23%;width:58px;height:58px;background:linear-gradient(#3a3d46,#15161a)">${appIcon(I, 58, { mono: "#8fc4ff" })}</span>`),
+    spot("Android: round", crop({}, "50%")),
+    spot("Android: themed", `<span class="iccrop" style="border-radius:50%;width:64px;height:64px;background:#d6e3ff">${appIcon(I, 64, { mono: "#1b3f7a" })}</span>`),
+    spot("Browser tab", `<span class="ictab">${appIcon(I, 16)}<span>Contoso IT</span></span>`, "#dfe1e6"),
+    spot("One color, for trays", appIcon(I, 32, { mono: "#1d1d1f", small: false }) + appIcon(I, 18, { mono: "#1d1d1f", small: false }), "#f5f5f7"),
+  ].join("");
+  return `<div class="ph"><div><h1>App icon concepts</h1><p>${OD_IC.icons.length} original ideas to choose from. Open one to see it at real sizes, then pick it or mark it as liked. This page is only in the mockup.</p></div></div>
+  <div class="stack">
+  <div class="icgrid">${tiles}</div>
+  <section class="card" id="icdetail"><div class="bd"><div class="ichero">${appIcon(I, 176)}<div><h2>${I.n}. ${I.name}</h2><p>${I.idea}</p>
+    <div class="row"><button class="btn pri" data-ic="pick">${X.pick === I.n ? ic("check") + "This is your pick" : "Pick this one"}</button><button class="btn" data-ic="like" aria-pressed="${liked}">${ic("heart")}${liked ? "Liked" : "Like it"}</button><button class="btn" data-ic="copy">${ic("copy")}Copy my choices</button></div>
+    <p class="muted" style="font-size:12px">The mockup uses your pick on its sign-in page, phone lock screen and <button class="link" data-go="appearance">Appearance settings</button>. To tell Claude, reply in the thread with the number, such as "4, but in blue".</p></div></div></div></section>
+  ${card("At real sizes", `<div class="icrows">${sizes}</div>`, { sub: "At 32 px and below, a simpler drawing replaces the detailed one." })}
+  ${card("On each platform", `<div class="icspots">${spots}</div>`)}
+  ${card("The other versions people could choose", `<div class="icvars">${ICON_VARIANTS.map(([k, l]) => `<span>${appIcon(I, 72, { v: k })}<small>${l}</small></span>`).join("")}</div>`, { sub: "Made from the same drawing, for Settings › Appearance › App icon." })}
+  </div>`;
+}
+const ICON_OS = [
+  ["windows", "Windows", "Changes the window and taskbar icon while OpenDirectory is open.", "Windows can't switch the Start menu tile or a pinned shortcut, so those keep the default icon."],
+  ["macos", "macOS", "Changes the Dock icon while OpenDirectory is open.", "Finder and the closed app in the Dock keep the default icon."],
+  ["linux", "Linux", "Changes the window and taskbar icon on X11.", "On Wayland the desktop always shows the installed icon, so it can't be switched there."],
+  ["ios", "iPhone and iPad", "Changes the Home Screen icon. iOS shows a short message to confirm it.", ""],
+  ["android", "Android", "Changes the icon on the home screen and in the app list. It can take a few seconds.", "Some launchers remove the home screen shortcut when the icon changes. Add it again from the app list."],
+  ["web", "Browser", "Changes the browser tab icon.", "A web app you installed keeps the icon it was installed with."],
+];
+function appIconCard() {
+  if (!OD_IC.icons.length) return "";
+  const X = S.icon, I = curIcon(), os = ICON_OS.find(([k]) => k === X.os) || ICON_OS[0];
+  return card(`${ic("app-window")}App icon`, `<div class="icvars pick" role="group" aria-label="App icon">${ICON_VARIANTS.map(([k, l]) => `<button class="${X.variant === k ? "on" : ""}" data-ic="var" data-v="${k}" aria-pressed="${X.variant === k}">${appIcon(I, 64, { v: k })}<small>${l}</small></button>`).join("")}</div>
+    <div class="tabs" style="margin:16px 0 8px">${ICON_OS.map(([k, l]) => `<button class="${os[0] === k ? "on" : ""}" data-ic="os" data-v="${k}">${l}</button>`).join("")}</div>
+    <p style="margin:0">${os[2]}</p>${os[3] ? `<p class="muted" style="margin:4px 0 0">${os[3]}</p>` : ""}`,
+    { sub: "Only changes the icon on this device. The app shows the note for the system it runs on.", act: `<button class="btn sm" data-go="app-icon" title="Only in this mockup">Icon concepts</button>` });
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-ic]"); if (!b) return;
+  e.stopPropagation();
+  const X = S.icon, k = b.dataset.ic;
+  if (k === "sel") X.sel = +b.dataset.n;
+  else if (k === "pick") X.pick = X.pick === X.sel ? null : X.sel;
+  else if (k === "like") X.liked = X.liked.includes(X.sel) ? X.liked.filter((n) => n !== X.sel) : [...X.liked, X.sel].sort((a, c) => a - c);
+  else if (k === "var") X.variant = b.dataset.v;
+  else if (k === "os") X.os = b.dataset.v;
+  else if (k === "copy") {
+    const nm = (n) => `${n} (${iconNo(n).name})`;
+    const text = [X.pick ? `App icon pick: ${nm(X.pick)}.` : "", X.liked.length ? `Also like: ${X.liked.map(nm).join(", ")}.` : ""].filter(Boolean).join(" ");
+    if (!text) { toast("Pick or like an icon first."); return; }
+    try { navigator.clipboard.writeText(text).then(() => toast("Copied. Paste it in the thread."), () => toast(text)); } catch (err) { toast(text); }
+    return;
+  }
+  saveIcon(); render();
+  if (k === "sel") { const d = $("#icdetail"), m = $("#main"); if (d && m && d.getBoundingClientRect().top > m.getBoundingClientRect().bottom - 160) d.scrollIntoView({ block: "center" }); }
+}, true);
+
 /* ---------- appearance ---------- */
 function miniUI(P) {
   return `<span style="display:grid;grid-template-columns:28% 1fr;height:100%;background:${P.bg};${P.wall ? `background-image:${P.wall};` : ""}"><span style="background:${P.sidebar}"></span><span style="padding:7px"><span style="display:block;height:20px;border-radius:5px;background:${P.panel};box-shadow:0 0 0 .5px rgb(0 0 0 / .14)"></span><span style="display:block;width:46%;height:7px;border-radius:4px;background:${P.accent};margin-top:6px"></span><span style="display:block;width:70%;height:4px;border-radius:3px;background:${P.ink};opacity:.55;margin-top:5px"></span></span></span>`;
@@ -368,6 +469,7 @@ function appearancePage() {
   ${card(`${ic("palette")}Theme`, `<div class="row" style="margin-bottom:14px"><span class="muted">Appearance</span>${seg("theme", [["system", "System"], ["light", "Light"], ["dark", "Dark"]])}<span class="muted" style="font-size:12px">Every theme has a light and a dark version. You're seeing ${mode}.</span></div>
     <div class="themes">${tiles}</div>`,
     { sub: "Only changes how the Admin Center looks for you. Your organization's logo and accent from Branding stay the default for everyone else." })}
+  ${appIconCard()}
   ${card(`${ic("pipette")}Custom theme`, `<div class="row" style="margin-bottom:12px"><span class="muted">Editing the</span><div class="tabs" style="margin:0">${["light", "dark"].map((m) => `<button class="${cm === m ? "on" : ""}" data-cmode="${m}">${m === "light" ? "Light" : "Dark"} version</button>`).join("")}</div></div>
     <div class="grid3" style="grid-template-columns:repeat(5,minmax(0,1fr));gap:12px">${field("accent", "Accent")}${field("bg", "Background")}${field("panel", "Cards and panels")}${field("sidebar", "Sidebar")}${field("ink", "Text")}</div>
     <label class="f" style="margin-top:12px"><span>Backdrop</span><div class="tabs" style="margin:0">${WALLS.map(([k, l]) => `<button class="${(c.wallKind || (c.wall ? "glow" : "")) === k ? "on" : ""}" data-wall="${k}">${l}</button>`).join("")}</div><small>Drawn behind the cards using your accent; cards get a light frosted look.</small></label>
@@ -396,7 +498,7 @@ function wallFor(kind, P, dark) {
 function setRole(v) { const role = v === "server" ? "admin" : v; if (v === "server") FEATURES.forEach(([k]) => { S.feat[k] = false; }); else if (v === "admin" && serverMode()) FEATURES.forEach(([k]) => { S.feat[k] = true; }); S.role = role; S.rd = null; if (routeOff(S.route)) { go("endpoint"); return; } if (S.role === "remote" && !REMOTE_ROUTES.includes(S.route)) { go("endpoints"); return; } if (S.route === "sign-in" || (limited() && ["security", "linked-devices", "updates", "backups"].includes(S.route))) go("endpoint"); else render(); return; }
 function limited() { return S.role !== "admin"; }
 const REMOTE_ONLY = ["view_endpoints", "remote_desktop"];
-const REMOTE_ROUTES = ["endpoints", "endpoint", "profile", "appearance"];
+const REMOTE_ROUTES = ["endpoints", "endpoint", "profile", "appearance", "app-icon"];
 const PERMS = [
   ["view_endpoints", "See endpoints, inventory and compliance", true], ["remote_desktop", "Remote desktop (with the user's OK)", true], ["help_desk", "Chat with users (Help Desk)", true],
   ["endpoint_actions", "Refresh, restart the agent, install updates, message the user", true], ["manage_software", "Install, update and remove apps", true],
@@ -1083,7 +1185,7 @@ const inOrg = (x) => allOrgs() || x.org === S.org;
 
 /* ---------- shell: sidebar + top bar ---------- */
 function shell(content) {
-  const settingsRoutes = ["security", "linked-devices", "updates", "appearance", "remote-access", "endpoint-notif", "endpoint-protection", "features"];
+  const settingsRoutes = ["security", "linked-devices", "updates", "appearance", "app-icon", "remote-access", "endpoint-notif", "endpoint-protection", "features"];
   const tech = limited();
   const TECH_OK = ["Overview", "Users", "Security Groups", "Endpoints", "Mobile Devices", "Tickets", "Calendar", "Help Desk chat", "Documentation", "Passwords", "My work", "Reports", "Script Library", "Audit Log"];
   // Hidden tools drop out of the sidebar. If only Reports is left of the
@@ -1094,7 +1196,7 @@ function shell(content) {
   const nav = navSecs.map(([sec, items]) => [sec, S.role === "remote" ? items.filter(([, l]) => l === "Endpoints") : tech ? items.filter(([, l]) => TECH_OK.includes(l)) : items]).filter(([, items]) => items.length).map(([sec, items]) => `${sec ? `<h6>${sec}</h6>` : ""}${items.map(([i, l, r, isNew]) => {
     const on = r && (r === S.route || (r === "endpoints" && S.route === "endpoint") || (l === "Settings" && settingsRoutes.includes(S.route) && S.route !== "linked-devices"));
     const badge = l === "Tickets" ? `<span class="cnt2">${S.tickets.filter((t) => inOrg(t) && OPEN.includes(t.status)).length}</span>` : isNew ? `<span class="new">New</span>` : "";
-    return `<a ${r ? `href="#${r}"` : `data-act="other"`} class="${on ? "on" : ""}" tabindex="0" title="${l}">${ic(i)}${l}${badge}</a>`;
+    return `<a ${r ? `href="#${r}"` : `data-act="other"`} class="${on ? "on" : ""}" style="--sec:${SEC_COLOR[sec] || SEC_COLOR[""]}" tabindex="0" title="${l}">${ic(i)}${l}${badge}</a>`;
   }).join("")}`).join("");
   const o = orgOf(S.org);
   const orgMenu = S.menu2 === "org" ? orgSwitcher() : "";
@@ -1116,7 +1218,7 @@ function shell(content) {
       <span class="split"><button class="btn sm ghost iconb" data-act="bell" aria-label="Notifications">${ic("bell")}<span class="bdot">${featOn("tickets") ? 4 : 2}</span></button>${bell}</span>
       <button class="me2" data-go="profile" title="My profile">${tech ? `<span class="av" style="width:26px;height:26px;background:linear-gradient(160deg,#ffb35c,#e8590c)">RP</span>` : `<span class="av" style="width:26px;height:26px">JS</span>`}<span class="muted" style="font-size:12px">${tech ? "Riley Park" : "Jordan Smith"}</span></button>
     </header>
-    <main id="main"><div class="page">${content}</div></main>
+    <main id="main"><div class="page" style="--sec:${secColor(S.route)}">${content}</div></main>
     <nav class="bnav" aria-label="Navigation">${[["layout-dashboard", "Overview", "overview", "Overview"], ["ticket", "Tickets", "tickets", "Tickets"], ["users", "Users", "users", "Users"], ["monitor", "Endpoints", "endpoints", "Endpoints"], ["shield-check", "Policy", "gpos", "Group Policy"], ["life-buoy", "Chat", "helpdesk", "Help Desk chat"]].filter(([, , r, nl]) => !routeOff(r) && (S.role === "remote" ? r === "endpoints" : tech ? TECH_OK.includes(nl) : true)).slice(0, 4).map(([i, l, r]) => `<a href="#${r}" class="${S.route === r || (r === "endpoints" && S.route === "endpoint") ? "on" : ""}">${ic(i)}${l}</a>`).join("")}<button data-more-nav>${ic("menu")}More</button></nav></div>
     <div class="side-scrim" data-more-nav></div>`;
 }
@@ -1388,7 +1490,7 @@ function tkBanner(t) {
   return `<div class="presbar">${ic("radio")}${p.map(([who, what]) => `<span class="presi">${avatar(who, 18)}<span><b>${esc(who)}</b> is ${what === "viewing" ? "also viewing this ticket" : what.startsWith("typing") ? "also here, typing a reply" : what}</span></span>`).join("")}${ss.map((x) => `<span class="presi">${ic(x.kind === "shell" ? "terminal" : x.kind === "cap" ? "video" : "monitor-play")}<span>${x.mine ? "You" : esc(x.who)} · ${SESS_LABEL[x.kind]} on ${t.dev}, open now</span>${x.mine ? `<button class="btn sm" data-stab="${x.i}">Switch to it</button>` : ""}</span>`).join("")}</div>`;
 }
 const initials = (n) => n.split(/[\s(]+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
-const avatar = (n, sz = 20) => n ? `<span class="av2" style="width:${sz}px;height:${sz}px;font-size:${sz * 0.42}px;background:hsl(${[...n].reduce((a, c) => a + c.charCodeAt(0), 0) % 360} 55% 48%)" title="${esc(n)}">${initials(n)}</span>` : `<span class="av2 empty" style="width:${sz}px;height:${sz}px" title="Unassigned"></span>`;
+const avatar = (n, sz = 20) => n ? `<span class="av2" style="width:${sz}px;height:${sz}px;font-size:${sz * 0.42}px;background-color:hsl(${[...n].reduce((a, c) => a + c.charCodeAt(0), 0) % 360} 55% 48%)" title="${esc(n)}">${initials(n)}</span>` : `<span class="av2 empty" style="width:${sz}px;height:${sz}px" title="Unassigned"></span>`;
 const PRI_ICON = { Urgent: `<span class="pico urg" title="Urgent">!</span>`, High: `<span class="pico" title="High"><i></i><i></i><i></i></span>`, Normal: `<span class="pico" title="Normal"><i></i><i></i><i class="off"></i></span>`, Low: `<span class="pico" title="Low"><i></i><i class="off"></i><i class="off"></i></span>` };
 const ST_COLOR = { New: "#8e8e93", Open: "var(--accent)", "In progress": "#ff9f0a", "Waiting on contact": "#af52de", "Waiting on vendor": "#af52de", Scheduled: "#5ac8fa", "On hold": "#8e8e93", Closed: "var(--good)", "Closed (silent)": "var(--good)" };
 const stIcon = (s) => `<span class="sico" style="--c:${ST_COLOR[s] || "#8e8e93"}" data-s="${s.startsWith("Closed") ? "done" : s === "In progress" ? "half" : s === "New" ? "empty" : "ring"}" title="${s}"></span>`;
@@ -2297,7 +2399,7 @@ function restoreSheet(step = 1) {
 function phoneLock() {
   const p = S.phone, max = p.mode === "pin" ? 12 : 64, n = p.entry.length;
   const status = p.wait ? `<p class="cap warn">5 wrong tries. Try again in ${p.wait} s</p>` : p.tries ? `<p class="cap warn">Wrong ${p.mode === "pin" ? "PIN" : "password"}. ${p.tries >= 7 ? `${10 - p.tries} tries before OpenDirectory erases its data on this phone` : `${5 - p.tries} tries left before a 30-second wait`}</p>` : `<p class="cap">${n} / ${max} ${p.mode === "pin" ? "digits" : "characters"}${n < (p.mode === "pin" ? 4 : 12) ? ` · ${(p.mode === "pin" ? 4 : 12) - n} more` : ""}</p>`;
-  return `<div class="body" style="padding-top:30px;text-align:center"><div class="logo" style="margin:0 auto;width:48px;height:48px;border-radius:12px">${ic("network")}</div>
+  return `<div class="body" style="padding-top:30px;text-align:center">${myIcon(56)}
     <div style="font-size:17px;font-weight:600;margin-top:10px">Enter your ${p.mode === "pin" ? "PIN" : "password"}</div><div class="cap">OpenDirectory is locked</div>
     ${p.mode === "pin" ? `<div class="dots">${Array.from({ length: Math.max(6, n) }, (_, i) => `<i class="${i < n ? "f" : ""}"></i>`).join("")}</div>${status}
       <div class="pad">${["1", "2", "3", "4", "5", "6", "7", "8", "9", "bio", "0", "del"].map((k) => k === "bio" ? `<button class="blank" data-pk="bio" aria-label="Fingerprint">${ic("fingerprint", 'style="width:26px;height:26px"')}</button>` : k === "del" ? `<button class="blank" data-pk="del" aria-label="Delete">${ic("delete", 'style="width:24px;height:24px"')}</button>` : `<button data-pk="${k}" ${p.wait ? "disabled" : ""}>${k}</button>`).join("")}</div>`
@@ -3065,7 +3167,7 @@ function render() {
   $("#states").innerHTML = ["normal", "empty", "loading", "error"].map((k) => `<option value="${k}"${S.state === k ? " selected" : ""}>${k[0].toUpperCase() + k.slice(1)}</option>`).join("");
   $("#themes").innerHTML = [["system", "System"], ["light", "Light"], ["dark", "Dark"]].map(([k, l]) => `<option value="${k}"${S.theme === k ? " selected" : ""}>${l}</option>`).join("");
   const r = S.route;
-  const page = r === "security" ? securityPage() : r === "linked-devices" ? devicesPage() : r === "endpoint" ? endpointPage() : r === "endpoints" ? endpointsPage() : r === "overview" ? (featOn("tickets") ? overviewPage() : serverOverviewPage()) : r === "users" ? dirUsersPage() : r === "helpdesk" ? helpdeskPage() : r === "audit" ? auditPage() : r === "profile" ? profilePage() : r === "tickets" ? ticketsPage() : r === "orgs" ? orgsPage() : r === "user" ? userPage() : r === "notif" ? notifPage() : r === "reports" ? reportsPage() : r === "calendar" ? calendarPage() : r === "billing" ? billingPage() : r === "kb" || r === "docs" ? docsPage() : r === "passwords" ? passwordsPage() : r === "company" ? companyPage() : r === "remote-rules" ? rulesPage() : r === "learn" ? learnPage() : PAGES[r] ? PAGES[r]() : r === "replicas" ? replicasPage() : r === "remote-access" ? remoteAccessPage() : r === "endpoint-notif" ? endpointNotifPage() : r === "endpoint-protection" ? epProtPage() : r === "features" ? featuresPage() : r === "updates" ? updatesPage() : r === "appearance" ? appearancePage() : r === "backups" ? backupsPage() : r === "mobile-app" ? mobilePage() : r === "netsvc" ? netsvcPage() : r === "replication" ? replPage() : null;
+  const page = r === "security" ? securityPage() : r === "linked-devices" ? devicesPage() : r === "endpoint" ? endpointPage() : r === "endpoints" ? endpointsPage() : r === "overview" ? (featOn("tickets") ? overviewPage() : serverOverviewPage()) : r === "users" ? dirUsersPage() : r === "helpdesk" ? helpdeskPage() : r === "audit" ? auditPage() : r === "profile" ? profilePage() : r === "tickets" ? ticketsPage() : r === "orgs" ? orgsPage() : r === "user" ? userPage() : r === "notif" ? notifPage() : r === "reports" ? reportsPage() : r === "calendar" ? calendarPage() : r === "billing" ? billingPage() : r === "kb" || r === "docs" ? docsPage() : r === "passwords" ? passwordsPage() : r === "company" ? companyPage() : r === "remote-rules" ? rulesPage() : r === "learn" ? learnPage() : PAGES[r] ? PAGES[r]() : r === "replicas" ? replicasPage() : r === "remote-access" ? remoteAccessPage() : r === "endpoint-notif" ? endpointNotifPage() : r === "endpoint-protection" ? epProtPage() : r === "features" ? featuresPage() : r === "updates" ? updatesPage() : r === "appearance" ? appearancePage() : r === "app-icon" ? iconConceptsPage() : r === "backups" ? backupsPage() : r === "mobile-app" ? mobilePage() : r === "netsvc" ? netsvcPage() : r === "replication" ? replPage() : null;
   const m0 = $("#main"), keepTop = m0 && S._rr === r ? m0.scrollTop : 0; S._rr = r; // same page: stay where you are
   const adminOnly = ["notif", "billing", "security", "linked-devices", "updates", "backups", "remote-rules", "remote-access", "endpoint-notif", "endpoint-protection", "gpos", "ous", "delegation", "patches", "enroll", "recycle", "password-policies", "features"].includes(r) && limited() || (S.role === "remote" && !REMOTE_ROUTES.includes(r));
   redraw($("#app"), page === null ? signinPage() : shell(adminOnly ? deniedPage() : routeOff(r) ? featureOffPage(r) : page));
@@ -3467,7 +3569,7 @@ document.addEventListener("click", (e) => {
     "export-theme": () => { const j = JSON.stringify({ name: "My OpenDirectory theme", ...S.custom }, null, 2); navigator.clipboard && navigator.clipboard.writeText(j).catch(() => {}); toast("Copied the theme as JSON. Share it with other admins."); },
     "import-theme": () => sheet(`<header><h2>Import a theme</h2><p>Paste a theme someone copied as JSON.</p></header><div class="bd"><textarea class="in mono" id="tjson" rows="8" placeholder='{"light":{"accent":"#0e7c86",…},"dark":{…}}'></textarea><p id="terr" class="bad" style="font-size:12px"></p></div><footer><button class="btn" data-close>Cancel</button><button class="btn pri" data-act="import-ok">Import</button></footer>`),
     "import-ok": () => { try { const j = JSON.parse($("#tjson").value); const okP = (P) => P && ["accent", "bg", "panel", "sidebar", "ink"].every((k) => /^#[0-9a-f]{6}$/i.test(P[k] || "")); if (!okP(j.light) || !okP(j.dark)) throw new Error("It needs light and dark sets, each with accent, bg, panel, sidebar and ink as #rrggbb colors."); S.custom = { light: { wall: "", ...j.light }, dark: { wall: "", ...j.dark } }; S.preset = "custom"; closeSheet(); saveLook(); render(); toast("Theme imported"); } catch (x) { $("#terr").textContent = x.message.startsWith("It needs") ? x.message : "That isn't valid theme JSON."; } },
-    "reset-look": () => { S.theme = "system"; S.preset = "default"; S.round = "default"; S.density = "comfortable"; S.textSize = "default"; S.solid = false; saveLook(); render(); toast("Appearance reset"); },
+    "reset-look": () => { S.theme = "system"; S.preset = "default"; S.round = "default"; S.density = "comfortable"; S.textSize = "default"; S.solid = false; S.icon.variant = "default"; saveIcon(); saveLook(); render(); toast("Appearance reset"); },
     ptest: () => { const r = $("#ptres"); r.innerHTML = `<span class="spin" style="display:inline-block;vertical-align:middle"></span> Connecting…`; setTimeout(() => { r.innerHTML = `<span class="good">✓ Connected. Wrote, read and deleted a test file (240 ms).</span>`; }, 900); },
     "plan-save": () => { closeSheet(); if (S.state === "empty") S.state = "normal"; render(); toast("Backup plan saved. First backup runs in 6 hours."); },
     "rs-2": () => restoreSheet(2), "rs-3": () => restoreSheet(3), "rs-go": () => restoreSheet(4),

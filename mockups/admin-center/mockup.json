@@ -11,7 +11,8 @@
   "files": [
     "index.html",
     "styles.css",
-    "app.js"
+    "app.js",
+    "icons.js"
   ],
   "sources": [
     "apps/admin-center/src/pages/Settings.tsx",
@@ -58,7 +59,10 @@
     "apps/admin-center/src/components/ClassicShell.tsx",
     "apps/admin-center/src/pages/Operator.tsx",
     "apps/android-shared/java/dev/opendirectory/shared/WindowShape.kt",
-    "apps/android-agent/app/src/main"
+    "apps/android-agent/app/src/main",
+    "design/icons",
+    "docs/brand",
+    "apps/admin-center/src-tauri/icons"
   ],
   "screens": [
     "Web console sign-in: first-run setup code, password with wrong-try backoff, two-step code, recovery code, local host without password",
@@ -117,7 +121,10 @@
     "Settings > Endpoint protection: offline alerts (computers, phones, stale), Require an unenroll code",
     "Endpoint: Tamper pill, Protection card on Overview, ⋯ > Generate unenroll code (shown once)",
     "Endpoints: Left management and Tamper, problems first; Overview alerts and Audit Log endpoint events",
-    "Adaptive layout: the Window switch (Fit, Narrow, Medium, Wide, Very wide, Short, Very short) shows the shell at each window shape: bottom navigation with More as a bottom sheet when narrow, a navigation rail when medium or short, the sidebar when wide, content at a readable width when very wide, compact headers when short, and secondary panels hidden when very short"
+    "Adaptive layout: the Window switch (Fit, Narrow, Medium, Wide, Very wide, Short, Very short) shows the shell at each window shape: bottom navigation with More as a bottom sheet when narrow, a navigation rail when medium or short, the sidebar when wide, content at a readable width when very wide, compact headers when short, and secondary panels hidden when very short",
+    "App icon concepts (mockup only): twelve original 3D icons to pick from, each at real sizes on light, dark and colored backgrounds, on each platform, and in its eight versions",
+    "Settings > Appearance > App icon: default, dark, light, minimal and four color versions, with what each platform can and can't switch",
+    "Feature and settings icons as white glyphs on colored tiles, one color per section"
   ],
   "notes": [
     "Built from the current Admin Center screens (Settings, Backups, Mfa) and design tokens in apps/admin-center/src/index.css.",
@@ -162,6 +169,12 @@
     "2026-12-15: Dan approved the tamper and removal protection screens (\"looks good\"). Only those screens are approved; the rest of this mockup is still a draft.",
     "2026-12-15: tamper protection screens built from the approved mockup (components/EndpointProtection.tsx). Real Settings is one page of cards, so Endpoint protection is a card there rather than a tab.",
     "2026-12-15: Dan asked to bring the real remote desktop up to this mockup. Built: the session tab bar (Admin Center tab, a tab per session with a red dot for live sessions, x to end, + for a new tab on the endpoint in front, '+N more' overflow, Ctrl+` to switch), full-window sessions with the session bar (time left, Quality and Display pickers, Ctrl+Alt+Del, screenshot, full screen, End session), and the endpoint's Remote desktop menu (Live session, Observe screen, Background session). The Display picker lists the endpoint's real screens plus All screens. Not built yet: the user picker, Clipboard, Files, Chat, Black out screen and the 'IT is connected' bar on the endpoint.",
-    "2026-12-21: Dan specified the adaptive layout: the layout follows the window (width and height), never the device type, with six shapes (narrow, medium, wide, very wide, short wide, very short) and breakpoints named once in apps/window-shapes.json. Built at the same time in the real apps (Admin Center shell, classic interface and operator console; both Android apps; iOS) per his spec; this mockup adds the Window switch so he can review the shapes. See docs/adaptive-layout.md."
-  ]
+    "2026-12-21: Dan specified the adaptive layout: the layout follows the window (width and height), never the device type, with six shapes (narrow, medium, wide, very wide, short wide, very short) and breakpoints named once in apps/window-shapes.json. Built at the same time in the real apps (Admin Center shell, classic interface and operator console; both Android apps; iOS) per his spec; this mockup adds the Window switch so he can review the shapes. See docs/adaptive-layout.md.",
+    "2026-12-23: Dan set the icon standard (macOS Big Sur-style 3D, many choices first, alternate icons, sources in design/icons, export with scripts/icons.sh). Twelve concepts drafted. No icon picked yet: record the chosen number here, then build the platform exports."
+  ],
+  "app_icon": {
+    "status": "choosing",
+    "picked": null,
+    "concepts": "design/icons/concepts"
+  }
 }
