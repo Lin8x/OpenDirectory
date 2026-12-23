@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { knownIcon, type AppIcon } from "./appIcon";
 import { desktop, get, getToken, isDesktop, post, setMfaEnrollmentHandler, setToken, setUnauthorizedHandler, type ConnectionState } from "./api";
 import type { ServerInfo, User } from "./types";
 import { useLocalStorage } from "./hooks";
@@ -100,14 +101,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
 // Learn mode and theme preferences.
 export type UiMode = "modern" | "classic";
-interface PrefsCtx { learn: boolean; setLearn: (v: boolean) => void; theme: "light" | "dark" | "system"; setTheme: (t: "light" | "dark" | "system") => void; ui: UiMode; setUi: (u: UiMode) => void }
-const Prefs = createContext<PrefsCtx>({ learn: true, setLearn: () => {}, theme: "system", setTheme: () => {}, ui: "modern", setUi: () => {} });
+interface PrefsCtx { learn: boolean; setLearn: (v: boolean) => void; theme: "light" | "dark" | "system"; setTheme: (t: "light" | "dark" | "system") => void; ui: UiMode; setUi: (u: UiMode) => void; appIcon: AppIcon; setAppIcon: (i: AppIcon) => void }
+const Prefs = createContext<PrefsCtx>({ learn: true, setLearn: () => {}, theme: "system", setTheme: () => {}, ui: "modern", setUi: () => {}, appIcon: "default", setAppIcon: () => {} });
 export const useLearnMode = () => useContext(Prefs);
 
 export function PrefsProvider({ children }: { children: ReactNode }) {
   const [learn, setLearn] = useLocalStorage("od.learn", true);
   const [theme, setTheme] = useLocalStorage<"light" | "dark" | "system">("od.theme", "system");
   const [ui, setUi] = useLocalStorage<UiMode>("od.ui", "modern");
+  const [savedIcon, setAppIcon] = useLocalStorage<string>("od.appIcon", "default");
   useEffect(() => {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const apply = () => document.documentElement.classList.toggle("dark", theme === "dark" || (theme === "system" && mq.matches));
@@ -115,5 +117,5 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
     mq.addEventListener("change", apply);
     return () => mq.removeEventListener("change", apply);
   }, [theme]);
-  return <Prefs.Provider value={{ learn, setLearn, theme, setTheme, ui, setUi }}>{children}</Prefs.Provider>;
+  return <Prefs.Provider value={{ learn, setLearn, theme, setTheme, ui, setUi, appIcon: knownIcon(savedIcon), setAppIcon }}>{children}</Prefs.Provider>;
 }

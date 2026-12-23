@@ -45,6 +45,9 @@ modules:
       - install -Dm755 usr/bin/opendirectory-admin-center /app/bin/opendirectory-admin-center
       - install -Dm644 "usr/share/applications/OpenDirectory Admin Center.desktop" /app/share/applications/io.github.lin8x.OpenDirectory.desktop
       - desktop-file-edit --set-icon=io.github.lin8x.OpenDirectory /app/share/applications/io.github.lin8x.OpenDirectory.desktop
-      - install -Dm644 usr/share/icons/hicolor/32x32/apps/opendirectory-admin-center.png /app/share/icons/hicolor/32x32/apps/io.github.lin8x.OpenDirectory.png
-      - install -Dm644 usr/share/icons/hicolor/128x128/apps/opendirectory-admin-center.png /app/share/icons/hicolor/128x128/apps/io.github.lin8x.OpenDirectory.png
+      - |
+        for f in usr/share/icons/hicolor/*/apps/opendirectory-admin-center*; do
+          to=$(echo "$f" | sed 's|^usr/||; s|opendirectory-admin-center|io.github.lin8x.OpenDirectory|')
+          install -Dm644 "$f" "/app/$to"
+        done
       - install -Dm644 io.github.lin8x.OpenDirectory.metainfo.xml /app/share/metainfo/io.github.lin8x.OpenDirectory.metainfo.xml

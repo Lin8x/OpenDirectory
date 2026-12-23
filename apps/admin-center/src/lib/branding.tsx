@@ -2,7 +2,8 @@
 // Server, applied across the Admin Center (and the sign-in screen).
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { get } from "./api";
-import { useSession } from "./session";
+import { applyAppIcon, iconUrl } from "./appIcon";
+import { useLearnMode, useSession } from "./session";
 
 export interface Branding { logo: string; accent: string; product_name: string; support_contact: string }
 const EMPTY: Branding = { logo: "", accent: "", product_name: "", support_contact: "" };
@@ -36,14 +37,18 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
   useEffect(() => { if (phase !== "loading" && phase !== "connect") reload(); }, [phase, connection?.url, reload]);
   const shown = previewing ?? brand;
   useEffect(() => apply(shown), [shown]);
+  // Again when the connection changes: hosting here adds a tray icon.
+  const { appIcon } = useLearnMode();
+  useEffect(() => { applyAppIcon(appIcon).catch((e) => console.warn("app icon:", e)); }, [appIcon, connection?.mode]);
   return <Ctx.Provider value={{ brand: shown, reload, preview: setPreviewing }}>{children}</Ctx.Provider>;
 }
 
 export function BrandMark({ className, sub }: { className?: string; sub?: ReactNode }) {
   const { brand } = useBranding();
+  const { appIcon } = useLearnMode();
   return (
     <>
-      <img src={brand.logo || "/logo.svg"} className={`${className ?? "size-8"} object-contain`} alt="" />
+      <img src={brand.logo || iconUrl(appIcon, !/size-1\d/.test(className ?? ""))} className={`${className ?? "size-8"} object-contain`} alt="" />
       <div className="min-w-0 leading-tight">
         <div className="truncate text-[13px] font-semibold">{brand.product_name || "OpenDirectory"}</div>
         <div className="truncate text-xs text-ink-3">{sub ?? (brand.product_name ? "Powered by OpenDirectory" : "Admin Center")}</div>

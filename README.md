@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="apps/admin-center/public/logo.svg" width="112" height="112" alt="OpenDirectory logo">
+<img src="docs/brand/logo.svg" width="112" height="112" alt="OpenDirectory logo">
 
 # OpenDirectory
 

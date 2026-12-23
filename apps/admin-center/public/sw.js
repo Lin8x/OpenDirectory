@@ -5,8 +5,8 @@
 // to the server and are never cached. When a new version of the console is
 // deployed (the Management Server was updated), the new worker waits and the
 // page shows "Update ready, reload"; reloading switches to it.
-const CACHE = "od-shell-v1";
-const SHELL = ["/", "/index.html", "/theme-boot.js", "/manifest.webmanifest", "/logo.svg", "/icon-192.png", "/icon-512.png"];
+const CACHE = "od-shell-v2";
+const SHELL = ["/", "/index.html", "/theme-boot.js", "/manifest.webmanifest", "/logo.svg", "/app-icons/default-small.svg", "/icon-192.png", "/icon-512.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).catch(() => {}));

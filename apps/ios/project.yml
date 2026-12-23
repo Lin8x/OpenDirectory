@@ -27,4 +27,6 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: "io.github.lin8x.OpenDirectory$(BUNDLE_ID_SUFFIX)"
         INFOPLIST_FILE: OpenDirectory/Info.plist
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # Settings: App icon can switch to the other icon sets.
+        ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
         CODE_SIGN_STYLE: Automatic

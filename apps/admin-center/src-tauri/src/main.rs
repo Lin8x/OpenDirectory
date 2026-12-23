@@ -7,6 +7,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod icons;
 mod recovery;
 mod updates;
 
@@ -20,6 +21,8 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, State, WindowEvent};
 use tokio::sync::Mutex;
+
+const TRAY_ID: &str = "main";
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 struct SavedConnection {
@@ -556,7 +559,7 @@ async fn api_request(
 /// Shows the tray icon while this computer hosts the directory ("local"),
 /// and removes it otherwise.
 fn sync_tray(app: &AppHandle, mode: Option<&str>) {
-    const ID: &str = "main";
+    const ID: &str = TRAY_ID;
     if mode != Some("local") {
         let _ = app.remove_tray_by_id(ID);
         return;
@@ -699,6 +702,7 @@ fn main() {
             recovery_accounts,
             recovery_reset,
             factory_reset,
+            icons::set_app_icon,
             updates::update_install_info,
             updates::update_check,
             updates::update_download,

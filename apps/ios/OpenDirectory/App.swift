@@ -195,6 +195,7 @@ struct AboutView: View {
                 }
                 if !updates.status.isEmpty { Text(updates.status).font(.footnote).foregroundStyle(.secondary) }
             }
+            AppIconSection()
             Section {
                 Text("iOS doesn't let apps update themselves. Update opens TestFlight or the App Store once OpenDirectory is listed there, and until then AltStore or SideStore with the OpenDirectory source, so the new version installs in one tap.")
                     .font(.footnote).foregroundStyle(.secondary)

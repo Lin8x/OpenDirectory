@@ -417,7 +417,9 @@ fn test() -> Result<()> {
     step("UI typecheck");
     sh_in(APP_DIR, "npx", &["tsc", "-b"])?;
     step("window-size breakpoints");
-    sh("node", &["scripts/window-shapes-check.mjs"])
+    sh("node", &["scripts/window-shapes-check.mjs"])?;
+    step("icons");
+    sh("node", &["design/icons/build.mjs", "--check"])
 }
 
 fn lint() -> Result<()> {
@@ -428,7 +430,9 @@ fn lint() -> Result<()> {
     step("UI typecheck");
     sh_in(APP_DIR, "npx", &["tsc", "-b"])?;
     step("window-size breakpoints");
-    sh("node", &["scripts/window-shapes-check.mjs"])
+    sh("node", &["scripts/window-shapes-check.mjs"])?;
+    step("icons");
+    sh("node", &["design/icons/build.mjs", "--check"])
 }
 
 fn clean() -> Result<()> {

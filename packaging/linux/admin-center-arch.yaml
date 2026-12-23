@@ -20,7 +20,6 @@ contents:
       mode: 0755
   - src: ${ROOT}/usr/share/applications/OpenDirectory Admin Center.desktop
     dst: /usr/share/applications/opendirectory-admin-center.desktop
-  - src: ${ROOT}/usr/share/icons/hicolor/32x32/apps/opendirectory-admin-center.png
-    dst: /usr/share/icons/hicolor/32x32/apps/opendirectory-admin-center.png
-  - src: ${ROOT}/usr/share/icons/hicolor/128x128/apps/opendirectory-admin-center.png
-    dst: /usr/share/icons/hicolor/128x128/apps/opendirectory-admin-center.png
+  - src: ${ROOT}/usr/share/icons/hicolor/
+    dst: /usr/share/icons/hicolor/
+    type: tree

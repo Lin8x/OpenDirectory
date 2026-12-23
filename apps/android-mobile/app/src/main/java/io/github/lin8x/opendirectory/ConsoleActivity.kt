@@ -21,6 +21,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.opendirectory.shared.AboutView
@@ -40,7 +41,7 @@ import java.util.Date
  * Admin Center or the web console for that. Built from plain platform
  * views so the APK stays tiny and starts instantly.
  */
-class MainActivity : Activity() {
+class ConsoleActivity : Activity() {
     private lateinit var root: LinearLayout
     private val ui = Handler(Looper.getMainLooper())
     private val prefs by lazy { getSharedPreferences("session", Context.MODE_PRIVATE) }
@@ -186,7 +187,7 @@ class MainActivity : Activity() {
         if (api == null) { frame.setNav(emptyList(), null) {}; return signIn() }
         nav()
         when (tab) {
-            "about" -> AboutView(this, "OpenDirectory.apk").render(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; root.addView(this) }).also { signOutButton() }
+            "about" -> AboutView(this, "OpenDirectory.apk").render(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; root.addView(this) }).also { appIcons(); signOutButton() }
             else -> {
                 val d = data
                 if (d == null) {
@@ -321,6 +322,33 @@ class MainActivity : Activity() {
         }
     }
 
+    /** The App icon picker: four to a row, the current one marked. */
+    private fun appIcons() {
+        gap(20)
+        text("App icon", 20f, bold = true)
+        val current = AppIcon.current(this)
+        AppIcon.entries.chunked(4).forEach { icons ->
+            val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            icons.forEach { icon ->
+                val cell = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    background = rounded(if (icon == current) fill else Color.TRANSPARENT, 14)
+                    if (icon == current) (background as GradientDrawable).setStroke(dp(2), accent)
+                    setPadding(dp(4), dp(10), dp(4), dp(8))
+                    contentDescription = icon.label
+                    isSelected = icon == current
+                    setOnClickListener { if (icon != AppIcon.current(context)) { icon.choose(context); render() } }
+                }
+                cell.addView(ImageView(this).apply { setImageResource(icon.picture) }, LinearLayout.LayoutParams(dp(52), dp(52)))
+                cell.addView(TextView(this).apply { text = icon.label; textSize = 13f; setTextColor(label); gravity = Gravity.CENTER; setPadding(0, dp(6), 0, 0) })
+                line.addView(cell, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            }
+            root.addView(line, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(6) })
+        }
+        text("Changes the icon on the home screen and in the app list. Android may close the app while it switches. Some launchers remove the home screen shortcut when the icon changes. Add it again from the app list.", 13f, color = secondary)
+    }
+
     private fun signOutButton() = button("Sign out", primary = false) {
         val a = api
         background({ a?.logout() }) { signOut() }
@@ -379,6 +407,6 @@ class MainActivity : Activity() {
             }
         }
         gap(24)
-        text("About and updates", 15f, color = accent).setOnClickListener { tab = "about"; root.removeAllViews(); AboutView(this, "OpenDirectory.apk").render(root) }
+        text("About and updates", 15f, color = accent).apply { setTextIsSelectable(false) /* or the first tap only focuses it */ }.setOnClickListener { tab = "about"; root.removeAllViews(); AboutView(this, "OpenDirectory.apk").render(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; root.addView(this) }); appIcons() }
     }
 }

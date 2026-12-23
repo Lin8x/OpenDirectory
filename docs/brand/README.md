@@ -1,14 +1,13 @@
-# OpenDirectory logo
+# OpenDirectory brand pictures
 
-![Logo preview](preview.png)
+![The app icon in its eight versions](preview.png)
 
-The mark is a directory tree: an open ring (the "O" of OpenDirectory) as the root,
-a trunk, and two entries branching off it. It sits on a soft systemBlue gradient
-(`#5CB8FF` to `#0A6CF0`) in an Apple-style squircle.
+The mark is a directory tree: an open ring (the "O" of OpenDirectory) as the root, a trunk, and two entries branching off it.
 
-- `logo.svg` is the master (same file as `apps/admin-center/public/logo.svg`).
-- `gen.py` draws every variant (desktop, macOS grid with shadow, iOS light/dark/tinted, PWA maskable).
-- `build.py` renders them and writes all platform assets into the repo:
-  `python3 docs/brand/build.py` (needs Pillow and google-chrome).
-- Android launcher, themed (monochrome) and notification icons are vectors in
-  `apps/android-*/app/src/main/res/drawable` with the same geometry.
+Everything here is exported by `./scripts/icons.sh` from [design/icons](../../design/icons/), so change it there.
+
+| File | Used for |
+|---|---|
+| `logo.svg` | The README and documentation |
+| `social-preview.png` | The picture shown when the repository is linked (GitHub: Settings → General → Social preview) |
+| `store/` | Listing pictures for Google Play, the App Store, the Microsoft Store and Flathub |

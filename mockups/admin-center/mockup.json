@@ -62,7 +62,10 @@
     "apps/android-agent/app/src/main",
     "design/icons",
     "docs/brand",
-    "apps/admin-center/src-tauri/icons"
+    "apps/admin-center/src-tauri/icons",
+    "apps/admin-center/src/lib/appIcon.ts",
+    "apps/ios/OpenDirectory/AppIcon.swift",
+    "apps/android-mobile/app/src/main/java/io/github/lin8x/opendirectory/AppIcon.kt"
   ],
   "screens": [
     "Web console sign-in: first-run setup code, password with wrong-try backoff, two-step code, recovery code, local host without password",
@@ -170,11 +173,13 @@
     "2026-12-15: tamper protection screens built from the approved mockup (components/EndpointProtection.tsx). Real Settings is one page of cards, so Endpoint protection is a card there rather than a tab.",
     "2026-12-15: Dan asked to bring the real remote desktop up to this mockup. Built: the session tab bar (Admin Center tab, a tab per session with a red dot for live sessions, x to end, + for a new tab on the endpoint in front, '+N more' overflow, Ctrl+` to switch), full-window sessions with the session bar (time left, Quality and Display pickers, Ctrl+Alt+Del, screenshot, full screen, End session), and the endpoint's Remote desktop menu (Live session, Observe screen, Background session). The Display picker lists the endpoint's real screens plus All screens. Not built yet: the user picker, Clipboard, Files, Chat, Black out screen and the 'IT is connected' bar on the endpoint.",
     "2026-12-21: Dan specified the adaptive layout: the layout follows the window (width and height), never the device type, with six shapes (narrow, medium, wide, very wide, short wide, very short) and breakpoints named once in apps/window-shapes.json. Built at the same time in the real apps (Admin Center shell, classic interface and operator console; both Android apps; iOS) per his spec; this mockup adds the Window switch so he can review the shapes. See docs/adaptive-layout.md.",
-    "2026-12-23: Dan set the icon standard (macOS Big Sur-style 3D, many choices first, alternate icons, sources in design/icons, export with scripts/icons.sh). Twelve concepts drafted. No icon picked yet: record the chosen number here, then build the platform exports."
+    "2026-12-23: Dan set the icon standard (macOS Big Sur-style 3D, many choices first, alternate icons, sources in design/icons, export with scripts/icons.sh) and picked 1, Directory tree, from twelve concepts. Refined, exported for every platform and built with the App icon setting. The blue Ocean version became Teal, because the default is already blue. The colored section icons in the sidebar and card headers are still mockup only."
   ],
   "app_icon": {
-    "status": "choosing",
-    "picked": null,
+    "status": "picked",
+    "picked": "1 Directory tree",
+    "picked_at": "2026-12-23",
+    "source": "design/icons/concepts/01-tree.svg",
     "concepts": "design/icons/concepts"
   }
 }

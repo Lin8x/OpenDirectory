@@ -10,6 +10,7 @@ import { friendlyUpdateError, useUpdates } from "../lib/updates";
 import { ago } from "../lib/format";
 import { desktop, isDesktop } from "../lib/api";
 import { useLearnMode, useSession } from "../lib/session";
+import { APP_ICONS, iconNote, iconUrl } from "../lib/appIcon";
 import { SERVER_MODE, useFeatures } from "../lib/features";
 import { EndpointNotificationsCard } from "../components/EndpointNotifications";
 import { EndpointProtectionCard } from "../components/EndpointProtection";
@@ -17,7 +18,7 @@ import { Badge, Button, Callout, Card, CodeBlock, Dialog, Explain, Field, Input,
 
 export default function Settings() {
   const { me, connection, setConnection } = useSession();
-  const { learn, setLearn, theme, setTheme, ui, setUi } = useLearnMode();
+  const { learn, setLearn, ui, setUi } = useLearnMode();
   const s = me?.server;
   return (
     <>
@@ -51,13 +52,9 @@ export default function Settings() {
                 <option value="modern">Modern</option><option value="classic">Classic (console)</option>
               </Select>
             </Field>
-            <Field label="Theme">
-              <Select value={theme} onChange={(e) => setTheme(e.target.value as "light" | "dark" | "system")} className="w-48">
-                <option value="system">Match system</option><option value="light">Light</option><option value="dark">Dark</option>
-              </Select>
-            </Field>
           </div>
         </Card>
+        <AppearanceCard />
         <BrandingCard />
         <UpdatesCard />
         <ServerUpdatesCard />
@@ -72,6 +69,33 @@ export default function Settings() {
       </div>
       <div className="mt-5"><ResetCard hosting={isDesktop && connection?.mode === "local"} /></div>
     </>
+  );
+}
+
+function AppearanceCard() {
+  const { theme, setTheme, appIcon, setAppIcon } = useLearnMode();
+  return (
+    <Card title="Appearance" subtitle="How the Admin Center looks on this device">
+      <div className="space-y-4">
+        <Field label="Theme">
+          <Select value={theme} onChange={(e) => setTheme(e.target.value as "light" | "dark" | "system")} className="w-48">
+            <option value="system">Match system</option><option value="light">Light</option><option value="dark">Dark</option>
+          </Select>
+        </Field>
+        <div role="group" aria-labelledby="app-icon-label">
+          <div id="app-icon-label" className="mb-1.5 text-xs font-medium text-ink-2">App icon</div>
+          <div className="grid grid-cols-4 gap-1">
+            {APP_ICONS.map(([id, name]) => (
+              <button key={id} type="button" aria-pressed={appIcon === id} onClick={() => setAppIcon(id)}
+                className={`flex flex-col items-center gap-1.5 rounded-xl px-1 pb-2 pt-3 text-xs hover:bg-fill ${appIcon === id ? "bg-accent-soft font-semibold ring-2 ring-accent" : ""}`}>
+                <img src={iconUrl(id)} className="size-14 drop-shadow" alt="" />{name}
+              </button>
+            ))}
+          </div>
+          <p className="mt-2 text-xs text-ink-3">{iconNote()}</p>
+        </div>
+      </div>
+    </Card>
   );
 }
 

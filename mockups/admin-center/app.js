@@ -352,28 +352,18 @@ function updatesPage() {
    scripts/icons.sh). The App icon concepts page only exists in this mockup, for
    picking one; Settings > Appearance > App icon is the real setting. */
 const OD_IC = window.OD_ICONS || { shape: "", icons: [] };
-S.icon = { sel: 1, pick: null, liked: [], variant: "default", os: "windows" };
-try { const t = JSON.parse(localStorage.getItem("od-mock-icons") || "null"); if (t) Object.assign(S.icon, t); } catch (e) { /* no storage */ }
-const saveIcon = () => { try { localStorage.setItem("od-mock-icons", JSON.stringify(S.icon)); } catch (e) { /* ignore */ } };
+S.icon = { sel: 1, pick: 1, liked: [], variant: "default", os: "windows" };
+try { const t = JSON.parse(localStorage.getItem("od-mock-icons-2") || "null"); if (t) Object.assign(S.icon, t); if (!ICON_VARIANTS.some(([k]) => k === S.icon.variant)) S.icon.variant = "default"; } catch (e) { /* no storage */ }
+const saveIcon = () => { try { localStorage.setItem("od-mock-icons-2", JSON.stringify(S.icon)); } catch (e) { /* ignore */ } };
 const iconNo = (n) => OD_IC.icons.find((x) => x.n === n) || OD_IC.icons[0];
-const curIcon = () => iconNo(S.icon.pick || S.icon.sel);
-const ICON_VARIANTS = [["default", "Default"], ["dark", "Dark", "#4a4e5a", "#131418"], ["light", "Light", "#ffffff", "#dde4ef"], ["minimal", "Minimal"], ["ocean", "Ocean", "#5fd4ff", "#0a5fd0"], ["forest", "Forest", "#7fe08f", "#0c7a45"], ["sunset", "Sunset", "#ffb45c", "#e8344e"], ["grape", "Grape", "#c79bff", "#5b21c9"]];
-// Draws one icon as an <img>. At 32 px and below it uses the simpler small layer.
+const curIcon = () => iconNo(S.icon.pick || 1);
+const ICON_VARIANTS = OD_IC.variants || [];
+// Draws one icon as an <img>, with the same code that exports the real ones. At 32 px and below it uses the simpler small layer.
 // full: square to the edges, for platforms that cut the shape themselves. mono: one color, no background.
 const iconCache = {};
 function iconSrc(I, { v = "default", small = false, full = false, mono = "" } = {}) {
   const key = [I.id, v, small, full, mono].join();
-  if (iconCache[key]) return iconCache[key];
-  const [, , a, b] = ICON_VARIANTS.find(([k]) => k === v) || ICON_VARIANTS[0];
-  const flat = v === "minimal", tone = v === "dark" || v === "light" ? v : a ? "color" : "";
-  let defs = I.defs;
-  const stops = (tag, x, y) => tag.replace(/(<stop offset="0" stop-color=")[^"]*/, "$1" + x).replace(/(<stop offset="1" stop-color=")[^"]*/, "$1" + y);
-  if (a) defs = defs.replace(/<linearGradient id="bg"[\s\S]*?<\/linearGradient>/, (m) => stops(m, a, b));
-  if (tone) defs = defs.replace(/<linearGradient [^>]*>[\s\S]*?<\/linearGradient>/g, (m) => { const t = m.match(new RegExp(`data-${tone}="(\\S+) ([^"]+)"`)); return t ? stops(m, t[1], t[2]) : m; });
-  const sq = full ? `<rect x="100" y="100" width="824" height="824" fill="F"/>` : `<path d="${OD_IC.shape}" fill="F"/>`;
-  const bg = mono ? "" : flat ? sq.replace('"F"', `"${I.accent}"`) : sq.replace('"F"', '"url(#bg)"') + sq.replace('"F"', '"url(#light)"') + (full ? "" : `<path d="${OD_IC.shape}" fill="none" stroke="url(#rim)" stroke-width="10" clip-path="url(#shape)"/>`);
-  const art = mono ? I.mono.replaceAll("#fff", mono) : flat ? I.mono : small ? I.small : I.object;
-  return (iconCache[key] = "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="100 100 824 824"><defs>${defs}</defs>${bg}<g${full ? "" : ` clip-path="url(#shape)"`}>${art}</g></svg>`));
+  return (iconCache[key] ||= "data:image/svg+xml," + encodeURIComponent(OD_IC.compose(I, OD_IC.shape, ICON_VARIANTS, { v, small, full, mono })));
 }
 const appIcon = (I, px, o = {}) => `<img class="appicon ${o.mono || o.full ? "flat" : ""}" src="${iconSrc(I, { ...o, small: o.small ?? px <= 32 })}" width="${px}" height="${px}" alt="${o.alt || ""}" draggable="false">`;
 const myIcon = (px) => (OD_IC.icons.length ? appIcon(curIcon(), px, { v: S.icon.variant }) : "");
@@ -397,7 +387,7 @@ function iconConceptsPage() {
     spot("Browser tab", `<span class="ictab">${appIcon(I, 16)}<span>Contoso IT</span></span>`, "#dfe1e6"),
     spot("One color, for trays", appIcon(I, 32, { mono: "#1d1d1f", small: false }) + appIcon(I, 18, { mono: "#1d1d1f", small: false }), "#f5f5f7"),
   ].join("");
-  return `<div class="ph"><div><h1>App icon concepts</h1><p>${OD_IC.icons.length} original ideas to choose from. Open one to see it at real sizes, then pick it or mark it as liked. This page is only in the mockup.</p></div></div>
+  return `<div class="ph"><div><h1>App icon concepts</h1><p>${OD_IC.icons.length} original ideas to choose from. Dan picked 1, Directory tree, on 23 December 2026, and the real apps now use it. This page is only in the mockup.</p></div></div>
   <div class="stack">
   <div class="icgrid">${tiles}</div>
   <section class="card" id="icdetail"><div class="bd"><div class="ichero">${appIcon(I, 176)}<div><h2>${I.n}. ${I.name}</h2><p>${I.idea}</p>
@@ -413,7 +403,7 @@ const ICON_OS = [
   ["macos", "macOS", "Changes the Dock icon while OpenDirectory is open.", "Finder and the closed app in the Dock keep the default icon."],
   ["linux", "Linux", "Changes the window and taskbar icon on X11.", "On Wayland the desktop always shows the installed icon, so it can't be switched there."],
   ["ios", "iPhone and iPad", "Changes the Home Screen icon. iOS shows a short message to confirm it.", ""],
-  ["android", "Android", "Changes the icon on the home screen and in the app list. It can take a few seconds.", "Some launchers remove the home screen shortcut when the icon changes. Add it again from the app list."],
+  ["android", "Android", "Changes the icon on the home screen and in the app list. Android may close the app while it switches.", "Some launchers remove the home screen shortcut when the icon changes. Add it again from the app list."],
   ["web", "Browser", "Changes the browser tab icon.", "A web app you installed keeps the icon it was installed with."],
 ];
 function appIconCard() {
