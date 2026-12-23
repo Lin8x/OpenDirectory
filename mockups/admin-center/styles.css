@@ -740,3 +740,8 @@ body.framed { background: #3a3a40; }
 [data-shape=narrow] .sbar { gap: 6px; padding: 6px 8px; }
 [data-shape=narrow] .sbar .btn, [data-shape=narrow] .sbar select, [data-shape=narrow] .sbar input:not([type=checkbox]) { min-height: 34px; height: 34px; font-size: 13px; }
 .scrim { inset: var(--strip) 0 0 0; } .sheet { max-height: calc(100cqh - var(--strip) - 40px); } [data-shape=very-short] .scrim, [data-shape=short-wide] .scrim { padding: 8px; } [data-shape=very-short] .sheet, [data-shape=short-wide] .sheet { max-height: calc(100cqh - var(--strip) - 16px); }
+/* narrow menus: tapping anywhere outside closes them (the menu's own backdrop), and so does Cancel */
+.mclose { display: none; }
+[data-shape=narrow] .menu2::before { content: ""; position: fixed; inset: -100vmax; z-index: -1; }
+[data-shape=narrow] .menu2 > .mclose { display: block; width: 100%; min-height: 44px; margin-top: 6px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--accent); font: 600 15px var(--sans); cursor: pointer; position: sticky; bottom: -6px; background: inherit; }
+[data-shape=narrow] .menu2 { backdrop-filter: none; background: var(--panel); }

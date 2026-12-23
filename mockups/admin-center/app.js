@@ -3039,8 +3039,20 @@ document.addEventListener("change", (e) => {
   else if (e.target.id === "themes") { e.stopPropagation(); S.theme = e.target.value; S.cmode = null; saveLook(); render(); }
 }, true);
 addEventListener("resize", () => { const was = $("#frame")?.dataset.shape; applyWindow(); if ($("#frame")?.dataset.shape !== was) icons(); });
+// Closes a menu the way its own button would: every menu opens from a button next to it.
+function closeMenu(m) {
+  const t = m.parentElement && [...m.parentElement.children].find((c) => c !== m && c.matches("[data-act], button"));
+  if (t) t.click(); else { S.menu2 = null; render(); }
+}
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  const m = [...document.querySelectorAll(".menu2")].find((x) => x.getBoundingClientRect().width);
+  if (m) { e.stopImmediatePropagation(); closeMenu(m); }
+}, true);
 document.addEventListener("click", (e) => {
   const w = e.target.closest("[data-win]"); if (w) { S.win = w.dataset.win; S.moreNav = false; applyWindow(); e.stopPropagation(); return; }
+  const mc = e.target.closest(".menu2 > .mclose") ? e.target.closest(".menu2") : e.target.classList && e.target.classList.contains("menu2") ? e.target : null;
+  if (mc) { e.stopPropagation(); e.preventDefault(); closeMenu(mc); return; }
   const m = e.target.closest("[data-more-nav]"); if (m) { S.moreNav = !S.moreNav; applyWindow(); e.stopPropagation(); return; }
   if (S.moreNav && e.target.closest("aside.side a[href]")) { S.moreNav = false; applyWindow(); }
 }, true);
@@ -3506,7 +3518,7 @@ function runUpdate(fail) {
 // elsewhere a menu that would run off an edge opens upward, moves in from the side, or scrolls.
 function fitMenus() {
   const f = document.getElementById("frame"); if (!f) return;
-  if (f.dataset.shape === "narrow") return;
+  if (f.dataset.shape === "narrow") { document.querySelectorAll(".menu2").forEach((m) => { if (!m.querySelector(":scope > .mclose")) m.insertAdjacentHTML("beforeend", `<button class="mclose" type="button">Cancel</button>`); }); return; }
   const fr = f.getBoundingClientRect(), sc = fr.width / (f.offsetWidth || fr.width) || 1, pad = 8 * sc;
   const bottomOf = (sel) => { const e = document.querySelector(sel); const r = e && e.getBoundingClientRect(); return r && r.height ? r.bottom : -Infinity; };
   document.querySelectorAll(".menu2").forEach((m) => {
