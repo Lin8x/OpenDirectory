@@ -730,3 +730,13 @@ body.framed { background: #3a3a40; }
 .vbtn .muted { flex-shrink: 0; }
 .pf > span { overflow-wrap: anywhere; }
 .strip { gap: 6px; } .strip .grp { padding-left: 8px; gap: 5px; } .strip .seg button { padding: 3px 7px; }
+/* narrow: menus and pop-ups open as bottom sheets, so nothing hangs off the screen */
+[data-shape=narrow] .menu2 { position: fixed !important; left: 8px !important; right: 8px !important; top: auto !important; bottom: 8px !important; width: auto !important; max-width: none !important; max-height: 78cqh; overflow-y: auto; z-index: 70; border-radius: 16px; box-shadow: var(--elev-3), 0 0 0 100vmax rgb(0 0 0 / .3); animation: sheetup .2s ease-out; }
+[data-shape=narrow] .menu2 .mi2 { min-height: 44px; }
+[data-shape=narrow] .topbar { backdrop-filter: none; background: var(--panel); }
+[data-shape=narrow] .topbar:has(.menu2) { z-index: 30; } [data-shape=narrow] .sess:has(.menu2) { z-index: 95; }
+/* narrow live session: compact controls so the remote screen keeps the room */
+[data-shape=narrow] .stabs-hint { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding-left: 6px; } [data-shape=narrow] .stabs-hint .hint-t { display: none; }
+[data-shape=narrow] .sbar { gap: 6px; padding: 6px 8px; }
+[data-shape=narrow] .sbar .btn, [data-shape=narrow] .sbar select, [data-shape=narrow] .sbar input:not([type=checkbox]) { min-height: 34px; height: 34px; font-size: 13px; }
+.scrim { inset: var(--strip) 0 0 0; } .sheet { max-height: calc(100cqh - var(--strip) - 40px); } [data-shape=very-short] .scrim, [data-shape=short-wide] .scrim { padding: 8px; } [data-shape=very-short] .sheet, [data-shape=short-wide] .sheet { max-height: calc(100cqh - var(--strip) - 16px); }

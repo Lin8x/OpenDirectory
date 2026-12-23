@@ -3502,5 +3502,30 @@ function runUpdate(fail) {
   }, 600);
 }
 
+// Menus stay inside the window: on a phone-shaped window they open as bottom sheets (styles.css);
+// elsewhere a menu that would run off an edge opens upward, moves in from the side, or scrolls.
+function fitMenus() {
+  const f = document.getElementById("frame"); if (!f) return;
+  if (f.dataset.shape === "narrow") return;
+  const fr = f.getBoundingClientRect(), sc = fr.width / (f.offsetWidth || fr.width) || 1, pad = 8 * sc;
+  const bottomOf = (sel) => { const e = document.querySelector(sel); const r = e && e.getBoundingClientRect(); return r && r.height ? r.bottom : -Infinity; };
+  document.querySelectorAll(".menu2").forEach((m) => {
+    if (m.dataset.fitted) return; m.dataset.fitted = "1";
+    let r = m.getBoundingClientRect(); if (!r.width) return;
+    // Below the mockup's strip, the session tabs and, for menus on the page, the top bar.
+    const top = Math.max(fr.top, bottomOf(".strip"), bottomOf("#session .stabs"), m.closest(".topbar, .sess") ? -Infinity : bottomOf(".topbar"));
+    if (r.right > fr.right - pad) m.style.translate = `${-Math.ceil((r.right - fr.right + pad) / sc)}px 0`;
+    else if (r.left < fr.left + pad) m.style.translate = `${Math.ceil((fr.left + pad - r.left) / sc)}px 0`;
+    r = m.getBoundingClientRect();
+    if (r.bottom > fr.bottom - pad) {
+      const anchor = m.parentElement.getBoundingClientRect(), above = anchor.top - top - pad, below = fr.bottom - pad - anchor.bottom;
+      if (above > below && r.height > below) { m.style.top = "auto"; m.style.bottom = "calc(100% + 4px)"; m.style.maxHeight = `${Math.floor(above / sc)}px`; }
+      else m.style.maxHeight = `${Math.floor((fr.bottom - pad - r.top) / sc)}px`;
+      m.style.overflowY = "auto";
+    }
+  });
+}
+new MutationObserver(() => requestAnimationFrame(fitMenus)).observe(document.body, { childList: true, subtree: true });
+
 fromHash();
 }
