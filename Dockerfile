@@ -13,6 +13,7 @@ RUN npm ci --no-audit --no-fund
 COPY apps/admin-center/ ./
 # Shared window-size breakpoints (docs/adaptive-layout.md).
 COPY apps/window-shapes.json ../window-shapes.json
+COPY design/icons/sections.json ../../design/icons/sections.json
 RUN npx tsc -b && npx vite build
 
 # ---- server and CLI (Rust)
