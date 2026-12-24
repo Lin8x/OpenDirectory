@@ -6,7 +6,7 @@ import { Bell, Building2, CheckCircle2, Cloud, DownloadCloud, FileKey2, FolderTr
 import { useQuery } from "../lib/hooks";
 import { del, post, put } from "../lib/api";
 import { ago } from "../lib/format";
-import { Badge, Button, Callout, Card, Confirm, Dialog, Explain, Field, Input, PageHeader, Select, Switch, Tabs, cx, useToast } from "../components/ui";
+import { Badge, Button, Callout, Card, Confirm, Dialog, Explain, Field, Input, PageHeader, Select, Switch, Tabs, cx, useToast, Tile } from "../components/ui";
 import { DomainBrowser } from "../components/DomainBrowser";
 import { ConnectionResult, FindDomainController, WhereToFind, type Diagnosis } from "../components/DirectoryHelp";
 import { useDirectoryLinks } from "../lib/directory";
@@ -102,14 +102,14 @@ export default function Integrations() {
       <PageHeader title="Integrations" term="integrations" subtitle="Connect OpenDirectory to the Windows services and cloud apps you already run. Each one has a step-by-step guide and a connection test." />
       <div className="mb-4"><Tabs value={tab} onChange={(t) => setParams({ tab: t })} tabs={[{ id: "windows", label: "Windows Services" }, { id: "cloud", label: "Cloud & Alerts" }]} /></div>
       {mine.length > 0 && (
-        <Card className="mb-5" title="Connected" padded={false}>
+        <Card className="mb-5" icon={<Plug />} title="Connected" padded={false}>
           <ul className="divide-y divide-line">{mine.map((i) => <ConnectedRow key={i.id} i={i} onEdit={() => setEditing({ def: defs.find((d) => matches(d, i))!, existing: i })} onChanged={list.reload} />)}</ul>
         </Card>
       )}
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {defs.map((d) => (
           <div key={d.id} className="flex flex-col rounded-xl border border-line bg-panel p-4">
-            <div className="flex items-center gap-2"><span className="grid size-8 place-items-center rounded-lg bg-accent-soft text-accent">{d.icon}</span><span className="font-semibold">{d.title}</span></div>
+            <div className="flex items-center gap-2"><Tile className="size-8">{d.icon}</Tile><span className="font-semibold">{d.title}</span></div>
             <p className="mt-2 flex-1 text-xs leading-relaxed text-ink-2">{d.blurb}</p>
             <div className="mt-3 flex items-center justify-between">
               <Badge tone={d.status === "guide" ? "neutral" : "accent"}>{{ sync: "Sync and sign-in", import: "Import users and groups", test: "Guide and connection test", alerts: "Alerts", guide: "Planned" }[d.status]}</Badge>

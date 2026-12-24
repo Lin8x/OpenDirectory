@@ -23,7 +23,7 @@ export function RemoteDesktop({ endpoint }: { endpoint: Endpoint }) {
   // Tunnels need a real endpoint; the demo shows its sample desktop in the viewer instead.
   if (demo) return null;
   if (!isDesktop) {
-    return <Card title="Remote desktop with your own client"><p className="text-sm text-ink-3">To use your own RDP or VNC app through a local tunnel, use the desktop Admin Center. In a browser, use the in-browser remote desktop above.</p></Card>;
+    return <Card icon={<MonitorUp />} title="Remote desktop with your own client"><p className="text-sm text-ink-3">To use your own RDP or VNC app through a local tunnel, use the desktop Admin Center. In a browser, use the in-browser remote desktop above.</p></Card>;
   }
   const start = async (s: { port: number; label: string; client: string }) => {
     setErr(null);
@@ -32,7 +32,7 @@ export function RemoteDesktop({ endpoint }: { endpoint: Endpoint }) {
   };
   const addr = open ? `127.0.0.1:${open.local}` : "";
   return (
-    <Card title={<span className="flex items-center gap-2"><MonitorUp className="size-4" />Use your own RDP, VNC or SSH client</span>} subtitle="A local tunnel to the endpoint's own service, for Remote Desktop Connection, Remmina and the like. Nothing is exposed to the network">
+    <Card icon={<MonitorUp />} title="Use your own RDP, VNC or SSH client" subtitle="A local tunnel to the endpoint's own service, for Remote Desktop Connection, Remmina and the like. Nothing is exposed to the network">
       {open ? (
         <div className="space-y-3">
           <p className="text-sm">The tunnel to <b>{open.label}</b> on {endpoint.hostname} is open. Connect {open.client} to:</p>

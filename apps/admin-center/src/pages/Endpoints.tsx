@@ -88,7 +88,7 @@ function StagedComputers({ ous }: { ous: OrgUnit[] }) {
     .sort((a, b) => String(a.data.name).localeCompare(String(b.data.name)));
   if (!staged.length) return null;
   return (
-    <Card className="mt-5" padded={false} title="Computer accounts not enrolled yet"
+    <Card className="mt-5" padded={false} icon={<Monitor />} title="Computer accounts not enrolled yet"
       subtitle="Pre-staged from Active Directory. When an agent with the same host name enrolls, it joins the account's OU and groups."
       actions={<Button size="sm" onClick={() => nav("/enroll")}>Enroll</Button>}>
       <Table head={[{ label: "Computer" }, { label: "Operating system" }, { label: "OU" }, { label: "Last domain sign-in" }, { label: "Source" }]}>

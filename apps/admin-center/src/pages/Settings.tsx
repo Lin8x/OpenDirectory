@@ -4,7 +4,7 @@ import { post, put, saveBinary, setToken } from "../lib/api";
 import { useQuery } from "../lib/hooks";
 import type { OrgUnit } from "../lib/types";
 import { useBranding, type Branding } from "../lib/branding";
-import { RefreshCw, Server } from "lucide-react";
+import { RefreshCw, Server, ArrowUpCircle, Globe, Info, KeyRound, Link2, MonitorUp, Palette, Power, RotateCcw, SlidersHorizontal, Stamp, ToggleRight } from "lucide-react";
 import { autostartEnabled, setAutostart } from "../lib/autostart";
 import { friendlyUpdateError, useUpdates } from "../lib/updates";
 import { ago } from "../lib/format";
@@ -15,6 +15,7 @@ import { SERVER_MODE, useFeatures } from "../lib/features";
 import { EndpointNotificationsCard } from "../components/EndpointNotifications";
 import { EndpointProtectionCard } from "../components/EndpointProtection";
 import { Badge, Button, Callout, Card, CodeBlock, Dialog, Explain, Field, Input, PageHeader, Select, Switch, useToast } from "../components/ui";
+import { SETTING_COLOR } from "../lib/sections";
 
 export default function Settings() {
   const { me, connection, setConnection } = useSession();
@@ -24,7 +25,7 @@ export default function Settings() {
     <>
       <PageHeader title="Server & connection" guide="05-gateway-and-updates" subtitle="Details other admins and endpoints need to reach this Management Server, and your Admin Center preferences." />
       <div className="grid gap-5 lg:grid-cols-2">
-        <Card title={<span className="flex items-center gap-2"><Server className="size-4" />Management Server</span>}>
+        <Card icon={<Server />} color={SETTING_COLOR.server} title="Management Server">
           <dl className="space-y-3 text-sm">
             <Row k="Organization" v={me?.organization} />
             <Row k="Domain" v={me?.domain} />
@@ -34,7 +35,7 @@ export default function Settings() {
           </dl>
           {isDesktop && <Button className="mt-4" onClick={async () => setConnection(await desktop.disconnect())}>Disconnect / change server</Button>}
         </Card>
-        <Card title="Connect another Admin Center or od CLI">
+        <Card icon={<Link2 />} color={SETTING_COLOR.server} title="Connect another Admin Center or od CLI">
           <div className="space-y-3">
             <CodeBlock label="Server address" code={s?.endpoint_url ?? ""} />
             <CodeBlock label="Web console (open in any browser)" code={`${s?.endpoint_url ?? ""}/`} />
@@ -44,7 +45,7 @@ export default function Settings() {
           </div>
         </Card>
         <MfaCard />
-        <Card title="Preferences">
+        <Card icon={<SlidersHorizontal />} color={SETTING_COLOR.updates} title="Preferences">
           <div className="space-y-4">
             <Switch checked={learn} onChange={setLearn} label="Learn mode: show explanations throughout the app" />
             <Field label="Interface" hint="Classic mimics the console layout of Active Directory Users and Computers and Group Policy Management: a tree, a details list, right-click menus and property sheets.">
@@ -75,7 +76,7 @@ export default function Settings() {
 function AppearanceCard() {
   const { theme, setTheme, appIcon, setAppIcon } = useLearnMode();
   return (
-    <Card title="Appearance" subtitle="How the Admin Center looks on this device">
+    <Card icon={<Palette />} color={SETTING_COLOR.appearance} title="Appearance" subtitle="How the Admin Center looks on this device">
       <div className="space-y-4">
         <Field label="Theme">
           <Select value={theme} onChange={(e) => setTheme(e.target.value as "light" | "dark" | "system")} className="w-48">
@@ -109,7 +110,7 @@ function BrandingCard() {
   useEffect(() => () => preview(null), [preview]);
   const change = (n: Branding) => { setB(n); preview(n); };
   return (
-    <Card title="Branding" subtitle="Your logo, color and name across the Admin Center and its sign-in screen">
+    <Card icon={<Stamp />} color={SETTING_COLOR.appearance} title="Branding" subtitle="Your logo, color and name across the Admin Center and its sign-in screen">
       <div className="space-y-4">
         <div className="flex items-center gap-4">
           <div className="grid size-16 place-items-center rounded-xl border border-line bg-panel-2"><img src={b.logo || "/logo.svg"} className="max-h-12 max-w-12 object-contain" alt="Logo preview" /></div>
@@ -152,7 +153,7 @@ function StartupCard({ hosting }: { hosting: boolean }) {
   useEffect(() => { void autostartEnabled().then(setOn); }, []);
   if (!isDesktop) return null;
   return (
-    <Card title="Startup">
+    <Card icon={<Power />} color={SETTING_COLOR.updates} title="Startup">
       <div className="space-y-3">
         <Switch checked={!!on} disabled={on === null} onChange={async (v) => {
           try { await setAutostart(v); setOn(v); toast("good", v ? "The Admin Center will start when you sign in" : "Launch at startup turned off"); } catch (e) { toast("bad", String(e)); }
@@ -189,7 +190,7 @@ function UpdatesCard() {
     void navigator.clipboard.writeText(text).then(() => toast("good", "Copied diagnostics. They leave out names, addresses and secrets."));
   };
   return (
-    <Card title="About and updates">
+    <Card icon={<Info />} color={SETTING_COLOR.updates} title="About and updates">
       <div className="space-y-4">
         <dl className="space-y-3 text-sm">
           <Row k="Admin Center version" v={u.currentVersion} />
@@ -282,7 +283,7 @@ function ServerUpdatesCard() {
     catch (e) { toast("bad", String(e)); } finally { setBusy(null); }
   };
   return (
-    <Card title="Management Server updates">
+    <Card icon={<ArrowUpCircle />} color={SETTING_COLOR.updates} title="Management Server updates">
       <div className="space-y-4">
         <dl className="space-y-3 text-sm">
           <Row k="Server version" v={d.current} />
@@ -335,7 +336,7 @@ function FeaturesCard() {
     try { await save(f); toast("good", msg); } catch (e) { toast("bad", (e as Error).message); } finally { setBusy(false); }
   };
   return (
-    <Card title="Features" subtitle="Turn off tools this server doesn't need. They're hidden for every admin; their data is kept and comes back when you turn them on.">
+    <Card icon={<ToggleRight />} color={SETTING_COLOR.features} title="Features" subtitle="Turn off tools this server doesn't need. They're hidden for every admin; their data is kept and comes back when you turn them on.">
       <div id="features" className="space-y-3">
         <Switch checked={serverMode} disabled={busy} label="Server mode: only the directory and the services this server runs"
           onChange={(v) => void apply(v ? SERVER_MODE : { ...features, helpdesk: true }, v ? "Server mode is on. The help desk is hidden; its tickets are kept." : "Server mode is off.")} />
@@ -360,7 +361,7 @@ function RemoteAccessCard() {
     catch (e) { toast("bad", (e as Error).message); } finally { setBusy(false); }
   };
   return (
-    <Card title="Remote access" subtitle="Applies to remote desktop, remote shell and port tunnels">
+    <Card icon={<MonitorUp />} color={SETTING_COLOR.remoteAccess} title="Remote access" subtitle="Applies to remote desktop, remote shell and port tunnels">
       <Field label="End remote sessions automatically after" hint="Protects against sessions left open by mistake. The technician sees a warning 5 minutes before, and the end is recorded in the Audit Log. Reconnecting starts a new session.">
         <Select value={cur} disabled={busy} onChange={(e) => void save(Number(e.target.value))} className="w-56">
           {opts.map(([m, l]) => <option key={m} value={m}>{l}</option>)}
@@ -385,7 +386,7 @@ function SsoCard() {
     catch (e) { toast("bad", String(e)); } finally { setBusy(false); }
   };
   return (
-    <Card title="Single sign-on (OpenID Connect)" subtitle="Optional. Lets admins sign in to the web console with Microsoft Entra ID, Google, Okta, Keycloak, Authentik or another OpenID Connect provider.">
+    <Card icon={<KeyRound />} color={SETTING_COLOR.security} title="Single sign-on (OpenID Connect)" subtitle="Optional. Lets admins sign in to the web console with Microsoft Entra ID, Google, Okta, Keycloak, Authentik or another OpenID Connect provider.">
       <div className="space-y-3">
         <Switch checked={form.enabled} onChange={(v) => set("enabled", v)} label="Offer single sign-on on the web console's sign-in page" />
         <Field label="Issuer URL" hint="For Entra ID: https://login.microsoftonline.com/<tenant ID>/v2.0"><Input value={form.issuer} onChange={(e) => set("issuer", e.target.value)} placeholder="https://idp.example.com" /></Field>
@@ -427,7 +428,7 @@ function ConfirmFields({ domain, pw, setPw, typed, setTyped }: { domain: string;
 function ResetCard({ hosting }: { hosting: boolean }) {
   const [open, setOpen] = useState<"settings" | "factory" | null>(null);
   return (
-    <Card title="Reset" subtitle="Start over without reinstalling">
+    <Card icon={<RotateCcw />} color={SETTING_COLOR.updates} title="Reset" subtitle="Start over without reinstalling">
       <div className="space-y-4 text-sm">
         <div className="flex items-start justify-between gap-4">
           <div><b>Reset settings to defaults</b><p className="text-ink-3">Restores server settings and this app's preferences. Users, groups, OUs, computers, GPOs, scripts and certificates are kept.</p></div>
@@ -557,7 +558,7 @@ function AgentUpdatesCard() {
     try { await put("/agent-updates", p); toast("good", "Agent update ring saved"); void st.reload(); } catch (e) { toast("bad", (e as Error).message); }
   };
   return (
-    <Card title="Endpoint Agent updates" subtitle={`Agents older than ${s.version} update themselves from this server, then restart. A failed update rolls back on its own.`}>
+    <Card icon={<ArrowUpCircle />} color={SETTING_COLOR.updates} title="Endpoint Agent updates" subtitle={`Agents older than ${s.version} update themselves from this server, then restart. A failed update rolls back on its own.`}>
       <div className="grid gap-4 md:grid-cols-2">
         <Field label="Rollout ring">
           <Select value={s.policy.mode} onChange={(e) => {
@@ -627,7 +628,7 @@ function InternetGatewayCard() {
     } catch (e) { toast("bad", (e as Error).message); } finally { setBusy(false); }
   };
   return (
-    <Card title="Internet access for agents" subtitle="Let laptops and phones check in from home or on the road, not only on the office network.">
+    <Card icon={<Globe />} color={SETTING_COLOR.remoteAccess} title="Internet access for agents" subtitle="Let laptops and phones check in from home or on the road, not only on the office network.">
       <div className="space-y-3 text-sm">
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone={v.enabled && v.status.startsWith("Listening") ? "good" : v.enabled ? "bad" : "neutral"}>{v.enabled ? v.status : "Off"}</Badge>

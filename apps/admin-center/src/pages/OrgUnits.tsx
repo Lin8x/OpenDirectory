@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ChevronDown, ChevronRight, Folder, FolderOpen, FolderPlus, Globe, Monitor, Pencil, ShieldCheck, Trash2, Users, UsersRound } from "lucide-react";
+import { ChevronDown, ChevronRight, Folder, FolderOpen, FolderPlus, Globe, Monitor, Pencil, ShieldCheck, Trash2, Users, UsersRound, ListTree } from "lucide-react";
 import { useQuery } from "../lib/hooks";
 import { del, patch, post } from "../lib/api";
 import { useSession } from "../lib/session";
@@ -65,7 +65,7 @@ export default function OrgUnits() {
           </div>
         </Card>
         <div className="space-y-5">
-          <Card title={<span className="flex items-center gap-2">{current ? <FolderOpen className="size-4 text-accent" /> : <Globe className="size-4 text-accent" />}{current?.name ?? `${me?.domain} (domain root)`}</span>}
+          <Card icon={current ? <FolderOpen /> : <Globe />} title={current?.name ?? `${me?.domain} (domain root)`}
             subtitle={current?.description || (current ? undefined : "Objects not placed in any OU")}
             actions={current && <>
               <Button size="sm" icon={<Pencil className="size-3.5" />} onClick={() => setEditing(current)}>Edit</Button>
@@ -78,12 +78,12 @@ export default function OrgUnits() {
             </div>
             {current && <div className="mt-4 [&>div]:mb-0"><SyncedNote id={current.id} /></div>}
           </Card>
-          <Card title="Linked Group Policy" subtitle={current ? "GPOs linked here or to a parent OU apply to endpoints in this OU" : "GPOs that apply to all endpoints"}>
+          <Card icon={<ShieldCheck />} title="Linked Group Policy" subtitle={current ? "GPOs linked here or to a parent OU apply to endpoints in this OU" : "GPOs that apply to all endpoints"}>
             {inOu.linked.length === 0 ? <p className="text-sm text-ink-3">No GPOs linked directly. <Link to="/gpos/new" className="text-accent hover:underline">Create one</Link>.</p> : (
               <div className="flex flex-wrap gap-2">{inOu.linked.map((p) => <Link key={p.id} to={`/gpos/${p.id}`}><Badge tone="accent"><ShieldCheck className="size-3" />{p.name}</Badge></Link>)}</div>
             )}
           </Card>
-          <Card title="Contents" padded={false}>
+          <Card icon={<ListTree />} title="Contents" padded={false}>
             <ul className="divide-y divide-line">
               {inOu.users.map((u) => <Item key={u.id} to={`/users?id=${u.id}`} icon={<Avatar name={u.display_name} className="size-7" />} title={u.display_name} sub={`User · ${u.username}`} />)}
               {inOu.groups.map((g) => <Item key={g.id} to={`/groups?id=${g.id}`} icon={<span className="grid size-7 place-items-center rounded-lg bg-accent-soft text-accent"><UsersRound className="size-3.5" /></span>} title={g.name} sub={`Security group · ${g.member_ids.length} members`} />)}

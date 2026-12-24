@@ -1,6 +1,6 @@
 import {
   createContext, useCallback, useContext, useEffect, useState,
-  type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes,
+  type ButtonHTMLAttributes, type InputHTMLAttributes, type CSSProperties, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes,
 } from "react";
 import { AlertTriangle, BookMarked, Check, CheckCircle2, Copy, Info, Lightbulb, Loader2, X, XCircle } from "lucide-react";
 import type { ComplianceState, OsFamily } from "../lib/types";
@@ -66,13 +66,18 @@ export function Switch({ checked, onChange, label, disabled }: { checked: boolea
 }
 
 // ------------------------------------------------------------ surfaces
-export function Card({ title, actions, children, className, padded = true, subtitle }:
-  { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; padded?: boolean; subtitle?: ReactNode }) {
+/** A white glyph on a small colored tile. The color is the section's (--sec, set by the page frame) unless one is given. */
+export function Tile({ children, color, className }: { children: ReactNode; color?: string; className?: string }) {
+  return <span aria-hidden className={cx("tile", className)} style={color ? { "--sec": color } as CSSProperties : undefined}>{children}</span>;
+}
+
+export function Card({ title, icon, color, actions, children, className, padded = true, subtitle }:
+  { title?: ReactNode; icon?: ReactNode; color?: string; actions?: ReactNode; children: ReactNode; className?: string; padded?: boolean; subtitle?: ReactNode }) {
   return (
     <section className={cx("elev-1 rounded-xl bg-panel", className)}>
       {(title || actions) && (
         <header className="flex items-center justify-between gap-3 border-b border-line/70 px-4 py-3">
-          <div><h3 className="text-[13px] font-semibold">{title}</h3>{subtitle && <p className="text-xs text-ink-3 mt-0.5">{subtitle}</p>}</div>
+          <div><h3 className="flex items-center gap-2 text-[13px] font-semibold">{icon && <Tile color={color}>{icon}</Tile>}{title}</h3>{subtitle && <p className="text-xs text-ink-3 mt-0.5">{subtitle}</p>}</div>
           <div className="flex items-center gap-2">{actions}</div>
         </header>
       )}
@@ -150,7 +155,7 @@ export function ErrorNote({ message, onRetry }: { message: string; onRetry?: () 
 export function EmptyState({ icon, title, body, action }: { icon: ReactNode; title: string; body: ReactNode; action?: ReactNode }) {
   return (
     <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
-      <div className="mb-3 grid size-12 place-items-center rounded-[14px] bg-accent-soft text-accent">{icon}</div>
+      <Tile className="tile-3d mb-3 size-14">{icon}</Tile>
       <h3 className="text-[15px] font-semibold">{title}</h3>
       <p className="mt-1 max-w-md text-[13px] text-ink-3">{body}</p>
       {action && <div className="mt-4">{action}</div>}
@@ -374,7 +379,7 @@ export const complianceLabel: Record<ComplianceState, string> = {
 export function Avatar({ name, className }: { name: string; className?: string }) {
   const hue = [...name].reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
   const letters = name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join("") || "?";
-  return <span className={cx("grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold text-white", className)} style={{ background: `linear-gradient(180deg, hsl(${hue} 60% 62%), hsl(${hue} 55% 46%))` }}>{letters}</span>;
+  return <span className={cx("avatar grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold text-white", className)} style={{ backgroundColor: `hsl(${hue} 55% 48%)` }}>{letters}</span>;
 }
 
 /**

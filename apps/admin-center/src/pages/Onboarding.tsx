@@ -8,7 +8,7 @@ import { setAutostart } from "../lib/autostart";
 import { JoinDialog } from "./Replication";
 import { ConnectionResult, FindDomainController, WhereToFind, type Diagnosis } from "../components/DirectoryHelp";
 import { BrandMark, useBranding } from "../lib/branding";
-import { Button, Callout, Field, Input, Select, Switch, cx } from "../components/ui";
+import { Button, Callout, Field, Input, Select, Switch, cx, Tile } from "../components/ui";
 import { DEMO_AUTOLOGIN_KEY, DemoSignIn, useDemo } from "../components/Demo";
 import { VersionStatus } from "../lib/updates";
 
@@ -141,7 +141,7 @@ function Choice({ icon, title, body, onClick, badge, busy }: { icon: ReactNode; 
   return (
     <button onClick={onClick} disabled={busy} className="group flex flex-col justify-start rounded-2xl border border-line bg-panel p-6 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-accent hover:shadow-lg disabled:opacity-60">
       <div className="flex items-center justify-between">
-        <div className="grid size-10 place-items-center rounded-xl bg-accent-soft text-accent">{icon}</div>
+        <Tile className="size-10">{icon}</Tile>
         {badge && <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent">{badge}</span>}
       </div>
       <h3 className="mt-4 font-semibold">{title}</h3>
@@ -413,7 +413,7 @@ function SourceChoice({ active, onClick, icon, title, body }: { active: boolean;
 function Header({ icon, title, body }: { icon: ReactNode; title: string; body: string }) {
   return (
     <div className="mb-2 flex gap-3">
-      <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent">{icon}</div>
+      <Tile className="size-10">{icon}</Tile>
       <div><h2 className="text-lg font-semibold">{title}</h2><p className="mt-0.5 text-sm text-ink-2">{body}</p></div>
     </div>
   );

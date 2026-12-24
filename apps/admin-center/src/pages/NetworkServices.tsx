@@ -2,7 +2,7 @@
 // authority and RADIUS.
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { AlertTriangle, BookUser, CheckCircle2, FileKey2, Globe, Network, Plus, Radio, Trash2, XCircle } from "lucide-react";
+import { AlertTriangle, BookUser, CheckCircle2, FileKey2, Globe, Network, Plus, Radio, Trash2, XCircle, Plug } from "lucide-react";
 import { useQuery } from "../lib/hooks";
 import { apiBase, post, put } from "../lib/api";
 import { dateTime } from "../lib/format";
@@ -58,7 +58,7 @@ function Dns() {
   const saveRecs = async () => { try { setRecs(await put<DnsRecord[]>("/dns/records", recs)); toast("good", "Records saved"); void v.reload(); } catch (e) { toast("bad", (e as Error).message); } };
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
-      <Card title={`Zone: ${v.data.zone ?? ""}`} subtitle="Records you add here, plus the ones generated below" actions={<Button size="sm" icon={<Plus className="size-3.5" />} onClick={() => setRecs([...recs, { id: NIL, name: "", type: "A", value: "", priority: 10, weight: 0, port: 0 }])}>Add record</Button>}>
+      <Card icon={<Globe />} title={`Zone: ${v.data.zone ?? ""}`} subtitle="Records you add here, plus the ones generated below" actions={<Button size="sm" icon={<Plus className="size-3.5" />} onClick={() => setRecs([...recs, { id: NIL, name: "", type: "A", value: "", priority: 10, weight: 0, port: 0 }])}>Add record</Button>}>
         <div className="space-y-2">
           {recs.length === 0 && <p className="text-sm text-ink-3">No records yet.</p>}
           {recs.map((r, i) => (
@@ -78,7 +78,7 @@ function Dns() {
           </div>
         </div>
       </Card>
-      <Card title="DNS server" actions={<StatusBadge s={v.data.status} enabled={v.data.config.enabled} />}>
+      <Card icon={<Globe />} title="DNS server" actions={<StatusBadge s={v.data.status} enabled={v.data.config.enabled} />}>
         <div className="space-y-3">
           {v.data.status.error && <Callout tone="warn">{v.data.status.error}</Callout>}
           <Switch checked={cfg.enabled} onChange={(x) => setCfg({ ...cfg, enabled: x })} label="Answer DNS queries" />
@@ -132,7 +132,7 @@ function Dhcp() {
     <div className="space-y-5">
       <Callout tone="warn" title="Only one DHCP server per network">Turn this on only where no other DHCP server (often your router) hands out addresses, or two servers will give clients conflicting answers.</Callout>
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <Card title="Scopes" actions={<Button size="sm" icon={<Plus className="size-3.5" />} onClick={() => setCfg({ ...cfg, scopes: [...cfg.scopes, { name: `Scope ${cfg.scopes.length + 1}`, network: "10.0.20.0/24", range_start: "10.0.20.100", range_end: "10.0.20.200", gateway: "10.0.20.1", dns: [], domain: "", lease_hours: 8, reservations: [] }] })}>Add scope</Button>}>
+        <Card icon={<Network />} title="Scopes" actions={<Button size="sm" icon={<Plus className="size-3.5" />} onClick={() => setCfg({ ...cfg, scopes: [...cfg.scopes, { name: `Scope ${cfg.scopes.length + 1}`, network: "10.0.20.0/24", range_start: "10.0.20.100", range_end: "10.0.20.200", gateway: "10.0.20.1", dns: [], domain: "", lease_hours: 8, reservations: [] }] })}>Add scope</Button>}>
           <div className="space-y-4">
             {cfg.scopes.length === 0 && <p className="text-sm text-ink-3">No scopes yet.</p>}
             {cfg.scopes.map((s, i) => (
@@ -164,7 +164,7 @@ function Dhcp() {
             ))}
           </div>
         </Card>
-        <Card title="DHCP server" actions={<StatusBadge s={v.data.status} enabled={v.data.config.enabled} />}>
+        <Card icon={<Network />} title="DHCP server" actions={<StatusBadge s={v.data.status} enabled={v.data.config.enabled} />}>
           <div className="space-y-3">
             {v.data.status.error && <Callout tone="warn">{v.data.status.error}</Callout>}
             <Switch checked={cfg.enabled} onChange={(x) => setCfg({ ...cfg, enabled: x })} label="Hand out addresses" />
@@ -225,7 +225,7 @@ function Ca() {
   const [issue, setIssue] = useState(false);
   if (!v.data) return <Loading />;
   if (!v.data.initialized) return (
-    <Card title="Certificate Authority">
+    <Card icon={<FileKey2 />} title="Certificate Authority">
       <p className="mb-3 max-w-2xl text-sm text-ink-2">Create a root certificate authority for your domain. Use it for internal websites, Wi-Fi and VPN servers, and device certificates. Endpoints trust it through the <b>Trusted root certificate</b> GPO setting.</p>
       <Button variant="primary" onClick={async () => { try { await post("/ca", {}); toast("good", "Certificate authority created"); void v.reload(); } catch (e) { toast("bad", (e as Error).message); } }}>Create certificate authority</Button>
     </Card>
@@ -233,10 +233,10 @@ function Ca() {
   const base = apiBase();
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
-      <Card title="Issued certificates" padded={false} actions={<Button size="sm" variant="primary" icon={<Plus className="size-3.5" />} onClick={() => setIssue(true)}>Issue certificate</Button>}>
+      <Card icon={<FileKey2 />} title="Issued certificates" padded={false} actions={<Button size="sm" variant="primary" icon={<Plus className="size-3.5" />} onClick={() => setIssue(true)}>Issue certificate</Button>}>
         {v.data.issued.length === 0 ? <p className="p-4 text-sm text-ink-3">None yet.</p> : <IssuedList issued={v.data.issued} onChanged={v.reload} />}
       </Card>
-      <Card title={v.data.common_name ?? "Root CA"} subtitle={`Valid until ${dateTime(v.data.not_after)}`}>
+      <Card icon={<FileKey2 />} title={v.data.common_name ?? "Root CA"} subtitle={`Valid until ${dateTime(v.data.not_after)}`}>
         <div className="space-y-3 text-sm">
           <div className="flex gap-2"><CopyButton text={v.data.root_pem ?? ""} label="Copy root certificate" /></div>
           <p className="text-xs text-ink-3">Root: <code className="font-mono">{base}/api/v1/ca/root.pem</code><br />CRL: <code className="font-mono">{base}/api/v1/ca/crl.pem</code></p>
@@ -295,7 +295,7 @@ function Radius() {
   const setClient = (i: number, p: Partial<RadiusClient>) => setCfg({ ...cfg, clients: cfg.clients.map((c, j) => (j === i ? { ...c, ...p } : c)) });
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
-      <Card title="RADIUS clients" subtitle="VPN gateways, switches, firewalls and captive portals that ask this server to check passwords"
+      <Card icon={<Radio />} title="RADIUS clients" subtitle="VPN gateways, switches, firewalls and captive portals that ask this server to check passwords"
         actions={<Button size="sm" icon={<Plus className="size-3.5" />} onClick={() => setCfg({ ...cfg, clients: [...cfg.clients, { name: "VPN gateway", address: "", secret: "", required_group: "" }] })}>Add client</Button>}>
         <div className="space-y-3">
           {cfg.clients.length === 0 && <p className="text-sm text-ink-3">No clients yet.</p>}
@@ -310,7 +310,7 @@ function Radius() {
           ))}
         </div>
       </Card>
-      <Card title="RADIUS server" actions={<StatusBadge s={v.data.status} enabled={v.data.config.enabled} />}>
+      <Card icon={<Radio />} title="RADIUS server" actions={<StatusBadge s={v.data.status} enabled={v.data.config.enabled} />}>
         <div className="space-y-3">
           {v.data.status.error && <Callout tone="warn">{v.data.status.error}</Callout>}
           <Switch checked={cfg.enabled} onChange={(x) => setCfg({ ...cfg, enabled: x })} label="Answer RADIUS requests" />
@@ -339,7 +339,7 @@ function Ldap() {
   const b = v.data.base_dn;
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
-      <Card title="Connect an application" subtitle="Wikis, NAS boxes, VPNs, printers and other apps that support LDAP or Active Directory sign-in">
+      <Card icon={<Plug />} title="Connect an application" subtitle="Wikis, NAS boxes, VPNs, printers and other apps that support LDAP or Active Directory sign-in">
         <dl className="grid gap-3 text-sm sm:grid-cols-2">
           {[["Server", v.data.config.ldaps_listen ? `ldaps://<this server>:${v.data.config.ldaps_listen.split(":").pop()}` : `ldap://<this server>:${v.data.config.listen.split(":").pop()}`], ["Base DN", b], ["Users", `${b} (filter: (objectClass=user))`], ["Groups", `${b} (filter: (objectClass=group))`], ["Login attribute", "sAMAccountName (or uid, userPrincipalName)"], ["Bind as", `any directory user, e.g. svc-wiki@<domain>`], ["Group membership", "memberOf on users, member on groups"], ["Example user DN", `CN=Jane Smith,OU=Staff,${b}`]].map(([k, val]) => (
             <div key={k}><dt className="text-xs text-ink-3">{k}</dt><dd className="flex items-center gap-1 break-all font-mono text-xs">{val}<CopyButton text={val!} /></dd></div>
@@ -347,7 +347,7 @@ function Ldap() {
         </dl>
         <p className="mt-4 text-xs text-ink-3">Create a dedicated user for each application to bind with. The directory is read-only over LDAP; manage it here. Kerberos and joining Windows to the domain need the Samba domain controller role.</p>
       </Card>
-      <Card title="LDAP server" actions={<StatusBadge s={v.data.status} enabled={v.data.config.enabled} />}>
+      <Card icon={<BookUser />} title="LDAP server" actions={<StatusBadge s={v.data.status} enabled={v.data.config.enabled} />}>
         <div className="space-y-3">
           {v.data.status.error && <Callout tone="warn">{v.data.status.error}</Callout>}
           <Switch checked={cfg.enabled} onChange={(x) => setCfg({ ...cfg, enabled: x })} label="Answer LDAP requests" />

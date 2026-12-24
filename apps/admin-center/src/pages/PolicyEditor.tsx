@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Globe, Plus, Save, Trash2, X } from "lucide-react";
+import { ArrowLeft, Globe, Plus, Save, Trash2, X, Info, Link2, SlidersHorizontal } from "lucide-react";
 import { useQuery } from "../lib/hooks";
 import { del, post, put } from "../lib/api";
 import type { CatalogEntry, Endpoint, Group, OrgUnit, OsFamily, PackageRule, Policy, Script, ScriptTrigger, Setting, SettingKind, SupportLevel } from "../lib/types";
@@ -72,7 +72,7 @@ export default function PolicyEditor() {
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-5">
-          <Card title="Settings" subtitle="Each setting is applied with the native mechanism on every OS" actions={<Button size="sm" variant="primary" icon={<Plus className="size-3.5" />} onClick={() => setPicker(true)}>Add setting</Button>}>
+          <Card icon={<SlidersHorizontal />} title="Settings" subtitle="Each setting is applied with the native mechanism on every OS" actions={<Button size="sm" variant="primary" icon={<Plus className="size-3.5" />} onClick={() => setPicker(true)}>Add setting</Button>}>
             {d.settings.length === 0 ? (
               <div className="py-8 text-center">
                 <p className="text-sm text-ink-2">This GPO has no settings yet.</p>
@@ -102,7 +102,7 @@ export default function PolicyEditor() {
         </div>
 
         <div className="space-y-5">
-          <Card title="Details">
+          <Card icon={<Info />} title="Details">
             <div className="space-y-3">
               <Field label="Name"><Input value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} placeholder="Workstation security baseline" autoFocus={isNew} /></Field>
               <Field label="Description"><Textarea rows={3} value={d.description} onChange={(e) => setD({ ...d, description: e.target.value })} /></Field>
@@ -110,7 +110,7 @@ export default function PolicyEditor() {
               <Switch checked={d.enabled} onChange={(v) => setD({ ...d, enabled: v })} label="Enabled" />
             </div>
           </Card>
-          <Card title="Links" subtitle="Where this GPO applies">
+          <Card icon={<Link2 />} title="Links" subtitle="Where this GPO applies">
             <div className="space-y-3">
               <Switch checked={d.targets.all_endpoints} onChange={(v) => setD({ ...d, targets: { ...d.targets, all_endpoints: v } })} label={<span className="flex items-center gap-1.5"><Globe className="size-3.5" />All endpoints in the domain</span>} />
               {!d.targets.all_endpoints && (

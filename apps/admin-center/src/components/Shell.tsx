@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useKeepScrollOnClick, useQuery, useScrollReset } from "../lib/hooks";
 import {
@@ -7,7 +7,8 @@ import {
 import { useLearnMode, useSession } from "../lib/session";
 import { desktop, get, isDesktop } from "../lib/api";
 import type { SearchHit } from "../lib/types";
-import { Avatar, Switch, cx } from "./ui";
+import { Avatar, Switch, Tile, cx } from "./ui";
+import { SECTION_COLOR, sectionColor } from "../lib/sections";
 import { useWindowShape, type NavStyle } from "../lib/windowShape";
 import { BrandMark } from "../lib/branding";
 import { DemoBanner } from "./Demo";
@@ -110,7 +111,7 @@ export default function Shell({ children }: { children: ReactNode }) {
         {nav === "bottom" && <TopBar onSearch={() => setPalette(true)} />}
         <div className="very-short:hidden"><DemoBanner compact={compactBanners} /></div>
         <ReplicaBanner />
-        <div ref={content}
+        <div ref={content} style={{ "--sec": sectionColor(loc.pathname) } as CSSProperties}
           className="mx-auto max-w-[1280px] px-9 py-8 transition-[padding] duration-200 motion-reduce:transition-none very-wide:max-w-[1560px] medium:px-6 medium:py-6 narrow:px-4 narrow:py-4 short:px-5 short:py-3 very-short:py-2">
           {children}
         </div>
@@ -147,7 +148,7 @@ function NavPane({ mode, onSearch, onMore }: { mode: NavStyle; onSearch: () => v
           {items.map((i) => (
             <NavLink key={i.to} to={i.to} end={i.to === "/"} title={i.label}
               className={({ isActive }) => cx(RAIL_ITEM, active(i.to, isActive) ? RAIL_ON : RAIL_OFF)}>
-              <span className="text-accent [&_svg]:size-[18px]">{i.icon}</span>
+              <Tile color={sectionColor(i.to)} className="size-[26px]">{i.icon}</Tile>
               <span className="w-full truncate px-0.5 text-center text-[10.5px] leading-tight short:hidden">{SHORT_LABEL[i.to] ?? i.label}</span>
             </NavLink>
           ))}
@@ -189,7 +190,7 @@ function FullNav({ itemClass, on, off }: { itemClass: string; on: string; off: s
           {g.section && <div className="px-2 pb-0.5 text-[11px] font-semibold text-ink-3">{g.section}</div>}
           {g.items.filter((i) => !hidden(i.to)).map((i) => (
             <NavLink key={i.to} to={i.to} end={i.to === "/"} className={({ isActive }) => cx(itemClass, active(i.to, isActive) ? on : off)}>
-              <span className="text-accent">{i.icon}</span>{i.label}
+              <Tile color={SECTION_COLOR[g.section]}>{i.icon}</Tile>{i.label}
             </NavLink>
           ))}
         </div>
@@ -202,10 +203,10 @@ function FooterLinks({ itemClass, on, off }: { itemClass: string; on: string; of
   const { learn, setLearn } = useLearnMode();
   return (
     <>
-      <NavLink to="/learn" className={({ isActive }) => cx(itemClass, isActive ? on : off)}><BookOpen className="size-4 text-accent" />Learn</NavLink>
-      <NavLink to="/guide" className={({ isActive }) => cx(itemClass, isActive ? on : off)}><BookMarked className="size-4 text-accent" />Guide</NavLink>
+      <NavLink to="/learn" className={({ isActive }) => cx(itemClass, isActive ? on : off)}><Tile color={SECTION_COLOR[""]}><BookOpen /></Tile>Learn</NavLink>
+      <NavLink to="/guide" className={({ isActive }) => cx(itemClass, isActive ? on : off)}><Tile color={SECTION_COLOR[""]}><BookMarked /></Tile>Guide</NavLink>
       <div className={cx(itemClass, "justify-between text-ink")}>
-        <span className="flex items-center gap-2"><GraduationCap className="size-4 text-accent" />Learn mode</span>
+        <span className="flex items-center gap-2"><Tile color={SECTION_COLOR[""]}><GraduationCap /></Tile>Learn mode</span>
         <Switch checked={learn} onChange={setLearn} />
       </div>
     </>

@@ -26,6 +26,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.opendirectory.shared.AboutView
 import dev.opendirectory.shared.AdaptiveFrame
+import dev.opendirectory.shared.Section
 import dev.opendirectory.shared.UpdateJob
 import org.json.JSONArray
 import org.json.JSONObject
@@ -137,20 +138,44 @@ class ConsoleActivity : Activity() {
         root.addView(this, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
     }
 
-    /** A grouped row: title, subtitle and an optional status dot. */
-    private fun row(title: String, subtitle: String, dot: Int? = null) {
+    /** A grouped row: an optional picture (section tile or avatar), title, subtitle and an optional status dot. */
+    private fun row(title: String, subtitle: String, dot: Int? = null, picture: View? = null) {
         val r = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = rounded(card, 12)
             setPadding(dp(14), dp(10), dp(14), dp(10))
         }
-        if (dot != null) r.addView(View(this).apply { background = rounded(dot, 5) }, LinearLayout.LayoutParams(dp(10), dp(10)).apply { rightMargin = dp(12) })
+        if (picture != null) r.addView(picture, LinearLayout.LayoutParams(dp(32), dp(32)).apply { rightMargin = dp(12) })
+        if (dot != null && picture == null) r.addView(View(this).apply { background = rounded(dot, 5) }, LinearLayout.LayoutParams(dp(10), dp(10)).apply { rightMargin = dp(12) })
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         text(title, 16f, into = col)
         if (subtitle.isNotEmpty()) text(subtitle, 13f, color = secondary, into = col)
         r.addView(col, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        if (dot != null && picture != null) r.addView(View(this).apply { background = rounded(dot, 5) }, LinearLayout.LayoutParams(dp(10), dp(10)).apply { leftMargin = dp(12) })
         root.addView(r, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(6) })
+    }
+
+    private fun tile(icon: Int, section: Section, size: Int = 32) = ImageView(this).apply { setImageDrawable(section.tile(context, icon, size)); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+
+    private fun avatar(name: String) = TextView(this).apply {
+        text = Section.initials(name)
+        textSize = 13f
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        setTextColor(Color.WHITE)
+        gravity = Gravity.CENTER
+        includeFontPadding = false
+        background = Section.avatar(name)
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    /** Nothing to show: a large tile in the section's color, a title and what to do next. */
+    private fun empty(icon: Int, section: Section, title: String, body: String) {
+        gap(28)
+        root.addView(tile(icon, section, 56), LinearLayout.LayoutParams(dp(56), dp(56)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(10) })
+        text(title, 17f, bold = true).gravity = Gravity.CENTER
+        text(body, 14f, color = secondary).gravity = Gravity.CENTER
+        gap(16)
     }
 
     private fun gap(h: Int = 12) = root.addView(View(this), LinearLayout.LayoutParams(MATCH_PARENT, dp(h)))
@@ -207,11 +232,11 @@ class ConsoleActivity : Activity() {
     }
 
     private val destinations = listOf(
-        AdaptiveFrame.Destination("overview", "Overview"),
-        AdaptiveFrame.Destination("users", "Users"),
-        AdaptiveFrame.Destination("endpoints", "Devices"),
-        AdaptiveFrame.Destination("audit", "Audit log", "Audit"),
-        AdaptiveFrame.Destination("about", "About and updates", "About"),
+        AdaptiveFrame.Destination("overview", "Overview", icon = R.drawable.ic_section_overview),
+        AdaptiveFrame.Destination("users", "Users", icon = R.drawable.ic_section_users, section = Section.DIRECTORY),
+        AdaptiveFrame.Destination("endpoints", "Devices", icon = R.drawable.ic_section_devices, section = Section.ENDPOINTS),
+        AdaptiveFrame.Destination("audit", "Audit log", "Audit", R.drawable.ic_section_audit, Section.MONITORING),
+        AdaptiveFrame.Destination("about", "About and updates", "About", R.drawable.ic_section_about, Section.ADMINISTRATION),
     )
 
     private fun nav() = frame.setNav(destinations, tab) { id -> tab = id; data = null; filter = ""; render() }
@@ -245,14 +270,14 @@ class ConsoleActivity : Activity() {
         val c = o.optJSONObject("counts") ?: JSONObject()
         val online = c.optInt("endpoints_online")
         val total = c.optInt("endpoints")
-        row("Endpoints", "$online of $total online", if (total == 0 || online == total) green else accent)
-        row("Not compliant", "${c.optInt("endpoints_noncompliant")} endpoints", if (c.optInt("endpoints_noncompliant") > 0) red else green)
-        row("Not seen for 14 days", "${c.optInt("endpoints_stale")} endpoints")
-        row("Users", "${c.optInt("users_enabled")} enabled of ${c.optInt("users")}, ${c.optInt("admins")} admins")
-        row("Security groups", "${c.optInt("groups")}")
-        row("Organizational units", "${c.optInt("ous")}")
-        row("Group Policy Objects", "${c.optInt("policies")}")
-        row("Jobs running", "${c.optInt("jobs_running")}")
+        row("Endpoints", "$online of $total online", if (total == 0 || online == total) green else accent, tile(R.drawable.ic_section_devices, Section.ENDPOINTS))
+        row("Not compliant", "${c.optInt("endpoints_noncompliant")} endpoints", if (c.optInt("endpoints_noncompliant") > 0) red else green, tile(R.drawable.ic_section_compliance, Section.ENDPOINTS))
+        row("Not seen for 14 days", "${c.optInt("endpoints_stale")} endpoints", picture = tile(R.drawable.ic_section_stale, Section.ENDPOINTS))
+        row("Users", "${c.optInt("users_enabled")} enabled of ${c.optInt("users")}, ${c.optInt("admins")} admins", picture = tile(R.drawable.ic_section_users, Section.DIRECTORY))
+        row("Security groups", "${c.optInt("groups")}", picture = tile(R.drawable.ic_section_groups, Section.DIRECTORY))
+        row("Organizational units", "${c.optInt("ous")}", picture = tile(R.drawable.ic_section_ous, Section.DIRECTORY))
+        row("Group Policy Objects", "${c.optInt("policies")}", picture = tile(R.drawable.ic_section_policy, Section.POLICY))
+        row("Jobs running", "${c.optInt("jobs_running")}", picture = tile(R.drawable.ic_section_jobs, Section.ENDPOINTS))
         gap()
         text("Recent activity", 20f, bold = true)
         val recent = o.optJSONArray("recent_activity") ?: JSONArray()
@@ -287,10 +312,10 @@ class ConsoleActivity : Activity() {
             if (!matches(name, u.optString("username"), u.optString("email"), u.optString("department"))) continue
             val bits = listOf(u.optString("username"), u.optString("title"), u.optString("department")).filter { it.isNotEmpty() }
             val state = if (!u.optBoolean("enabled", true)) " · disabled" else if (u.optString("role") == "admin") " · admin" else ""
-            row(name, bits.joinToString(" · ") + state + " · last sign-in ${ago(u.optString("last_login_at"))}", if (u.optBoolean("enabled", true)) green else secondary)
+            row(name, bits.joinToString(" · ") + state + " · last sign-in ${ago(u.optString("last_login_at"))}", if (u.optBoolean("enabled", true)) green else secondary, avatar(name))
             shown++
         }
-        if (shown == 0) text("No users match.", color = secondary)
+        if (shown == 0) empty(R.drawable.ic_section_users, Section.DIRECTORY, if (a.length() == 0) "No users yet" else "No users match", if (a.length() == 0) "Create users in the Admin Center to see them here." else "Try another search.")
     }
 
     private fun endpoints(a: JSONArray) {
@@ -310,16 +335,19 @@ class ConsoleActivity : Activity() {
             )
             shown++
         }
-        if (shown == 0) text("No devices match.", color = secondary)
+        if (shown == 0) empty(R.drawable.ic_section_devices, Section.ENDPOINTS, if (a.length() == 0) "No devices yet" else "No devices match", if (a.length() == 0) "Enroll a computer in the Admin Center to see it here." else "Try another search.")
     }
 
     private fun audit(a: JSONArray) {
         search("Search the audit log")
+        var shown = 0
         for (i in 0 until a.length()) {
             val e = a.getJSONObject(i)
             if (!matches(e.optString("action"), e.optString("target"), e.optString("actor"), e.optString("details"))) continue
             row("${e.optString("action")} · ${e.optString("target")}", listOf(e.optString("actor"), ago(e.optString("at")), e.optString("details")).filter { it.isNotEmpty() }.joinToString(" · "))
+            shown++
         }
+        if (shown == 0) empty(R.drawable.ic_section_audit, Section.MONITORING, if (a.length() == 0) "No entries yet" else "No entries match", if (a.length() == 0) "Changes to the directory show up here." else "Try another search.")
     }
 
     /** The App icon picker: four to a row, the current one marked. */

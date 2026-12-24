@@ -41,6 +41,18 @@ const hashFile = join(here, "exported.sha256");
 const appSource = sources[icons.indexOf(app)];
 const hash = createHash("sha256").update([join(here, "concepts", appSource), join(here, "compose.mjs"), fileURLToPath(import.meta.url)].map(read).join("\0")).digest("hex") + "\n";
 
+// Section colors live in sections.json. The web app imports it; the mobile apps repeat the ones they use, so check they agree.
+const { sections } = JSON.parse(read(join(here, "sections.json")));
+const SECTION_FILES = { "apps/android-shared/java/dev/opendirectory/shared/Section.kt": /^\s*(\w+)\(0x([0-9A-F]{6})\)/gm, "apps/ios/OpenDirectory/Section.swift": /case \.(\w+): return 0x([0-9A-F]{6})/g };
+for (const [f, re] of Object.entries(SECTION_FILES)) {
+  const found = [...read(join(root, f)).matchAll(re)];
+  if (!found.length) { console.error(`${f}: no section colors found`); process.exit(1); }
+  for (const [, name, hex] of found) {
+    const want = Object.entries(sections).find(([k]) => (k || "Overview").toLowerCase() === name.toLowerCase())?.[1];
+    if (want?.toLowerCase() !== `#${hex.toLowerCase()}`) { console.error(`${f}: ${name} is #${hex}, but design/icons/sections.json says ${want}`); process.exit(1); }
+  }
+}
+
 if (mode === "--check") {
   const stale = [];
   if (!existsSync(mockFile) || read(mockFile) !== mockText) stale.push("mockups/admin-center/icons.js");
@@ -192,6 +204,21 @@ for (const res of [MOBILE, AGENT]) {
     if (!s) save(`${res}/mipmap-anydpi/ic_launcher_round.xml`, adaptive("ic_launcher_background", fg));
   }
   rmSync(join(root, res, "drawable/ic_launcher_foreground.xml"), { force: true });
+}
+// The glyphs on the colored section tiles, from Lucide, which the Admin Center also uses.
+const GLYPHS = { overview: "layout-dashboard", users: "users", devices: "monitor", audit: "scroll-text", about: "info", compliance: "shield-check", stale: "clock", groups: "users-round", ous: "folder-tree", policy: "file-check", jobs: "terminal" };
+for (const [name, glyph] of Object.entries(GLYPHS)) {
+  const js = read(join(root, `apps/admin-center/node_modules/lucide-react/dist/esm/icons/${glyph}.mjs`));
+  const nodes = [...js.matchAll(/\[\s*"(\w+)",\s*\{([^}]*)\}\s*\]/g)].map(([, tag, body]) => {
+    const a = Object.fromEntries([...body.matchAll(/(\w+): "([^"]*)"/g)].map(([, k, v]) => [k, v]));
+    if (tag === "path") return a.d;
+    if (tag === "circle") return `M${a.cx - a.r},${a.cy}a${a.r},${a.r} 0 1,0 ${2 * a.r},0a${a.r},${a.r} 0 1,0 ${-2 * a.r},0Z`;
+    if (tag === "line") return `M${a.x1},${a.y1}L${a.x2},${a.y2}`;
+    if (tag === "rect") { const [x, y, w, h, r] = ["x", "y", "width", "height", "rx"].map((k) => +(a[k] ?? 0)); return `M${x + r},${y}H${x + w - r}A${r},${r} 0 0,1 ${x + w},${y + r}V${y + h - r}A${r},${r} 0 0,1 ${x + w - r},${y + h}H${x + r}A${r},${r} 0 0,1 ${x},${y + h - r}V${y + r}A${r},${r} 0 0,1 ${x + r},${y}Z`; }
+    throw new Error(`${glyph}: <${tag}> isn't supported on Android`);
+  });
+  if (!nodes.length) throw new Error(`${glyph}: no shapes found`);
+  save(`${MOBILE}/drawable/ic_section_${name}.xml`, xml(`<vector xmlns:android="http://schemas.android.com/apk/res/android"\n    android:width="24dp" android:height="24dp"\n    android:viewportWidth="24" android:viewportHeight="24">\n${nodes.map((d) => `    <path android:strokeColor="#FFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="${d}" />`).join("\n")}\n</vector>`));
 }
 const stat = 22 / 600; // notification icon: the drawing on 22 of 24 dp
 save(`${AGENT}/drawable/ic_stat.xml`, vector(24, stat, 12 - 509 * stat, 12 - 520 * stat));

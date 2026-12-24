@@ -25,4 +25,8 @@ After editing, run `./scripts/icons.sh`. It needs Chrome and `apps/admin-center/
 
 The versions people can choose are listed in `compose.mjs`. Adding one also means adding it to `appIcon.ts` and `icons.rs` in the Admin Center, `AppIcon.kt` and the manifest on Android, and `AppIcon.swift` on iOS.
 
-`node scripts/icon-screenshots.mjs` checks the App icon setting and the icons at their real sizes, and saves screenshots to `target/icon-screenshots/`.
+## Section icons
+
+Inside the apps, features and settings have a white glyph on a small colored tile, with one color per section. `sections.json` holds the colors. The Admin Center reads that file (`src/lib/sections.ts`); `Section.kt` and `Section.swift` repeat the colors the mobile apps use, and `./scripts/lint.sh` fails if they differ. The glyphs are Lucide icons, which the build also exports for Android as `ic_section_*.xml`, and SF Symbols on iPhone. Icons in toolbars, buttons and bottom tabs stay flat.
+
+`node scripts/icon-screenshots.mjs` checks the App icon setting, the icons at their real sizes and the section tiles, and saves screenshots to `target/icon-screenshots/`.

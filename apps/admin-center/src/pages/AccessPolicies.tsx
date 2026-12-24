@@ -3,7 +3,7 @@
 // Explicit deny wins; everything else is denied by default.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
-import { AlertTriangle, Braces, CheckCircle2, Copy, FlaskConical, Info, Link2, Pencil, Plus, Radar, ShieldCheck, Tag, Trash2, UserRoundCog, X, XCircle } from "lucide-react";
+import { AlertTriangle, Braces, CheckCircle2, Copy, FlaskConical, Info, Link2, Pencil, Plus, Radar, ShieldCheck, Tag, Trash2, UserRoundCog, X, XCircle, Users } from "lucide-react";
 import { useQuery } from "../lib/hooks";
 import { del, post, put } from "../lib/api";
 import type { Endpoint, Group, OrgUnit, User } from "../lib/types";
@@ -529,7 +529,7 @@ function RolesTab({ dir }: { dir: Dir }) {
       {dir.roles.length === 0 ? <EmptyState icon={<UserRoundCog className="size-6" />} title="No roles yet" body="For example, a Tier2 role that help desk staff switch to for an hour to manage servers." /> : (
         <div className="grid gap-3">
           {dir.roles.map((r) => (
-            <Card key={r.id} title={<span className="flex items-center gap-2">{r.name}{r.require_mfa && <Badge tone="accent">Requires 2FA</Badge>}</span>}
+            <Card key={r.id} icon={<UserRoundCog />} title={<span className="flex items-center gap-2">{r.name}{r.require_mfa && <Badge tone="accent">Requires 2FA</Badge>}</span>}
               subtitle={`Sessions up to ${r.max_session_minutes >= 60 ? `${r.max_session_minutes / 60} h` : `${r.max_session_minutes} min`}`}
               actions={<div className="flex gap-1"><Button size="sm" icon={<Link2 className="size-3.5" />} onClick={() => setAttach(r)}>Attach policy</Button><Button size="sm" onClick={() => setEdit(r)}>Edit</Button><Button size="sm" variant="ghost" icon={<Trash2 className="size-3.5" />} onClick={() => setRemove(r)} /></div>}>
               <div className="space-y-2 text-sm">
@@ -687,7 +687,7 @@ function SimulatorTab({ dir }: { dir: Dir }) {
         <div className="mt-4"><Button variant="primary" icon={<FlaskConical className="size-4" />} loading={busy} disabled={!id || !targets.length} onClick={run}>Run simulation</Button></div>
       </Card>
       {err && <Callout tone="warn">{err}</Callout>}
-      {res && <Card title={`Results for ${res.principal}`} padded><Results r={res} /></Card>}
+      {res && <Card icon={<FlaskConical />} title={`Results for ${res.principal}`} padded><Results r={res} /></Card>}
     </div>
   );
 }
@@ -732,7 +732,7 @@ function AnalyzerTab({ dir }: { dir: Dir }) {
   const icon = (s: Finding["severity"]) => s === "error" ? <XCircle className="size-4 text-bad" /> : s === "warning" ? <AlertTriangle className="size-4 text-warn" /> : <Info className="size-4 text-accent" />;
   return (
     <div className="space-y-4">
-      <Card title="Findings" subtitle={a.data ? `${a.data.policies} policies, ${a.data.attachments} attachments and ${a.data.roles} roles checked ${ago(a.data.analyzed_at)}` : undefined}
+      <Card icon={<Radar />} title="Findings" subtitle={a.data ? `${a.data.policies} policies, ${a.data.attachments} attachments and ${a.data.roles} roles checked ${ago(a.data.analyzed_at)}` : undefined}
         actions={<Button size="sm" icon={<Radar className="size-3.5" />} onClick={a.reload}>Analyze again</Button>}>
         {a.loading && !a.data ? <Loading /> : a.error ? <ErrorNote message={a.error} onRetry={a.reload} /> : a.data!.findings.length === 0 ? (
           <div className="flex items-center gap-2 text-sm"><CheckCircle2 className="size-4 text-good" />No findings. Every policy is valid, attached and scoped.</div>
@@ -747,7 +747,7 @@ function AnalyzerTab({ dir }: { dir: Dir }) {
           </div>
         )}
       </Card>
-      <Card title="Who has access" subtitle="Pick an endpoint or user to see every account and role that can act on it, and through which policy.">
+      <Card icon={<Users />} title="Who has access" subtitle="Pick an endpoint or user to see every account and role that can act on it, and through which policy.">
         <div className="flex gap-2">
           <Select className="!w-36" value={target?.kind ?? "endpoint"} onChange={(e) => setTarget({ kind: e.target.value, id: "" })}><option value="endpoint">Endpoint</option><option value="user">User</option></Select>
           <Select className="!w-80" value={target?.id ?? ""} onChange={(e) => setTarget({ kind: target?.kind ?? "endpoint", id: e.target.value })}>

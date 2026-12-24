@@ -71,7 +71,7 @@ export default function HelpDesk() {
         ))}
       </div>
       <div className="grid gap-5 lg:grid-cols-[380px_minmax(0,1fr)]">
-        <Card title="Tickets" padded={false}>
+        <Card icon={<LifeBuoy />} title="Tickets" padded={false}>
           {view.total > 0 && <ListToolbar view={view} placeholder="Search endpoint, person or message" sortPicker searchWidth="w-full" noun={["ticket", "tickets"]} />}
           {tickets.loading && !tickets.data ? <Loading /> : view.total === 0 ? (
             <div className="p-6 text-center text-sm text-ink-3"><LifeBuoy className="mx-auto mb-2 size-6" />No tickets yet.</div>

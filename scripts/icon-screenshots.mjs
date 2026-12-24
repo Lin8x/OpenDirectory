@@ -2,7 +2,8 @@
 // Screenshot test for the app icon: checks that every exported picture has the
 // size it claims, shows the icon at its real sizes on light, dark and colored
 // backgrounds, then opens Settings > Appearance > App icon in a demo server and
-// tries every version.
+// tries every version. Last, it checks the colored section tiles, the avatars
+// and an empty state, in light and dark.
 //
 //   opendirectory-server --demo --insecure-http --listen 127.0.0.1:18141 --data-dir /tmp/od-demo --web-ui apps/admin-center/dist
 //   node scripts/icon-screenshots.mjs [http://127.0.0.1:18141/]
@@ -75,6 +76,44 @@ for (const [shape, w, h] of [["wide", 1280, 900], ["narrow", 390, 844]]) {
   await page.screenshot({ path: join(out, `picker-${shape}.png`) });
 }
 
+// ---- section tiles, avatars and empty states
+const { sections } = JSON.parse(readFileSync(join(root, "design/icons/sections.json"), "utf8"));
+const rgb = (hex) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
+await group.getByRole("button", { name: "Default", exact: true }).click();
+await page.setViewportSize({ width: 1280, height: 900 });
+const PAGES = { "": "", users: "Directory", endpoints: "Endpoints", gpos: "Policy", audit: "Monitoring", integrations: "Integrations", backups: "Administration", settings: "Administration" };
+for (const theme of ["light", "dark"]) {
+  await page.evaluate((t) => document.documentElement.classList.toggle("dark", t === "dark"), theme);
+  for (const [path, section] of Object.entries(PAGES)) {
+    await page.goto(`${base}#/${path}`);
+    await page.waitForTimeout(700);
+    const bad = await page.evaluate(({ want, colors }) => {
+      const probe = document.createElement("i"); document.body.append(probe);
+      const color = (el) => { probe.style.color = getComputedStyle(el).getPropertyValue("--sec"); return getComputedStyle(probe).color; };
+      const out = [], tiles = [...document.querySelectorAll(".tile")].filter((t) => t.offsetParent);
+      const shown = new Set([...document.querySelectorAll("aside nav .tile")].map(color));
+      for (const c of colors) if (!shown.has(c)) out.push(`no sidebar tile in ${c}`);
+      for (const t of tiles) {
+        const b = t.getBoundingClientRect(), g = t.querySelector("svg")?.getBoundingClientRect();
+        if (!g || g.width < 8 || g.width > b.width * 0.7 || Math.abs(b.width - b.height) > 0.5) out.push(`a ${b.width}x${b.height} tile with a ${g?.width ?? 0} px glyph`);
+        if (Math.abs((g?.x ?? 0) + (g?.width ?? 0) / 2 - b.x - b.width / 2) > 0.6) out.push("a glyph isn't centered");
+      }
+      if (color(document.querySelector("main > div:last-child")) !== want) out.push(`the page color is ${color(document.querySelector("main > div:last-child"))}, not ${want}`);
+      if (document.documentElement.scrollWidth > innerWidth) out.push("the page scrolls sideways");
+      probe.remove();
+      return out;
+    }, { want: rgb(sections[section]), colors: Object.values(sections).map(rgb) });
+    failures.push(...bad.map((b) => `#/${path} (${theme}): ${b}`));
+    await page.screenshot({ path: join(out, `sections-${path || "overview"}-${theme}.png`) });
+  }
+}
+for (const [shape, w, h] of [["rail", 760, 900], ["narrow", 390, 844]]) {
+  await page.setViewportSize({ width: w, height: h });
+  await page.goto(`${base}#/users`);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: join(out, `sections-users-${shape}.png`) });
+}
+
 await browser.close();
 if (failures.length) { console.error("App icon problems:\n  " + failures.join("\n  ")); process.exit(1); }
-console.log(`app icon: ${found.length} pictures and ${VARIANTS.length} versions look right; screenshots in target/icon-screenshots/`);
+console.log(`app icon: ${found.length} pictures and ${VARIANTS.length} versions look right, and so do the section tiles; screenshots in target/icon-screenshots/`);

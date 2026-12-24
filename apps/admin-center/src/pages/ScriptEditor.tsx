@@ -2,7 +2,7 @@
 // where it's used and how it went.
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Play, Plus, Save, ShieldCheck, Trash2, X } from "lucide-react";
+import { ArrowLeft, Play, Plus, Save, ShieldCheck, Trash2, X, Info, SlidersHorizontal, Terminal } from "lucide-react";
 import { useQuery } from "../lib/hooks";
 import { del, post, put } from "../lib/api";
 import type { Endpoint, Group, OrgUnit, OsFamily, RunResponse, RunTargets, Script, ScriptParam, Shell } from "../lib/types";
@@ -55,14 +55,14 @@ export default function ScriptEditor() {
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-5">
-          <Card title="Script">
+          <Card icon={<Terminal />} title="Script">
             <div className="space-y-3">
               <Field label="Shell"><Select value={d.shell} onChange={(e) => setD({ ...d, shell: e.target.value as Shell })}>{SHELLS.map((s) => <option key={s.v} value={s.v}>{s.l}</option>)}</Select></Field>
               <Textarea rows={16} spellCheck={false} className="font-mono text-[12.5px] leading-relaxed" value={d.body} onChange={(e) => setD({ ...d, body: e.target.value })}
                 placeholder={"# Read parameters from the environment, for example:\n# PowerShell: $env:OD_PARAM_NAME\n# bash/zsh:   \"$OD_PARAM_NAME\""} />
             </div>
           </Card>
-          <Card title="Parameters" subtitle="Values you're asked for when it runs. Each becomes an environment variable."
+          <Card icon={<SlidersHorizontal />} title="Parameters" subtitle="Values you're asked for when it runs. Each becomes an environment variable."
             actions={<Button size="sm" icon={<Plus className="size-3.5" />} onClick={() => setD({ ...d, params: [...d.params, { name: "", label: "", default: "", required: false }] })}>Add parameter</Button>}>
             {d.params.length === 0 ? <p className="text-sm text-ink-3">No parameters. The script always runs the same way.</p> : (
               <div className="space-y-2">
@@ -83,7 +83,7 @@ export default function ScriptEditor() {
           {!isNew && <div><h3 className="mb-2 text-sm font-semibold">Run history</h3><RunHistory path={`/scripts/${id}/jobs?limit=100`} /></div>}
         </div>
         <div className="space-y-5">
-          <Card title="Details">
+          <Card icon={<Info />} title="Details">
             <div className="space-y-3">
               <Field label="Name"><Input value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} autoFocus={isNew} placeholder="Unlock a user account" /></Field>
               <Field label="Description"><Textarea rows={3} value={d.description} onChange={(e) => setD({ ...d, description: e.target.value })} /></Field>
@@ -100,7 +100,7 @@ export default function ScriptEditor() {
             </div>
           </Card>
           {!isNew && (
-            <Card title={<span className="flex items-center gap-2"><ShieldCheck className="size-4" />Used by GPOs</span>}>
+            <Card icon={<ShieldCheck />} title="Used by GPOs">
               {(usage.data?.gpos ?? []).length === 0
                 ? <p className="text-sm text-ink-3">Not attached to any GPO. Open a GPO and add a <b>Scripts</b> setting to run this at startup, at sign-in or on a schedule.</p>
                 : <ul className="space-y-1 text-sm">{usage.data!.gpos.map((g) => <li key={g}>{g}</li>)}</ul>}

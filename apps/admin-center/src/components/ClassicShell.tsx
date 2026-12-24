@@ -4,7 +4,7 @@
 // workflow of Active Directory Users and Computers and Group Policy
 // Management, with OpenDirectory's own icons. Pages without a classic view
 // open in the right-hand pane.
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   ChevronDown, ChevronRight, ChevronUp, DatabaseBackup, FileText, Folder, FolderOpen, Globe, KeyRound, LayoutGrid, Monitor, Plug, RefreshCw,
@@ -22,6 +22,7 @@ import { meetsPolicy, type GenPolicy } from "../lib/password";
 import { DemoBanner } from "./Demo";
 import { VersionStatus } from "../lib/updates";
 import { useShape } from "../lib/windowShape";
+import { sectionColor } from "../lib/sections";
 
 type Node =
   | { kind: "root" } | { kind: "aduc" } | { kind: "domain" } | { kind: "ou"; id: string } | { kind: "users" } | { kind: "computers" }
@@ -215,7 +216,7 @@ export default function ClassicShell({ children }: { children: ReactNode }) {
           </>} />
         </div>
         <div ref={scroller} className={cx("min-w-0 flex-1 overflow-auto bg-white dark:bg-[#1e1e1e]", narrow && treeOpen && "hidden")}>
-          {sel.kind === "page" ? <div className="p-5 text-sm narrow:p-3 short:p-3">{children}</div> : ["root", "aduc", "gpmc"].includes(sel.kind) ? (
+          {sel.kind === "page" ? <div className="p-5 text-sm narrow:p-3 short:p-3" style={{ "--sec": sectionColor(loc.pathname) } as CSSProperties}>{children}</div> : ["root", "aduc", "gpmc"].includes(sel.kind) ? (
             <div className="p-6 text-[13px] leading-relaxed text-ink-2">
               <h2 className="mb-2 text-base font-semibold text-ink">{sel.kind === "gpmc" ? "Group Policy Management" : sel.kind === "aduc" ? "Users and Computers" : "Admin Center"}</h2>
               <p>Select an item in the console tree. Double-click an object to open its properties, or right-click for actions.</p>

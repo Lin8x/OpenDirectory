@@ -8,6 +8,7 @@ import { useQuery } from "../lib/hooks";
 import { ago } from "../lib/format";
 import type { Endpoint } from "../lib/types";
 import { Button, Callout, Card, CodeBlock, Dialog, Field, Input, Switch, useToast } from "./ui";
+import { SETTING_COLOR } from "../lib/sections";
 
 export interface ProtectionSettings {
   alerts_enabled: boolean;
@@ -45,7 +46,7 @@ export function EndpointProtectionCard() {
   };
   return (
     <div id="endpoint-protection" className="lg:col-span-2">
-      <Card title={<span className="flex items-center gap-2"><ShieldCheck className="size-4" />Endpoint protection</span>}
+      <Card icon={<ShieldCheck />} color={SETTING_COLOR.protection} title="Endpoint protection"
         subtitle="Alerts when endpoints stop checking in, and what it takes to remove an agent. Alerts and tamper events go to the Audit Log and to every webhook, Slack and Teams connection in Integrations.">
         <div className="space-y-5">
           <div className="space-y-3">
@@ -112,7 +113,7 @@ export function ProtectionCard({ e, admin, onCode }: { e: Endpoint; admin: boole
   const mobile = e.os === "android";
   const mode = e.protection?.mode;
   return (
-    <Card title={<span className="flex items-center gap-2"><ShieldCheck className="size-4" />Protection</span>}>
+    <Card icon={<ShieldCheck />} title="Protection">
       <dl className="space-y-2.5 text-sm">
         <div><dt className="text-xs text-ink-3">Uninstall protection</dt>
           <dd>{mode ? MODE[mode] ?? mode : "Not reported yet (agent older than 0.20)"}</dd></div>

@@ -1,0 +1,21 @@
+{
+  "sections": {
+    "": "#0a84ff",
+    "Directory": "#2f7bf6",
+    "Endpoints": "#5e5ce6",
+    "Policy": "#24a148",
+    "Monitoring": "#a550dc",
+    "Integrations": "#0f9f94",
+    "Administration": "#76767e"
+  },
+  "settings": {
+    "server": "#2f7bf6",
+    "security": "#24a148",
+    "remoteAccess": "#5e5ce6",
+    "notifications": "#e5484d",
+    "protection": "#0f9f94",
+    "features": "#a550dc",
+    "appearance": "#e0439b",
+    "updates": "#76767e"
+  }
+}

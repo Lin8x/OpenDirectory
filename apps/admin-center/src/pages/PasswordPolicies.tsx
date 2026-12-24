@@ -39,11 +39,11 @@ export default function PasswordPolicies() {
       <PageHeader title="Password Policies" guide="02-directory#users-one-account-per-person" term="pso" subtitle="Rules for directory passwords: the Default Domain Password Policy, plus stricter or looser policies for specific security groups."
         actions={<Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setEdit("new")}>New password policy</Button>} />
       <div className="grid gap-5 lg:grid-cols-2">
-        <Card title="Default Domain Password Policy" subtitle="Applies to everyone not covered by a fine-grained policy">
+        <Card icon={<KeyRound />} title="Default Domain Password Policy" subtitle="Applies to everyone not covered by a fine-grained policy">
           {d && <div className="space-y-4"><RulesForm r={d} set={setD} />
             <Button variant="primary" disabled={JSON.stringify(d) === JSON.stringify(domain.data)} onClick={async () => { try { await put("/password-policy", d); toast("good", "Saved"); void domain.reload(); } catch (e) { toast("bad", (e as Error).message); } }}>Save</Button></div>}
         </Card>
-        <Card title="Fine-grained password policies" subtitle="Lower precedence wins when someone is in several groups" padded={false}>
+        <Card icon={<KeyRound />} title="Fine-grained password policies" subtitle="Lower precedence wins when someone is in several groups" padded={false}>
           {(psos.data ?? []).length === 0 ? <p className="p-4 text-sm text-ink-3">None yet. A common one: 16+ characters for Domain Admins.</p> : (
             <ul className="divide-y divide-line">
               {psos.data!.map((p) => (

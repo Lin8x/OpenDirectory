@@ -71,17 +71,17 @@ struct OverviewView: View {
         Loader(load: { try await api.get("/overview", as: Overview.self) }) { o in
             List {
                 Section(o.domain ?? "") {
-                    stat("Endpoints online", "\(o.counts.endpoints_online) of \(o.counts.endpoints)", o.counts.endpoints_online == o.counts.endpoints ? .green : .blue)
-                    stat("Not compliant", "\(o.counts.endpoints_noncompliant)", o.counts.endpoints_noncompliant > 0 ? .red : .green)
-                    stat("Not seen for 14 days", "\(o.counts.endpoints_stale)", nil)
+                    stat("Endpoints online", "desktopcomputer", .endpoints, "\(o.counts.endpoints_online) of \(o.counts.endpoints)", o.counts.endpoints_online == o.counts.endpoints ? .green : .blue)
+                    stat("Not compliant", "checkmark.shield", .endpoints, "\(o.counts.endpoints_noncompliant)", o.counts.endpoints_noncompliant > 0 ? .red : .green)
+                    stat("Not seen for 14 days", "clock", .endpoints, "\(o.counts.endpoints_stale)", nil)
                 }
                 Section {
-                    stat("Users", "\(o.counts.users_enabled) enabled of \(o.counts.users)", nil)
-                    stat("Domain Admins", "\(o.counts.admins)", nil)
-                    stat("Security groups", "\(o.counts.groups)", nil)
-                    stat("Organizational units", "\(o.counts.ous)", nil)
-                    stat("Group Policy Objects", "\(o.counts.policies)", nil)
-                    stat("Jobs running", "\(o.counts.jobs_running)", nil)
+                    stat("Users", "person.2", .directory, "\(o.counts.users_enabled) enabled of \(o.counts.users)", nil)
+                    stat("Domain Admins", "person.badge.key", .directory, "\(o.counts.admins)", nil)
+                    stat("Security groups", "person.3", .directory, "\(o.counts.groups)", nil)
+                    stat("Organizational units", "folder", .directory, "\(o.counts.ous)", nil)
+                    stat("Group Policy Objects", "doc.text", .policy, "\(o.counts.policies)", nil)
+                    stat("Jobs running", "terminal", .endpoints, "\(o.counts.jobs_running)", nil)
                 }
                 Section("Recent activity") {
                     ForEach(o.recent_activity) { e in AuditRow(e: e) }
@@ -92,12 +92,13 @@ struct OverviewView: View {
         .navigationTitle("Overview")
     }
 
-    func stat(_ title: String, _ value: String, _ color: Color?) -> some View {
+    func stat(_ title: String, _ symbol: String, _ section: AppSection, _ value: String, _ color: Color?) -> some View {
         HStack {
-            if let color { Circle().fill(color).frame(width: 9, height: 9) }
+            Tile(symbol: symbol, section: section).padding(.trailing, 4)
             Text(title)
             Spacer()
             Text(value).foregroundStyle(.secondary)
+            if let color { Circle().fill(color).frame(width: 9, height: 9) }
         }
     }
 }
@@ -107,17 +108,22 @@ struct UsersView: View {
     @EnvironmentObject private var browse: Browse
     var body: some View {
         Loader(load: { try await api.get("/users", as: [User].self) }) { users in
-            List(users.filter { browse.userQuery.isEmpty || "\($0.display_name) \($0.username) \($0.email) \($0.department)".localizedCaseInsensitiveContains(browse.userQuery) }) { u in
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack {
-                        Text(u.display_name.isEmpty ? u.username : u.display_name)
-                        if u.role == "admin" { Text("Admin").font(.caption2).padding(.horizontal, 6).background(.blue.opacity(0.15), in: Capsule()) }
-                        if !u.enabled { Text("Disabled").font(.caption2).foregroundStyle(.secondary) }
+            let shown = users.filter { browse.userQuery.isEmpty || "\($0.display_name) \($0.username) \($0.email) \($0.department)".localizedCaseInsensitiveContains(browse.userQuery) }
+            List(shown) { u in
+                HStack(alignment: .top, spacing: 12) {
+                    Avatar(name: u.display_name.isEmpty ? u.username : u.display_name).padding(.top, 2)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack {
+                            Text(u.display_name.isEmpty ? u.username : u.display_name)
+                            if u.role == "admin" { Text("Admin").font(.caption2).padding(.horizontal, 6).background(.blue.opacity(0.15), in: Capsule()) }
+                            if !u.enabled { Text("Disabled").font(.caption2).foregroundStyle(.secondary) }
+                        }
+                        Text([u.username, u.title, u.department].filter { !$0.isEmpty }.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary)
+                        Text("Last sign-in \(ago(u.last_login_at))").font(.caption).foregroundStyle(.tertiary)
                     }
-                    Text([u.username, u.title, u.department].filter { !$0.isEmpty }.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary)
-                    Text("Last sign-in \(ago(u.last_login_at))").font(.caption).foregroundStyle(.tertiary)
                 }
             }
+            .overlay { if shown.isEmpty { EmptyState(symbol: "person.2", section: .directory, title: users.isEmpty ? "No users yet" : "No users match", message: users.isEmpty ? "Create users in the Admin Center to see them here." : "Try another search.") } }
             .searchable(text: $browse.userQuery)
         }
         .navigationTitle("Users")
@@ -129,7 +135,8 @@ struct DevicesView: View {
     @EnvironmentObject private var browse: Browse
     var body: some View {
         Loader(load: { try await api.get("/endpoints", as: [Endpoint].self) }) { list in
-            List(list.filter { browse.deviceQuery.isEmpty || "\($0.hostname) \($0.inventory?.os_name ?? $0.os) \($0.public_ip)".localizedCaseInsensitiveContains(browse.deviceQuery) }) { e in
+            let shown = list.filter { browse.deviceQuery.isEmpty || "\($0.hostname) \($0.inventory?.os_name ?? $0.os) \($0.public_ip)".localizedCaseInsensitiveContains(browse.deviceQuery) }
+            List(shown) { e in
                 HStack(alignment: .top) {
                     Circle().fill(e.online ? Color.green : Color.gray).frame(width: 9, height: 9).padding(.top, 6)
                     VStack(alignment: .leading, spacing: 2) {
@@ -140,6 +147,7 @@ struct DevicesView: View {
                     }
                 }
             }
+            .overlay { if shown.isEmpty { EmptyState(symbol: "desktopcomputer", section: .endpoints, title: list.isEmpty ? "No devices yet" : "No devices match", message: list.isEmpty ? "Enroll a computer in the Admin Center to see it here." : "Try another search.") } }
             .searchable(text: $browse.deviceQuery)
         }
         .navigationTitle("Devices")
@@ -162,7 +170,9 @@ struct AuditView: View {
     @EnvironmentObject private var browse: Browse
     var body: some View {
         Loader(load: { try await api.get("/audit?limit=200", as: [AuditEntry].self) }) { list in
-            List(list.filter { browse.auditQuery.isEmpty || "\($0.action) \($0.target) \($0.actor) \($0.details)".localizedCaseInsensitiveContains(browse.auditQuery) }) { AuditRow(e: $0) }
+            let shown = list.filter { browse.auditQuery.isEmpty || "\($0.action) \($0.target) \($0.actor) \($0.details)".localizedCaseInsensitiveContains(browse.auditQuery) }
+            List(shown) { AuditRow(e: $0) }
+                .overlay { if shown.isEmpty { EmptyState(symbol: "list.bullet.rectangle", section: .monitoring, title: list.isEmpty ? "No entries yet" : "No entries match", message: list.isEmpty ? "Changes to the directory show up here." : "Try another search.") } }
                 .searchable(text: $browse.auditQuery)
         }
         .navigationTitle("Audit log")

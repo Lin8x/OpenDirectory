@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Bell, CheckCircle2, Circle, Clock, Download, FolderTree, HardDrive, Info, KeyRound, LifeBuoy, Monitor, OctagonAlert, ShieldAlert, ShieldCheck, Terminal, TriangleAlert, Users, UserX, UsersRound, Wifi } from "lucide-react";
+import { ArrowRight, Bell, CheckCircle2, Circle, Clock, Download, FolderTree, HardDrive, Info, KeyRound, LifeBuoy, Monitor, OctagonAlert, ShieldAlert, ShieldCheck, Terminal, TriangleAlert, Users, UserX, UsersRound, Wifi, ListChecks, ScrollText } from "lucide-react";
 import { useQuery } from "../lib/hooks";
 import { useSession } from "../lib/session";
 import { useFeatures } from "../lib/features";
@@ -63,7 +63,7 @@ export default function Overview() {
       </div>
 
       {done < STEPS.length && (
-        <Card title="Get started" subtitle={`${done} of ${STEPS.length} done`} actions={<Progress value={done / STEPS.length} />}>
+        <Card icon={<ListChecks />} title="Get started" subtitle={`${done} of ${STEPS.length} done`} actions={<Progress value={done / STEPS.length} />}>
           <ol className="-my-1 grid gap-x-6 divide-line sm:grid-cols-2">
             {STEPS.map((s) => {
               const ok = data.getting_started[s.key];
@@ -86,7 +86,7 @@ export default function Overview() {
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <div id="alerts">
-          <Card title="Alerts" subtitle="Raised from what endpoints last reported" padded={false}
+          <Card icon={<Bell />} title="Alerts" subtitle="Raised from what endpoints last reported" padded={false}
             actions={<Tabs value={sev} onChange={setSev} tabs={[
               { id: "all", label: `All ${alertsTotal}` }, { id: "critical", label: `Critical ${h.alert_counts.critical}` },
               { id: "warning", label: `Warning ${h.alert_counts.warning}` }, { id: "info", label: `Info ${h.alert_counts.info}` },
@@ -118,7 +118,7 @@ export default function Overview() {
           </Card>
         </div>
 
-        <Card title="Endpoint status" actions={<Link to="/endpoints" className="text-xs font-medium text-accent hover:underline">All endpoints</Link>}>
+        <Card icon={<Monitor />} title="Endpoint status" actions={<Link to="/endpoints" className="text-xs font-medium text-accent hover:underline">All endpoints</Link>}>
           <Donut segments={[
             { label: "Online", value: h.availability.online, cls: "text-good" },
             { label: "Offline", value: h.availability.offline, cls: "text-warn" },
@@ -132,7 +132,7 @@ export default function Overview() {
       </div>
 
       <div className="grid gap-5 lg:grid-cols-3">
-        <Card title="Patch status" actions={<Link to="/patches" className="text-xs font-medium text-accent hover:underline">Patch Management</Link>}>
+        <Card icon={<Download />} title="Patch status" actions={<Link to="/patches" className="text-xs font-medium text-accent hover:underline">Patch Management</Link>}>
           <Stacked total={c.endpoints} segments={[
             { label: "Up to date", value: h.patching.up_to_date, cls: "bg-good" },
             { label: "Security updates missing", value: h.patching.security, cls: "bg-bad" },
@@ -147,7 +147,7 @@ export default function Overview() {
           </dl>
         </Card>
 
-        <Card title="Uptime" subtitle={h.availability.online ? `Average ${uptime(h.uptime.average_secs)} across online endpoints` : "No endpoints online"}>
+        <Card icon={<Clock />} title="Uptime" subtitle={h.availability.online ? `Average ${uptime(h.uptime.average_secs)} across online endpoints` : "No endpoints online"}>
           <div className="space-y-2">
             {h.uptime.buckets.map((b) => (
               <div key={b.label} className="flex items-center gap-3 text-sm">
@@ -171,7 +171,7 @@ export default function Overview() {
           )}
         </Card>
 
-        <Card title="Security posture">
+        <Card icon={<ShieldCheck />} title="Security posture">
           <div className="space-y-3.5">
             <Meter label="Disk encryption" good={h.security.encrypted} bad={h.security.unencrypted} unknown={h.security.encryption_unknown} />
             <Meter label="Host firewall" good={h.security.firewall_on} bad={h.security.firewall_off} unknown={h.security.firewall_unknown} />
@@ -182,7 +182,7 @@ export default function Overview() {
       </div>
 
       <div className="grid gap-5 lg:grid-cols-3">
-        <Card title="Low disk space" subtitle="Volumes under 15% free" padded={false}>
+        <Card icon={<HardDrive />} title="Low disk space" subtitle="Volumes under 15% free" padded={false}>
           {h.low_disk.length === 0 ? <div className="flex items-center gap-2 p-4 text-sm text-ink-3"><HardDrive className="size-4 text-good" />Every volume has room to spare.</div> : (
             <ul className="divide-y divide-line">
               {h.low_disk.map((d) => (
@@ -198,14 +198,14 @@ export default function Overview() {
         </Card>
 
         <div className="space-y-5">
-          <Card title="Jobs, last 24 hours" actions={<Link to="/scripts?tab=history" className="text-xs font-medium text-accent hover:underline">Run history</Link>}>
+          <Card icon={<Terminal />} title="Jobs, last 24 hours" actions={<Link to="/scripts?tab=history" className="text-xs font-medium text-accent hover:underline">Run history</Link>}>
             <dl className="grid grid-cols-3 gap-2 text-center">
               <Stat label="Succeeded" value={h.jobs_24h.succeeded} tone="good" />
               <Stat label="Failed" value={h.jobs_24h.failed} tone={h.jobs_24h.failed ? "bad" : undefined} />
               <Stat label="Queued or running" value={h.jobs_24h.queued + h.jobs_24h.running} />
             </dl>
           </Card>
-          {helpdesk && <Card title="Help desk" actions={<Link to="/helpdesk" className="text-xs font-medium text-accent hover:underline">Tickets</Link>}>
+          {helpdesk && <Card icon={<LifeBuoy />} title="Help desk" actions={<Link to="/helpdesk" className="text-xs font-medium text-accent hover:underline">Tickets</Link>}>
             <dl className="grid grid-cols-4 gap-2 text-center">
               <Stat label="New" value={h.helpdesk.new} tone={h.helpdesk.new ? "accent" : undefined} />
               <Stat label="Open" value={h.helpdesk.open} tone={h.helpdesk.open ? "warn" : undefined} />
@@ -215,7 +215,7 @@ export default function Overview() {
           </Card>}
         </div>
 
-        <Card title="Identity" actions={<Link to="/users" className="text-xs font-medium text-accent hover:underline">Users</Link>}>
+        <Card icon={<Users />} title="Identity" actions={<Link to="/users" className="text-xs font-medium text-accent hover:underline">Users</Link>}>
           <ul className="-my-1 divide-y divide-line text-sm">
             <IdRow icon={<KeyRound className="size-4" />} label="Failed sign-ins (24h)" value={h.identity.failed_sign_ins_24h} warn={h.identity.failed_sign_ins_24h >= 5} to="/audit" />
             <IdRow icon={<ShieldAlert className="size-4" />} label="Domain Admins without MFA" value={h.identity.admins_without_mfa} warn={h.identity.admins_without_mfa > 0} to="/users" />
@@ -235,7 +235,7 @@ export default function Overview() {
           <Mini icon={<Terminal className="size-4" />} label="Scripts queued or running" value={c.jobs_running} to="/scripts" />
           <Mini icon={<Monitor className="size-4" />} label="Stale endpoints (14+ days)" value={c.endpoints_stale} to="/endpoints" />
         </div>
-        <Card title="Recent activity" actions={<Link to="/audit" className="text-xs font-medium text-accent hover:underline">Audit log</Link>} padded={false}>
+        <Card icon={<ScrollText />} title="Recent activity" actions={<Link to="/audit" className="text-xs font-medium text-accent hover:underline">Audit log</Link>} padded={false}>
           {data.recent_activity.length === 0 ? <p className="p-4 text-sm text-ink-3">Nothing yet.</p> : (
             <ul className="divide-y divide-line">
               {data.recent_activity.map((a) => (

@@ -74,7 +74,7 @@ export default function DelegationPage() {
           {list.data!.map((d) => {
             const expired = d.expires_at && new Date(d.expires_at).getTime() <= now;
             return (
-              <Card key={d.id} title={<span className="flex items-center gap-2">{d.name}{!d.enabled && <Badge>Off</Badge>}{expired && <Badge tone="warn">Expired</Badge>}</span>}
+              <Card key={d.id} icon={<ShieldHalf />} title={<span className="flex items-center gap-2">{d.name}{!d.enabled && <Badge>Off</Badge>}{expired && <Badge tone="warn">Expired</Badge>}</span>}
                 subtitle={<>To <b>{d.trustee_kind === "group" ? "group " : ""}{trustee(d)}</b>{d.expires_at && !expired ? <> · <Clock className="inline size-3" /> until {new Date(d.expires_at).toLocaleString()}</> : null}</>}
                 actions={<div className="flex gap-1"><Button size="sm" onClick={() => setEdit(d)}>Edit</Button><Button size="sm" variant="ghost" icon={<Trash2 className="size-3.5" />} onClick={() => setRemove(d)} /></div>}>
                 <div className="space-y-2 text-sm">

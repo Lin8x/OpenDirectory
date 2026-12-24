@@ -1,9 +1,9 @@
 // The console for delegated operators: accounts that aren't Domain Admins
 // but have been delegated some endpoints, OUs or groups. They see only what
 // was delegated to them, and only the actions their permissions allow.
-import { useState, type ReactNode } from "react";
-import { Link, NavLink, Navigate, Route, Routes, useParams } from "react-router-dom";
-import { ArrowLeft, KeyRound, TerminalSquare, LifeBuoy, LogOut, Monitor, MonitorPlay, Moon, RefreshCw, RotateCw, Search, Sun, UserCog, UsersRound } from "lucide-react";
+import { useState, type CSSProperties, type ReactNode } from "react";
+import { Link, NavLink, Navigate, Route, Routes, useParams, useLocation } from "react-router-dom";
+import { ArrowLeft, KeyRound, TerminalSquare, LifeBuoy, LogOut, Monitor, MonitorPlay, Moon, RefreshCw, RotateCw, Search, Sun, UserCog, UsersRound, Info, Wrench, ShieldCheck } from "lucide-react";
 import { BrandMark } from "../lib/branding";
 import { VersionStatus } from "../lib/updates";
 import { useQuery, useScrollReset } from "../lib/hooks";
@@ -12,7 +12,7 @@ import { useCan as useCanBase, useLearnMode, useSession } from "../lib/session";
 import { useFeatures } from "../lib/features";
 import type { Endpoint, User } from "../lib/types";
 import { ago, osLabel } from "../lib/format";
-import { Avatar, Badge, Button, Card, Dialog, EmptyState, ErrorNote, Input, Loading, OsIcon, PageHeader, Select, StatusDot, Switch, cx, useToast } from "../components/ui";
+import { Avatar, Badge, Button, Card, Dialog, EmptyState, ErrorNote, Input, Loading, OsIcon, PageHeader, Select, StatusDot, Switch, cx, useToast, Tile } from "../components/ui";
 import { PasswordGenerator } from "../components/PasswordGenerator";
 import { meetsPolicy, type GenPolicy } from "../lib/password";
 import { OpenSessionsHint, RemoteDesktopMenu } from "../components/SessionTabs";
@@ -24,6 +24,7 @@ import { LapsCard } from "./EndpointDetail";
 import HelpDesk from "./HelpDesk";
 import { DemoBanner } from "../components/Demo";
 import { useWindowShape } from "../lib/windowShape";
+import { SECTION_COLOR, sectionColor } from "../lib/sections";
 
 /** Permissions, minus the ones for features turned off in Settings › Features. */
 function useCan() {
@@ -49,7 +50,11 @@ export default function OperatorConsole() {
   );
 }
 
+// The operator console is about endpoints, so its home page and devices use that section's color.
+const operatorColor = (path: string) => path === "/" ? SECTION_COLOR.Endpoints! : path === "/account" ? SECTION_COLOR.Administration! : sectionColor(path);
+
 function OperatorShell({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
   const { me, signOut } = useSession();
   const can = useCan();
   const { theme, setTheme } = useLearnMode();
@@ -91,7 +96,7 @@ function OperatorShell({ children }: { children: ReactNode }) {
           <nav className="flex-1 space-y-0.5 overflow-y-auto px-2.5">
             {items.map((i) => (
               <NavLink key={i.to} to={i.to} end={i.to === "/"} className={({ isActive }) => cx("flex h-[28px] items-center gap-2 rounded-md px-2 text-[13px] text-ink transition-colors", isActive ? "bg-ink/[0.09] font-medium dark:bg-white/[0.12]" : "hover:bg-ink/[0.045] dark:hover:bg-white/[0.06]")}>
-                <span className="text-accent">{i.icon}</span>{i.label}
+                <Tile color={operatorColor(i.to)}>{i.icon}</Tile>{i.label}
               </NavLink>
             ))}
           </nav>
@@ -101,7 +106,7 @@ function OperatorShell({ children }: { children: ReactNode }) {
         <aside aria-label="Navigation" className="material-sidebar relative z-10 flex w-[76px] shrink-0 flex-col items-center gap-0.5 overflow-y-auto border-r border-[var(--hairline)] py-3 transition-[width] duration-200 short:w-[64px] short:py-1.5">
           {items.map((i) => (
             <NavLink key={i.to} to={i.to} end={i.to === "/"} title={i.label} className={({ isActive }) => cx("flex w-[64px] flex-col items-center gap-0.5 rounded-xl py-1.5 short:w-[52px] short:py-2", isActive ? "bg-ink/[0.09] font-medium text-ink dark:bg-white/[0.12]" : "text-ink-2 hover:bg-ink/[0.045]")}>
-              <span className="text-accent">{i.icon}</span><span className="w-full truncate px-0.5 text-center text-[10.5px] leading-tight short:hidden">{i.label}</span>
+              <Tile color={operatorColor(i.to)} className="size-[26px]">{i.icon}</Tile><span className="w-full truncate px-0.5 text-center text-[10.5px] leading-tight short:hidden">{i.label}</span>
             </NavLink>
           ))}
           <div className="flex-1" />
@@ -116,7 +121,7 @@ function OperatorShell({ children }: { children: ReactNode }) {
           </div>
         )}
         <div className="very-short:hidden"><DemoBanner compact={nav !== "sidebar"} /></div>
-        <div className="mx-auto max-w-[1280px] px-9 py-8 very-wide:max-w-[1560px] medium:px-6 medium:py-6 narrow:px-4 narrow:py-4 short:px-5 short:py-3 very-short:py-2">{children}</div>
+        <div className="mx-auto max-w-[1280px] px-9 py-8 very-wide:max-w-[1560px] medium:px-6 medium:py-6 narrow:px-4 narrow:py-4 short:px-5 short:py-3 very-short:py-2" style={{ "--sec": operatorColor(pathname) } as CSSProperties}>{children}</div>
       </main>
       {nav === "bottom" && (
         <nav aria-label="Navigation" className="material z-20 flex shrink-0 border-t border-[var(--hairline)] pb-[env(safe-area-inset-bottom)] keyboard:hidden">
@@ -237,9 +242,9 @@ function OperatorDevice() {
         </div>
       )}
       {can("read_laps") && <LapsCard id={e.id} />}
-      {e.os !== "android" && manageTools.length > 0 && <Card title="Manage" padded={false}><div className="p-4"><ManageTab endpoint={e} tools={manageTools} /></div></Card>}
-      {can("help_desk") && <Card title="Help desk" padded={false}><HelpDeskChat endpointId={e.id} hostname={e.hostname} /></Card>}
-      <Card title="About this device">
+      {e.os !== "android" && manageTools.length > 0 && <Card icon={<Wrench />} title="Manage" padded={false}><div className="p-4"><ManageTab endpoint={e} tools={manageTools} /></div></Card>}
+      {can("help_desk") && <Card icon={<LifeBuoy />} title="Help desk" padded={false}><HelpDeskChat endpointId={e.id} hostname={e.hostname} /></Card>}
+      <Card icon={<Info />} title="About this device">
         <div className="grid gap-3 text-sm sm:grid-cols-3">
           <div><div className="text-xs text-ink-3">Model</div>{[e.inventory.manufacturer, e.inventory.model].filter(Boolean).join(" ") || "—"}</div>
           <div><div className="text-xs text-ink-3">Signed in</div>{e.inventory.logged_in_users?.join(", ") || "Nobody"}</div>
@@ -303,7 +308,7 @@ function Account() {
     <div className="space-y-5">
       <PageHeader title="My account" subtitle={`Signed in as ${me?.user.username}`} />
       <MfaCard />
-      <Card title={me?.assumed_role ? `Policies of role ${me.assumed_role.name}` : "Access policies that apply to you"} subtitle="Ask a Domain Admin if you need more, or less. An explicit deny always wins.">
+      <Card icon={<ShieldCheck />} title={me?.assumed_role ? `Policies of role ${me.assumed_role.name}` : "Access policies that apply to you"} subtitle="Ask a Domain Admin if you need more, or less. An explicit deny always wins.">
         <div className="space-y-2">
           {me?.delegations.map((d) => (
             <div key={d.id} className="flex flex-wrap items-center gap-2 text-sm">

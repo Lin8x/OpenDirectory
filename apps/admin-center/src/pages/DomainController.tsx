@@ -2,7 +2,7 @@
 // OpenDirectory stays the source of truth and syncs users, groups and
 // passwords into Samba, so Windows, macOS and Linux can join the domain
 // with their built-in tools and sign in with Kerberos.
-import { Play, RefreshCw, Server } from "lucide-react";
+import { Play, RefreshCw, Server, Download, Info } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "../lib/hooks";
@@ -33,7 +33,7 @@ export default function DomainController() {
 
 function Install() {
   return (
-    <Card title="Install Samba first">
+    <Card icon={<Download />} title="Install Samba first">
       <p className="mb-3 text-sm text-ink-2">Samba isn't installed on this server. Install it, then reload this page.</p>
       <CodeBlock label="Debian or Ubuntu" code="sudo apt install samba winbind krb5-user smbclient" />
       <div className="h-3" />
@@ -50,7 +50,7 @@ function Provision({ status, onDone }: { status: DcStatus; onDone: () => void })
   const [busy, setBusy] = useState(false);
   return (
     <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
-      <Card title="Promote this server to a domain controller" subtitle={status.samba_version}>
+      <Card icon={<Server />} title="Promote this server to a domain controller" subtitle={status.samba_version}>
         {status.conflicts.map((c) => <div key={c} className="mb-3"><Callout tone="warn">{c} <Link className="underline" to="/network-services">Open Network Services</Link></Callout></div>)}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Domain Administrator password" hint="At least 12 characters. This is the built-in Administrator account in Samba."><Input type="password" value={pw} onChange={(e) => setPw(e.target.value)} /></Field>
@@ -64,7 +64,7 @@ function Provision({ status, onDone }: { status: DcStatus; onDone: () => void })
           }}>Provision domain</Button>
         </div>
       </Card>
-      <Card title="What this does">
+      <Card icon={<Info />} title="What this does">
         <ul className="list-disc space-y-1.5 pl-4 text-sm text-ink-2">
           <li>Runs <code>samba-tool domain provision</code> for your domain, with Samba's internal DNS.</li>
           <li>Starts the <code>samba-ad-dc</code> service (LDAP, Kerberos, DNS, SMB for SYSVOL).</li>

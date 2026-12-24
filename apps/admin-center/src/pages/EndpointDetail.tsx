@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Cpu, KeyRound, TerminalSquare, HardDrive, MemoryStick, MessageSquare, Network, Play, RefreshCw, RotateCw, ShieldCheck, Trash2, UserRound } from "lucide-react";
+import { ArrowLeft, Cpu, KeyRound, TerminalSquare, HardDrive, MemoryStick, MessageSquare, Network, Play, RefreshCw, RotateCw, ShieldCheck, Trash2, UserRound, FolderTree, History, ListChecks } from "lucide-react";
 import { useQuery } from "../lib/hooks";
 import { del, get, patch, post } from "../lib/api";
 import type { Endpoint, Job, OrgUnit, RsopEntry, Shell } from "../lib/types";
@@ -84,7 +84,7 @@ export default function EndpointDetail() {
       {tab === "overview" && <LapsCard id={e.id} />}
       {tab === "overview" && (
         <div className="grid gap-5 lg:grid-cols-3">
-          <Card title="Hardware" className="lg:col-span-2">
+          <Card icon={<Cpu />} title="Hardware" className="lg:col-span-2">
             <div className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
               <Spec label="Manufacturer" value={i.manufacturer} />
               <Spec label="Model" value={i.model} />
@@ -112,16 +112,16 @@ export default function EndpointDetail() {
           </Card>
           <div className="space-y-5">
             <ProtectionCard e={e} admin={admin} onCode={() => setCodeOpen(true)} />
-            <Card title="Security">
+            <Card icon={<ShieldCheck />} title="Security">
               <div className="space-y-2.5 text-sm">
                 <SecRow label="Disk encryption" v={i.disk_encrypted} />
                 <SecRow label="Firewall" v={i.firewall_enabled} />
               </div>
             </Card>
-            <Card title={<span className="flex items-center gap-1.5"><UserRound className="size-4" />Signed-in users</span>}>
+            <Card icon={<UserRound />} title="Signed-in users">
               {i.logged_in_users.length ? <div className="flex flex-wrap gap-1.5">{i.logged_in_users.map((u) => <Badge key={u}>{u}</Badge>)}</div> : <p className="text-sm text-ink-3">Nobody is signed in.</p>}
             </Card>
-            <Card title={<span className="flex items-center gap-1.5"><Network className="size-4" />Network</span>}>
+            <Card icon={<Network />} title="Network">
               <div className="space-y-2.5 text-sm">
                 {i.interfaces.map((n) => (
                   <div key={n.name}><div className="font-medium">{n.name}</div><div className="selectable font-mono text-xs text-ink-3">{n.mac}</div>{n.ips.map((ip) => <div key={ip} className="selectable font-mono text-xs">{ip}</div>)}</div>
@@ -158,7 +158,7 @@ function Placement({ e, ous, onSaved }: { e: Endpoint; ous: OrgUnit[]; onSaved: 
   useEffect(() => { setOu(e.ou_id); setNotes(e.notes); }, [e.ou_id, e.notes]);
   const dirty = ou !== e.ou_id || notes !== e.notes;
   return (
-    <Card title="Placement">
+    <Card icon={<FolderTree />} title="Placement">
       <div className="space-y-3">
         <Field label="Organizational unit" term="ou" hint="GPOs linked to this OU apply here."><OuSelect ous={ous} value={ou} onChange={setOu} /></Field>
         <Field label="Notes"><Textarea rows={2} value={notes} onChange={(ev) => setNotes(ev.target.value)} placeholder="Asset tag, location, owner…" /></Field>
@@ -175,7 +175,7 @@ function PolicyTab({ e }: { e: Endpoint }) {
   return (
     <div className="space-y-4">
       <Explain term="rsop" />
-      <Card title="Resultant Set of Policy" subtitle="Every setting that applies to this endpoint, the GPO it comes from, and what the agent last reported" padded={false}>
+      <Card icon={<ListChecks />} title="Resultant Set of Policy" subtitle="Every setting that applies to this endpoint, the GPO it comes from, and what the agent last reported" padded={false}>
         {rsop.loading && !rsop.data ? <Loading /> : (rsop.data ?? []).length === 0 ? (
           <div className="p-6 text-center text-sm text-ink-3">No GPOs apply to this endpoint. <Link to="/gpos/new" className="text-accent hover:underline">Create one</Link>.</div>
         ) : (
@@ -244,7 +244,7 @@ function ScriptsTab({ e }: { e: Endpoint }) {
   };
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-      <Card title="Run a script" subtitle={`Runs as ${e.os === "windows" ? "SYSTEM" : "root"} on ${e.hostname}`}>
+      <Card icon={<Play />} title="Run a script" subtitle={`Runs as ${e.os === "windows" ? "SYSTEM" : "root"} on ${e.hostname}`}>
         <div className="space-y-3">
           <div className="flex flex-wrap gap-1.5">
             {(SNIPPETS[e.os] ?? []).map((s) => <button key={s.label} onClick={() => { setShell(s.shell); setScript(s.script); }} className="rounded-full border border-line px-2.5 py-1 text-xs text-ink-2 hover:border-accent hover:text-accent">{s.label}</button>)}
@@ -261,7 +261,7 @@ function ScriptsTab({ e }: { e: Endpoint }) {
           </div>
         </div>
       </Card>
-      <Card title="History" padded={false}>
+      <Card icon={<History />} title="History" padded={false}>
         {(jobs.data ?? []).length === 0 ? <p className="p-6 text-center text-sm text-ink-3">No scripts have run on this endpoint yet.</p> : (
           <ul className="divide-y divide-line">{jobs.data!.map((j) => <JobRow key={j.id} job={j} onChanged={jobs.reload} defaultOpen={j.id === lastRun} />)}</ul>
         )}

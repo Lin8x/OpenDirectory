@@ -1,9 +1,9 @@
-import { ArrowRight, BookOpen, ExternalLink, Monitor, PlayCircle, Server, Terminal } from "lucide-react";
+import { ArrowRight, BookOpen, ExternalLink, Monitor, PlayCircle, Server, Terminal, FolderTree, Network } from "lucide-react";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { GLOSSARY } from "../lib/glossary";
 import { KB, type KbEntry, type KbLink, type KbVideo } from "../lib/kb";
-import { Badge, Card, Input, PageHeader, Tabs, cx } from "../components/ui";
+import { Badge, Card, Input, PageHeader, Tabs, cx, Tile } from "../components/ui";
 
 const ORDER = ["domain", "management_server", "ou", "user", "group", "domain_admin", "endpoint", "agent", "enrollment", "fingerprint", "gpo", "priority", "rsop", "local_accounts", "compliance", "rmm"];
 
@@ -33,7 +33,7 @@ export default function Learn() {
 function Concepts() {
   return (
     <>
-      <Card title="How the pieces fit together" className="mb-5">
+      <Card icon={<Network />} title="How the pieces fit together" className="mb-5">
         <div className="grid items-center gap-3 md:grid-cols-[1fr_auto_1fr_auto_1fr]">
           <Piece icon={<Monitor className="size-5" />} title="Admin Center & od CLI" body="Where admins work. This app, or the od command on any OS." />
           <ArrowRight className="mx-auto hidden size-5 text-ink-3 md:block" />
@@ -43,7 +43,7 @@ function Concepts() {
         </div>
         <p className="mt-4 text-sm leading-relaxed text-ink-2">Agents always connect out to the Management Server over an encrypted, pinned connection, so endpoints behind routers or on home networks need no open ports. Everything stays on your network.</p>
       </Card>
-      <Card title="Coming from Active Directory?" className="mb-5" padded={false}>
+      <Card icon={<FolderTree />} title="Coming from Active Directory?" className="mb-5" padded={false}>
         <table className="w-full text-sm">
           <thead><tr className="border-b border-line text-left text-xs text-ink-3"><th className="px-4 py-2 font-medium">In Windows Server</th><th className="px-4 py-2 font-medium">In OpenDirectory</th></tr></thead>
           <tbody className="divide-y divide-line">{AD_MAP.map(([a, b]) => <tr key={a}><td className="px-4 py-2.5 text-ink-2">{a}</td><td className="px-4 py-2.5 font-medium">{b}</td></tr>)}</tbody>
@@ -65,7 +65,7 @@ function Concepts() {
 function Piece({ icon, title, body }: { icon: React.ReactNode; title: string; body: string }) {
   return (
     <div className="rounded-xl border border-line bg-panel-2 p-4">
-      <div className="grid size-9 place-items-center rounded-lg bg-accent-soft text-accent">{icon}</div>
+      <Tile className="size-9">{icon}</Tile>
       <div className="mt-2.5 text-sm font-semibold">{title}</div>
       <p className="mt-1 text-xs leading-relaxed text-ink-3">{body}</p>
     </div>

@@ -1,6 +1,6 @@
 // Replication & Failover: replica servers that copy the primary and keep
 // serving agents, sign-in, DNS, RADIUS and LDAP if the primary goes down.
-import { AlertTriangle, ArrowUpCircle, CopyPlus, RefreshCw, Server } from "lucide-react";
+import { AlertTriangle, ArrowUpCircle, CopyPlus, RefreshCw, Server, ArrowLeftRight } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { post } from "../lib/api";
@@ -64,7 +64,7 @@ export default function Replication() {
       </div>
 
       {s.role === "replica" ? (
-        <Card title="Primary server" actions={<div className="flex gap-2">
+        <Card icon={<Server />} title="Primary server" actions={<div className="flex gap-2">
           <Button size="sm" loading={busy} icon={<RefreshCw className="size-3.5" />} onClick={() => act(() => post("/replication/sync"), "Copied the latest changes from the primary")}>Sync now</Button>
           <Button size="sm" variant="danger" icon={<ArrowUpCircle className="size-3.5" />} onClick={() => setPromote(true)}>Promote to primary</Button>
         </div>}>
@@ -75,7 +75,7 @@ export default function Replication() {
           </div>
         </Card>
       ) : (
-        <Card title={`Replica servers${s.replicas.length ? ` (${s.replicas.length})` : ""}`} padded={false}
+        <Card icon={<CopyPlus />} title={`Replica servers${s.replicas.length ? ` (${s.replicas.length})` : ""}`} padded={false}
           actions={s.replicas.length > REPLICA_PREVIEW ? <>
             <ReplicaSearch value={q} onChange={(v) => { setQ(v); }} />
             <Link to="/replication/replicas" className="whitespace-nowrap text-[13px] text-accent hover:underline">Full list</Link>
@@ -101,7 +101,7 @@ export default function Replication() {
       )}
 
       <div className="mt-5 grid gap-5 lg:grid-cols-2">
-        <Card title="How failover works">
+        <Card icon={<ArrowLeftRight />} title="How failover works">
           <ul className="list-disc space-y-1.5 pl-4 text-sm text-ink-2">
             <li>Each replica copies the whole directory from the primary every minute: users, passwords, groups, GPOs, scripts, DNS, RADIUS, LDAP and certificate settings.</li>
             <li>Replicas serve all the time, not only during outages. Agents learn every server and switch automatically when one can't be reached, then return to the primary when it's back.</li>
@@ -109,7 +109,7 @@ export default function Replication() {
             <li>Not on replicas: DHCP (two servers would hand out the same addresses), jobs and remote shells, and scheduled backups.</li>
           </ul>
         </Card>
-        <Card title="Make this server a replica">
+        <Card icon={<CopyPlus />} title="Make this server a replica">
           <p className="text-sm text-ink-2">Use a join code from the primary. This replaces this server's directory with the primary's copy.</p>
           <div className="mt-3"><Button onClick={() => setJoining(true)}>Enter join code…</Button></div>
           <div className="mt-4"><Explain>On a brand-new server, choose Join an existing domain as a replica on the first-run screen instead.</Explain></div>

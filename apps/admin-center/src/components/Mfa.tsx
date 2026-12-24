@@ -7,6 +7,7 @@ import { ShieldCheck, Smartphone } from "lucide-react";
 import { get, post, put } from "../lib/api";
 import { useSession } from "../lib/session";
 import { Badge, Button, Callout, Card, CopyButton, Dialog, Field, Input, Select, useToast } from "./ui";
+import { SETTING_COLOR } from "../lib/sections";
 
 function Qr({ text }: { text: string }) {
   const svg = useMemo(() => {
@@ -74,7 +75,7 @@ export function MfaCard() {
   useEffect(() => { if (me?.domain_admin) get<{ require: string }>("/mfa-policy").then((p) => setPolicy(p.require)).catch(() => {}); }, [me?.domain_admin]);
   if (!me) return null;
   return (
-    <Card title={<span className="flex items-center gap-2"><Smartphone className="size-4" />Two-factor sign-in</span>}
+    <Card icon={<Smartphone />} color={SETTING_COLOR.security} title="Two-factor sign-in"
       subtitle="A code from an authenticator app, in addition to your password"
       actions={me.mfa_enabled ? <Badge tone="good">On</Badge> : <Badge>Off</Badge>}>
       <div className="space-y-4">

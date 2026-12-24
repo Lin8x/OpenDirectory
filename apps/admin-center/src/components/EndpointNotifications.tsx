@@ -5,6 +5,7 @@ import { Bell, Lock } from "lucide-react";
 import { put } from "../lib/api";
 import { useQuery } from "../lib/hooks";
 import { Button, Callout, Card, Field, Input, Tabs, Textarea, useToast } from "./ui";
+import { SETTING_COLOR } from "../lib/sections";
 
 type Delivery = "native" | "in_app" | "both" | "prompt";
 type Var = { name: string; sample: string };
@@ -93,7 +94,7 @@ export function EndpointNotificationsCard() {
     : [[NATIVE_NAME[os], native], ...(os === "android" ? [] : [["Also kept in the agent window", inApp] as [string, ReactElement]])];
 
   return (
-    <Card className="lg:col-span-2" title={<span id="endpoint-notifications" className="flex items-center gap-2"><Bell className="size-4" />Endpoint notifications</span>}
+    <Card className="lg:col-span-2" icon={<Bell />} color={SETTING_COLOR.notifications} title={<span id="endpoint-notifications">Endpoint notifications</span>}
       subtitle="What the Endpoint Agent shows the people using a device, and where it shows. Changes reach endpoints at their next check-in and are recorded in the Audit Log.">
       <div className="grid gap-5 md:grid-cols-[220px_minmax(0,1fr)]">
         <div className="space-y-0.5">

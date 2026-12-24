@@ -76,7 +76,7 @@ export default function Backups() {
           {plans.data!.map((p) => <PlanCard key={p.id} plan={p} onEdit={() => setEditing(p)} onRestore={() => setRestoring(p)} onChanged={plans.reload} />)}
         </div>
       )}
-      <Card className="mt-5" title="Restore">
+      <Card className="mt-5" icon={<RotateCcw />} title="Restore">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="max-w-2xl text-sm text-ink-2">Restore from a <code className="font-mono">.odbackup</code> file, or choose a backup inside a plan above. The restore is applied when the Management Server restarts, and the current data is kept in a <code className="font-mono">pre-restore</code> folder.</p>
           <Button icon={<Upload className="size-4" />} onClick={() => setRestoring("upload")}>Restore from a file…</Button>
@@ -96,7 +96,7 @@ function PlanCard({ plan: p, onEdit, onRestore, onChanged }: { plan: Plan; onEdi
   const [confirm, setConfirm] = useState(false);
   const sched = describeSchedule(p.schedule);
   return (
-    <Card title={<span className="flex items-center gap-2">{DEST_ICON[p.destination.type] ?? <CloudUpload className="size-4" />}{p.name}</span>}
+    <Card icon={DEST_ICON[p.destination.type] ?? <CloudUpload />} title={p.name}
       actions={<div className="flex gap-1"><Button size="sm" variant="ghost" icon={<Pencil className="size-3.5" />} onClick={onEdit}>Edit</Button><Button size="sm" variant="ghost" icon={<Trash2 className="size-3.5" />} onClick={() => setConfirm(true)} aria-label="Delete" /></div>}>
       <div className="space-y-3 text-sm">
         <div className="flex flex-wrap gap-1.5">

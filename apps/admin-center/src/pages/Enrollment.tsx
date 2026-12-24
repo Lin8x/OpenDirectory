@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { CheckCircle2, Download, FileDown, Loader2, PauseCircle, PlayCircle, RefreshCw } from "lucide-react";
+import { CheckCircle2, Download, FileDown, Loader2, PauseCircle, PlayCircle, RefreshCw, Server } from "lucide-react";
 import { KeyRound, Plus, Trash2 } from "lucide-react";
 import { useQuery } from "../lib/hooks";
 import { del, post, saveBinary } from "../lib/api";
@@ -141,7 +141,7 @@ export default function Enrollment() {
       <PageHeader title="Enrollment" guide="04-endpoints-and-agents#enrollment-how-a-computer-joins" term="enrollment" subtitle="Bring a computer under management in three steps: create a token, run one command on the computer, and watch it check in." />
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div className="space-y-5">
-          <Card title="1. Enrollment token" actions={<Button size="sm" variant="primary" icon={<Plus className="size-3.5" />} onClick={() => setCreating(true)}>New token</Button>}>
+          <Card icon={<KeyRound />} title="1. Enrollment token" actions={<Button size="sm" variant="primary" icon={<Plus className="size-3.5" />} onClick={() => setCreating(true)}>New token</Button>}>
             {active.length === 0 ? (
               <div className="flex items-center justify-between gap-4">
                 <p className="text-sm text-ink-2">You need an enrollment token. It lets computers join and can place them in an OU automatically.</p>
@@ -155,7 +155,7 @@ export default function Enrollment() {
               </Field>
             )}
           </Card>
-          <Card title="2. Install the Endpoint Agent">
+          <Card icon={<Download />} title="2. Install the Endpoint Agent">
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <Button size="sm" variant={source === "server" ? "primary" : "ghost"} onClick={() => setSource("server")}>Download from this server</Button>
               <Button size="sm" variant={source === "copied" ? "primary" : "ghost"} onClick={() => setSource("copied")}>I copied the file (offline)</Button>
@@ -191,7 +191,7 @@ export default function Enrollment() {
               {os === "linux" && <p>Installs a systemd service <code className="font-mono text-xs">opendirectory-agent.service</code>, enabled at boot with automatic restart.</p>}
             </div>
           </Card>
-          <Card title="Or hand out an enrollment file" actions={<FileDown className="size-4 text-ink-3" />}>
+          <Card icon={<FileDown />} title="Or hand out an enrollment file">
             <p className="mb-3 text-sm text-ink-2">No command needed: this Management Server builds a ready-to-run installer with its address, the token above and its fingerprint built in. Copy it to the computer by USB, file share or email.</p>
             <div className="flex flex-wrap gap-2">
               {([
@@ -206,7 +206,7 @@ export default function Enrollment() {
             {made && <div className="mt-3"><Callout tone="good" title={made.where ? `Saved ${made.file} to ${made.where}` : `Downloaded ${made.file}`}>{made.instructions}</Callout></div>}
             {!tok && <p className="mt-2 text-xs text-ink-3">Create a token first.</p>}
           </Card>
-          <Card title="3. Confirm it checked in" actions={waiting
+          <Card icon={<CheckCircle2 />} title="3. Confirm it checked in" actions={waiting
             ? <Button size="sm" variant="ghost" icon={<PauseCircle className="size-3.5" />} onClick={() => setWaiting(false)}>Stop waiting</Button>
             : <Button size="sm" variant="ghost" icon={<PlayCircle className="size-3.5" />} onClick={() => { setOpenedAt(Date.now()); setWaiting(true); }}>Wait again</Button>}>
             {!waiting && fresh.length === 0 ? (
@@ -234,7 +234,7 @@ export default function Enrollment() {
           </Card>
         </div>
         <div className="space-y-5">
-          <Card title="This Management Server">
+          <Card icon={<Server />} title="This Management Server">
             <dl className="space-y-3 text-sm">
               <div><dt className="text-xs text-ink-3">Address for endpoints</dt><dd className="selectable font-mono text-[13px]">{url}</dd></div>
               {fp && <div><dt className="flex items-center gap-1 text-xs text-ink-3">TLS fingerprint</dt><dd className="selectable break-all font-mono text-[11.5px] text-ink-2">{fp}</dd></div>}
@@ -242,7 +242,7 @@ export default function Enrollment() {
             <div className="mt-3"><Explain term="fingerprint" /></div>
           </Card>
           <Callout tone="info" title="Windows Home is fully supported">Home editions can't join an Active Directory domain, but the Endpoint Agent manages them like any other endpoint: sign-in accounts, GPOs, inventory and scripts.</Callout>
-          <Card title="Tokens" padded={false}>
+          <Card icon={<KeyRound />} title="Tokens" padded={false}>
             <ul className="divide-y divide-line">
               {(tokens.data ?? []).length === 0 && <li className="px-4 py-6 text-center text-sm text-ink-3">No tokens yet</li>}
               {(tokens.data ?? []).map((t) => {

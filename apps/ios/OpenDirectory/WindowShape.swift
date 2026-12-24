@@ -89,6 +89,15 @@ enum Destination: String, CaseIterable, Identifiable, Hashable {
         case .about: return "info.circle"
         }
     }
+    var section: AppSection {
+        switch self {
+        case .overview: return .overview
+        case .users: return .directory
+        case .devices: return .endpoints
+        case .audit: return .monitoring
+        case .about: return .administration
+        }
+    }
 }
 
 /// What the person is looking at and typing, kept outside the views so it
@@ -149,12 +158,12 @@ struct AdaptiveFrame<Screen: View>: View {
                         Button { browse.selection = d } label: {
                             if rail {
                                 VStack(spacing: 2) {
-                                    Image(systemName: d.symbol).font(.system(size: 18))
+                                    Tile(symbol: d.symbol, section: d.section, size: 26)
                                     if !shape.isShort { Text(d.short).font(.caption2) }
                                 }
                                 .frame(width: 64, height: shape.isShort ? 40 : 52)
                             } else {
-                                Label(d.title, systemImage: d.symbol).frame(maxWidth: .infinity, minHeight: 36, alignment: .leading).padding(.horizontal, 12)
+                                Label { Text(d.title) } icon: { Tile(symbol: d.symbol, section: d.section, size: 24) }.frame(maxWidth: .infinity, minHeight: 36, alignment: .leading).padding(.horizontal, 12)
                             }
                         }
                         .buttonStyle(.plain)

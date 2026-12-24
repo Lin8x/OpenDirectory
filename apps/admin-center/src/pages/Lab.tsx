@@ -2,7 +2,7 @@
 // network would behave. Also the read-only live topology of the real domain.
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { AlertTriangle, CheckCircle2, Copy, Download, Info, Link2, Play, Plus, Save, Square, Trash2, Upload, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Copy, Download, Info, Link2, Play, Plus, Save, Square, Trash2, Upload, XCircle, ListChecks } from "lucide-react";
 import { get, put, saveExport } from "../lib/api";
 import { useQuery } from "../lib/hooks";
 import { EXAMPLES, NODE_INFO, simulate, starterDesign, uid, type Design, type LabLink, type LabNode, type NodeType, type SimResult } from "../lib/topology";
@@ -102,14 +102,14 @@ export default function Lab() {
         <div className="flex h-[68vh] min-h-[460px] flex-col gap-4 overflow-y-auto">
           {node && <NodeEditor n={node} set={setNode} ous={ous.data ?? []} />}
           {link && (
-            <Card title="Link">
+            <Card icon={<Link2 />} title="Link">
               <div className="space-y-3">
                 <Field label="Type"><Select value={link.kind} onChange={(e) => setLink({ kind: e.target.value as LabLink["kind"] })}><option value="ethernet">Ethernet (LAN)</option><option value="wan">WAN / site link</option><option value="vpn">VPN tunnel</option><option value="wifi">Wi-Fi</option></Select></Field>
                 <Field label="Latency (ms)"><Input type="number" value={link.latency ?? ""} placeholder={link.kind === "wan" ? "40" : "1"} onChange={(e) => setLink({ latency: e.target.value ? Number(e.target.value) : undefined })} /></Field>
               </div>
             </Card>
           )}
-          <Card title="Results" padded={false} className="min-h-0 flex-1">
+          <Card icon={<ListChecks />} title="Results" padded={false} className="min-h-0 flex-1">
             {!result ? <p className="p-4 text-sm text-ink-3">Press <b>Run</b> to simulate the design.</p> : (
               <>
                 <div className="px-3 pt-2"><Tabs value={tab} onChange={setTab} tabs={[{ id: "issues", label: `Findings (${result.issues.length})` }, { id: "flows", label: `Traffic (${result.flows.length})` }, { id: "gpo", label: "Group Policy" }]} /></div>
@@ -147,7 +147,7 @@ function NodeEditor({ n, set, ous }: { n: LabNode; set: (p: Partial<LabNode>) =>
   const info = NODE_INFO[n.type];
   const isClient = n.type === "endpoint" || n.type === "server";
   return (
-    <Card title={info.label} subtitle={info.help}>
+    <Card icon={<Info />} title={info.label} subtitle={info.help}>
       <div className="space-y-3">
         <Field label="Name"><Input value={n.name} onChange={(e) => set({ name: e.target.value })} /></Field>
         {n.type === "subnet" ? <>
@@ -188,7 +188,7 @@ export function LiveTopology() {
         actions={<Button variant="primary" icon={<Copy className="size-4" />} onClick={() => { sessionStorage.setItem(CLONE_KEY, JSON.stringify({ ...design, id: uid(), name: `Copy of ${overview.data?.domain ?? "domain"}`, nodes: design.nodes.map((n) => ({ ...n, online: undefined })) })); nav("/lab"); }}>Clone to Lab</Button>} />
       <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <Card padded={false} className="relative h-[68vh] min-h-[460px] overflow-hidden"><TopologyCanvas design={design} readOnly selected={selected} onSelect={setSelected} /></Card>
-        <Card title={sel ? sel.name : "Details"}>
+        <Card icon={<Info />} title={sel ? sel.name : "Details"}>
           {!sel ? <p className="text-sm text-ink-3">Select a device. Endpoints are grouped by the subnet of their first reported address.</p> : (
             <dl className="space-y-2 text-sm">
               <div><dt className="text-xs text-ink-3">Type</dt><dd>{NODE_INFO[sel.type].label}</dd></div>

@@ -80,7 +80,8 @@ enum class WindowShape(val id: String) {
  * on the activity and call [onResize] from onConfigurationChanged.
  */
 class AdaptiveFrame(private val a: Activity) {
-    data class Destination(val id: String, val label: String, val short: String = label)
+    /** [icon] and [section] draw a colored tile in the rail and the sidebar. Bottom tabs stay plain. */
+    data class Destination(val id: String, val label: String, val short: String = label, val icon: Int = 0, val section: Section = Section.OVERVIEW)
 
     val content = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
     val scroll = ScrollView(a).apply { isFillViewport = true; addView(content) }
@@ -184,6 +185,17 @@ class AdaptiveFrame(private val a: Activity) {
         gravity = if (vertical) Gravity.CENTER else Gravity.CENTER_VERTICAL or Gravity.START
         setPadding(dp(if (vertical) 2 else 12), 0, dp(if (vertical) 2 else 12), 0)
         background = if (on && !big) GradientDrawable().apply { setColor(selection); cornerRadius = dp(10).toFloat() } else null
+        if (d.icon != 0 && !big && !(vertical && shape.short)) {
+            val tile = d.section.tile(a, d.icon, if (vertical) 26 else 24)
+            if (vertical) {
+                setCompoundDrawables(null, tile, null, null)
+                compoundDrawablePadding = dp(2)
+                setPadding(dp(2), dp(4), dp(2), dp(2))
+            } else {
+                setCompoundDrawablesRelative(tile, null, null, null)
+                compoundDrawablePadding = dp(10)
+            }
+        }
         contentDescription = d.label
         setOnClickListener { if (d.id != selected) onSelect(d.id) }
     }
