@@ -4,7 +4,7 @@
 // to <Table> so the column headers become click-to-sort.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronDown, Filter, Search, X } from "lucide-react";
-import { cx } from "./ui";
+import { cx, MenuPanel } from "./ui";
 
 export type SortDir = "asc" | "desc";
 type Val = string | number | boolean | null | undefined;
@@ -220,7 +220,7 @@ function EnumFilter<T>({ f, view }: { f: Extract<FilterDef<T>, { kind: "enum" }>
         <ChevronDown className="size-3.5 opacity-70" />
       </button>
       {p.open && (
-        <div className="anim-pop material elev-3 absolute left-0 top-8 z-30 w-64 rounded-[10px] p-1">
+        <MenuPanel label={f.label} onClose={() => p.setOpen(false)} className="left-0 top-8 w-64 p-1">
           <div className="max-h-72 overflow-y-auto">
             {options.length === 0 && <div className="px-2.5 py-2 text-xs text-ink-3">No values yet.</div>}
             {options.map((o) => {
@@ -236,7 +236,7 @@ function EnumFilter<T>({ f, view }: { f: Extract<FilterDef<T>, { kind: "enum" }>
             })}
           </div>
           {sel.length > 0 && <button type="button" onClick={() => view.setFilter(f.key, undefined)} className="mt-1 w-full border-t border-line px-2 pt-1.5 pb-1 text-left text-xs text-ink-3 hover:text-ink">Clear {f.label.toLowerCase()} filter</button>}
-        </div>
+        </MenuPanel>
       )}
     </div>
   );
@@ -256,7 +256,7 @@ function DateFilter<T>({ f, view }: { f: Extract<FilterDef<T>, { kind: "date" }>
         {f.label}{summary && <>: <span className="max-w-44 truncate">{summary}</span></>}<ChevronDown className="size-3.5 opacity-70" />
       </button>
       {p.open && (
-        <div className="anim-pop material elev-3 absolute left-0 top-8 z-30 w-64 rounded-[10px] p-1">
+        <MenuPanel label={f.label} onClose={() => p.setOpen(false)} className="left-0 top-8 w-64 p-1">
           {DATE_PRESETS.map((d) => (
             <button key={d.id} type="button" onClick={() => { set(v?.preset === d.id ? undefined : { preset: d.id }); p.setOpen(false); }}
               className="flex w-full items-center gap-2 rounded-[5px] px-2 py-1 text-left text-[13px] hover:bg-fill">
@@ -274,7 +274,7 @@ function DateFilter<T>({ f, view }: { f: Extract<FilterDef<T>, { kind: "date" }>
             </div>
           </div>
           {on && <button type="button" onClick={() => { set(undefined); p.setOpen(false); }} className="mt-1 w-full border-t border-line px-2 pt-1.5 pb-1 text-left text-xs text-ink-3 hover:text-ink">Clear {f.label.toLowerCase()} filter</button>}
-        </div>
+        </MenuPanel>
       )}
     </div>
   );

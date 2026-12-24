@@ -5,6 +5,8 @@ import {
 import { AlertTriangle, BookMarked, Check, CheckCircle2, Copy, Info, Lightbulb, Loader2, X, XCircle } from "lucide-react";
 import type { ComplianceState, OsFamily } from "../lib/types";
 import { Link as RouterLink } from "react-router-dom";
+import { createPortal } from "react-dom";
+import { useShape } from "../lib/windowShape";
 import { GLOSSARY } from "../lib/glossary";
 import { guidePath, shortTitle } from "../lib/guide";
 import { useLearnMode } from "../lib/session";
@@ -230,6 +232,33 @@ export function Dialog({ open, onClose, title, children, footer, wide }: { open:
         {footer && <footer className="flex justify-end gap-2 border-t border-line/70 px-5 py-3.5">{footer}</footer>}
       </div>
     </div>
+  );
+}
+
+/**
+ * A dropdown menu. Next to its button on most windows; on a phone-shaped
+ * (narrow) window it opens as a bottom sheet over a dimmed backdrop, so it
+ * never hangs off the screen. Tapping outside, Cancel or Esc closes it.
+ * `className` positions and sizes the dropdown (for example "left-0 top-9 w-[360px]").
+ */
+export function MenuPanel({ onClose, className, children, label }: { onClose: () => void; className?: string; children: ReactNode; label?: string }) {
+  const narrow = useShape() === "narrow";
+  useEscape(true, onClose);
+  if (!narrow) {
+    return <div role="menu" aria-label={label} className={cx("anim-pop material elev-3 absolute z-40 max-h-[min(70vh,calc(var(--app-height,100dvh)-120px))] max-w-[calc(100vw-16px)] overflow-y-auto rounded-xl p-1.5 text-ink", className)}>{children}</div>;
+  }
+  // Rendered at the top of the page so no parent clips it. Its mousedown never
+  // reaches the click-outside handlers of the button that opened it.
+  const keep = (e: { nativeEvent: Event; stopPropagation: () => void }) => { e.stopPropagation(); e.nativeEvent.stopPropagation(); };
+  return createPortal(
+    <div className="anim-fade fixed inset-x-0 top-0 z-[60] h-[var(--app-height,100dvh)] bg-black/30" onMouseDown={(e) => { keep(e); onClose(); }}>
+      <div role="menu" aria-label={label} onMouseDown={keep}
+        className="anim-sheet elev-3 absolute inset-x-2 bottom-2 flex max-h-[80%] flex-col rounded-2xl bg-panel p-1.5 pb-[calc(6px+env(safe-area-inset-bottom))] text-ink dark:bg-[#252528] [&_[role=menuitem]]:min-h-11">
+        <div className="min-h-0 overflow-y-auto">{children}</div>
+        <button type="button" onClick={onClose} className="mt-1.5 min-h-11 w-full rounded-xl border-t border-line text-[15px] font-semibold text-accent">Cancel</button>
+      </div>
+    </div>,
+    document.body,
   );
 }
 

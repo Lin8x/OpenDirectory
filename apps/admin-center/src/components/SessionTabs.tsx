@@ -15,7 +15,7 @@ import {
 } from "../lib/remoteSessions";
 import { ConnectDialog, RemoteSessionView, backgroundSupport } from "./RemoteViewer";
 import { RemoteShell } from "./RemoteShell";
-import { Dialog, useToast, cx } from "./ui";
+import { Dialog, MenuPanel, useToast, cx } from "./ui";
 import { RemoteDesktop } from "./RemoteDesktop";
 
 const ICON: Record<SessionKind, ReactNode> = {
@@ -159,7 +159,7 @@ function TabBar() {
         {sessions.length >= 8 && <span className="text-[#ffcc66]">{sessions.length} of {SESSION_LIMIT} open · </span>}Ctrl+` switches tabs
       </span>
       {menu === "more" && (
-        <div role="menu" className="anim-pop material elev-3 absolute left-1/2 top-9 z-40 max-h-[60vh] w-[min(420px,94vw)] -translate-x-1/2 overflow-auto rounded-xl p-1.5 text-ink">
+        <MenuPanel label="Open sessions" onClose={() => setMenu(null)} className="left-1/2 top-9 w-[min(420px,94vw)] -translate-x-1/2">
           <div className="px-2.5 pb-1 pt-1.5 text-[11px] font-semibold text-ink-3">All open sessions · {sessions.length} of {SESSION_LIMIT}</div>
           {sessions.map((s) => (
             <div key={s.id} className={cx("flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] hover:bg-fill", view === s.id && "bg-accent-soft")}>
@@ -171,7 +171,7 @@ function TabBar() {
             <button className="rounded-md bg-fill px-2 py-1 text-ink hover:bg-ink/10" onClick={() => { sessions.filter((s) => s.id !== view).forEach((s) => close(s.id)); setMenu(null); }}>End all except the one in front</button>
             <span>Sessions also end at the time limit in <Link className="text-accent" to="/settings" onClick={() => { show(null); setMenu(null); }}>Settings › Remote access</Link>.</span>
           </div>
-        </div>
+        </MenuPanel>
       )}
       {menu === "plus" && <PlusMenu onDone={() => setMenu(null)} />}
     </div>
@@ -194,7 +194,7 @@ function PlusMenu({ onDone }: { onDone: () => void }) {
   );
   const bg = e && backgroundSupport(e).ok;
   return (
-    <div role="menu" className="anim-pop material elev-3 absolute left-1/2 top-9 z-40 w-[min(360px,94vw)] -translate-x-1/2 rounded-xl p-1.5 text-ink">
+    <MenuPanel label="New session tab" onClose={onDone} className="left-1/2 top-9 w-[min(360px,94vw)] -translate-x-1/2">
       {e && e.os !== "android" ? (
         <>
           <div className="px-2.5 pb-1 pt-1.5 text-[11px] font-semibold text-ink-3">New tab on {e.hostname}</div>
@@ -207,7 +207,7 @@ function PlusMenu({ onDone }: { onDone: () => void }) {
         <p className="px-2.5 py-2 text-[12.5px] text-ink-2">Open an endpoint first, then use + to start a session on it. <Link className="text-accent" to="/endpoints" onClick={() => { ctx.show(null); onDone(); }}>Go to Endpoints</Link></p>
       )}
       <div className="mt-1 border-t border-line px-2.5 pb-1 pt-2 text-[11.5px] text-ink-3">{ctx.sessions.length} of {SESSION_LIMIT} tabs open.</div>
-    </div>
+    </MenuPanel>
   );
 }
 
@@ -246,7 +246,7 @@ export function RemoteDesktopMenu({ endpoint: e, attended = true, background = t
         <MonitorPlay className="size-4" />Remote desktop<ChevronDown className="size-3.5" />
       </button>
       {open && (
-        <div role="menu" className="anim-pop material elev-3 absolute left-0 top-9 z-40 w-[360px] rounded-xl p-1.5">
+        <MenuPanel label="Remote desktop" onClose={() => setOpen(false)} className="left-0 top-9 w-[360px]">
           {attended && item("live", "Live session", "See and control the signed-in user's screen. Follows the endpoint's consent policy (ask, notify or no prompt).", true)}
           {attended && item("observe", "Observe screen (view only)", "Watch the user's real screen to see the problem without interrupting. No clicks or keystrokes are sent.", true)}
           {background && item("bg", "Background session", bg.ok ? "A separate, hidden desktop session. The user keeps working and sees nothing." : bg.note, bg.ok)}
@@ -255,7 +255,7 @@ export function RemoteDesktopMenu({ endpoint: e, attended = true, background = t
             <span className="mt-0.5 text-accent"><Plug className="size-3.5" /></span><span><b className="block text-[13px] font-medium">Use your own RDP, VNC or SSH app</b><small className="block text-[11.5px] text-ink-3">A local tunnel for Remote Desktop Connection, Remmina and the like (desktop app).</small></span>
           </button>
           <div className="px-2.5 pb-1 pt-1.5 text-[11px] text-ink-3">Sessions open in a new tab next to the Admin Center and are recorded in the Audit Log.</div>
-        </div>
+        </MenuPanel>
       )}
       <Dialog open={own} onClose={() => setOwn(false)} title={`Your own app · ${e.hostname}`} wide><RemoteDesktop endpoint={e} /></Dialog>
     </span>
