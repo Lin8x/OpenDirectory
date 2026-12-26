@@ -14,6 +14,8 @@ export function jobTitle(j: Job) {
   if (j.kind.type === "script") return j.kind.script.split("\n")[0]!.slice(0, 80) || "Script";
   if (j.kind.type === "scan_updates") return "Scan for updates";
   if (j.kind.type === "install_updates") return j.kind.security_only ? "Install security updates" : "Install updates";
+  if (j.kind.type === "scan_vulnerabilities") return "Scan for vulnerabilities";
+  if (j.kind.type === "fix_vulnerabilities") return "Fix vulnerabilities";
   if (j.kind.type === "manage") return manageSummary(j.kind.action);
   if (j.kind.type === "notify_user") return `Message the user: ${j.kind.title}`;
   return j.kind.type === "refresh_inventory" ? "Refresh inventory" : "Restart agent";
@@ -54,6 +56,7 @@ export function JobRow({ job, endpoint, onChanged, defaultOpen = false }: { job:
 const STATUS_LABEL: Record<Job["status"], string> = { queued: "Queued", running: "Running", succeeded: "Succeeded", failed: "Failed", cancelled: "Cancelled" };
 const KIND_LABEL: Record<Job["kind"]["type"], string> = {
   script: "Script", scan_updates: "Update scan", install_updates: "Update install", refresh_inventory: "Inventory refresh", restart_agent: "Agent restart", notify_user: "User notification", manage: "Management action",
+  scan_vulnerabilities: "Vulnerability scan", fix_vulnerabilities: "Vulnerability fix",
 };
 
 /** Filterable, sortable list of script and job runs. Shared by Remote Scripts and the Script Library. */

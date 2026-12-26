@@ -32,7 +32,8 @@ export interface Endpoint {
 }
 export interface EnrollmentToken { token: string; description: string; ou_id: Uuid | null; uses: number; max_uses: number | null; expires_at: string | null; created_at: string; created_by: string }
 export type Shell = "default" | "powershell" | "bash" | "zsh" | "cmd";
-export type JobKind = { type: "script"; shell: Shell; script: string; env?: Record<string, string> } | { type: "refresh_inventory" } | { type: "restart_agent" } | { type: "scan_updates" } | { type: "install_updates"; security_only: boolean; reboot: boolean } | { type: "notify_user"; title: string; message: string } | { type: "manage"; action: ManageAction };
+export type JobKind = { type: "script"; shell: Shell; script: string; env?: Record<string, string> } | { type: "refresh_inventory" } | { type: "restart_agent" } | { type: "scan_updates" } | { type: "install_updates"; security_only: boolean; reboot: boolean } | { type: "notify_user"; title: string; message: string } | { type: "manage"; action: ManageAction }
+  | { type: "scan_vulnerabilities" } | { type: "fix_vulnerabilities"; packages: { manager: string; name: string }[]; os_updates: boolean; reboot: boolean };
 export type JobStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled";
 export interface Job {
   id: Uuid; endpoint_id: Uuid; kind: JobKind; status: JobStatus; script_id: Uuid | null; batch_id: Uuid | null; exit_code: number | null; output: string;
