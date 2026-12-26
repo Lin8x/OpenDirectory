@@ -831,29 +831,29 @@ function sessionView() {
       </div></div></div>`;
   }
   if (s.kind === "obs") {
-    return `<div class="sess"><div class="sbar"><b>${ic("eye")}Observe screen · ${host}</b>
+    return `<div class="sess"><div class="sbar ${S.sbarMore ? "more" : ""}"><b>${ic("eye")}Observe screen · ${host}</b>
       <span class="pill acc">View only · Avery isn't interrupted</span>
       ${userSel(s)}<span class="muted" style="font-size:12px"><span id="sesslat">18 ms</span> · 1920×1200 · H.264</span><span style="flex:1"></span>
       <select class="in" style="width:auto;height:26px" aria-label="Display"><option>Display 1</option><option>Display 2</option><option>Both</option></select>
       <button class="btn sm" data-act="toast-shot">${ic("camera")}</button>
-      <button class="btn sm dngf" data-act="sess-end">End</button></div>
-      <div style="flex:1;display:flex;min-height:0"><div class="sbody"><div class="rscreen">
+      ${zoomCtl(s)}<button class="btn sm dngf" data-act="sess-end">End</button></div>
+      <div style="flex:1;display:flex;min-height:0;position:relative"><div class="sbody zoomable">${zoomHint(true)}<div class="rzoom" style="--z:${s.z || 1}"><div class="rscreen">
         <div class="rwin" style="left:14%;top:12%;width:44%;height:56%"><div class="rt">Printers &amp; scanners</div><div style="padding:10px;font-size:12px;color:#222;display:grid;gap:6px"><div style="padding:8px;border:1px solid #ddd;border-radius:6px">Floor 2 - Ricoh IM C3000 · <span style="color:#248a3d">Ready</span></div><div style="padding:8px;border:1px solid #ddd;border-radius:6px">Fluke Label Printer · <span style="color:#c25e00">Driver unavailable</span></div><div style="padding:8px;border:1px solid #ddd;border-radius:6px">Microsoft Print to PDF</div></div></div>
         <div class="rwin" style="left:52%;top:30%;width:34%;height:40%"><div class="rt">Outlook · Inbox</div><div style="padding:10px;font-size:11px;color:#555">You're watching Avery's real screen. No clicks or keystrokes are sent to the computer.</div></div>
         <div style="position:absolute;top:6px;left:50%;transform:translateX(-50%);background:rgb(0 0 0 / .6);color:#fff;font-size:11px;padding:3px 12px;border-radius:10px;display:flex;align-items:center;gap:6px">${ic("eye")}View only — Avery isn't notified (consent policy: No prompt)</div>
-        <div class="rtask"></div></div></div></div></div>`;
+        <div class="rtask"></div></div></div></div></div></div>`;
   }
   const live = s.kind === "live";
   if (live && s.phase === "waiting") return `<div class="sess"><div class="sbar"><b>${ic("monitor-play")}Live session · ${host}</b><span style="flex:1"></span><button class="btn sm" data-act="sess-end">Cancel</button></div>
     <div class="sbody" style="display:grid;place-items:center"><div class="card" style="padding:24px;text-align:center;max-width:380px"><div class="ei" style="margin:0 auto 10px;width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent)"><span class="spin"></span></div><h3 style="margin:0 0 6px">Waiting for Avery to allow it</h3><p class="muted">Avery sees “${limited() ? "Riley Park" : "Jordan Smith"} from IT wants to see your screen” with Allow and Decline. The request expires in <b>52 s</b>.</p><button class="btn sm" data-act="live-allowed">Mockup: Avery allows</button> <button class="btn sm" data-act="live-declined">Mockup: Avery declines</button></div></div></div>`;
-  return `<div class="sess"><div class="sbar"><b>${ic(live ? "monitor-play" : "eye-off")}${live ? "Live session" : "Background session"} · ${host}</b>${sessEnds(s)}
+  return `<div class="sess"><div class="sbar ${S.sbarMore ? "more" : ""}"><b>${ic(live ? "monitor-play" : "eye-off")}${live ? "Live session" : "Background session"} · ${host}</b>${sessEnds(s)}
     <span class="pill ${live ? "bad" : "acc"}">${live ? `${s.user && s.user !== "achen" ? esc(devUser(s.user)[1]) : "Avery"} sees: IT is connected` : "Hidden from Avery · as " + (s.user && s.user !== "system" ? esc(devUser(s.user)[1]) : SYS_ACCT())}</span>${blkBtn(s)}
     ${userSel(s)}<span class="muted" style="font-size:12px"><span id="sesslat">18 ms</span> · 1920×1200 · H.264</span><span style="flex:1"></span>
     <select class="in" style="width:auto;height:26px" aria-label="Quality"><option>Auto quality</option><option>Best quality</option><option>Low bandwidth</option></select>
     ${live ? `<select class="in" style="width:auto;height:26px" aria-label="Display"><option>Display 1</option><option>Display 2</option><option>Both</option></select>` : ""}
     <button class="btn sm" data-act="toast-cad">Ctrl+Alt+Del</button><button class="btn sm ${S.sess && S.sess.drawer === "clip" ? "on" : ""}" data-act="drawer-clip">${ic("clipboard")}Clipboard</button><button class="btn sm" data-act="drawer-files">${ic("folder-sync")}Files</button>${live ? `<button class="btn sm" data-act="toast-reply">${ic("message-square")}Chat</button>` : ""}<button class="btn sm" data-act="toast-shot">${ic("camera")}</button>
-    <button class="btn sm dngf" data-act="sess-end">End session</button></div>
-    <div style="flex:1;display:flex;min-height:0"><div class="sbody"><div class="rscreen ${live ? "" : "bg"}">
+    ${zoomCtl(s)}<button class="btn sm dngf" data-act="sess-end">End session</button></div>
+    <div style="flex:1;display:flex;min-height:0;position:relative"><div class="sbody zoomable">${zoomHint(false)}<div class="rzoom" style="--z:${s.z || 1}"><div class="rscreen ${live ? "" : "bg"}">
       ${live ? `<div class="rwin" style="left:14%;top:12%;width:44%;height:56%"><div class="rt">Printers &amp; scanners</div><div style="padding:10px;font-size:12px;color:#222;display:grid;gap:6px"><div style="padding:8px;border:1px solid #ddd;border-radius:6px">Floor 2 - Ricoh IM C3000 · <span style="color:#248a3d">Ready</span></div><div style="padding:8px;border:1px solid #ddd;border-radius:6px">Fluke Label Printer · <span style="color:#c25e00">Driver unavailable</span></div><div style="padding:8px;border:1px solid #ddd;border-radius:6px">Microsoft Print to PDF</div></div></div>
         <div class="rwin" style="left:52%;top:30%;width:34%;height:40%"><div class="rt">Outlook · Inbox</div><div style="padding:10px;font-size:11px;color:#555">Avery's own windows are visible to you during a live session.</div></div>
         <div style="position:absolute;top:6px;left:50%;transform:translateX(-50%);background:rgb(215 0 21 / .9);color:#fff;font-size:11px;padding:3px 12px;border-radius:10px">IT is connected · End session</div>
@@ -861,8 +861,33 @@ function sessionView() {
       : `<div class="rwin" style="left:10%;top:10%;width:52%;height:60%"><div class="rt">Task Manager</div><div style="padding:10px;font-size:11px;color:#333;font-family:var(--mono)">Processes 142 · CPU 23% · Memory 35%<br><br>spoolsv.exe ··· 0.3%<br>MsMpEng.exe ··· 1.1%<br>od-agent.exe ··· 0.2%</div></div>
         <div class="rwin" style="left:46%;top:38%;width:40%;height:42%"><div class="rt">Administrator: PowerShell</div><div style="padding:10px;font-size:11px;background:#012456;color:#eee;height:calc(100% - 22px);font-family:var(--mono)">PS C:\\&gt; Restart-Service Spooler<br>PS C:\\&gt; ▌</div></div>
         <div style="position:absolute;right:12px;bottom:34px;color:rgb(255 255 255 / .55);font-size:12px">Background session · ${S.blk ? "Avery's monitor is blacked out" : "Avery's screen is untouched"}</div>`}
-      ${blkPreview()}<div class="rtask"></div></div></div>${drawer()}</div></div>`;
+      ${blkPreview()}<div class="rtask"></div></div></div></div>${drawer()}</div></div>`;
 }
+/* Zoom and move around the remote screen (any device): −/+/Fit/1:1, Ctrl+wheel or pinch to zoom, drag to move around. */
+const zoomCtl = (s) => { const z = s.z || 1; return `<span class="zgrp" role="group" aria-label="Zoom"><button class="btn sm" data-act="z-out" aria-label="Zoom out" title="Zoom out (Ctrl+wheel or pinch)" ${z <= 1 ? "disabled" : ""}>${ic("zoom-out")}</button><button class="btn sm zpct" data-act="z-fit" title="${z > 1 ? "Fit to the window" : "Fitted to the window"}">${z > 1 ? Math.round(z * 100) + "%" : "Fit"}</button><button class="btn sm" data-act="z-in" aria-label="Zoom in" title="Zoom in (Ctrl+wheel or pinch)" ${z >= 6 ? "disabled" : ""}>${ic("zoom-in")}</button><button class="btn sm z11" data-act="z-1" title="Actual size: one remote pixel per screen pixel">1:1</button></span><button class="btn sm smore ${S.sbarMore ? "on" : ""}" data-act="sbar-more" aria-label="More controls">${ic("ellipsis")}</button>`; };
+const zoomHint = (viewOnly) => `<div class="zhint">Pinch to zoom · drag to move around${viewOnly ? "" : " · tap to click · hold to right-click"}</div>`;
+const Z_STEPS = [1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6];
+function setZoom(z, at) {
+  const s = S.sess; if (!s) return;
+  const el = $("#session .sbody.zoomable"), old = s.z || 1; z = Math.min(6, Math.max(1, z));
+  const p = at || (el ? { x: el.clientWidth / 2, y: el.clientHeight / 2 } : { x: 0, y: 0 });
+  const fx = el ? (el.scrollLeft + p.x) / el.scrollWidth : .5, fy = el ? (el.scrollTop + p.y) / el.scrollHeight : .5;
+  s.z = z; renderSession();
+  const n = $("#session .sbody.zoomable"); if (n && old !== z) { n.scrollLeft = fx * n.scrollWidth - p.x; n.scrollTop = fy * n.scrollHeight - p.y; }
+}
+// Ctrl+wheel zooms; drag moves around when zoomed; two fingers pinch.
+(() => {
+  const pts = new Map(); let pan = null, pinch = null;
+  addEventListener("wheel", (e) => { const el = e.target.closest && e.target.closest(".sbody.zoomable"); if (!el || !(e.ctrlKey || e.metaKey)) return; e.preventDefault(); const r = el.getBoundingClientRect(); setZoom((S.sess.z || 1) * Math.exp(-e.deltaY * .0025), { x: e.clientX - r.left, y: e.clientY - r.top }); }, { passive: false });
+  addEventListener("pointerdown", (e) => { const el = e.target.closest && e.target.closest(".sbody.zoomable"); if (!el) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), z: S.sess.z || 1 }; pan = null; }
+    else if ((S.sess.z || 1) > 1) { pan = { x: e.clientX, y: e.clientY, sl: el.scrollLeft, st: el.scrollTop }; el.classList.add("panning"); } });
+  addEventListener("pointermove", (e) => { if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); const el = $("#session .sbody.zoomable"); if (!el) return;
+    if (pinch && pts.size >= 2) { const [a, b] = [...pts.values()], r = el.getBoundingClientRect(); setZoom(pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / Math.max(1, pinch.d), { x: (a.x + b.x) / 2 - r.left, y: (a.y + b.y) / 2 - r.top }); }
+    else if (pan) { el.scrollLeft = pan.sl - (e.clientX - pan.x); el.scrollTop = pan.st - (e.clientY - pan.y); } });
+  const up = (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) { pan = null; const el = $("#session .sbody.zoomable"); el && el.classList.remove("panning"); } };
+  addEventListener("pointerup", up); addEventListener("pointercancel", up);
+})();
 function prompt() {
   const s = S.sess, admin = s.as === "admin", un = s.as === "user" ? "achen" : s.as;
   if (S.eos === "windows") return s.shell === "Command Prompt" ? (admin ? "C:\\Windows\\system32>" : `C:\\Users\\${un}>`) : (admin ? "PS C:\\Windows\\system32> " : `PS C:\\Users\\${un}> `);
@@ -3423,7 +3448,7 @@ document.addEventListener("click", (e) => {
     "bk-ok": () => { closeSheet(); toast("Saved opendirectory-2026-12-08.odbak (48.2 MB)"); },
     "toast-refresh": () => toast("Inventory refresh requested"), "toast-agent": () => toast("Agent restart requested"),
     "toast-upd": () => toast("Updating Microsoft 365 Apps with winget"), "toast-install": () => toast("Installing Fluke Label Printer from the software catalog"), "toast-un": () => toast("Uninstall queued (mockup)"),
-    "toast-svc": () => toast("Restarting Print Spooler"), "toast-script": () => toast("Clear print queue finished in 2 s (exit 0)"), "toast-reply": () => toast("Sent to Avery"), "toast-cad": () => toast("Sent Ctrl+Alt+Del"),
+    "toast-svc": () => toast("Restarting Print Spooler"), "toast-script": () => toast("Clear print queue finished in 2 s (exit 0)"), "toast-reply": () => toast("Sent to Avery"), "toast-cad": () => toast("Sent Ctrl+Alt+Del"), "z-in": () => setZoom((Z_STEPS.find((x) => x > (S.sess.z || 1) + .01)) || 6), "z-out": () => setZoom([...Z_STEPS].reverse().find((x) => x < (S.sess.z || 1) - .01) || 1), "z-fit": () => setZoom(1), "z-1": () => setZoom(2.4), "sbar-more": () => { S.sbarMore = !S.sbarMore; renderSession(); },
     "msg-user": () => sheet(`<header><h2>Message the user at LT-AVERY-01</h2><p>Shown to Avery as a notification.</p></header><div class="bd"><label class="f"><span>Title</span><input class="in" value="Message from IT"></label><label class="f" style="margin-top:12px"><span>Message</span><textarea class="in" rows="3">Please save your work; I'll restart the print service in 5 minutes.</textarea></label></div><footer><button class="btn" data-close>Cancel</button><button class="btn pri" data-act="msg-ok">Send</button></footer>`),
     "msg-ok": () => { closeSheet(); toast("Message sent to Avery"); },
     "odvis-open": () => odVisSheet(),

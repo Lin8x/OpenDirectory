@@ -767,3 +767,25 @@ body.framed { background: #3a3a40; }
 .icvars { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 12px; } .icvars > * { display: grid; justify-items: center; gap: 8px; } .icvars small { font-size: 12px; } .icvars button { padding: 12px 4px 8px; border: 1px solid transparent; border-radius: 14px; background: none; color: var(--ink); font: inherit; cursor: pointer; } .icvars button:hover { background: var(--fill); }
 .signin .appicon, .phone .appicon { margin: 0 auto; }
 [data-shape=narrow] .ichero { flex-direction: column; text-align: center; } [data-shape=narrow] .ichero .row { justify-content: center; } [data-shape=narrow] .icgrid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+
+/* Zoom and move around the remote screen */
+.sbody.zoomable { place-items: safe center; touch-action: none; }
+.sbody.zoomable.panning { cursor: grabbing; }
+.sbar .zgrp { display: inline-flex; gap: 2px; }
+.sbar .zpct { min-width: 52px; justify-content: center; font-variant-numeric: tabular-nums; }
+.sbar .smore { display: none; }
+.zhint { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 3; background: rgb(0 0 0 / .75); color: #fff; font-size: 12px; padding: 7px 14px; border-radius: 999px; white-space: nowrap; pointer-events: none; display: none; }
+@media (max-width: 640px), (pointer: coarse) { .zhint { display: block; animation: zhint 6s forwards; } }
+@keyframes zhint { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
+@media (max-width: 640px) {
+  .sbar { flex-wrap: nowrap; }
+  .sbar b { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .sbar .smore { display: inline-flex; }
+  .sbar .z11 { display: none; }
+  .sbar:not(.more) > :not(b):not(.zgrp):not(.smore):not(.dngf) { display: none; }
+  .sbar.more { flex-wrap: wrap; }
+  .sbar.more .z11 { display: inline-flex; }
+}
+.sbody.zoomable { --w: min(calc(100vw - 28px), calc((100cqh - 170px) * 1.6)); }
+.rzoom { width: calc(var(--w) * var(--z)); aspect-ratio: 16 / 10; position: relative; }
+.rzoom > .rscreen { position: absolute; left: 0; top: 0; width: var(--w); transform: scale(var(--z)); transform-origin: 0 0; }
