@@ -24,6 +24,7 @@ mod state;
 mod stream;
 mod updater;
 mod util;
+mod vuln;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};

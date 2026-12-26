@@ -33,6 +33,7 @@ fn state() -> AppState {
         services: Default::default(),
         replication: Default::default(),
         gateway: Default::default(),
+        vuln: Default::default(),
     }
 }
 
@@ -708,6 +709,7 @@ async fn webhook_integration_receives_signed_events() {
         services: Default::default(),
         replication: Default::default(),
         gateway: Default::default(),
+        vuln: Default::default(),
     };
     super::integrations::spawn_dispatcher(state.clone());
     let app = super::router(state).layer(MockConnectInfo(SocketAddr::from(([10, 0, 0, 5], 5555))));
@@ -1731,3 +1733,6 @@ async fn unenroll_tamper_and_offline_alerts() {
     let (_, audit) = call(&app, Method::GET, "/audit?q=endpoint.online", Some(&admin), None).await;
     assert_eq!(audit.as_array().map(|a| a.len()), Some(1), "{audit}");
 }
+
+#[path = "vulnerability_tests.rs"]
+mod vulnerability_tests;

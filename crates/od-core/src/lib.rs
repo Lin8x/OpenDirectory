@@ -13,5 +13,6 @@ pub mod protection;
 pub mod protocol;
 pub mod release;
 pub mod scripts;
+pub mod vuln;
 
 pub use model::*;

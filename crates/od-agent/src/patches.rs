@@ -155,6 +155,46 @@ pub async fn install(security_only: bool) -> anyhow::Result<(bool, String)> {
     Ok((o.ok(), format!("{}\n{}", o.stdout.trim(), o.stderr.trim()).trim().to_string()))
 }
 
+/// Security updates and the current macOS version's own point releases
+/// ("macOS Tahoe 26.7.5"), whose titles don't say "security". Never an
+/// upgrade to the next major version.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn macos_security_labels(pending: &[Patch], major: &str) -> Vec<String> {
+    pending
+        .iter()
+        .filter(|p| {
+            let version = p.title.rsplit(' ').next().unwrap_or("");
+            p.security || p.title == "Safari" || (p.title.starts_with("macOS ") && version.split('.').next() == Some(major))
+        })
+        .map(|p| p.id.clone())
+        .collect()
+}
+
+/// Install the OS updates that fix vulnerabilities.
+#[cfg(target_os = "macos")]
+pub async fn install_security_fixes() -> anyhow::Result<(bool, String)> {
+    let version = run("sw_vers", &["-productVersion"]).await?.stdout;
+    let o = run_with("softwareupdate", &["-l"], None, Duration::from_secs(900)).await?;
+    let (pending, _) = parse_softwareupdate(&format!("{}\n{}", o.stdout, o.stderr));
+    let labels = macos_security_labels(&pending, version.trim().split('.').next().unwrap_or(""));
+    if labels.is_empty() {
+        return Ok((true, "No security updates pending".into()));
+    }
+    let mut args = vec!["-i", "--agree-to-license"];
+    args.extend(labels.iter().map(String::as_str));
+    let o = run_with("softwareupdate", &args, None, LONG).await?;
+    let out = format!("{}\n{}", o.stdout.trim(), o.stderr.trim());
+    // Apple silicon asks for a volume owner's password for macOS updates.
+    if out.contains("password") || out.contains("not authorized") {
+        return Ok((false, format!("{}\nThis Mac needs its owner to approve macOS updates. Ask them to open System Settings > General > Software Update and choose Update Now.", out.trim())));
+    }
+    Ok((o.ok(), out.trim().to_string()))
+}
+#[cfg(not(target_os = "macos"))]
+pub async fn install_security_fixes() -> anyhow::Result<(bool, String)> {
+    install(true).await
+}
+
 // ================================================================== Windows
 #[cfg(target_os = "windows")]
 const WU_SCAN: &str = r#"
@@ -285,5 +325,7 @@ mod tests {
         assert_eq!(p.len(), 2);
         assert!(reboot);
         assert_eq!(p[0].id, "macOS Sonoma 14.5-23F79");
+        assert_eq!(macos_security_labels(&p, "14"), vec!["macOS Sonoma 14.5-23F79", "Safari17.5"]);
+        assert_eq!(macos_security_labels(&p, "13"), vec!["Safari17.5"]);
     }
 }

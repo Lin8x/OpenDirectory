@@ -116,6 +116,17 @@ CREATE TABLE IF NOT EXISTS directory_links (
   PRIMARY KEY (source, guid)
 );
 CREATE INDEX IF NOT EXISTS directory_links_local ON directory_links(local_id);
+CREATE TABLE IF NOT EXISTS vuln_endpoints (
+  endpoint_id TEXT PRIMARY KEY REFERENCES endpoints(id) ON DELETE CASCADE,
+  snapshot BLOB, reported_at INTEGER, scanned_at INTEGER, queued INTEGER NOT NULL DEFAULT 1, taken_at INTEGER,
+  problems TEXT NOT NULL DEFAULT '[]', auto_mode TEXT NOT NULL DEFAULT 'follow', last_auto_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS vuln_findings (
+  endpoint_id TEXT NOT NULL REFERENCES endpoints(id) ON DELETE CASCADE,
+  cve TEXT NOT NULL, package TEXT NOT NULL, source TEXT NOT NULL, data TEXT NOT NULL,
+  first_seen INTEGER NOT NULL, fix_seen_at INTEGER, fixed_at INTEGER, fixed_by TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (endpoint_id, cve, package)
+);
 CREATE TABLE IF NOT EXISTS audit (
   id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, actor TEXT NOT NULL,
   action TEXT NOT NULL, target TEXT NOT NULL, details TEXT NOT NULL DEFAULT ''

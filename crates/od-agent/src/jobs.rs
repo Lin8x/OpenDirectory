@@ -36,6 +36,30 @@ pub async fn run(job: &AgentJob) -> JobResult {
             }
         },
         JobKind::Manage { action } => crate::manage::act(action, "").await,
+        JobKind::ScanVulnerabilities => {
+            crate::vuln::request_report();
+            JobResult { exit_code: Some(0), output: "Installed software is being reported to the server".into(), success: true }
+        }
+        JobKind::FixVulnerabilities { packages, os_updates, reboot } => {
+            let (mut ok, mut out) = crate::vuln::fix(packages, *os_updates).await;
+            let r = crate::patches::scan().await;
+            let needs_reboot = r.reboot_required || crate::vuln::kernel_restart_needed().await;
+            crate::agent::set_patch_report(r);
+            if *reboot && needs_reboot {
+                crate::patches::schedule_reboot().await;
+                out.push_str("\nRestarting in 1 minute to finish the fix.");
+            } else {
+                if needs_reboot {
+                    out.push_str("\nA restart is needed to finish the fix.");
+                }
+                crate::vuln::request_report();
+            }
+            if packages.is_empty() && !os_updates {
+                ok = false;
+                out = "Nothing to fix was named".into();
+            }
+            JobResult { exit_code: Some(if ok { 0 } else { 1 }), output: out, success: ok }
+        }
         JobKind::Unknown => {
             JobResult { exit_code: None, output: "This job type needs a newer Endpoint Agent; update the agent".into(), success: false }
         }

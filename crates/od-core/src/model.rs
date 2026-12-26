@@ -260,6 +260,21 @@ pub enum JobKind {
     Manage {
         action: crate::manage::ManageAction,
     },
+    /// Report installed software again so the server can look for known
+    /// vulnerabilities (see [`crate::vuln`]).
+    ScanVulnerabilities,
+    /// Install the updates that fix reported vulnerabilities, then report
+    /// installed software again.
+    FixVulnerabilities {
+        #[serde(default)]
+        packages: Vec<crate::vuln::PackageFix>,
+        /// Also install the operating system's security updates.
+        #[serde(default)]
+        os_updates: bool,
+        /// Restart afterwards if an update needs it.
+        #[serde(default)]
+        reboot: bool,
+    },
     /// A job type from a newer version.
     #[serde(other)]
     Unknown,
@@ -272,6 +287,7 @@ impl JobKind {
             JobKind::ScanUpdates | JobKind::InstallUpdates { .. } => "0.5.0",
             JobKind::NotifyUser { .. } => "0.13.0",
             JobKind::Manage { .. } => crate::manage::MIN_AGENT,
+            JobKind::ScanVulnerabilities | JobKind::FixVulnerabilities { .. } => crate::vuln::MIN_AGENT,
             _ => "0.0.0",
         }
     }
@@ -295,6 +311,17 @@ impl JobKind {
             JobKind::InstallUpdates { .. } => "Install updates".into(),
             JobKind::NotifyUser { title, .. } => format!("Message the user: {title}"),
             JobKind::Manage { action } => action.summary(),
+            JobKind::ScanVulnerabilities => "Scan for vulnerabilities".into(),
+            JobKind::FixVulnerabilities { packages, os_updates, .. } => {
+                let mut what: Vec<String> = packages.iter().take(3).map(|p| p.name.clone()).collect();
+                if packages.len() > 3 {
+                    what.push(format!("{} more", packages.len() - 3));
+                }
+                if *os_updates {
+                    what.push("OS security updates".into());
+                }
+                format!("Fix vulnerabilities: {}", what.join(", "))
+            }
             JobKind::Unknown => "Unknown job type".into(),
         }
     }

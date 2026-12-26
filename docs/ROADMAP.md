@@ -87,6 +87,7 @@
 - Remote desktop in the browser: a low-latency stream encoded on the endpoint's GPU (NVENC, AMF, Quick Sync, VAAPI, VideoToolbox, software fallback) with keyboard, mouse and game mode on Windows and Linux; RDP through guacd; VNC with noVNC.
 - Background mode: a hidden desktop session the signed-in user doesn't see. On Linux the agent runs a virtual display (Xvfb, Xvnc, or headless KWin with rootful Xwayland) with its own desktop session, streamed with XTEST input; on Windows Server it's a separate RDS session over browser RDP. Its own delegable permission (Background session), a Remote tools GPO switch, and background.open/close audit events. Needs agent 0.14.0.
 - Tamper and removal protection on every agent: signed unenroll reports, tamper events (service stopped, disabled or edited, agent not running, Android Device Admin turned off), offline/stale/online alerts with shorter mobile thresholds, an optional one-time unenroll code, and Android Device Admin and Device Owner. See [tamper-protection.md](tamper-protection.md).
+- Vulnerability management: finds known vulnerabilities on every endpoint (Ubuntu, Debian, Fedora, RHEL, Windows, macOS and common apps), marks the ones being exploited, and fixes them on one endpoint, all endpoints or automatically in a maintenance window. API and `od vuln`; the Admin Center pages follow. Needs agent 0.25.0.
 
 ## Next
 

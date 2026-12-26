@@ -107,6 +107,7 @@ pub async fn run(mut shutdown: watch::Receiver<bool>) -> Result<bool> {
             }
         });
     }
+    crate::vuln::spawn_reporter(client.clone());
     let mut sent_patches: Option<od_core::PatchReport> = None;
     let mut notice = enduser::NoticeWatcher::default();
     let mut notice_item: Option<ComplianceItem> = None;

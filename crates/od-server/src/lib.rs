@@ -23,6 +23,7 @@ pub mod rbac;
 pub mod recovery;
 pub mod service;
 pub mod tls;
+pub mod vuln;
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -50,6 +51,8 @@ pub struct AppState {
     pub replication: Arc<api::replication::Runtime>,
     /// The Internet Gateway listener for agents outside the LAN.
     pub gateway: Arc<gateway::Runtime>,
+    /// Vulnerability data and the scanner.
+    pub vuln: Arc<vuln::Runtime>,
 }
 
 /// Facts about this server shown in the Admin Center and enrollment commands.
@@ -166,6 +169,7 @@ pub fn build_state(data_dir: &std::path::Path, info: ServerInfo) -> Result<AppSt
         services: Default::default(),
         replication: Arc::new(api::replication::Runtime::load(data_dir)),
         gateway: Default::default(),
+        vuln: Arc::new(vuln::Runtime::load(data_dir)),
     })
 }
 
@@ -321,6 +325,7 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer> {
     api::integrations::spawn_dispatcher(state.clone());
     api::protection::spawn_monitor(state.clone());
     api::server_updates::spawn_checker(state.clone());
+    vuln::spawn(state.clone());
     api::ad_sync::spawn_scheduler(state.clone());
     api::replication::init(&state);
     netsvc::start_all(&state);

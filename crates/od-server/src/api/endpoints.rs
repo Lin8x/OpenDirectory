@@ -154,6 +154,14 @@ pub async fn create_job(
             return Err(ApiError::bad_request("A message needs a title (up to 120 characters) and text (up to 2000)"));
         }
     }
+    if let JobKind::FixVulnerabilities { packages, os_updates, .. } = &kind {
+        if packages.is_empty() && !os_updates {
+            return Err(ApiError::bad_request("Name at least one package, or turn on OS updates"));
+        }
+        for p in packages {
+            p.validate().map_err(ApiError::bad_request)?;
+        }
+    }
     if matches!(kind, JobKind::RefreshInventory) {
         s.db.request_inventory(id)?;
     }

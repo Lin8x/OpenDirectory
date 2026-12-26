@@ -35,6 +35,7 @@ pub mod samba;
 mod scripts;
 pub mod server_updates;
 pub mod shell;
+pub(crate) mod vulnerabilities;
 
 use axum::routing::{delete, get, patch, post, put};
 use axum::Router;
@@ -137,6 +138,16 @@ pub fn router(state: AppState) -> Router {
         .route("/endpoints/{id}/laps/rotate", post(endpoints::laps_rotate))
         .route("/jobs", get(endpoints::list_jobs))
         .route("/patches/run", post(endpoints::patch_run))
+        .route("/vulnerabilities", get(vulnerabilities::list))
+        .route("/vulnerabilities/summary", get(vulnerabilities::summary))
+        .route("/vulnerabilities/endpoints", get(vulnerabilities::endpoints))
+        .route("/vulnerabilities/fixed", get(vulnerabilities::fixed))
+        .route("/vulnerabilities/scan", post(vulnerabilities::scan))
+        .route("/vulnerabilities/fix", post(vulnerabilities::fix))
+        .route("/vulnerabilities/cve/{cve}", get(vulnerabilities::cve))
+        .route("/settings/vulnerabilities", get(vulnerabilities::get_settings).put(vulnerabilities::put_settings))
+        .route("/endpoints/{id}/vulnerabilities", get(vulnerabilities::endpoint))
+        .route("/endpoints/{id}/vulnerabilities/auto-fix", put(vulnerabilities::set_auto_mode))
         .route("/jobs/{id}", get(endpoints::get_job))
         .route("/jobs/{id}/cancel", post(endpoints::cancel_job))
         .route("/enrollment-tokens", get(endpoints::list_tokens).post(endpoints::create_token))
@@ -209,6 +220,7 @@ pub fn router(state: AppState) -> Router {
         .route("/agent/checkin", post(agent::checkin))
         .route("/agent/jobs/{id}/result", post(agent::job_result))
         .route("/agent/script-runs", post(agent::script_run))
+        .route("/agent/software", post(vulnerabilities::agent_report))
         .route("/agent/laps", post(agent::laps_escrow))
         .route("/agent/unenroll", post(protection::agent_unenroll))
         .route("/agent/tamper", post(protection::agent_tamper))

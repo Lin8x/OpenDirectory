@@ -92,6 +92,9 @@ enum Cmd {
     /// Manage endpoints.
     #[command(subcommand)]
     Endpoint(EndpointCmd),
+    /// Vulnerabilities: list them, scan endpoints and install fixes.
+    #[command(subcommand)]
+    Vuln(VulnCmd),
     /// Create an enrollment token and print the enroll commands.
     Enroll {
         /// Label shown in the Admin Center, e.g. "Lab laptops".
@@ -226,6 +229,57 @@ enum EndpointCmd {
     Rsop { hostname: String },
     /// Revoke an endpoint's agent credentials and remove it.
     Retire { hostname: String },
+}
+
+#[derive(Subcommand)]
+enum VulnCmd {
+    /// Counts for the whole domain.
+    Status,
+    /// Turn vulnerability scanning on or off. Scanning sends package names
+    /// and versions to public vulnerability databases.
+    Scanning {
+        #[arg(value_parser = ["on", "off"])]
+        state: String,
+    },
+    /// List open vulnerabilities on all endpoints, or on one.
+    List {
+        hostname: Option<String>,
+        /// Only this severity and worse: critical, high, medium or low
+        #[arg(long)]
+        severity: Option<String>,
+        /// Only vulnerabilities known to be exploited.
+        #[arg(long)]
+        exploited: bool,
+        /// Only what can be fixed now.
+        #[arg(long)]
+        fixable: bool,
+    },
+    /// Show where one CVE is open.
+    Show { cve: String },
+    /// Scan endpoints again. All of them when none is named.
+    Scan { hostnames: Vec<String> },
+    /// Install the updates that fix reported vulnerabilities.
+    Fix {
+        hostnames: Vec<String>,
+        /// Fix all endpoints.
+        #[arg(long, conflicts_with = "hostnames")]
+        all: bool,
+        /// Only these CVEs. Can be given more than once.
+        #[arg(long)]
+        cve: Vec<String>,
+        /// Only this severity and worse: critical, high, medium or low
+        #[arg(long)]
+        severity: Option<String>,
+        /// Only vulnerabilities known to be exploited.
+        #[arg(long)]
+        exploited: bool,
+        /// Restart endpoints that need it to finish the fix.
+        #[arg(long)]
+        reboot: bool,
+        /// Show the plan and stop.
+        #[arg(long)]
+        dry_run: bool,
+    },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -527,6 +581,7 @@ async fn run(cli: Cli) -> Result<()> {
             walk(&ous, None, 0);
         }
         Cmd::Endpoint(cmd) => endpoint(cmd, json_out).await?,
+        Cmd::Vuln(cmd) => vuln(cmd, json_out).await?,
         Cmd::Enroll { description, ou, uses } => {
             let c = client()?;
             let ou_id = match ou {
@@ -1004,6 +1059,176 @@ async fn run_script_cmd(c: &Client, cmd: ScriptCmd, json_out: bool) -> Result<()
             if r["skipped"].as_array().map(|a| !a.is_empty()).unwrap_or(false) {
                 println!("Skipped (wrong OS): {}", hosts("skipped"));
             }
+        }
+    }
+    Ok(())
+}
+
+/// A field of an API answer as text for a table.
+fn cell(v: &Value) -> String {
+    match v {
+        Value::Null => "-".into(),
+        Value::String(s) if s.is_empty() => "-".into(),
+        Value::String(s) => s.clone(),
+        Value::Array(a) => a.iter().map(cell).collect::<Vec<_>>().join(", "),
+        other => other.to_string(),
+    }
+}
+
+fn severity(v: Option<String>) -> Result<vuln::Severity> {
+    match v {
+        None => Ok(vuln::Severity::Unrated),
+        Some(v) => match vuln::Severity::from_word(&v) {
+            vuln::Severity::Unrated => bail!("Severity is critical, high, medium or low"),
+            s => Ok(s),
+        },
+    }
+}
+
+async fn vuln_targets(c: &Client, hostnames: &[String]) -> Result<Value> {
+    if hostnames.is_empty() {
+        return Ok(json!({ "all_endpoints": true }));
+    }
+    let mut ids = vec![];
+    for h in hostnames {
+        ids.push(find_endpoint(c, h).await?.id);
+    }
+    Ok(json!({ "endpoint_ids": ids }))
+}
+
+fn skipped(r: &Value) {
+    for s in r["skipped"].as_array().into_iter().flatten() {
+        println!("Skipped {}: {}", cell(&s["hostname"]), cell(&s["reason"]));
+    }
+}
+
+async fn vuln(cmd: VulnCmd, json_out: bool) -> Result<()> {
+    let c = client()?;
+    match cmd {
+        VulnCmd::Status => {
+            let s: Value = c.get("/vulnerabilities/summary").await?;
+            if json_out {
+                return print_json(&s);
+            }
+            if s["scanning"] != true {
+                println!("Scanning is off. Turn it on with `od vuln scanning on`.");
+            }
+            let n = &s["cves"];
+            println!(
+                "Open CVEs:   {} ({} critical, {} high, {} medium, {} low, {} unrated)",
+                n["total"], n["critical"], n["high"], n["medium"], n["low"], n["unrated"]
+            );
+            println!("Exploited:   {}", n["exploited"]);
+            println!("Fixable now: {}", n["fixable"]);
+            println!(
+                "Endpoints:   {} of {} vulnerable, {} scanned, {} being fixed",
+                s["vulnerable"], s["endpoints"], s["scanned"], s["fixing"]
+            );
+            println!("Automatic fixes: {}", if s["auto_fix"] == true { "on" } else { "off" });
+            for p in s["problems"].as_array().into_iter().flatten() {
+                println!("Problem: {}", cell(p));
+            }
+        }
+        VulnCmd::Scanning { state } => {
+            let mut s: Value = c.get("/settings/vulnerabilities").await?;
+            s["scanning"] = json!(state == "on");
+            if state == "off" {
+                s["auto_fix"]["enabled"] = json!(false);
+            }
+            let s: Value = c.put("/settings/vulnerabilities", &s).await?;
+            if json_out {
+                return print_json(&s);
+            }
+            println!("Vulnerability scanning is {state}");
+        }
+        VulnCmd::List { hostname, severity: min, exploited, fixable } => {
+            let min = severity(min)?;
+            let keep = |v: &Value, can_fix: bool| {
+                serde_json::from_value::<vuln::Severity>(v["severity"].clone()).unwrap_or_default() >= min
+                    && (!exploited || v["exploited"] == true)
+                    && (!fixable || can_fix)
+            };
+            let mark = |v: &Value| if v["exploited"] == true { "yes".to_string() } else { String::new() };
+            if let Some(h) = hostname {
+                let e = find_endpoint(&c, &h).await?;
+                let d: Value = c.get(&format!("/endpoints/{}/vulnerabilities", e.id)).await?;
+                let rows: Vec<Value> =
+                    d["findings"].as_array().into_iter().flatten().filter(|v| keep(v, v["fixable"] == true)).cloned().collect();
+                if json_out {
+                    return print_json(&rows);
+                }
+                table(
+                    &["cve", "severity", "score", "exploited", "package", "installed", "fixed in"],
+                    rows.iter()
+                        .map(|v| {
+                            let mut r = vec![cell(&v["cve"]), cell(&v["severity"]), cell(&v["score"]), mark(v)];
+                            r.extend(["package", "installed", "fixed"].map(|k| cell(&v[k])));
+                            r
+                        })
+                        .collect(),
+                );
+                return Ok(());
+            }
+            let all: Vec<Value> = c.get("/vulnerabilities").await?;
+            let rows: Vec<Value> = all.into_iter().filter(|v| keep(v, v["fixable_endpoints"].as_u64() > Some(0))).collect();
+            if json_out {
+                return print_json(&rows);
+            }
+            table(
+                &["cve", "severity", "score", "exploited", "endpoints", "fixable on", "package"],
+                rows.iter()
+                    .map(|v| {
+                        let mut r = vec![cell(&v["cve"]), cell(&v["severity"]), cell(&v["score"]), mark(v)];
+                        r.extend(["endpoints", "fixable_endpoints", "packages"].map(|k| cell(&v[k])));
+                        r
+                    })
+                    .collect(),
+            );
+        }
+        VulnCmd::Show { cve } => {
+            let rows: Vec<Value> = c.get(&format!("/vulnerabilities/cve/{cve}")).await?;
+            if json_out {
+                return print_json(&rows);
+            }
+            let Some(first) = rows.first() else { bail!("{cve} isn't open on any endpoint") };
+            println!("{}: {} ({})\n", cell(&first["cve"]), cell(&first["title"]), cell(&first["severity"]));
+            table(
+                &["endpoint", "package", "installed", "fixed in"],
+                rows.iter().map(|v| ["hostname", "package", "installed", "fixed"].map(|k| cell(&v[k])).to_vec()).collect(),
+            );
+        }
+        VulnCmd::Scan { hostnames } => {
+            let targets = vuln_targets(&c, &hostnames).await?;
+            let r: Value = c.post("/vulnerabilities/scan", &json!({ "targets": targets })).await?;
+            if json_out {
+                return print_json(&r);
+            }
+            println!("Scanning {} endpoint(s)", r["targets"].as_array().map(|a| a.len()).unwrap_or(0));
+            skipped(&r);
+        }
+        VulnCmd::Fix { hostnames, all, cve, severity: min, exploited, reboot, dry_run } => {
+            if hostnames.is_empty() && !all {
+                bail!("Name the endpoints to fix, or use --all");
+            }
+            let body = json!({
+                "targets": vuln_targets(&c, &hostnames).await?, "cves": cve, "min_severity": severity(min)?,
+                "exploited_only": exploited, "reboot": reboot, "dry_run": dry_run,
+            });
+            let r: Value = c.post("/vulnerabilities/fix", &body).await?;
+            if json_out {
+                return print_json(&r);
+            }
+            println!("{}", if dry_run { "This would fix:" } else { "Fixing:" });
+            table(
+                &["endpoint", "vulnerabilities", "packages", "os updates", "needs restart"],
+                r["targets"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|t| ["hostname", "fixes", "packages", "os_updates", "needs_restart"].map(|k| cell(&t[k])).to_vec())
+                    .collect(),
+            );
+            skipped(&r);
         }
     }
     Ok(())

@@ -90,6 +90,18 @@ An optional second TLS listener (default port 8444) for agents outside the LAN. 
 
 Every 15 seconds the agent sends inventory (on change or every few minutes), compliance results and the versions of the accounts it manages. The server answers with the current RSoP, the accounts to create or update, and queued jobs (remote script, refresh inventory, restart agent). Network failures back off exponentially. Pull-only means endpoints need no inbound ports and work behind NAT.
 
+### Vulnerability management
+
+Off by default; a Domain Admin turns scanning on (`PUT /settings/vulnerabilities`).
+
+- **Report.** The agent (`crates/od-agent/src/vuln.rs`) sends its installed software to `POST /agent/software` when it changes, once a day, and when asked (`JobKind::ScanVulnerabilities`): apt packages with their source package and available update, dnf security advisories, winget, Homebrew and the OS's list of programs, and the Windows build or macOS version. Of the installed kernels only the running one counts.
+- **Match.** The server (`crates/od-server/src/vuln/`) compares it with public data: OSV for Ubuntu and Debian, dnf's own advisories for Fedora and RHEL, Microsoft's security updates of the last six months for Windows, Apple's releases (through SOFA) for macOS, and the National Vulnerability Database for about 45 common apps on Windows and macOS. CISA's Known Exploited Vulnerabilities list marks what is being exploited. Answers are cached for a day in `vuln-cache.db`, which isn't backed up or replicated. The distribution's or vendor's severity wins over the CVSS score.
+- **Unfixed CVEs** are listed too, except for the Linux kernel, where only what an update fixes or what is being exploited is listed.
+- **Fix.** `POST /vulnerabilities/fix` turns findings into one `FixVulnerabilities` job per endpoint, for one endpoint, some CVEs or everything (`dry_run` returns the plan). The agent updates only the named packages, plus the OS's security updates when a finding needs them, then reports again. A finding closes when the next report no longer has it, never because a job said so.
+- **Automatic fixes** run in a maintenance window (server time), by severity, targets and a waiting period that exploited vulnerabilities skip. Each endpoint can follow the settings, always be fixed or never be fixed. It needs agent 0.25.0.
+
+A source that can't be reached closes nothing; the summary lists the problem.
+
 ### Sign-in accounts (user logins on each OS)
 
 OpenDirectory does not domain-join machines. Instead, a GPO's *Sign-in accounts* setting names security groups; the agent creates a **local account** for every member, with the same username and password as the directory. Members can be made local administrators.
@@ -122,6 +134,7 @@ Windows Home can't join an AD domain and ignores Group Policy, and the Pro featu
 
 ## Known limitations
 
+- Vulnerability management covers only the apps in `crates/od-server/src/vuln/apps.rs` on Windows and macOS. Programs that no package manager owns are reported but have to be updated by hand. Macs with Apple silicon may ask their owner to approve macOS updates. Linux without apt or dnf isn't scanned.
 - No LDAP/Kerberos yet, so AD-aware applications can't authenticate against OpenDirectory directly (see roadmap).
 - Settings removed from a GPO are not reverted on the endpoint.
 - Disk encryption is reported, not enforced (enabling BitLocker/FileVault/LUKS needs user interaction or recovery key escrow).

@@ -1263,6 +1263,8 @@ fn simulate_job(kind: &JobKind) -> (bool, String) {
         JobKind::ScanUpdates => "Scan finished.".into(),
         JobKind::InstallUpdates { .. } => "Installed 2 updates. No restart needed.".into(),
         JobKind::NotifyUser { .. } => "Shown to the signed-in user.".into(),
+        JobKind::ScanVulnerabilities => "Installed software reported.".into(),
+        JobKind::FixVulnerabilities { .. } => "Fixes installed. No restart needed.".into(),
         JobKind::Manage { .. } => "Done.".into(),
         _ => "Done.".into(),
     };

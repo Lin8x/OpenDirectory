@@ -52,7 +52,7 @@ impl Script {
 }
 
 /// Where an on-demand run goes. Everything listed is combined and de-duplicated.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct RunTargets {
     #[serde(default)]
     pub all_endpoints: bool,
