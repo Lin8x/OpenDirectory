@@ -1,0 +1,26 @@
+{
+  "name": "vulnerabilities",
+  "title": "Vulnerabilities: found per endpoint and across all endpoints, fixed on one or all, and automatic fixing",
+  "artifact": "https://claude.ai/artifact/QKvW8cnQA2VLF2ReMY7rh5",
+  "status": "draft",
+  "approved_at": null,
+  "approved_version": null,
+  "approved_commit": null,
+  "drafted_at": "2026-12-26",
+  "drafted_version": "0.24.0",
+  "files": ["index.html", "styles.css", "app.js"],
+  "sources": [
+    "apps/admin-center/src/pages/Patches.tsx",
+    "apps/admin-center/src/pages/EndpointDetail.tsx",
+    "apps/admin-center/src/components/Shell.tsx"
+  ],
+  "screens": [
+    "Vulnerabilities: by vulnerability, by endpoint, fixed",
+    "Vulnerability details",
+    "Fix on all endpoints, some endpoints or one endpoint",
+    "Automatic fixing: severity, endpoints, maintenance window, wait, restart",
+    "Endpoint > Vulnerabilities tab with the per-endpoint automatic fixing choice",
+    "Scanning not turned on, nothing found, loading and error states"
+  ],
+  "notes": []
+}

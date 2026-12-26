@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenDirectory vulnerabilities mockup</title>
+<meta name="claude:search" content="A clickable mockup of vulnerability management in the OpenDirectory Admin Center. It lists the known vulnerabilities (CVEs) found on every endpoint, shows them per endpoint, fixes them on one endpoint or all of them, and sets up automatic fixing with a severity, a maintenance window and restart rules. It looks like a macOS-style admin console; all data is made up.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="strip" role="toolbar" aria-label="Mockup controls">
+  <b title="Made-up endpoints and CVE numbers. Nothing connects anywhere.">Mockup, sample data</b>
+  <label>Data <select id="states"><option value="normal">Normal</option><option value="off">Scanning not turned on</option><option value="clear">Nothing found</option><option value="loading">Loading</option><option value="error">Error</option></select></label>
+  <label>Theme <select id="themes"><option value="">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+</div>
+<div class="app">
+  <aside class="side" id="side"></aside>
+  <main id="main"></main>
+</div>
+<nav class="bnav" id="bnav" aria-label="Main"></nav>
+<div id="layer"></div>
+<div id="toasts" role="status"></div>
+<script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
