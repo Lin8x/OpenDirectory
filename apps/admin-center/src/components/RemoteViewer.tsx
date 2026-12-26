@@ -18,7 +18,7 @@
 // session bar (screen and quality pickers, Ctrl+Alt+Del, screenshot, full
 // screen, end) above the picture.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Camera, EyeOff, Gamepad2, Keyboard, Maximize, MonitorPlay, Eye, Plug, RotateCw, X } from "lucide-react";
+import { Camera, MoreHorizontal, ZoomIn, ZoomOut, EyeOff, Gamepad2, Keyboard, Maximize, MonitorPlay, Eye, Plug, RotateCw, X } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { apiBase, isDesktop, post } from "../lib/api";
 import { useQuery } from "../lib/hooks";
@@ -27,6 +27,7 @@ import { Button, Callout, Dialog, Field, Input, Select, Switch, cx } from "./ui"
 import { useDemo } from "./Demo";
 import { DemoDesktop } from "./DemoDesktop";
 import { SessionLimit } from "./SessionLimit";
+import { ZOOM_MAX, ZOOM_MIN, ZoomView, coarsePointer, type ZoomApi } from "./ZoomView";
 import {
   ALL_SCREENS, KIND_LABEL, MAIN_SCREEN, PRESETS, VNC_BUILTIN_MIN_AGENT, agentAtLeast,
   type ConnectOptions, type Preset, type Protocol, type RemoteSession, type SessionKind,
@@ -230,6 +231,19 @@ export function RemoteSessionView({ s, front, onEnd }: { s: RemoteSession; front
   const [startedAt, setStartedAt] = useState(() => Date.now());
   const frame = useRef<HTMLDivElement>(null);
   const ctl = useRef<PlayerCtl>({});
+  const zoomApi = useRef<ZoomApi>(null);
+  const [showMore, setShowMore] = useState(false);
+  // On phones, secondary controls hide until "More controls" is tapped.
+  const more = showMore ? "" : "max-sm:hidden";
+  const [zoom, setZoom] = useState(1);
+  // On phones and tablets, say how to zoom and click, for a few seconds.
+  const [touchHint, setTouchHint] = useState(false);
+  useEffect(() => {
+    if (!started || !coarsePointer()) return;
+    setTouchHint(true);
+    const t = setTimeout(() => setTouchHint(false), 6000);
+    return () => clearTimeout(t);
+  }, [started]);
   const viewOnly = opts.viewOnly;
 
   // Start (deferred so React's development double-mount doesn't open two sessions).
@@ -295,35 +309,54 @@ export function RemoteSessionView({ s, front, onEnd }: { s: RemoteSession; front
   return (
     <div ref={frame} className="flex h-full flex-col bg-[#111114] text-[#f5f5f7]">
       <div className="flex flex-wrap items-center gap-2.5 border-b border-[#333] bg-[#1f1f22] px-3 py-2 text-sm">
-        <b className="flex items-center gap-1.5 font-semibold">{bg ? <EyeOff className="size-4" /> : s.kind === "observe" ? <Eye className="size-4" /> : <MonitorPlay className="size-4" />}{KIND_LABEL[s.kind]} · {endpoint.hostname}</b>
-        {started && started.session_id !== "demo" && <SessionLimit startedAt={startedAt} dark />}
-        <span className={cx("rounded-full px-2 py-0.5 text-[11px] font-medium", pill.tone)}>{pill.text}</span>
-        <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-white/80">{proto === "stream" ? "Stream" : proto.toUpperCase()}</span>
-        <span className="min-w-0 flex-1 basis-24 truncate text-xs text-white/55" title={info ?? undefined}>{ended ? "Ended" : err ? "Couldn't start" : status}{info ? ` · ${info}` : ""}</span>
+        <b className="flex min-w-0 items-center gap-1.5 font-semibold max-sm:flex-1"><span className="contents">{bg ? <EyeOff className="size-4" /> : s.kind === "observe" ? <Eye className="size-4" /> : <MonitorPlay className="size-4 shrink-0" />}</span><span className="truncate">{KIND_LABEL[s.kind]} · {endpoint.hostname}</span></b>
+        {started && started.session_id !== "demo" && <span className={more}><SessionLimit startedAt={startedAt} dark /></span>}
+        <span className={cx("rounded-full px-2 py-0.5 text-[11px] font-medium", pill.tone, more)}>{pill.text}</span>
+        <span className={cx("rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-white/80", more)}>{proto === "stream" ? "Stream" : proto.toUpperCase()}</span>
+        <span className={cx("min-w-0 flex-1 basis-24 truncate text-xs text-white/55", more)} title={info ?? undefined}>{ended ? "Ended" : err ? "Couldn't start" : status}{info ? ` · ${info}` : ""}</span>
         {connected && proto === "stream" && !bg && (
-          <select className={barSel} aria-label="Quality" value={preset} onChange={(e) => { const p = e.target.value as Preset; setPreset(p); ctl.current.quality?.(p); }}>
+          <select className={cx(barSel, more)} aria-label="Quality" value={preset} onChange={(e) => { const p = e.target.value as Preset; setPreset(p); ctl.current.quality?.(p); }}>
             {Object.entries(PRESETS).map(([k, v]) => <option key={k} value={k}>{v.short}</option>)}
           </select>
         )}
         {connected && screens.length > 1 && (
-          <select className={barSel} aria-label="Screen" value={monitor} onChange={(e) => { const i = Number(e.target.value); setMonitor(i); ctl.current.monitor?.(i); }}>
+          <select className={cx(barSel, more)} aria-label="Screen" value={monitor} onChange={(e) => { const i = Number(e.target.value); setMonitor(i); ctl.current.monitor?.(i); }}>
             <option value={ALL_SCREENS}>All screens</option>
             {screens.map((x) => <option key={x.index} value={x.index}>{screenLabel(x)}</option>)}
           </select>
         )}
         {connected && proto === "stream" && !viewOnly && (
-          <button className={cx(barBtn, game && "bg-accent text-white")} title="Lock the mouse to the stream (relative movement for games). Press Esc to release." onClick={() => setGame((g) => !g)}><Gamepad2 className="size-3.5" />Game mode</button>
+          <button className={cx(barBtn, game && "bg-accent text-white", more)} title="Lock the mouse to the stream (relative movement for games). Press Esc to release." onClick={() => setGame((g) => !g)}><Gamepad2 className="size-3.5" />Game mode</button>
         )}
-        {connected && proto !== "stream" && !viewOnly && <button className={barBtn} onClick={() => ctl.current.cad?.()}><Keyboard className="size-3.5" />Ctrl+Alt+Del</button>}
-        {connected && <button className={barBtn} title="Save a screenshot of what you see" aria-label="Screenshot" onClick={screenshot}><Camera className="size-3.5" /></button>}
-        {connected && <button className={barBtn} onClick={fullscreen}><Maximize className="size-3.5" />Full screen</button>}
-        <button className="flex h-7 items-center gap-1 rounded-md bg-[#ff453a] px-2.5 text-xs font-medium text-white hover:bg-[#ff5c52]" onClick={onEnd}><X className="size-3.5" />End session</button>
+        {connected && proto !== "stream" && !viewOnly && <button className={cx(barBtn, more)} onClick={() => ctl.current.cad?.()}><Keyboard className="size-3.5" />Ctrl+Alt+Del</button>}
+        {connected && <button className={cx(barBtn, more)} title="Save a screenshot of what you see" aria-label="Screenshot" onClick={screenshot}><Camera className="size-3.5" /></button>}
+        {connected && (
+          <span className="flex items-center gap-0.5" role="group" aria-label="Zoom">
+            <button className={barBtn} aria-label="Zoom out" title="Zoom out (Ctrl+wheel or pinch)" disabled={zoom <= ZOOM_MIN + 0.01} onClick={() => zoomApi.current?.zoomOut()}><ZoomOut className="size-3.5" /></button>
+            <button className={cx(barBtn, "min-w-[3.25rem] justify-center tabular-nums")} title={zoom > 1.01 ? "Fit to the window" : "Fitted to the window"} onClick={() => zoomApi.current?.fit()}>{zoom > 1.01 ? `${Math.round(zoom * 100)}%` : "Fit"}</button>
+            <button className={barBtn} aria-label="Zoom in" title="Zoom in (Ctrl+wheel or pinch)" disabled={zoom >= ZOOM_MAX - 0.01} onClick={() => zoomApi.current?.zoomIn()}><ZoomIn className="size-3.5" /></button>
+            <button className={cx(barBtn, more)} title="Actual size: one remote pixel per screen pixel" onClick={() => zoomApi.current?.actual()}>1:1</button>
+          </span>
+        )}
+        {connected && <button className={cx(barBtn, more)} onClick={fullscreen}><Maximize className="size-3.5" />Full screen</button>}
+        {/* Phones: the bar is one row; the rest of the controls are one tap away. */}
+        <button className={cx(barBtn, "sm:hidden", showMore && "bg-white/25")} aria-label={showMore ? "Fewer controls" : "More controls"} aria-expanded={showMore} onClick={() => setShowMore((m) => !m)}><MoreHorizontal className="size-3.5" /></button>
+        <button className="flex h-7 items-center gap-1 rounded-md bg-[#ff453a] px-2.5 text-xs font-medium text-white hover:bg-[#ff5c52]" aria-label="End session" onClick={onEnd}><X className="size-3.5" /><span className="max-sm:hidden">End session</span></button>
       </div>
       <div className="relative min-h-0 flex-1 bg-black">
-        {started && started.session_id === "demo" && <DemoDesktop endpoint={endpoint} background={bg} />}
-        {started && started.session_id !== "demo" && proto === "stream" && <StreamPlayer started={started} viewOnly={viewOnly} game={game} front={front} onGameEnd={() => setGame(false)} setStatus={setStatus} setInfo={setInfo} onClose={onClose} onScreens={onScreens} ctl={ctl} />}
-        {started && started.session_id !== "demo" && proto === "vnc" && <VncPlayer started={started} viewOnly={viewOnly} endpoint={endpoint} setStatus={setStatus} onClose={onClose} onScreens={onScreens} ctl={ctl} />}
-        {started && started.session_id !== "demo" && proto === "rdp" && <RdpPlayer started={started} viewOnly={viewOnly} setStatus={setStatus} onClose={onClose} ctl={ctl} />}
+        {started && (
+          <ZoomView ref={zoomApi} onZoom={setZoom} input={!viewOnly}>
+            {started.session_id === "demo" && <DemoDesktop endpoint={endpoint} background={bg} />}
+            {started.session_id !== "demo" && proto === "stream" && <StreamPlayer started={started} viewOnly={viewOnly} game={game} front={front} onGameEnd={() => setGame(false)} setStatus={setStatus} setInfo={setInfo} onClose={onClose} onScreens={onScreens} ctl={ctl} />}
+            {started.session_id !== "demo" && proto === "vnc" && <VncPlayer started={started} viewOnly={viewOnly} endpoint={endpoint} setStatus={setStatus} onClose={onClose} onScreens={onScreens} ctl={ctl} />}
+            {started.session_id !== "demo" && proto === "rdp" && <RdpPlayer started={started} viewOnly={viewOnly} setStatus={setStatus} onClose={onClose} ctl={ctl} />}
+          </ZoomView>
+        )}
+        {started && touchHint && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 mx-auto w-fit max-w-[92%] rounded-full bg-black/75 px-4 py-2 text-center text-xs text-white shadow-lg">
+            Pinch to zoom · drag to move around{viewOnly ? "" : " · tap to click · hold to right-click"}
+          </div>
+        )}
         {!connected && (err || ended) && (
           <div className="absolute inset-0 grid place-items-center p-6">
             <div className="max-w-lg space-y-3 rounded-xl bg-panel p-5 text-ink shadow-xl">
