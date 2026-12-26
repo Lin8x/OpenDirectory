@@ -19,6 +19,7 @@ import { OpenSessionsHint, RemoteDesktopMenu } from "../components/SessionTabs";
 import { useRemoteSessions } from "../lib/remoteSessions";
 import { ManageTab } from "../components/manage/Manage";
 import { HelpDeskChat } from "../components/HelpDeskChat";
+import { EndpointVulnerabilities, useEndpointVulnerabilities } from "../components/Vulnerabilities";
 import { MfaCard } from "../components/Mfa";
 import { LapsCard } from "./EndpointDetail";
 import HelpDesk from "./HelpDesk";
@@ -208,6 +209,7 @@ function OperatorDevice() {
   const can = useCan();
   const toast = useToast();
   const sessions = useRemoteSessions();
+  const vulns = useEndpointVulnerabilities(ep.data && ep.data.os !== "android" ? ep.data.id : null);
   if (ep.loading && !ep.data) return <Loading />;
   if (ep.error && !ep.data) return <ErrorNote message={ep.error} onRetry={ep.reload} />;
   const e = ep.data!;
@@ -243,6 +245,7 @@ function OperatorDevice() {
       )}
       {can("read_laps") && <LapsCard id={e.id} />}
       {e.os !== "android" && manageTools.length > 0 && <Card icon={<Wrench />} title="Manage" padded={false}><div className="p-4"><ManageTab endpoint={e} tools={manageTools} /></div></Card>}
+      {vulns.data?.scanning && <section className="space-y-3"><h2 className="text-[15px] font-semibold">Vulnerabilities</h2><EndpointVulnerabilities key={e.id} endpoint={e} query={vulns} /></section>}
       {can("help_desk") && <Card icon={<LifeBuoy />} title="Help desk" padded={false}><HelpDeskChat endpointId={e.id} hostname={e.hostname} /></Card>}
       <Card icon={<Info />} title="About this device">
         <div className="grid gap-3 text-sm sm:grid-cols-3">

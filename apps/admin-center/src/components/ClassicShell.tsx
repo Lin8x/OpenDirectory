@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   ChevronDown, ChevronRight, ChevronUp, DatabaseBackup, FileText, Folder, FolderOpen, Globe, KeyRound, LayoutGrid, Monitor, Plug, RefreshCw,
-  ScrollText, Settings, ShieldCheck, Terminal, User as UserIcon, UserX, UsersRound,
+  ScrollText, Settings, ShieldAlert, ShieldCheck, Terminal, User as UserIcon, UserX, UsersRound,
 } from "lucide-react";
 import { useQuery, useScrollReset } from "../lib/hooks";
 import { del, patch, post, put } from "../lib/api";
@@ -201,6 +201,7 @@ export default function ClassicShell({ children }: { children: ReactNode }) {
             <T n={{ kind: "page", to: "/endpoints" }} depth={1} label="Endpoints" icon={<Monitor className="size-3.5 text-emerald-600" />} />
             <T n={{ kind: "page", to: "/mobile" }} depth={1} label="Mobile Devices" icon={<Monitor className="size-3.5" />} />
             <T n={{ kind: "page", to: "/patches" }} depth={1} label="Patch Management" icon={<RefreshCw className="size-3.5" />} />
+            <T n={{ kind: "page", to: "/vulnerabilities" }} depth={1} label="Vulnerabilities" icon={<ShieldAlert className="size-3.5" />} />
             <T n={{ kind: "page", to: "/scripts" }} depth={1} label="Script Library" icon={<Terminal className="size-3.5" />} />
             <T n={{ kind: "page", to: "/audit" }} depth={1} label="Event Viewer (Audit Log)" icon={<ScrollText className="size-3.5" />} />
             <T n={{ kind: "page", to: "/password-policies" }} depth={1} label="Password Policies" icon={<KeyRound className="size-3.5" />} />

@@ -2,17 +2,20 @@
   "name": "vulnerabilities",
   "title": "Vulnerabilities: found per endpoint and across all endpoints, fixed on one or all, and automatic fixing",
   "artifact": "https://claude.ai/artifact/QKvW8cnQA2VLF2ReMY7rh5",
-  "status": "draft",
-  "approved_at": null,
-  "approved_version": null,
-  "approved_commit": null,
+  "status": "approved",
+  "approved_at": "2026-12-26",
+  "approved_version": "0.24.0",
+  "approved_commit": "a3fc089",
   "drafted_at": "2026-12-26",
   "drafted_version": "0.24.0",
-  "files": ["index.html", "styles.css", "app.js"],
+  "files": [
+    "index.html",
+    "styles.css",
+    "app.js"
+  ],
   "sources": [
-    "apps/admin-center/src/pages/Patches.tsx",
-    "apps/admin-center/src/pages/EndpointDetail.tsx",
-    "apps/admin-center/src/components/Shell.tsx"
+    "apps/admin-center/src/pages/Vulnerabilities.tsx",
+    "apps/admin-center/src/components/Vulnerabilities.tsx"
   ],
   "screens": [
     "Vulnerabilities: by vulnerability, by endpoint, fixed",
@@ -22,5 +25,8 @@
     "Endpoint > Vulnerabilities tab with the per-endpoint automatic fixing choice",
     "Scanning not turned on, nothing found, loading and error states"
   ],
-  "notes": []
+  "notes": [
+    "Dan approved it on 2026-12-26 (\"looks good!\").",
+    "Built with the shared list toolbar and target picker. Added while building: turning scanning off, endpoints whose agent is too old, a failed fix, and the endpoint tab in the operator console. Progress shows the current step instead of a percentage, because agents don't report one."
+  ]
 }

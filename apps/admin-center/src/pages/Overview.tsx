@@ -390,6 +390,7 @@ export function describe(action: string): string {
     "ou.create": "created OU", "ou.update": "updated OU", "ou.delete": "deleted OU",
     "endpoint.enroll": "enrolled", "endpoint.update": "updated endpoint", "endpoint.retire": "retired endpoint",
     "job.create": "ran a script on", "job.cancel": "cancelled job",
+    "vulnerability.scan": "started a vulnerability scan on", "vulnerability.fix": "started fixing vulnerabilities on", "vulnerability.settings": "changed", "vulnerability.auto_fix": "changed automatic fixing on",
     "policy.create": "created GPO", "policy.update": "updated GPO", "policy.delete": "deleted GPO",
     "enrollment_token.create": "created enrollment token", "enrollment_token.revoke": "revoked enrollment token",
     "helpdesk.message": "opened a help desk chat on", "helpdesk.reply": "replied to a help desk ticket on", "helpdesk.resolve": "resolved a help desk ticket on",

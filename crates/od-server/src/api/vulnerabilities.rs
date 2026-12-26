@@ -8,7 +8,7 @@ use axum::http::StatusCode;
 use axum::Json;
 use chrono::{DateTime, Duration, Utc};
 use od_core::scripts::RunTargets;
-use od_core::vuln::{Severity, SoftwareSnapshot, MIN_AGENT};
+use od_core::vuln::{compare_versions, Severity, SoftwareSnapshot, MIN_AGENT};
 use od_core::{Endpoint, JobKind, OsFamily};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -115,7 +115,7 @@ pub async fn summary(State(s): State<AppState>, op: Operator) -> ApiResult<Json<
     Ok(Json(Summary {
         scanning: set.scanning,
         auto_fix: set.auto_fix.enabled,
-        endpoints: eps.len(),
+        endpoints: eps.values().filter(|e| e.os != OsFamily::Android).count(),
         scanned: scans.values().filter(|s| s.scanned_at.is_some()).count(),
         vulnerable: vulnerable.len(),
         outdated_agents: eps.values().filter(|e| e.os != OsFamily::Android && !vuln::agent_supported(e)).count(),
@@ -141,6 +141,8 @@ pub struct Group {
     exploited: bool,
     /// Affected packages, apps or operating systems.
     packages: Vec<String>,
+    /// Versions that fix it, on any endpoint.
+    fixed: Vec<String>,
     endpoints: usize,
     fixable_endpoints: usize,
     first_seen: DateTime<Utc>,
@@ -164,6 +166,7 @@ pub async fn list(State(s): State<AppState>, op: Operator) -> ApiResult<Json<Vec
                 score: f.score,
                 exploited: f.exploited,
                 packages: vec![],
+                fixed: vec![],
                 endpoints: 0,
                 fixable_endpoints: 0,
                 first_seen: r.first_seen,
@@ -180,6 +183,9 @@ pub async fn list(State(s): State<AppState>, op: Operator) -> ApiResult<Json<Vec
         g.first_seen = g.first_seen.min(r.first_seen);
         if g.title.is_empty() {
             g.title = f.title;
+        }
+        if !f.fixed.is_empty() && !g.fixed.contains(&f.fixed) {
+            g.fixed.push(f.fixed);
         }
         if !g.packages.contains(&f.package) {
             g.packages.push(f.package);
@@ -238,6 +244,8 @@ pub struct EndpointRow {
     #[serde(flatten)]
     scan: EndpointScan,
     fix_job: Option<Uuid>,
+    /// The last fix that ended failed.
+    fix_failed: bool,
 }
 
 /// Every endpoint with its counts, worst first.
@@ -249,6 +257,7 @@ pub async fn endpoints(State(s): State<AppState>, op: Operator) -> ApiResult<Jso
     }
     let mut scans = s.db.vuln_endpoints()?;
     let fixing = s.db.vuln_fixing()?;
+    let last = s.db.vuln_last_fixes()?;
     let mut out: Vec<EndpointRow> = eps
         .into_values()
         .filter(|e| e.os != OsFamily::Android)
@@ -257,6 +266,7 @@ pub async fn endpoints(State(s): State<AppState>, op: Operator) -> ApiResult<Jso
             counts: counts.remove(&e.id).unwrap_or_default(),
             scan: scans.remove(&e.id).unwrap_or_default(),
             fix_job: fixing.get(&e.id).copied(),
+            fix_failed: last.get(&e.id).is_some_and(|f| !f.ok),
             id: e.id,
             hostname: e.hostname,
             os: e.os,
@@ -278,6 +288,8 @@ pub struct EndpointDetail {
     findings: Vec<Row>,
     fixed: Vec<Row>,
     fix_job: Option<Uuid>,
+    /// How the last fix ended.
+    last_fix: Option<vuln::LastFix>,
 }
 
 pub async fn endpoint(State(s): State<AppState>, op: Operator, Path(id): Path<Uuid>) -> ApiResult<Json<EndpointDetail>> {
@@ -296,6 +308,7 @@ pub async fn endpoint(State(s): State<AppState>, op: Operator, Path(id): Path<Uu
         findings,
         fixed,
         fix_job: s.db.vuln_fixing()?.get(&id).copied(),
+        last_fix: s.db.vuln_last_fixes()?.remove(&id),
     }))
 }
 
@@ -336,6 +349,14 @@ pub struct Target {
     job_id: Option<Uuid>,
 }
 
+/// One app, package or operating system a fix brings up to date.
+#[derive(Serialize)]
+pub struct Update {
+    package: String,
+    version: String,
+    endpoints: usize,
+}
+
 #[derive(Serialize)]
 pub struct Skipped {
     id: Uuid,
@@ -348,6 +369,9 @@ pub struct RunResponse {
     batch_id: Option<Uuid>,
     targets: Vec<Target>,
     skipped: Vec<Skipped>,
+    updates: Vec<Update>,
+    /// Chosen vulnerabilities (CVEs) that no update can fix yet.
+    no_fix: usize,
 }
 
 /// The endpoints an operator chose and may act on.
@@ -398,7 +422,7 @@ pub async fn scan(State(s): State<AppState>, op: Operator, Json(inp): Json<ScanI
 
 fn queue_scans(s: &AppState, eps: Vec<Endpoint>, by: &str) -> ApiResult<RunResponse> {
     let batch = Uuid::new_v4();
-    let mut out = RunResponse { batch_id: Some(batch), targets: vec![], skipped: vec![] };
+    let mut out = RunResponse { batch_id: Some(batch), targets: vec![], skipped: vec![], updates: vec![], no_fix: 0 };
     for e in eps {
         if !vuln::agent_supported(&e) {
             out.skipped.push(too_old(&e));
@@ -456,11 +480,14 @@ pub async fn fix(State(s): State<AppState>, op: Operator, Json(inp): Json<FixInp
     }
     let fixing = s.db.vuln_fixing()?;
     let batch = Uuid::new_v4();
-    let mut out = RunResponse { batch_id: (!inp.dry_run).then_some(batch), targets: vec![], skipped: vec![] };
+    let mut out = RunResponse { batch_id: (!inp.dry_run).then_some(batch), targets: vec![], skipped: vec![], updates: vec![], no_fix: 0 };
     let mut total = 0;
+    let mut updates: BTreeMap<(String, String), usize> = BTreeMap::new();
+    let mut no_fix: HashSet<String> = HashSet::new();
     for e in eps {
         // Endpoints that don't have it aren't worth a mention.
         let Some(rows) = rows.remove(&e.id) else { continue };
+        no_fix.extend(rows.iter().filter(|r| !r.fixable).map(|r| r.finding.cve.clone()));
         let skip = |reason: &str| Skipped { id: e.id, hostname: e.hostname.clone(), reason: reason.into() };
         let Some(kind) = vuln::fix_job(rows.iter(), inp.reboot) else {
             out.skipped.push(skip("No update can fix this yet, or it has to be installed by hand"));
@@ -480,6 +507,17 @@ pub async fn fix(State(s): State<AppState>, op: Operator, Json(inp): Json<FixInp
         };
         let fixes = rows.iter().filter(|r| r.fixable).count();
         total += fixes;
+        // Several CVEs in one package are fixed by its newest version.
+        let mut newest: HashMap<&str, &str> = HashMap::new();
+        for f in rows.iter().filter(|r| r.fixable).map(|r| &r.finding) {
+            let v = newest.entry(&f.package).or_insert(&f.fixed);
+            if compare_versions(&f.fixed, v).is_gt() {
+                *v = &f.fixed;
+            }
+        }
+        for (p, v) in newest {
+            *updates.entry((p.to_string(), v.to_string())).or_default() += 1;
+        }
         let job_id = if inp.dry_run { None } else { Some(vuln::queue(&s, e.id, kind, batch, op.name())?.id) };
         out.targets.push(Target {
             id: e.id,
@@ -493,6 +531,9 @@ pub async fn fix(State(s): State<AppState>, op: Operator, Json(inp): Json<FixInp
             hostname: e.hostname,
         });
     }
+    out.updates = updates.into_iter().map(|((package, version), endpoints)| Update { package, version, endpoints }).collect();
+    out.updates.sort_by_key(|u| std::cmp::Reverse(u.endpoints));
+    out.no_fix = no_fix.len();
     if inp.dry_run {
         return Ok((StatusCode::OK, Json(out)));
     }

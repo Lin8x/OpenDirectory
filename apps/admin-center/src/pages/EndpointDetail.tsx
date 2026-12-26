@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Cpu, KeyRound, TerminalSquare, HardDrive, MemoryStick, MessageSquare, Network, Play, RefreshCw, RotateCw, ShieldCheck, Trash2, UserRound, FolderTree, History, ListChecks } from "lucide-react";
 import { useQuery } from "../lib/hooks";
 import { del, get, patch, post } from "../lib/api";
@@ -16,15 +16,20 @@ import { ManageTab } from "../components/manage/Manage";
 import { Dialog, Input } from "../components/ui";
 import { ProtectionCard, UnenrollCodeDialog, recentTamper } from "../components/EndpointProtection";
 import { useSession } from "../lib/session";
+import { EndpointVulnerabilities, useEndpointVulnerabilities } from "../components/Vulnerabilities";
 
 export default function EndpointDetail() {
   const { id } = useParams();
   const nav = useNavigate();
+  const [params] = useSearchParams();
   const toast = useToast();
   const ep = useQuery<Endpoint>(`/endpoints/${id}`, { poll: 8000 });
   const ous = useQuery<OrgUnit[]>("/ous");
   const { features } = useFeatures();
-  const [tab, setTab] = useState<"overview" | "policy" | "manage" | "scripts" | "helpdesk">("overview");
+  const [tab, setTab] = useState<"overview" | "policy" | "vulnerabilities" | "manage" | "scripts" | "helpdesk">(params.get("tab") === "vulnerabilities" ? "vulnerabilities" : "overview");
+  const vulns = useEndpointVulnerabilities(ep.data && ep.data.os !== "android" ? ep.data.id : null);
+  // Following a link to the tab while this page is already open.
+  useEffect(() => { if (params.get("tab") === "vulnerabilities") setTab("vulnerabilities"); }, [params, id]);
   const sessions = useRemoteSessions();
   const [confirm, setConfirm] = useState(false);
   const [codeOpen, setCodeOpen] = useState(false);
@@ -65,7 +70,7 @@ export default function EndpointDetail() {
 
       <Tabs value={tab} onChange={setTab} tabs={[
         { id: "overview", label: "Overview" }, { id: "policy", label: "Policy & compliance" },
-        ...(e.os === "android" ? [] : [{ id: "manage" as const, label: "Manage" }, { id: "scripts" as const, label: "Remote scripts" }]),
+        ...(e.os === "android" ? [] : [{ id: "vulnerabilities" as const, label: `Vulnerabilities${vulns.data?.findings.length ? ` (${vulns.data.findings.length.toLocaleString()})` : ""}` }, { id: "manage" as const, label: "Manage" }, { id: "scripts" as const, label: "Remote scripts" }]),
         ...(features.helpdesk ? [{ id: "helpdesk" as const, label: "Help desk" }] : []),
       ]} />
       {tab === "helpdesk" && features.helpdesk && <div className="rounded-xl border border-line bg-panel"><HelpDeskChat endpointId={e.id} hostname={e.hostname} /></div>}
@@ -134,6 +139,7 @@ export default function EndpointDetail() {
         </div>
       )}
       {tab === "policy" && <PolicyTab e={e} />}
+      {tab === "vulnerabilities" && e.os !== "android" && <EndpointVulnerabilities key={e.id} endpoint={e} query={vulns} />}
       {tab === "manage" && <ManageTab endpoint={e} />}
       {tab === "scripts" && <ScriptsTab e={e} />}
 

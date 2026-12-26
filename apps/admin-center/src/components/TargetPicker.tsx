@@ -9,8 +9,10 @@ import { OsIcon, Switch } from "./ui";
 
 export const NO_TARGETS: RunTargets = { all_endpoints: false, endpoint_ids: [], group_ids: [], ou_ids: [] };
 
-export function TargetPicker({ value, onChange, endpoints, groups, ous }: {
+export function TargetPicker({ value, onChange, endpoints, groups, ous, hideAll }: {
   value: RunTargets; onChange: (t: RunTargets) => void; endpoints: Endpoint[]; groups: Group[]; ous: OrgUnit[];
+  /** Leave out the "every endpoint" switch, when the caller offers that choice itself. */
+  hideAll?: boolean;
 }) {
   const chip = (key: string, icon: React.ReactNode, label: string, remove: () => void) => (
     <span key={key} className="inline-flex items-center gap-1.5 rounded-full bg-panel-2 px-2.5 py-1 text-xs">{icon}{label}
@@ -20,7 +22,7 @@ export function TargetPicker({ value, onChange, endpoints, groups, ous }: {
   const drop = <K extends "endpoint_ids" | "group_ids" | "ou_ids">(k: K, id: string) => onChange({ ...value, [k]: value[k].filter((x) => x !== id) });
   return (
     <div className="space-y-3">
-      <Switch checked={value.all_endpoints} onChange={(v) => onChange({ ...value, all_endpoints: v })} label={<span className="flex items-center gap-1.5"><Globe className="size-3.5" />Every endpoint in the domain</span>} />
+      {!hideAll && <Switch checked={value.all_endpoints} onChange={(v) => onChange({ ...value, all_endpoints: v })} label={<span className="flex items-center gap-1.5"><Globe className="size-3.5" />Every endpoint in the domain</span>} />}
       {!value.all_endpoints && (
         <>
           <div className="flex min-h-8 flex-wrap gap-1.5">

@@ -20,6 +20,7 @@ import Policies from "./pages/Policies";
 import PolicyEditor from "./pages/PolicyEditor";
 import Scripts from "./pages/Scripts";
 import Patches from "./pages/Patches";
+import Vulnerabilities from "./pages/Vulnerabilities";
 import Backups from "./pages/Backups";
 import Mobile from "./pages/Mobile";
 import HelpDesk from "./pages/HelpDesk";
@@ -77,6 +78,7 @@ function Gate() {
             <Route path="/gpos/:id" element={<PolicyEditor />} />
             <Route path="/scripts" element={<Scripts />} />
             <Route path="/patches" element={<Patches />} />
+            <Route path="/vulnerabilities" element={<Vulnerabilities />} />
             <Route path="/scripts/:id" element={<ScriptEditor />} />
             <Route path="/audit" element={<Audit />} />
             <Route path="/recycle-bin" element={<RecycleBin />} />

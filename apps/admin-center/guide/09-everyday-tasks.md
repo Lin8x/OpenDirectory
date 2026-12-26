@@ -44,6 +44,17 @@ Open the endpoint and change **Organizational unit** in the **Placement** card. 
 
 **Patch Management** lists pending updates on every computer, including security updates and whether a restart is needed. Select computers, a group or an OU and install them.
 
+### Find and fix vulnerabilities
+
+**Vulnerabilities** lists known security problems (CVEs) in the operating systems and apps on your computers, and what to update.
+
+1. **Turn it on.** Open **Vulnerabilities** and choose **Turn on scanning**. The server then looks up app names and versions in public vulnerability databases. Computer names, users and addresses are never sent. The first results take a few minutes.
+2. **Start with what matters.** Click **Being exploited now** or **Critical** at the top. Click a vulnerability to see what it is and which computers have it.
+3. **Fix it.** **Fix on … endpoints** fixes one vulnerability everywhere, **Fix all** fixes everything that has an update, and the **Vulnerabilities** tab of a computer fixes just that one. You always see what will be updated, and where, before anything is installed. Afterwards each computer is scanned again to confirm.
+4. **Let it run by itself.** Under **Automatic fixing**, choose **Set up** and pick how serious a problem has to be, which computers, a maintenance window, and whether they may restart. A computer's own tab can opt it in or out.
+
+Some vulnerabilities have no update yet, and some apps have to be updated by hand. Those stay on the list and say so. Computers need Endpoint Agent 0.25.0 or later.
+
 ### Back up everything
 
 **Backup & Restore** saves the whole directory, settings and keys into one encrypted `.odbackup` file, on a schedule, to a folder, network share or cloud storage. Set one up as soon as you depend on OpenDirectory, and keep the passphrase somewhere safe: without it, the backup can't be opened.

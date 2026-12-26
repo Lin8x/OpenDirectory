@@ -30,6 +30,7 @@ use od_core::manage::{
     ContainerInfo, ContainerReport, ImageInfo, ManageQuery, ProcessInfo, ProcessReport, QueryResult, ServiceInfo, ServiceReport,
     SoftwareInfo, SoftwareReport,
 };
+use od_core::vuln::{Finding, PackageFix, Severity};
 use od_core::{
     ComplianceItem, ComplianceState, Disk, Endpoint, Inventory, Job, JobKind, JobStatus, NetInterface, OsFamily, Patch, PatchReport,
 };
@@ -37,6 +38,7 @@ use serde_json::{json, Value};
 use tower::ServiceExt;
 use uuid::Uuid;
 
+use crate::vuln::scan::Outcome;
 use crate::AppState;
 
 /// Meta key that marks a demo directory.
@@ -46,8 +48,8 @@ pub const DOMAIN: &str = "corp.harborline.example";
 /// Every demo account uses this password. A demo directory only listens on
 /// this computer's loopback address, so it isn't reachable from the network.
 pub const PASSWORD: &str = "Harborline-Demo-2026!";
-/// Agent version of the simulated endpoints (enough for endpoint management).
-const AGENT: &str = "0.14.0";
+/// Agent version of the simulated endpoints (enough for every feature).
+const AGENT: &str = od_core::vuln::MIN_AGENT;
 
 /// A sign-in the demo offers on its sign-in page.
 #[derive(Debug, Clone, serde::Serialize)]
@@ -1055,6 +1057,8 @@ pub async fn seed(s: &AppState) -> Result<()> {
         s.db.insert_finished_job(j)?;
     }
 
+    seed_vulnerabilities(s, &eps)?;
+
     // ---- Help desk tickets, one per person and conversation, in every status.
     let chat = |eid: Uuid, from_it: bool, author: &str, text: &str, mins: i64, read: bool| -> Result<()> {
         s.db.lock().execute(
@@ -1149,6 +1153,209 @@ pub async fn seed(s: &AppState) -> Result<()> {
     Ok(())
 }
 
+/// Real, public CVEs in versions of apps a fleet like this could still run.
+/// Fields: CVE, package, installed, fixed, score, exploited, title, source,
+/// update with (empty: no fix, "os": an OS update), restart.
+type DemoCve = (&'static str, &'static str, &'static str, &'static str, f64, bool, &'static str, &'static str, &'static str, bool);
+const CHROME: DemoCve = (
+    "CVE-2023-4863",
+    "Google Chrome",
+    "116.0.5845.141",
+    "116.0.5845.187",
+    8.8,
+    true,
+    "Heap buffer overflow in WebP lets a web page run code",
+    "nvd",
+    "winget:Google.Chrome",
+    false,
+);
+const SEVEN_ZIP: DemoCve = (
+    "CVE-2025-0411",
+    "7-Zip",
+    "24.07",
+    "24.09",
+    7.0,
+    true,
+    "Files extracted from an archive lose the Mark of the Web",
+    "nvd",
+    "winget:7zip.7zip",
+    false,
+);
+const WINRAR: DemoCve = (
+    "CVE-2023-38831",
+    "WinRAR",
+    "6.22",
+    "6.23",
+    7.8,
+    true,
+    "Opening a file in a crafted archive runs code",
+    "nvd",
+    "winget:RARLab.WinRAR",
+    false,
+);
+const CLFS_11: DemoCve = (
+    "CVE-2025-29824",
+    "Windows",
+    "26100.2314",
+    "26100.3775 (KB5055523)",
+    7.8,
+    true,
+    "Windows Common Log File System Driver Elevation of Privilege Vulnerability",
+    "msrc",
+    "os",
+    true,
+);
+const CLFS_2022: DemoCve = (
+    "CVE-2025-29824",
+    "Windows",
+    "20348.2849",
+    "20348.3453 (KB5055526)",
+    7.8,
+    true,
+    "Windows Common Log File System Driver Elevation of Privilege Vulnerability",
+    "msrc",
+    "os",
+    true,
+);
+const SUDO: DemoCve = (
+    "CVE-2025-32463",
+    "sudo",
+    "1.9.15p5-3ubuntu5",
+    "1.9.15p5-3ubuntu5.24.04.1",
+    9.3,
+    true,
+    "Local users can become root with the --chroot option",
+    "osv",
+    "apt:sudo",
+    false,
+);
+const SSH_2404: DemoCve = (
+    "CVE-2024-6387",
+    "openssh",
+    "1:9.6p1-3ubuntu13",
+    "1:9.6p1-3ubuntu13.3",
+    8.1,
+    false,
+    "Signal handler race in sshd can let a remote attacker run code as root",
+    "osv",
+    "apt:openssh-server",
+    false,
+);
+const SSH_2204: DemoCve =
+    ("CVE-2024-6387", "openssh", "1:8.9p1-3ubuntu0.7", "1:8.9p1-3ubuntu0.10", 8.1, false, SSH_2404.6, "osv", SSH_2404.8, false);
+const SSH_DEBIAN: DemoCve =
+    ("CVE-2024-6387", "openssh", "1:9.2p1-2+deb12u2", "1:9.2p1-2+deb12u3", 8.1, false, SSH_2404.6, "osv", SSH_2404.8, false);
+const CURL: DemoCve = (
+    "CVE-2023-38545",
+    "curl",
+    "7.88.1-10+deb12u3",
+    "7.88.1-10+deb12u4",
+    9.8,
+    false,
+    "Heap buffer overflow in the SOCKS5 proxy handshake",
+    "osv",
+    "apt:curl",
+    false,
+);
+const UTIL_LINUX: DemoCve = (
+    "CVE-2022-0563",
+    "util-linux",
+    "2.38.1-5+deb12u2",
+    "",
+    5.5,
+    false,
+    "chfn and chsh can show part of a file they shouldn't",
+    "osv",
+    "",
+    false,
+);
+const WEBKIT: DemoCve =
+    ("CVE-2024-44308", "macOS", "15.1", "15.1.1", 8.8, true, "Crafted web content can run code (JavaScriptCore)", "apple", "os", true);
+
+fn demo_cves(b: &Machine) -> Vec<&'static DemoCve> {
+    match b.host {
+        "FIN-LT-014" | "SLS-LT-044" => vec![&CHROME, &CLFS_11],
+        "FIN-DT-003" => vec![&CHROME, &CLFS_11, &WINRAR, &SEVEN_ZIP],
+        "OPS-DT-012" | "SLS-LT-031" => vec![&CLFS_11, &SEVEN_ZIP],
+        "OPS-KIOSK-01" | "HR-LT-007" => vec![&CLFS_11],
+        "HQ-FS-01" | "HQ-PRINT-01" => vec![&CLFS_2022],
+        "ENG-WS-201" | "ENG-LT-210" => vec![&SUDO, &SSH_2404],
+        "HQ-WEB-01" => vec![&SSH_2204],
+        "HQ-DB-01" => vec![&CURL, &SSH_DEBIAN, &UTIL_LINUX],
+        "ENG-MBP-108" | "SLS-MBA-002" => vec![&WEBKIT],
+        _ => vec![],
+    }
+}
+
+fn demo_finding(id: Uuid, c: &DemoCve) -> Finding {
+    Finding {
+        endpoint_id: id,
+        cve: c.0.into(),
+        package: c.1.into(),
+        installed: c.2.into(),
+        fixed: c.3.into(),
+        severity: Severity::from_score(c.4),
+        score: Some(c.4),
+        exploited: c.5,
+        title: c.6.into(),
+        source: c.7.into(),
+        packages: c.8.split_once(':').map(|(m, n)| PackageFix { manager: m.into(), name: n.into() }).into_iter().collect(),
+        os_update: c.8 == "os",
+        needs_restart: c.9,
+    }
+}
+
+const SOURCES: [&str; 5] = ["osv", "nvd", "msrc", "apple", "dnf"];
+
+/// Scanning is on in a demo, with sample results. Nothing is looked up.
+fn seed_vulnerabilities(s: &AppState, eps: &[(Uuid, &Machine)]) -> Result<()> {
+    crate::vuln::save_settings(&s.db, &crate::vuln::Settings { scanning: true, ..Default::default() })?;
+    for (id, b) in eps {
+        // An agent this old can't report its software.
+        if b.os == OsFamily::Android || b.agent != AGENT {
+            continue;
+        }
+        s.db.vuln_set_auto_mode(*id, Default::default())?;
+        let mut findings: Vec<Finding> = demo_cves(b).into_iter().map(|c| demo_finding(*id, c)).collect();
+        // Fixed a while ago, for the history.
+        let old = match b.host {
+            "FIN-LT-022" => Some((&CHROME, "avery.chen", 60 * 26)),
+            "HR-LT-007" => Some((&SEVEN_ZIP, "Automatic fix", 60 * 24 * 3)),
+            "ENG-MBP-101" => Some((&WEBKIT, "sam.rivera", 60 * 24 * 6)),
+            _ => None,
+        };
+        findings.extend(old.map(|(c, ..)| demo_finding(*id, c)));
+        s.db.vuln_save(*id, &Outcome { findings, complete: SOURCES.to_vec(), problems: vec![] })?;
+        let c = s.db.lock();
+        let scanned = ago(b.offline_for.unwrap_or(12)).timestamp();
+        c.execute(
+            "UPDATE vuln_endpoints SET reported_at = ?1, scanned_at = ?1, taken_at = ?1, queued = 0 WHERE endpoint_id = ?2",
+            rusqlite::params![scanned, id.to_string()],
+        )?;
+        let first = ago(60 * 24 * 9).timestamp();
+        c.execute(
+            "UPDATE vuln_findings SET first_seen = ?1, fix_seen_at = CASE WHEN fix_seen_at IS NULL THEN NULL ELSE ?1 END WHERE endpoint_id = ?2",
+            rusqlite::params![first, id.to_string()],
+        )?;
+        if let Some((cve, by, mins)) = old {
+            c.execute(
+                "UPDATE vuln_findings SET fixed_at = ?, fixed_by = ? WHERE endpoint_id = ? AND cve = ?",
+                rusqlite::params![ago(mins).timestamp(), by, id.to_string(), cve.0],
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// A demo scan finds what is still open; a demo fix closes what it covers.
+fn simulate_scan(s: &AppState, id: Uuid, fix: Option<&JobKind>) -> Result<()> {
+    let mut findings: Vec<Finding> = s.db.vuln_findings(Some(id), false)?.into_iter().map(|r| r.finding).collect();
+    if let Some(JobKind::FixVulnerabilities { packages, os_updates, .. }) = fix {
+        findings.retain(|f| !(f.os_update && *os_updates || f.packages.iter().any(|p| packages.contains(p))));
+    }
+    s.db.vuln_save(id, &Outcome { findings, complete: SOURCES.to_vec(), problems: vec![] })
+}
+
 fn audit_history(s: &AppState, eps: &[(Uuid, &Machine)], r: &mut Rng) -> Result<()> {
     let mut rows: Vec<(DateTime<Utc>, String, &str, String, String)> = vec![];
     let mut add = |mins: i64, actor: &str, action: &'static str, target: &str, details: &str| {
@@ -1241,6 +1448,9 @@ pub fn spawn_simulator(s: AppState) {
                 for j in s.db.claim_jobs(*id).unwrap_or_default() {
                     let (ok, out) = simulate_job(&j.kind);
                     let _ = s.db.finish_job(j.id, *id, ok, Some(if ok { 0 } else { 1 }), &out);
+                    if matches!(j.kind, JobKind::ScanVulnerabilities | JobKind::FixVulnerabilities { .. }) {
+                        let _ = simulate_scan(&s, *id, Some(&j.kind));
+                    }
                 }
             }
             if tick % 20 == 0 {
@@ -1448,6 +1658,8 @@ mod tests {
         assert!(db.list_endpoints().unwrap().len() > 20);
         assert!(db.list_policies().unwrap().len() >= 8);
         assert!(db.list_audit(500, None).unwrap().len() > 50);
+        assert!(db.vuln_findings(None, false).unwrap().len() > 15);
+        assert_eq!(db.vuln_findings(None, true).unwrap().len(), 3);
         // Every demo persona can sign in.
         for a in ACCOUNTS {
             let u = db.get_user_by_username(a.username).unwrap().unwrap_or_else(|| panic!("{} missing", a.username));

@@ -192,6 +192,16 @@ pub struct Row {
     pub fixed_by: String,
 }
 
+/// How the last fix on an endpoint ended.
+#[derive(Debug, Clone, Serialize)]
+pub struct LastFix {
+    pub job_id: Uuid,
+    pub ok: bool,
+    pub finished_at: String,
+    pub by: String,
+    pub output: String,
+}
+
 fn when(v: Option<i64>) -> Option<DateTime<Utc>> {
     v.and_then(|t| Utc.timestamp_opt(t, 0).single())
 }
@@ -379,6 +389,37 @@ impl Db {
         Ok(out)
     }
 
+    /// The newest finished fix of each endpoint.
+    pub fn vuln_last_fixes(&self) -> Result<HashMap<Uuid, LastFix>> {
+        let c = self.lock();
+        let mut st = c.prepare(
+            "SELECT endpoint_id, id, status, finished_at, created_by, output FROM jobs
+             WHERE status IN ('succeeded', 'failed') AND finished_at IS NOT NULL AND kind LIKE '{\"type\":\"fix_vulnerabilities\"%'
+             ORDER BY finished_at",
+        )?;
+        let rows = st.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                LastFix {
+                    job_id: Uuid::nil(),
+                    ok: r.get::<_, String>(2)? == "succeeded",
+                    finished_at: r.get(3)?,
+                    by: r.get(4)?,
+                    output: r.get(5)?,
+                },
+            ))
+        })?;
+        let mut out = HashMap::new();
+        for r in rows {
+            let (e, j, f) = r?;
+            if let (Ok(e), Ok(job_id)) = (Uuid::parse_str(&e), Uuid::parse_str(&j)) {
+                out.insert(e, LastFix { job_id, ..f });
+            }
+        }
+        Ok(out)
+    }
+
     /// Endpoints with a fix that hasn't finished yet.
     pub fn vuln_fixing(&self) -> Result<HashMap<Uuid, Uuid>> {
         let c = self.lock();
@@ -450,18 +491,23 @@ pub fn queue(s: &AppState, endpoint: Uuid, kind: JobKind, batch: Uuid, by: &str)
 /// Queue automatic fixes for endpoints whose turn it is. Returns how many.
 pub fn auto_fix(s: &AppState, open: bool) -> Result<usize> {
     let set = settings(&s.db);
-    if !set.scanning || !set.auto_fix.enabled || !open {
+    if !set.scanning || !open {
         return Ok(0);
     }
     let now = Utc::now();
     let scans = s.db.vuln_endpoints()?;
     let fixing = s.db.vuln_fixing()?;
-    let targets: HashSet<Uuid> = match crate::api::vulnerabilities::resolve(s, &set.auto_fix.targets) {
-        Ok(t) => t.into_iter().map(|e| e.id).collect(),
-        // A deleted group or OU must not widen or stop the rest silently.
-        Err(e) => {
-            tracing::warn!("automatic vulnerability fixes: {}", e.message);
-            HashSet::new()
+    // Turned off, it still runs for endpoints set to always.
+    let targets: HashSet<Uuid> = if !set.auto_fix.enabled {
+        HashSet::new()
+    } else {
+        match crate::api::vulnerabilities::resolve(s, &set.auto_fix.targets) {
+            Ok(t) => t.into_iter().map(|e| e.id).collect(),
+            // A deleted group or OU must not widen or stop the rest silently.
+            Err(e) => {
+                tracing::warn!("automatic vulnerability fixes: {}", e.message);
+                HashSet::new()
+            }
         }
     };
     let batch = Uuid::new_v4();

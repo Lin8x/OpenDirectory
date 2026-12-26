@@ -227,7 +227,7 @@ export function Dialog({ open, onClose, title, children, footer, wide }: { open:
   useEscape(open, onClose);
   if (!open) return null;
   return (
-    <div className="anim-fade fixed inset-x-0 top-0 z-50 grid h-[var(--app-height,100dvh)] place-items-center bg-black/25 p-4 dark:bg-black/45 narrow:place-items-end narrow:p-0 short:p-2" onMouseDown={onClose}>
+    <div className="anim-fade fixed inset-x-0 top-0 z-50 grid h-[var(--app-height,100dvh)] grid-rows-[minmax(0,1fr)] place-items-center bg-black/25 p-4 dark:bg-black/45 narrow:place-items-end narrow:p-0 short:p-2" onMouseDown={onClose}>
       <div className={cx("anim-pop elev-3 flex max-h-[88%] w-full flex-col rounded-2xl bg-panel dark:bg-[#252528] narrow:anim-sheet narrow:max-h-[92%] narrow:max-w-none narrow:rounded-b-none narrow:pb-[env(safe-area-inset-bottom)] short:max-h-full", wide ? "max-w-3xl" : "max-w-lg")} onMouseDown={(e) => e.stopPropagation()}>
         <header className="flex items-center justify-between gap-3 px-5 pb-2 pt-4">
           <h2 className="text-[15px] font-bold tracking-[-0.01em]">{title}</h2>

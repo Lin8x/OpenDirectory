@@ -203,3 +203,42 @@ export interface ProcessReport { processes: ProcessInfo[]; cpu_count: number; cp
 export interface ContainerInfo { id: string; name: string; image: string; state: string; status: string; ports: string; created: string; project: string }
 export interface ImageInfo { id: string; repository: string; tag: string; size: string; created: string }
 export interface ContainerReport { runtime: string; version: string; containers: ContainerInfo[]; images: ImageInfo[]; error: string }
+
+// ------------------------------------------------------------ vulnerabilities
+export type Severity = "critical" | "high" | "medium" | "low" | "unrated";
+export interface VulnCounts { critical: number; high: number; medium: number; low: number; unrated: number; total: number; exploited: number; fixable: number }
+export interface VulnSummary {
+  scanning: boolean; auto_fix: boolean; endpoints: number; scanned: number; vulnerable: number; outdated_agents: number;
+  cves: VulnCounts; fixing: number; fixed_30_days: number; last_scan: string | null; problems: string[];
+}
+/** One CVE across all endpoints. */
+export interface VulnGroup {
+  cve: string; title: string; severity: Severity; score: number | null; exploited: boolean; packages: string[]; fixed: string[];
+  endpoints: number; fixable_endpoints: number; first_seen: string;
+}
+/** One CVE in one package on one endpoint. `fixed` is empty when no fix is out yet. */
+export interface VulnFinding {
+  endpoint_id: Uuid; cve: string; package: string; installed: string; fixed: string; severity: Severity; score: number | null; exploited: boolean;
+  title: string; source: string; packages: { manager: string; name: string }[]; os_update: boolean; needs_restart: boolean; fixable: boolean;
+  first_seen: string; fix_seen_at: string | null; fixed_at: string | null; fixed_by: string;
+}
+export type VulnAffected = VulnFinding & { hostname: string; os: OsFamily; online: boolean };
+export type AutoFixMode = "follow" | "always" | "never";
+interface VulnScan { reported_at: string | null; scanned_at: string | null; auto_mode: AutoFixMode; pending: boolean; problems: string[]; counts: VulnCounts; fix_job: Uuid | null }
+export interface VulnEndpoint extends VulnScan { id: Uuid; hostname: string; os: OsFamily; online: boolean; supported: boolean; fix_failed: boolean }
+export interface VulnEndpointDetail extends VulnScan {
+  scanning: boolean; supported: boolean; findings: VulnFinding[]; fixed: VulnFinding[];
+  last_fix: { job_id: Uuid; ok: boolean; finished_at: string; by: string; output: string } | null;
+}
+export interface VulnPlan {
+  batch_id: Uuid | null;
+  targets: { id: Uuid; hostname: string; os: OsFamily; online: boolean; fixes: number; packages: number; os_updates: boolean; needs_restart: boolean; job_id: Uuid | null }[];
+  skipped: { id: Uuid; hostname: string; reason: string }[];
+  updates: { package: string; version: string; endpoints: number }[];
+  no_fix: number;
+}
+export interface AutoFixSettings {
+  enabled: boolean; min_severity: Severity; exploited: boolean; targets: RunTargets;
+  days: "every_day" | "weekdays" | "weekends"; from: string; to: string; wait_days: number; restart: boolean;
+}
+export interface VulnSettings { scanning: boolean; auto_fix: AutoFixSettings }

@@ -8,7 +8,7 @@ export const SETTING_COLOR: Record<keyof typeof data.settings, string> = data.se
 
 const PAGES: Record<string, string> = {
   users: "Directory", groups: "Directory", ous: "Directory", delegation: "Directory", iam: "Directory", "password-policies": "Directory", "recycle-bin": "Directory",
-  endpoints: "Endpoints", mobile: "Endpoints", enroll: "Endpoints", scripts: "Endpoints", patches: "Endpoints", helpdesk: "Endpoints",
+  endpoints: "Endpoints", mobile: "Endpoints", enroll: "Endpoints", scripts: "Endpoints", patches: "Endpoints", vulnerabilities: "Endpoints", helpdesk: "Endpoints",
   gpos: "Policy",
   topology: "Monitoring", audit: "Monitoring", replication: "Monitoring",
   "domain-controller": "Integrations", integrations: "Integrations",
