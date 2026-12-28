@@ -20,11 +20,11 @@
       "screenshots": [],
       "versions": [
         {
-          "version": "0.24.0",
-          "date": "2026-12-24T07:31:59Z",
-          "localizedDescription": "See the release notes: https://github.com/Lin8x/OpenDirectory/releases/tag/v0.24.0",
-          "downloadURL": "https://github.com/Lin8x/OpenDirectory/releases/download/v0.24.0/OpenDirectory-iOS.ipa",
-          "size": 6772102,
+          "version": "0.25.0",
+          "date": "2026-12-28T00:00:09Z",
+          "localizedDescription": "See the release notes: https://github.com/Lin8x/OpenDirectory/releases/tag/v0.25.0",
+          "downloadURL": "https://github.com/Lin8x/OpenDirectory/releases/download/v0.25.0/OpenDirectory-iOS.ipa",
+          "size": 6772098,
           "minOSVersion": "16.0"
         }
       ],
