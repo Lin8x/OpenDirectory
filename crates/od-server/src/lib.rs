@@ -9,7 +9,6 @@ pub mod api;
 pub mod auth;
 pub mod backup;
 pub mod cloudflare;
-pub mod cron;
 pub mod crypto;
 pub mod db;
 pub mod demo;
