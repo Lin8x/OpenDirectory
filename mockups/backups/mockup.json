@@ -1,6 +1,6 @@
 {
   "name": "backups",
-  "title": "Device backups: which devices, what to copy, where to send it, when and how many to keep, with queueing, alerts and restore",
+  "title": "Endpoint backup: backup jobs with scope, repositories, schedule and retention policy, a local backup cache, notifications and restore",
   "artifact": "https://claude.ai/artifact/WU2jTG49PWVyT7CVpWbpni",
   "status": "draft",
   "approved_at": null,
@@ -19,12 +19,13 @@
     "apps/admin-center/src/pages/Replication.tsx"
   ],
   "screens": [
-    "Endpoints > Device Backups: Devices, Jobs and Destinations",
-    "Monitoring > Replication & Failover: Replicas and Backup & Restore (this server's own backup, moved from Administration)",
-    "Backup job: devices, contents per platform, destinations, schedule, Proxmox-style retention with a live preview, queueing, alerts, encryption and verification",
-    "Endpoint > Backups: stored backups, protect, queued backup, recent problems",
-    "Restore: files, whole computers, and Proxmox guests as a new guest or over the existing one",
-    "Apply to an endpoint: choose a backup, a target and a person, test without changing anything, see what it will be like, then apply",
+    "Endpoints > Backups: Endpoints, Backup jobs and Backup repositories",
+    "Monitoring > Replication & Failover: Replicas and Server Backup (the Management Server backup jobs, moved from Administration, with create and edit)",
+    "Server Backup job: last and next backup, success rate, size trend, configuration, full history with filters, and details, log, check and restore for each run",
+    "Backup job: endpoints, backup scope per platform, repositories, schedule, Proxmox-style retention policy with a live preview, backup cache, notifications, encryption and verification",
+    "Endpoint > Backups: restore points, protect, pending upload, recent failures",
+    "Restore: files to the original or an alternate location, and Proxmox guests as new, overwritten, test restore or file-level restore",
+    "Restore to another endpoint: source, restore point, target and person, test restore without changing anything, expected result, then restore",
     "States from the control strip: Proxmox Backup Server unreachable, nothing set up yet"
   ],
   "notes": [
@@ -37,6 +38,9 @@
     "2026-12-29: Dan asked that a job without a typed name is named after its devices, ending in 'and N others' when there are too many. Clearing a typed name goes back to this. By organizational unit it uses the units' names.",
     "2026-12-29: Dan asked whether backups belong to Endpoints. Device backups moved there as their own page; Backup & Restore under Administration keeps only the server's backup.",
     "2026-12-29: Dan expected user folders to include the users themselves, and asked to apply a backup to an endpoint or test it. Users and their files now covers accounts, app settings and the app list. Passwords of local-only accounts, saved browser passwords, keychains and licenses don't move.",
-    "2026-12-29: Dan said server backup and restore belongs with Replication & Failover. It's a tab there now, and Administration no longer lists it."
+    "2026-12-29: Dan said server backup and restore belongs with Replication & Failover. It's a tab there now, and Administration no longer lists it.",
+    "2026-12-29: Dan asked for industry-standard names. Backup vendors' terms are used (Veeam, Proxmox, Microsoft): endpoint backup, backup repository, backup scope, retention policy, restore point, entire computer, backup cache, original and alternate location, test restore, file-level restore. The Everything preset keeps the name Dan gave it.",
+    "2026-12-29: Dan asked what a new backup plan looks like in Replication & Failover (dialog added; it's called a backup job like everywhere else), and suggested calling the endpoint page just Backups. Done; the server's tab is Server Backup so the two aren't confused.",
+    "2026-12-29: Dan asked for as much information as possible on Management Server backups, including history. The server records only each job's last run today, so building this needs a run history table."
   ]
 }
