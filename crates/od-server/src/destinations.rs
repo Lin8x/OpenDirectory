@@ -476,6 +476,10 @@ impl Destination {
         if !is_backup(name) {
             bail!("Only OpenDirectory backup files can be deleted");
         }
+        self.delete_raw(name).await
+    }
+
+    async fn delete_raw(&mut self, name: &str) -> Result<()> {
         match self {
             Destination::Local { path } => Ok(std::fs::remove_file(PathBuf::from(path.as_str()).join(name))?),
             Destination::Sftp { .. } => sftp::delete(self, name).await,
@@ -486,7 +490,13 @@ impl Destination {
                 ok(r).await.map(|_| ())
             }
             Destination::S3 { .. } => s3::delete(self, name).await,
-            Destination::Http { .. } => bail!("A plain HTTPS endpoint can't delete files"),
+            Destination::Http { url, auth_header, auth_value } => {
+                let mut rq = http()?.delete(format!("{}/{}", url.trim_end_matches('/'), enc(name)));
+                if !auth_header.is_empty() {
+                    rq = rq.header(auth_header.as_str(), auth_value.as_str());
+                }
+                ok(rq.send().await?).await.map(|_| ())
+            }
             Destination::GoogleDrive { folder_id, .. } => {
                 let q = format!("'{}' in parents and name = '{}' and trashed = false", folder_id.replace('\'', ""), name.replace('\'', ""));
                 let tok = oauth::token(self).await?;
@@ -543,6 +553,10 @@ impl Destination {
         if !is_backup(name) {
             bail!("Only OpenDirectory backup files can be downloaded");
         }
+        self.download_raw(name).await
+    }
+
+    async fn download_raw(&mut self, name: &str) -> Result<Vec<u8>> {
         match self {
             Destination::Local { path } => Ok(std::fs::read(PathBuf::from(path.as_str()).join(name))?),
             Destination::Sftp { .. } => sftp::download(self, name).await,
@@ -555,8 +569,134 @@ impl Destination {
                 Ok(ok_bytes(r).await?)
             }
             Destination::S3 { .. } => s3::get(self, name).await,
-            _ => bail!("Download this backup from the provider's website, then restore it from a file"),
+            Destination::Http { url, auth_header, auth_value } => {
+                let mut rq = http()?.get(format!("{}/{}", url.trim_end_matches('/'), enc(name)));
+                if !auth_header.is_empty() {
+                    rq = rq.header(auth_header.as_str(), auth_value.as_str());
+                }
+                ok_bytes(rq.send().await?).await
+            }
+            Destination::GoogleDrive { folder_id, .. } => {
+                let q = format!("'{}' in parents and name = '{}' and trashed = false", folder_id.replace('\'', ""), name.replace('\'', ""));
+                let tok = oauth::token(self).await?;
+                let c = http()?;
+                let v: Value = ok(c
+                    .get("https://www.googleapis.com/drive/v3/files")
+                    .bearer_auth(&tok)
+                    .query(&[
+                        ("q", q.as_str()),
+                        ("fields", "files(id)"),
+                        ("supportsAllDrives", "true"),
+                        ("includeItemsFromAllDrives", "true"),
+                    ])
+                    .send()
+                    .await?)
+                .await?;
+                let id = v["files"][0]["id"].as_str().ok_or_else(|| anyhow!("{name} isn't in the Google Drive folder"))?;
+                let r = c
+                    .get(format!("https://www.googleapis.com/drive/v3/files/{id}?alt=media&supportsAllDrives=true"))
+                    .bearer_auth(&tok)
+                    .send()
+                    .await?;
+                ok_bytes(r).await
+            }
+            Destination::Onedrive { folder, .. } => {
+                let folder = folder.clone();
+                let tok = oauth::token(self).await?;
+                let r = http()?
+                    .get(format!("https://graph.microsoft.com/v1.0/me/drive/root:/{}/{}:/content", enc_path(&folder), enc(name)))
+                    .bearer_auth(tok)
+                    .send()
+                    .await?;
+                ok_bytes(r).await
+            }
+            Destination::Dropbox { folder, .. } => {
+                let path = format!("{}/{}", folder.trim_end_matches('/'), name);
+                let tok = oauth::token(self).await?;
+                let r = http()?
+                    .post("https://content.dropboxapi.com/2/files/download")
+                    .bearer_auth(tok)
+                    .header("Dropbox-API-Arg", ascii_json(&json!({ "path": path }).to_string()))
+                    .send()
+                    .await?;
+                ok_bytes(r).await
+            }
         }
+    }
+
+    // ---- Device backup repositories: many files, in folders.
+
+    /// The same destination, `dir` levels deeper.
+    fn at(&self, dir: &str) -> Destination {
+        let mut d = self.clone();
+        let join = |p: &mut String| {
+            // An empty path stays relative; "/" stays the root.
+            *p = if p.is_empty() { dir.to_string() } else { format!("{}/{dir}", p.trim_end_matches('/')) }
+        };
+        match &mut d {
+            Destination::Local { path } | Destination::Sftp { path, .. } | Destination::Ftp { path, .. } => join(path),
+            Destination::Webdav { url, .. } | Destination::Http { url, .. } => join(url),
+            Destination::S3 { prefix, .. } => join(prefix),
+            Destination::Onedrive { folder, .. } | Destination::Dropbox { folder, .. } => join(folder),
+            Destination::GoogleDrive { .. } => {}
+        }
+        d
+    }
+
+    /// Google Drive only knows folders by ID, so there the folder becomes
+    /// part of the file name.
+    fn object(&self, dir: &str, name: &str) -> (Destination, String) {
+        match self {
+            Destination::GoogleDrive { .. } => (self.clone(), format!("{}-{name}", dir.replace('/', "-"))),
+            _ => (self.at(dir), name.to_string()),
+        }
+    }
+
+    pub async fn put_object(&self, dir: &str, name: &str, data: &[u8]) -> Result<()> {
+        let (mut d, n) = self.object(dir, name);
+        if let (Destination::Webdav { url, username, password }, Destination::Webdav { url: base, .. }) = (&d, self) {
+            // Folders have to be made one level at a time. Existing ones
+            // answer with an error, which is fine; a real problem shows up
+            // in the upload.
+            let c = http()?;
+            let exists = with_basic(c.request(reqwest::Method::from_bytes(b"PROPFIND")?, format!("{url}/")), username, password)
+                .header("Depth", "0")
+                .send()
+                .await?
+                .status()
+                .is_success();
+            let mut at = base.trim_end_matches('/').to_string();
+            for level in dir.split('/').filter(|_| !exists) {
+                at = format!("{at}/{level}");
+                let _ = with_basic(c.request(reqwest::Method::from_bytes(b"MKCOL")?, format!("{at}/")), username, password).send().await?;
+            }
+        }
+        d.upload(&n, data).await
+    }
+
+    pub async fn get_object(&self, dir: &str, name: &str) -> Result<Vec<u8>> {
+        let (mut d, n) = self.object(dir, name);
+        d.download_raw(&n).await
+    }
+
+    pub async fn delete_object(&self, dir: &str, name: &str) -> Result<()> {
+        let (mut d, n) = self.object(dir, name);
+        d.delete_raw(&n).await
+    }
+
+    /// Prove it can hold device backups: write, read back and delete.
+    pub async fn test_objects(&mut self) -> Result<()> {
+        // Learns the SFTP host key before copies of this are made.
+        if matches!(self, Destination::Sftp { .. }) {
+            self.list().await?;
+        }
+        let (dir, name) = ("opendirectory-connection-test/a", format!("{}", uuid::Uuid::new_v4().simple()));
+        let probe = b"OpenDirectory connection test. Safe to delete.";
+        self.put_object(dir, &name, probe).await.context("Uploading a test file")?;
+        if self.get_object(dir, &name).await.context("Reading the test file back")? != probe {
+            bail!("The test file came back different from what was uploaded");
+        }
+        self.delete_object(dir, &name).await.context("Deleting the test file")
     }
 
     /// Prove the destination works: upload, list and delete a small probe file.
@@ -880,6 +1020,10 @@ mod sftp {
         let sftp = SftpSession::new(ch.into_stream()).await?;
         let dir = if path.trim().is_empty() { ".".to_string() } else { path.trim_end_matches('/').to_string() };
         if dir != "." && sftp.try_exists(&dir).await.map(|e| !e).unwrap_or(true) {
+            // One level at a time; those that exist answer with an error.
+            for (i, _) in dir.match_indices('/').filter(|(i, _)| *i > 0) {
+                let _ = sftp.create_dir(&dir[..i]).await;
+            }
             let _ = sftp.create_dir(&dir).await;
         }
         Ok((sftp, dir))
@@ -958,10 +1102,11 @@ mod ftp {
         ftp.login(user, pass).await.context("The FTP server rejected the username or password")?;
         ftp.transfer_type(suppaftp::types::FileType::Binary).await?;
         if !path.trim().is_empty() && ftp.cwd(path).await.is_err() {
-            {
-                let _ = ftp.mkdir(path).await;
-                ftp.cwd(path).await.context("Opening the folder")?;
+            for (i, _) in path.match_indices('/').filter(|(i, _)| *i > 0) {
+                let _ = ftp.mkdir(&path[..i]).await;
             }
+            let _ = ftp.mkdir(path).await;
+            ftp.cwd(path).await.context("Opening the folder")?;
         }
         let out = match op {
             Op::Upload(name, data) => {
@@ -1005,5 +1150,43 @@ mod ftp {
             ops(s, username, password, path, op).await?
         };
         Ok(r)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Against real servers: `OD_TEST_DESTINATIONS` is a JSON list of
+    /// destinations. `cargo test -p od-server --lib objects_on_real -- --ignored`
+    #[tokio::test]
+    #[ignore]
+    async fn objects_on_real_servers() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let list: Vec<Destination> = serde_json::from_str(&std::env::var("OD_TEST_DESTINATIONS").unwrap()).unwrap();
+        for mut d in list {
+            let kind = d.kind();
+            d.test_objects().await.unwrap_or_else(|e| panic!("{kind}: {e:#}"));
+            let big: Vec<u8> = (0..20_000_000u32).map(|i| (i * 7 % 251) as u8).collect();
+            for dir in ["pc-1/data/ab", "pc-1/data/cd", "pc-1/keys"] {
+                d.put_object(dir, "x", &big).await.unwrap_or_else(|e| panic!("{kind} {dir}: {e:#}"));
+            }
+            assert!(d.get_object("pc-1/data/cd", "x").await.unwrap() == big, "{kind}");
+            d.delete_object("pc-1/data/cd", "x").await.unwrap();
+            assert!(d.get_object("pc-1/data/cd", "x").await.is_err(), "{kind}");
+            assert!(d.get_object("pc-1/data/ab", "x").await.unwrap() == big, "{kind}");
+            println!("{kind}: ok");
+        }
+    }
+
+    #[test]
+    fn folders_go_inside_the_destination() {
+        let at = |v: Value| serde_json::to_value(serde_json::from_value::<Destination>(v).unwrap().at("pc/data")).unwrap();
+        assert_eq!(at(json!({"type":"sftp","host":"h","username":"u","path":""}))["path"], "pc/data");
+        assert_eq!(at(json!({"type":"sftp","host":"h","username":"u","path":"/b/"}))["path"], "/b/pc/data");
+        assert_eq!(at(json!({"type":"webdav","url":"https://h/x/"}))["url"], "https://h/x/pc/data");
+        assert_eq!(at(json!({"type":"dropbox","app_key":"k"}))["folder"], "/OpenDirectory Backups/pc/data");
+        let g: Destination = serde_json::from_value(json!({"type":"google_drive","client_id":"c","folder_id":"f"})).unwrap();
+        assert_eq!(g.object("pc/data/ab", "x").1, "pc-data-ab-x");
     }
 }

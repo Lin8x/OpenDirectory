@@ -175,6 +175,14 @@ pub async fn checkin(
         }
         servers.extend(public);
     }
+    // Only the primary knows about jobs changed in the last minute, and a
+    // failure here must not stop the check-in.
+    let backups = match &endpoint {
+        Some(e) if !replica => crate::device_backups::jobs_for(&s, e, &ou_parent)
+            .inspect_err(|err| tracing::error!("backup jobs for {}: {err:#}", e.hostname))
+            .ok(),
+        _ => None,
+    };
     let mut accounts: Vec<ManagedAccount> = accounts.into_values().collect();
     accounts.sort_by(|a, b| a.username.cmp(&b.username));
     Ok(Json(CheckinResponse {
@@ -192,6 +200,7 @@ pub async fn checkin(
         chat: s.db.chat_after(auth.id, req.chat_since.max(0), 100)?,
         notifications: super::endpoint_notifications::for_agents(&s),
         protection: super::protection::policy_for(&s, auth.id),
+        backups,
     }))
 }
 

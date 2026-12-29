@@ -141,6 +141,10 @@ pub async fn create_job(
         // These go through the checks in manage.rs (GPO switch, agent version).
         return Err(ApiError::bad_request("Queue management actions with POST /endpoints/{id}/manage/actions"));
     }
+    if matches!(kind, JobKind::RestoreBackup { .. }) {
+        // Reading a device's backup needs a Domain Admin.
+        return Err(ApiError::bad_request("Restore with POST /device-backups/repos/{repo}/runs/{run}/restore"));
+    }
     if let JobKind::Script { script, .. } = &kind {
         if script.trim().is_empty() {
             return Err(ApiError::bad_request("The script is empty"));

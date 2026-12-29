@@ -201,10 +201,9 @@ pub struct Verified {
 /// Decrypt a backup and check its database opens and passes SQLite's integrity check.
 pub fn verify(bytes: &[u8], passphrase: Option<&str>) -> Result<Verified> {
     let (header, files) = open(bytes, passphrase)?;
-    let dir = std::env::temp_dir().join(format!("od-verify-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir_all(&dir)?;
+    let dir = od_backup::private::PrivateTemp::new()?;
     let res = (|| -> Result<Verified> {
-        let p = dir.join(DB_FILE);
+        let p = dir.path().join(DB_FILE);
         std::fs::write(&p, &files[DB_FILE])?;
         let c = rusqlite::Connection::open(&p)?;
         let ok: String = c.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
@@ -221,7 +220,7 @@ pub fn verify(bytes: &[u8], passphrase: Option<&str>) -> Result<Verified> {
             size_bytes: bytes.len(),
         })
     })();
-    let _ = std::fs::remove_dir_all(&dir);
+    drop(dir);
     res
 }
 
@@ -232,7 +231,7 @@ pub fn stage_restore(data_dir: &Path, bytes: &[u8], passphrase: Option<&str>) ->
     let (_, files) = open(bytes, passphrase)?;
     let dir = data_dir.join(RESTORE_DIR);
     let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir)?;
+    od_backup::private::private_dir(&dir)?;
     for (name, data) in files {
         crate::crypto::write_private(&dir.join(name), &data)?;
     }
@@ -247,7 +246,7 @@ pub fn apply_pending(data_dir: &Path) -> Result<Option<PathBuf>> {
         return Ok(None);
     }
     let keep = data_dir.join(format!("pre-restore-{}", Utc::now().format("%Y%m%d-%H%M%S")));
-    std::fs::create_dir_all(&keep)?;
+    od_backup::private::private_dir(&keep)?;
     for name in std::iter::once(DB_FILE).chain(FILES.iter().copied()).chain(["directory.db-wal", "directory.db-shm"]) {
         let cur = data_dir.join(name);
         if cur.exists() {

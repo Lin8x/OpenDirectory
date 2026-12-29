@@ -7,6 +7,7 @@ A small Android app that enrolls a phone or tablet with your Management Server, 
 - Reports inventory: model, Android version and security patch level, storage, network addresses.
 - Reports security status: whether a screen lock is set, and whether storage is encrypted.
 - Shows the **Managed-device notice** GPO setting and records when the user acknowledges it.
+- **Endpoint backup**: backs up shared storage, contacts and the call log when a backup job covers the phone, encrypted on the phone. Nothing is copied until the user allows it in Android's own permission screens. Restored contacts are saved as a `.vcf` file to import.
 - **Help desk chat** with IT, and **Message user** notifications from the Admin Center.
 - Works off the office network through the **Internet Gateway**, with a device certificate whose key stays in the Android Keystore.
 
@@ -14,13 +15,19 @@ It doesn't enforce settings, run scripts or open remote sessions. Enforcing sett
 
 ## Why it's light
 
-- About 48 KB (release build). No AndroidX, Compose, Google Play services or third-party libraries.
-- No background service, open connection or wake lock. Android's JobScheduler runs a check-in about every 15 minutes, only when there's a network and the battery isn't low, batched with other apps' work.
+- About 6 MB (release build), nearly all of it the backup engine shared with the computer agents (Rust, `crates/od-android`). No AndroidX, Compose, Google Play services or third-party libraries.
+- No open connection or wake lock, and a background service only while a backup runs, with a notification. Android's JobScheduler runs a check-in about every 15 minutes, only when there's a network and the battery isn't low, batched with other apps' work.
 - Inventory is only sent when it changes (or once a day). The app polls more often only while its Help desk screen is open.
 
 ## Build
 
-Needs JDK 17 and the Android SDK (platform 35).
+Needs JDK 17, the Android SDK (platform 35) with the NDK, and Rust with the Android targets:
+
+```bash
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+```
+
+Set `OD_ANDROID_ABIS` (for example to `arm64-v8a`) to build for fewer processors while developing.
 
 ```bash
 ./gradlew assembleRelease

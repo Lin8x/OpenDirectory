@@ -17,6 +17,7 @@ object Notices {
     private const val NOTICE_ID = 1
     private const val MESSAGE_ID = 2
     private const val REPLY_ID = 3
+    private const val BACKUP_ID = 4
 
     fun revision(s: JSONObject): String = Tls.sha256Hex("${s.optString("title")}\n${s.optString("text")}".toByteArray()).take(16)
 
@@ -54,6 +55,17 @@ object Notices {
         if (store.noticeAckRevision == rev || store.noticeShownRevision == rev) return
         store.noticeShownRevision = rev
         post(ctx, NOTICE_ID, s.optString("title"), s.optString("text"), "notice")
+    }
+
+    /** Ask once for the permissions a new backup job needs. */
+    fun backups(ctx: Context, store: Store) {
+        val missing = Backup.missing(ctx, store).toSet()
+        if (missing.isEmpty()) runCatching { channel(ctx).cancel(BACKUP_ID) }
+        if (store.backupAsked == missing) return
+        val new = missing - store.backupAsked
+        store.backupAsked = missing
+        if (new.isEmpty()) return
+        post(ctx, BACKUP_ID, "Your organization wants to back up this phone", "Nothing is copied until you allow it. Tap to see what is backed up and choose.", "status")
     }
 
     fun compliance(store: Store, s: JSONObject): Pair<String, String>? {

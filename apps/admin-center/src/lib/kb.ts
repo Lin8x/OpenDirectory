@@ -494,7 +494,8 @@ export const KB: KbEntry[] = [
     },
     ours: {
       text: [
-        "Backup & Restore makes encrypted, scheduled backups of the whole directory to local, SFTP, FTP, WebDAV, S3 and cloud drives, with retention and a verify step.",
+        "Server Backup, in Replication & Failover, makes encrypted, scheduled backups of the whole directory to local, SFTP, FTP, WebDAV, S3 and cloud drives, with retention and a verify step.",
+        "Backups, under Endpoints, backs up computers, phones, databases and Proxmox VE guests, encrypted on the endpoint, to one or more repositories.",
         "The Recycle Bin restores single deleted objects with their passwords and memberships for 180 days.",
       ],
       to: "/backups",

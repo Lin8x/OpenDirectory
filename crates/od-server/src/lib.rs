@@ -9,11 +9,11 @@ pub mod api;
 pub mod auth;
 pub mod backup;
 pub mod cloudflare;
-pub mod cron;
 pub mod crypto;
 pub mod db;
 pub mod demo;
 pub mod destinations;
+pub mod device_backups;
 pub mod docker;
 pub mod error;
 pub mod gateway;
@@ -57,6 +57,8 @@ pub struct AppState {
     pub gateway: Arc<gateway::Runtime>,
     /// Vulnerability data and the scanner.
     pub vuln: Arc<vuln::Runtime>,
+    /// Which device backup repositories are in use right now.
+    pub backups: Arc<device_backups::Runtime>,
 }
 
 /// Facts about this server shown in the Admin Center and enrollment commands.
@@ -174,6 +176,7 @@ pub fn build_state(data_dir: &std::path::Path, info: ServerInfo) -> Result<AppSt
         replication: Arc::new(api::replication::Runtime::load(data_dir)),
         gateway: Default::default(),
         vuln: Arc::new(vuln::Runtime::load(data_dir)),
+        backups: Default::default(),
     })
 }
 
@@ -188,6 +191,10 @@ fn spawn_housekeeping(state: AppState) {
             // Scheduled backups run on the primary only.
             if !s2.replication.is_replica() {
                 api::backups::run_due(&s2).await;
+                // The demo's endpoints and repositories aren't real.
+                if !demo::is_demo(&s2) {
+                    device_backups::maintain(&s2).await;
+                }
             }
         }
     });

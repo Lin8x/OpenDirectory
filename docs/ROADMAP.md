@@ -90,6 +90,7 @@
 - Vulnerability management: finds known vulnerabilities on every endpoint (Ubuntu, Debian, Fedora, RHEL, Windows, macOS and common apps), marks the ones being exploited, and fixes them on one endpoint, all endpoints or automatically in a maintenance window. API and `od vuln`; the Admin Center pages follow. Needs agent 0.25.0.
 - Security Alerts: connections to networks on a threat list, network scans, new listening programs, unusual DNS lookups, repeated failed sign-ins (to OpenDirectory, and to endpoints over SSH and Remote Desktop), one address trying many accounts, new devices on networks where OpenDirectory runs DHCP, a second DHCP server, and agent tampering, with what to do, closing, and Slack, Teams and webhook notifications. On Linux, the packets behind an alert are saved too. Saving them on Windows and macOS comes next.
 - Internet access for agents: port forwarding, Cloudflare Tunnel, other tunnels and reverse proxies, and VPN addresses, any number at once, each with a setup page and a connection test. Not tried yet with a real Cloudflare account.
+- Endpoint backups: user profiles, files, entire computers, databases, containers, Proxmox VE guests and Android phones, with retention, an offline queue, verification, alerts, and restores to the same or another endpoint. Not yet: Proxmox Backup Server as a repository, Windows disk images and locked files (VSS), and databases on Windows. Not tried yet on real Windows, macOS or Proxmox VE systems.
 
 ## Next
 

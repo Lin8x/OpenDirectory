@@ -16,7 +16,8 @@
   "sources": [
     "apps/admin-center/src/pages/Backups.tsx",
     "apps/admin-center/src/pages/EndpointDetail.tsx",
-    "apps/admin-center/src/pages/Replication.tsx"
+    "apps/admin-center/src/pages/Replication.tsx",
+    "apps/admin-center/src/components/backups"
   ],
   "screens": [
     "Endpoints > Backups: Endpoints, Backup jobs and Backup repositories",
@@ -42,6 +43,7 @@
     "2026-12-29: Dan asked for industry-standard names. Backup vendors' terms are used (Veeam, Proxmox, Microsoft): endpoint backup, backup repository, backup scope, retention policy, restore point, entire computer, backup cache, original and alternate location, test restore, file-level restore. The Everything preset keeps the name Dan gave it.",
     "2026-12-29: Dan asked what a new backup plan looks like in Replication & Failover (dialog added; it's called a backup job like everywhere else), and suggested calling the endpoint page just Backups. Done; the server's tab is Server Backup so the two aren't confused.",
     "2026-12-29: Dan asked for as much information as possible on Management Server backups, including history. The server records only each job's last run today, so building this needs a run history table.",
-    "2026-12-29: Dan approved it (\"looks good!\") at 67297db."
+    "2026-12-29: Dan approved it (\"looks good!\") at 67297db.",
+    "2026-12-29: Built for 0.26.0. Left out for now: Proxmox Backup Server as a repository, a direct SMB/NFS type (mount it or use a UNC path), a repository on the endpoint's own disk, Windows disk images and locked files (VSS), databases on Windows, a VM test restore without network, undo after a restore, .zip download, own presets, and the cache size, bandwidth, metered and notification options. The Android permission section wasn't in the mockup."
   ]
 }

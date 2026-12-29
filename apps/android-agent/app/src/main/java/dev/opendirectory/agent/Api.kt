@@ -34,12 +34,18 @@ class Api(private val store: Store, private val identity: () -> Pair<PrivateKey,
     /** For routes that take a JSON array (e.g. /agent/tamper). */
     fun post(path: String, body: org.json.JSONArray): JSONObject = postText(path, body.toString(), store.targets)
 
-    private fun postText(path: String, body: String, targets: List<Target>): JSONObject {
+    /** Raw bytes for the backup engine (Backup.kt), with the same failover. */
+    fun raw(method: String, path: String, body: ByteArray?, json: Boolean): ByteArray =
+        failingOver(store.targets) { request(it, path, body, MAX_FILE, method, if (json) JSON else "application/octet-stream") }
+
+    private fun postText(path: String, body: String, targets: List<Target>): JSONObject = failingOver(targets) { send(it, path, body) }
+
+    private fun <T> failingOver(targets: List<Target>, call: (Target) -> T): T {
         if (targets.isEmpty()) throw IOException("No Management Server address is configured")
         val errors = mutableListOf<Pair<String, IOException>>()
         for (i in order(targets.size)) {
             try {
-                val r = send(targets[i], path, body)
+                val r = call(targets[i])
                 store.lastGood = i
                 return r
             } catch (e: ApiException) {
@@ -63,16 +69,18 @@ class Api(private val store: Store, private val identity: () -> Pair<PrivateKey,
     }
 
     private fun send(t: Target, path: String, body: String): JSONObject {
-        val text = String(request(t, path, body, MAX_JSON))
+        val text = String(request(t, path, body.toByteArray(), MAX_JSON))
         return if (text.isBlank()) JSONObject() else JSONObject(text)
     }
 
-    /** POSTs [body], or GETs when it's null. */
-    private fun request(t: Target, path: String, body: String?, limit: Int): ByteArray {
-        if (!t.url.startsWith(Tunnel.PREFIX)) return request(t.url, t, path, body, limit)
+    /** POSTs [body], or GETs when it's null, unless [method] says otherwise. */
+    private fun request(
+        t: Target, path: String, body: ByteArray?, limit: Int, method: String = if (body != null) "POST" else "GET", type: String = JSON,
+    ): ByteArray {
+        if (!t.url.startsWith(Tunnel.PREFIX)) return request(t.url, t, path, body, limit, method, type)
         return Tunnel(t.url).use { tunnel ->
             try {
-                request("https://127.0.0.1:${tunnel.port}", t, path, body, limit)
+                request("https://127.0.0.1:${tunnel.port}", t, path, body, limit, method, type)
             } catch (e: ApiException) {
                 throw e
             } catch (e: IOException) {
@@ -81,7 +89,7 @@ class Api(private val store: Store, private val identity: () -> Pair<PrivateKey,
         }
     }
 
-    private fun request(base: String, t: Target, path: String, body: String?, limit: Int): ByteArray {
+    private fun request(base: String, t: Target, path: String, body: ByteArray?, limit: Int, method: String, type: String): ByteArray {
         val url = URL("${base.trimEnd('/')}/api/v1$path")
         // The local end of a tunnel is on this phone, never behind a proxy.
         val conn = (if (base == t.url) url.openConnection() else url.openConnection(java.net.Proxy.NO_PROXY)) as HttpURLConnection
@@ -93,14 +101,16 @@ class Api(private val store: Store, private val identity: () -> Pair<PrivateKey,
                 conn.hostnameVerifier = javax.net.ssl.HostnameVerifier { _, _ -> true }
             }
             conn.connectTimeout = 10_000
-            conn.readTimeout = 30_000
+            // The server passes backup files on to their destination before it answers.
+            conn.readTimeout = if (type == JSON) 30_000 else 300_000
             conn.setRequestProperty("user-agent", "OpenDirectory-Android/${BuildConfig.VERSION_NAME}")
             auth?.let { conn.setRequestProperty("authorization", it) }
+            conn.requestMethod = method
             if (body != null) {
-                conn.requestMethod = "POST"
                 conn.doOutput = true
-                conn.setRequestProperty("content-type", "application/json")
-                conn.outputStream.use { it.write(body.toByteArray()) }
+                conn.setFixedLengthStreamingMode(body.size)
+                conn.setRequestProperty("content-type", type)
+                conn.outputStream.use { it.write(body) }
             }
             val code = conn.responseCode
             if (code !in 200..299) {
@@ -127,5 +137,8 @@ class Api(private val store: Store, private val identity: () -> Pair<PrivateKey,
 
     private companion object {
         const val MAX_JSON = 32 * 1024 * 1024
+        /** od_backup::MAX_FILE_BYTES */
+        const val MAX_FILE = 128 * 1024 * 1024
+        const val JSON = "application/json"
     }
 }

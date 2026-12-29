@@ -366,7 +366,10 @@ fn other_server(cfg: &DhcpConfig, xid: [u8; 4], raw: &[u8], p: &Packet) -> Optio
         return None;
     }
     let addresses = |code: u8| -> Vec<Ipv4Addr> {
-        p.options.get(&code).map(|v| v.chunks_exact(4).map(|c| Ipv4Addr::new(c[0], c[1], c[2], c[3])).collect()).unwrap_or_default()
+        p.options
+            .get(&code)
+            .map(|v| v.chunks(4).filter_map(|c| Some(Ipv4Addr::from(<[u8; 4]>::try_from(c).ok()?))).collect())
+            .unwrap_or_default()
     };
     let server = *addresses(54).first()?;
     let text = |code: u8| addresses(code).iter().map(|a| a.to_string()).collect::<Vec<_>>().join(", ");

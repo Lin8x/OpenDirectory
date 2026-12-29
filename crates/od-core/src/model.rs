@@ -129,6 +129,9 @@ pub struct Inventory {
     /// Pending OS updates from the last scan.
     #[serde(default)]
     pub patches: Option<PatchReport>,
+    /// This is a Proxmox VE host.
+    #[serde(default)]
+    pub proxmox_ve: bool,
 }
 
 /// One pending OS update.
@@ -282,6 +285,19 @@ pub enum JobKind {
         #[serde(default)]
         reboot: bool,
     },
+    /// Put a device backup (its own or, to replace a device, another's) on
+    /// this endpoint. The agent fetches the repository's key separately, so
+    /// it never shows up in the job history.
+    RestoreBackup {
+        repo_id: Uuid,
+        /// Which snapshots, and what is in them.
+        parts: Vec<crate::backup::BackupPart>,
+        /// Only this file or folder (empty for everything).
+        #[serde(default)]
+        path: String,
+        #[serde(default)]
+        options: crate::backup::RestoreOptions,
+    },
     /// A job type from a newer version.
     #[serde(other)]
     Unknown,
@@ -295,6 +311,7 @@ impl JobKind {
             JobKind::NotifyUser { .. } => "0.13.0",
             JobKind::Manage { .. } => crate::manage::MIN_AGENT,
             JobKind::ScanVulnerabilities | JobKind::FixVulnerabilities { .. } => crate::vuln::MIN_AGENT,
+            JobKind::RestoreBackup { .. } => crate::backup::MIN_AGENT,
             _ => "0.0.0",
         }
     }
@@ -319,6 +336,9 @@ impl JobKind {
             JobKind::NotifyUser { title, .. } => format!("Message the user: {title}"),
             JobKind::Manage { action } => action.summary(),
             JobKind::ScanVulnerabilities => "Scan for vulnerabilities".into(),
+            JobKind::RestoreBackup { options, .. } if options.test => "Test a backup".into(),
+            JobKind::RestoreBackup { path, .. } if !path.is_empty() => format!("Restore {path} from a backup"),
+            JobKind::RestoreBackup { .. } => "Restore a backup".into(),
             JobKind::FixVulnerabilities { packages, os_updates, .. } => {
                 let mut what: Vec<String> = packages.iter().take(3).map(|p| p.name.clone()).collect();
                 if packages.len() > 3 {

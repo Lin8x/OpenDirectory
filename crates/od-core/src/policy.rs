@@ -1240,7 +1240,7 @@ fn catalog_end_user() -> Vec<CatalogEntry> {
             choices: vec![],
             default: Setting::ConsentNotice {
                 title: "This device is managed".into(),
-                text: "Your organization's IT team manages this device with OpenDirectory. IT can see its hardware, software, settings and security status, apply settings, install updates and run maintenance scripts. IT can't read your files, messages or browsing unless a remote session is opened, and you'll be told when that happens.".into(),
+                text: "Your organization's IT team manages this device with OpenDirectory. IT can see its hardware, software, settings and security status, apply settings, install updates and run maintenance scripts. IT can't read your messages or browsing unless a remote session is opened, and you'll be told when that happens. If your organization backs up this device, IT can restore and open the files in those backups.".into(),
                 require_acknowledgement: true,
             },
         },

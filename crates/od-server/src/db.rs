@@ -78,6 +78,43 @@ CREATE TABLE IF NOT EXISTS scripts (
 CREATE TABLE IF NOT EXISTS backup_plans (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, sealed BLOB NOT NULL, updated_at TEXT NOT NULL
 );
+-- What each server backup plan did: backups, checks and restores.
+CREATE TABLE IF NOT EXISTS backup_plan_runs (
+  id TEXT PRIMARY KEY, plan_id TEXT NOT NULL REFERENCES backup_plans(id) ON DELETE CASCADE, started_at TEXT NOT NULL,
+  data TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS backup_plan_runs_plan ON backup_plan_runs(plan_id, started_at);
+-- Device backups. Repositories and their contents have no link to the
+-- endpoint row on purpose: backups must outlive a device that is retired.
+CREATE TABLE IF NOT EXISTS backup_destinations (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, sealed BLOB NOT NULL
+);
+CREATE TABLE IF NOT EXISTS device_backup_jobs (id TEXT PRIMARY KEY, name TEXT NOT NULL, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS backup_run_now (
+  job_id TEXT NOT NULL, endpoint_id TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (job_id, endpoint_id)
+);
+CREATE TABLE IF NOT EXISTS backup_repos (
+  id TEXT PRIMARY KEY, endpoint_id TEXT NOT NULL, destination_id TEXT NOT NULL REFERENCES backup_destinations(id) ON DELETE RESTRICT,
+  hostname TEXT NOT NULL, folder TEXT NOT NULL, password_sealed BLOB NOT NULL,
+  verified_at TEXT, verify_error TEXT NOT NULL DEFAULT '', UNIQUE (endpoint_id, destination_id)
+);
+CREATE TABLE IF NOT EXISTS backup_blobs (
+  repo_id TEXT NOT NULL REFERENCES backup_repos(id) ON DELETE CASCADE, kind TEXT NOT NULL, name TEXT NOT NULL,
+  size INTEGER NOT NULL, at TEXT NOT NULL, PRIMARY KEY (repo_id, kind, name)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS backup_runs (
+  id TEXT NOT NULL, repo_id TEXT NOT NULL REFERENCES backup_repos(id) ON DELETE CASCADE, job_id TEXT NOT NULL,
+  job_name TEXT NOT NULL, taken_at TEXT NOT NULL, parts TEXT NOT NULL, protected INTEGER NOT NULL DEFAULT 0,
+  notes TEXT NOT NULL DEFAULT '', problem TEXT NOT NULL DEFAULT '', PRIMARY KEY (repo_id, id)
+);
+CREATE TABLE IF NOT EXISTS backup_status (
+  job_id TEXT NOT NULL, repo_id TEXT NOT NULL REFERENCES backup_repos(id) ON DELETE CASCADE, data TEXT NOT NULL,
+  PRIMARY KEY (job_id, repo_id)
+);
+CREATE TABLE IF NOT EXISTS backup_grants (
+  endpoint_id TEXT NOT NULL, repo_id TEXT NOT NULL REFERENCES backup_repos(id) ON DELETE CASCADE, until TEXT NOT NULL,
+  PRIMARY KEY (endpoint_id, repo_id)
+);
 CREATE TABLE IF NOT EXISTS integrations (
   id TEXT PRIMARY KEY, kind TEXT NOT NULL, sealed BLOB NOT NULL, updated_at TEXT NOT NULL
 );
@@ -159,6 +196,9 @@ pub const ONLINE_WINDOW_SECS: i64 = 90;
 /// The built-in group that always contains every user account (AD's
 /// primary group for users). Its membership is computed, never stored.
 pub const DOMAIN_USERS: &str = "Domain Users";
+
+/// Runs kept for each server backup plan: over a year of a nightly one.
+const PLAN_RUNS: u32 = 1000;
 
 #[derive(Clone)]
 pub struct Db {
@@ -433,7 +473,8 @@ impl Db {
     /// Replace the whole database with `bytes` (a snapshot from another
     /// server), keeping this server's own rows in `keep` tables.
     pub fn restore_from(&self, bytes: &[u8], keep: &[&str]) -> Result<()> {
-        let tmp = std::env::temp_dir().join(format!("od-restore-{}.db", Uuid::new_v4()));
+        let dir = od_backup::private::PrivateTemp::new()?;
+        let tmp = dir.path().join("restore.db");
         crate::crypto::write_private(&tmp, bytes)?;
         let res = (|| -> Result<()> {
             let mut conn = self.lock();
@@ -456,17 +497,16 @@ impl Db {
             }
             Ok(())
         })();
-        let _ = std::fs::remove_file(&tmp);
+        drop(dir);
         res
     }
 
     /// A consistent copy of the whole database, taken while it's in use.
     pub fn snapshot(&self) -> Result<Vec<u8>> {
-        let tmp = std::env::temp_dir().join(format!("od-snapshot-{}.db", Uuid::new_v4()));
+        let dir = od_backup::private::PrivateTemp::new()?;
+        let tmp = dir.path().join("snapshot.db");
         self.lock().execute("VACUUM INTO ?", [tmp.to_string_lossy().to_string()])?;
-        let bytes = std::fs::read(&tmp);
-        let _ = std::fs::remove_file(&tmp);
-        Ok(bytes?)
+        Ok(std::fs::read(&tmp)?)
     }
 
     // ---------- external directory links ----------
@@ -1545,6 +1585,27 @@ impl Db {
             params![id.to_string(), name, sealed, ts(Utc::now())],
         )?;
         Ok(())
+    }
+    /// Add to a plan's history. The newest [`PLAN_RUNS`] are kept.
+    pub fn add_backup_plan_run(&self, plan: Uuid, id: Uuid, at: DateTime<Utc>, data: &str) -> Result<()> {
+        let c = self.lock();
+        c.execute(
+            "INSERT INTO backup_plan_runs(id, plan_id, started_at, data) VALUES (?, ?, ?, ?)",
+            params![id.to_string(), plan.to_string(), at.to_rfc3339(), data],
+        )?;
+        c.execute(
+            "DELETE FROM backup_plan_runs WHERE plan_id = ?1 AND id NOT IN
+             (SELECT id FROM backup_plan_runs WHERE plan_id = ?1 ORDER BY started_at DESC LIMIT ?2)",
+            params![plan.to_string(), PLAN_RUNS],
+        )?;
+        Ok(())
+    }
+    /// Newest first.
+    pub fn backup_plan_runs(&self, plan: Uuid) -> Result<Vec<String>> {
+        let c = self.lock();
+        let mut st = c.prepare("SELECT data FROM backup_plan_runs WHERE plan_id = ? ORDER BY started_at DESC")?;
+        let r = st.query_map([plan.to_string()], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        Ok(r)
     }
     pub fn delete_backup_plan(&self, id: Uuid) -> Result<bool> {
         Ok(self.lock().execute("DELETE FROM backup_plans WHERE id = ?", [id.to_string()])? > 0)

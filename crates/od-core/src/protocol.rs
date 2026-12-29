@@ -151,6 +151,10 @@ pub struct CheckinResponse {
     /// Tamper protection: whether leaving management needs an unenroll code.
     #[serde(default)]
     pub protection: crate::protection::ProtectionPolicy,
+    /// Backup jobs that cover this device. `None` from a server that can't
+    /// say right now, so the device keeps the ones it has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backups: Option<Vec<crate::backup::DeviceJob>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

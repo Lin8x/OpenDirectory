@@ -274,6 +274,21 @@ impl Client {
 
     /// Send a request to `/api/v1{path}` and return the JSON body (or `null`).
     pub async fn request(&self, method: Method, path: &str, body: Option<&serde_json::Value>) -> Result<serde_json::Value, ApiError> {
+        let raw = self.failing_over(method, path, body.map_or(Body::None, Body::Json)).await?;
+        let text = String::from_utf8_lossy(&raw);
+        Ok(if text.is_empty() {
+            serde_json::Value::Null
+        } else {
+            serde_json::from_str(&text).unwrap_or_else(|_| serde_json::Value::String(text.into_owned()))
+        })
+    }
+
+    /// Send and receive raw bytes (backup files), with the same failover.
+    pub async fn request_bytes(&self, method: Method, path: &str, body: Option<bytes::Bytes>) -> Result<bytes::Bytes, ApiError> {
+        self.failing_over(method, path, Body::Bytes(body)).await
+    }
+
+    async fn failing_over(&self, method: Method, path: &str, body: Body<'_>) -> Result<bytes::Bytes, ApiError> {
         use std::sync::atomic::Ordering;
         let (active, _) = self.active_conn();
         let count = self.conns.read().unwrap_or_else(|e| e.into_inner()).len();
@@ -290,7 +305,7 @@ impl Client {
                 Some(c) => c.clone(),
                 None => continue,
             };
-            match self.send(&conn, method.clone(), path, body).await {
+            match self.send(&conn, method.clone(), path, body.clone()).await {
                 Err(e) if e.status.is_none() && count > 1 => errors.push(format!("{}: {}", conn.base, e.message)),
                 other => {
                     if i != active {
@@ -307,14 +322,17 @@ impl Client {
         Err(ApiError { status: None, message: format!("Can't reach the Management Server at any address. {tried}") })
     }
 
-    async fn send(&self, conn: &Conn, method: Method, path: &str, body: Option<&serde_json::Value>) -> Result<serde_json::Value, ApiError> {
+    async fn send(&self, conn: &Conn, method: Method, path: &str, body: Body<'_>) -> Result<bytes::Bytes, ApiError> {
         let url = format!("{}/api/v1{}", conn.dial, path);
         let mut req = conn.http.request(method, &url);
         if let Some(a) = &self.auth {
             req = req.header("authorization", a);
         }
-        if let Some(b) = body {
-            req = req.json(b);
+        match body {
+            Body::None => {}
+            Body::Json(b) => req = req.json(b),
+            // Big files on slow lines take a while.
+            Body::Bytes(b) => req = req.timeout(Duration::from_secs(1800)).body(b.unwrap_or_default()),
         }
         let resp = req.send().await.map_err(|e| {
             let message = match conn.tunnel.as_ref().and_then(|t| t.last_error()) {
@@ -324,12 +342,11 @@ impl Client {
             ApiError { status: None, message }
         })?;
         let status = resp.status();
-        let text = resp.text().await.unwrap_or_default();
-        let json: serde_json::Value =
-            if text.is_empty() { serde_json::Value::Null } else { serde_json::from_str(&text).unwrap_or(serde_json::Value::String(text)) };
         if status.is_success() {
-            Ok(json)
+            // Half a file must not pass for a whole one.
+            resp.bytes().await.map_err(|e| ApiError { status: None, message: describe_reqwest(&e) })
         } else {
+            let json: serde_json::Value = serde_json::from_str(&resp.text().await.unwrap_or_default()).unwrap_or_default();
             let message =
                 json.get("error").and_then(|v| v.as_str()).map(str::to_string).unwrap_or_else(|| format!("Server returned {status}"));
             Err(ApiError { status: Some(status), message })
@@ -366,6 +383,13 @@ impl Client {
         self.request(Method::DELETE, path, None).await?;
         Ok(())
     }
+}
+
+#[derive(Clone)]
+enum Body<'a> {
+    None,
+    Json(&'a serde_json::Value),
+    Bytes(Option<bytes::Bytes>),
 }
 
 #[derive(Debug)]

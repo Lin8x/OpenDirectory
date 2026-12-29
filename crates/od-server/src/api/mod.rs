@@ -9,6 +9,7 @@ pub mod backups;
 mod branding;
 mod ca;
 mod delegation;
+pub mod device_backups;
 pub mod directory;
 mod downloads;
 mod endpoint_notifications;
@@ -166,9 +167,32 @@ pub fn router(state: AppState) -> Router {
         .route("/backups/plans", get(backups::list).post(backups::create))
         .route("/backups/plans/{id}", put(backups::update).delete(backups::remove))
         .route("/backups/plans/{id}/run", post(backups::run_now))
+        .route("/backups/plans/{id}/runs", get(backups::runs))
         .route("/backups/plans/{id}/test", post(backups::test_plan))
         .route("/backups/plans/{id}/files", get(backups::files))
         .route("/backups/plans/{id}/restore", post(backups::restore_from_plan))
+        .route("/device-backups", get(device_backups::overview))
+        .route("/device-backups/destinations", get(device_backups::destinations).post(device_backups::create_destination))
+        .route("/device-backups/destinations/{id}", put(device_backups::update_destination).delete(device_backups::delete_destination))
+        .route("/device-backups/destinations/{id}/test", post(device_backups::test_destination))
+        .route("/device-backups/jobs", get(device_backups::jobs).post(device_backups::create_job))
+        .route("/device-backups/jobs/{id}", put(device_backups::update_job).delete(device_backups::delete_job))
+        .route("/device-backups/jobs/{id}/run", post(device_backups::run_now))
+        .route("/device-backups/repos/{repo}/runs/{run}", patch(device_backups::edit_run).delete(device_backups::delete_run))
+        .route("/device-backups/repos/{repo}/runs/{run}/browse", get(device_backups::browse))
+        .route("/device-backups/repos/{repo}/runs/{run}/restore", post(device_backups::restore))
+        .route("/device-backups/repos/{repo}/verify", post(device_backups::verify))
+        .route("/endpoints/{id}/backups", get(device_backups::for_endpoint))
+        .route("/agent/backups/report", post(device_backups::report))
+        .route("/agent/backups/repos/{repo}/key", get(device_backups::key))
+        .route("/agent/backups/repos/{repo}/lease", post(device_backups::lease).delete(device_backups::release))
+        .route("/agent/backups/repos/{repo}/{kind}", get(device_backups::list_files))
+        .route(
+            "/agent/backups/repos/{repo}/{kind}/{name}",
+            get(device_backups::read_file)
+                .put(device_backups::write_file)
+                .layer(axum::extract::DefaultBodyLimit::max(od_backup::MAX_FILE_BYTES)),
+        )
         .route("/recycle-bin", get(recycle::list))
         .route("/recycle-bin/{id}/restore", post(recycle::restore))
         .route("/recycle-bin/{id}", delete(recycle::purge))

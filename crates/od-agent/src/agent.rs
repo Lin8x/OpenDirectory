@@ -118,6 +118,7 @@ pub async fn run(mut shutdown: watch::Receiver<bool>) -> Result<bool> {
     }
     crate::vuln::spawn_reporter(client.clone());
     crate::netwatch::spawn(client.clone());
+    crate::backup::start(client.clone(), state.endpoint_id.clone());
     let mut sent_patches: Option<od_core::PatchReport> = None;
     let mut notice = enduser::NoticeWatcher::default();
     let mut notice_item: Option<ComplianceItem> = None;
@@ -183,7 +184,11 @@ pub async fn run(mut shutdown: watch::Receiver<bool>) -> Result<bool> {
                     }
                 }
                 // Agent updates offered by the Management Server.
-                if let Some(u) = &resp.update {
+                if let Some(jobs) = &resp.backups {
+                    crate::backup::set_jobs(jobs);
+                }
+                // An update restarts the agent, which would cut a backup short.
+                if let Some(u) = resp.update.as_ref().filter(|_| !crate::backup::busy()) {
                     if last_update_try.map(|t| t.elapsed() > Duration::from_secs(1800)).unwrap_or(true) {
                         last_update_try = Some(Instant::now());
                         match crate::updater::apply(u, &client).await {

@@ -105,6 +105,16 @@ class Store(ctx: Context) {
     var noticeAckAt: Long
         get() = p.getLong("notice_at", 0)
         set(v) = p.edit().putLong("notice_at", v).apply()
+    /** What this phone's backup jobs copy, e.g. phone_files. */
+    var backupContents: Set<String>
+        get() = p.getStringSet("backupContents", emptySet())!!.toSet()
+        set(v) = p.edit().putStringSet("backupContents", v).apply()
+
+    /** The permissions the phone's user was last notified about. */
+    var backupAsked: Set<String>
+        get() = p.getStringSet("backupAsked", emptySet())!!.toSet()
+        set(v) = p.edit().putStringSet("backupAsked", v).apply()
+
     var noticeShownRevision: String
         get() = p.getString("notice_shown", "") ?: ""
         set(v) = p.edit().putString("notice_shown", v).apply()

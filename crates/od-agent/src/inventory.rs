@@ -20,6 +20,7 @@ pub async fn collect() -> Inventory {
         cpu_cores: sys.cpus().len() as u32,
         memory_bytes: sys.total_memory(),
         uptime_secs: System::uptime(),
+        proxmox_ve: cfg!(target_os = "linux") && std::path::Path::new("/etc/pve").is_dir() && util::which("qm"),
         ..Default::default()
     };
 

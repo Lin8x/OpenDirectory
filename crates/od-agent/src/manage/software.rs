@@ -488,7 +488,7 @@ pub async fn package(op: PackageOp, name: &str, manager: &str) -> Result<String>
 }
 
 fn rule_applies(r: &PackageRule) -> bool {
-    r.os.map_or(true, |os| os == od_core::OsFamily::current())
+    r.os.is_none_or(|os| os == od_core::OsFamily::current())
 }
 
 /// The Software deployment GPO setting: install, keep updated or uninstall.

@@ -66,7 +66,7 @@ Optional DNS, DHCP, an internal certificate authority with auto-enrollment, RADI
 <td valign="top">
 
 ### Built for operations
-Security baselines on day one, encrypted scheduled backups to 10+ destinations, replica servers with failover, agents that update themselves in rollout rings, and a full audit log.
+Security baselines on day one, encrypted scheduled backups of the server and every endpoint to 10+ kinds of storage, replica servers with failover, agents that update themselves in rollout rings, and a full audit log.
 
 </td>
 <td valign="top">
@@ -151,7 +151,8 @@ The Management Server can host the roles a Windows Server usually provides, each
 <br>
 
 - **Replication and failover:** add read-only **replica servers** under **Replication & Failover**. Each copies the whole directory every minute and serves agents, sign-in, DNS, RADIUS and LDAP. Agents learn every server and fail over automatically. If the primary is lost, **promote** a replica.
-- **Backup & Restore:** one `.odbackup` file holds the whole configuration, encrypted with a passphrase (Argon2id + XChaCha20-Poly1305). Plans run on any schedule (every N minutes to months, monthly, or a cron expression) with keep-last, daily/weekly/monthly and age-based retention, retries and failure alerts, to a local folder or SMB/NFS share, SFTP, FTPS/FTP, WebDAV, S3-compatible storage, any HTTPS endpoint, Google Drive, OneDrive or Dropbox. Restores are verified first and keep the old data in a `pre-restore` folder.
+- **Endpoint backups:** back up user profiles, files, entire computers, databases, Docker containers, Proxmox VE guests and Android phones, on any schedule, to one or more repositories. Backups are encrypted on the endpoint and only changes are sent. They wait on the endpoint while there is no connection, follow Proxmox-style retention, and restore to the same or another endpoint after a test restore. See [docs/backups.md](docs/backups.md).
+- **Server Backup:** one `.odbackup` file holds the whole configuration, encrypted with a passphrase (Argon2id + XChaCha20-Poly1305). Jobs run on any schedule (every N minutes to months, monthly, or a cron expression) with keep-last, daily/weekly/monthly and age-based retention, retries and failure alerts, to a local folder or SMB/NFS share, SFTP, FTPS/FTP, WebDAV, S3-compatible storage, any HTTPS endpoint, Google Drive, OneDrive or Dropbox. Restores are verified first and keep the old data in a `pre-restore` folder.
 
 <details>
 <summary><b>Sign-in and break-glass recovery</b></summary>

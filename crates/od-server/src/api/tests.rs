@@ -34,6 +34,7 @@ fn state() -> AppState {
         replication: Default::default(),
         gateway: Default::default(),
         vuln: Default::default(),
+        backups: Default::default(),
     }
 }
 
@@ -669,6 +670,41 @@ async fn backup_plan_to_a_folder_with_retention_and_restore() {
     assert_eq!(st, StatusCode::OK, "{v}");
     assert_eq!(v["verified"]["users"], 1);
 
+    // Every run is in the history, and a backup that retention removed can't be restored.
+    let (st, runs) = call(&app, Method::GET, &format!("/backups/plans/{id}/runs"), auth, None).await;
+    assert_eq!(st, StatusCode::OK);
+    let kinds: Vec<_> = runs.as_array().unwrap().iter().map(|r| r["kind"].as_str().unwrap()).collect();
+    assert_eq!(kinds, ["check", "backup", "backup", "backup"], "newest first");
+    assert_eq!(runs[1]["contents"]["users"], 1);
+    assert_eq!(runs[1]["removed"].as_array().unwrap().len(), 1);
+    assert_eq!([&runs[1], &runs[2], &runs[3]].map(|r| r["available"].as_bool().unwrap()), [true, true, false]);
+    assert!(runs[1]["log"].to_string().contains("right size"), "{}", runs[1]["log"]);
+    assert_eq!(runs[1]["by"], "dan");
+
+    // A failure says why. The folder's place is taken by a file.
+    std::fs::rename(&dir, dir.with_extension("away")).unwrap();
+    std::fs::write(&dir, "x").unwrap();
+    let (_, r) = call(&app, Method::POST, &format!("/backups/plans/{id}/run"), auth, None).await;
+    assert_eq!(r["ok"], false, "{r}");
+    let (_, runs) = call(&app, Method::GET, &format!("/backups/plans/{id}/runs"), auth, None).await;
+    assert_eq!(runs[0]["ok"], false);
+    assert!(!runs[0]["error"].as_str().unwrap().is_empty());
+    std::fs::remove_file(&dir).unwrap();
+    std::fs::rename(dir.with_extension("away"), &dir).unwrap();
+
+    // The same storage can be shared with endpoint backups. It then can't be removed.
+    let shared = json!({"name":"NAS","destination":{"type":"local","path":dir}});
+    let (st, d) = call(&app, Method::POST, "/device-backups/destinations", auth, Some(shared)).await;
+    assert_eq!(st, StatusCode::CREATED, "{d}");
+    let repository = d["id"].as_str().unwrap();
+    let body = json!({"name":"Shared","repository":repository,"schedule":{"frequency":"manual"},"passphrase":"a long backup passphrase"});
+    let (st, p2) = call(&app, Method::POST, "/backups/plans", auth, Some(body)).await;
+    assert_eq!((st, p2["repository"].as_str()), (StatusCode::CREATED, Some(repository)), "{p2}");
+    let (_, r) = call(&app, Method::POST, &format!("/backups/plans/{}/run", p2["id"].as_str().unwrap()), auth, None).await;
+    assert!(r["message"].as_str().unwrap().contains("to NAS"), "{r}");
+    let (st, _) = call(&app, Method::DELETE, &format!("/device-backups/destinations/{repository}"), auth, None).await;
+    assert_eq!(st, StatusCode::CONFLICT);
+
     // Download now: a wrong passphrase on upload-restore is refused.
     let (_, dl) = call(&app, Method::POST, "/backups/download", auth, Some(json!({"passphrase":"another long passphrase"}))).await;
     let (st, _) = call(
@@ -732,6 +768,7 @@ async fn webhook_integration_receives_signed_events() {
         replication: Default::default(),
         gateway: Default::default(),
         vuln: Default::default(),
+        backups: Default::default(),
     };
     super::integrations::spawn_dispatcher(state.clone());
     let app = super::router(state).layer(MockConnectInfo(SocketAddr::from(([10, 0, 0, 5], 5555))));

@@ -478,7 +478,7 @@ function ResetSettingsDialog({ onClose }: { onClose: () => void }) {
       }}>Reset settings</Button></>}>
       <p className="text-sm">These go back to their defaults. The directory itself is kept.</p>
       <ul className="list-disc pl-5 text-sm text-ink-2">{data?.reset.map((r) => <li key={r}>{r}</li>)}</ul>
-      <Callout tone="warn">Backup plans and integrations are deleted, including their saved credentials. Network services (DNS, DHCP, RADIUS, LDAP) turn off.</Callout>
+      <Callout tone="warn">All backup jobs (server and endpoints) and integrations are deleted, with the credentials saved in them. Backup repositories and restore points stay. Network services (DNS, DHCP, RADIUS, LDAP) turn off.</Callout>
       <Switch checked={prefs} onChange={setPrefs} label="Also reset this Admin Center's preferences (theme, layout, Learn mode)" />
       <ConfirmFields domain={domain} pw={pw} setPw={setPw} typed={typed} setTyped={setTyped} />
       {err && <Callout tone="warn">{err}</Callout>}
@@ -501,7 +501,7 @@ function FactoryResetDialog({ hosting, onClose }: { hosting: boolean; onClose: (
       <Dialog open onClose={onClose} title="Factory reset" footer={<Button onClick={onClose}>Close</Button>}>
         <p className="text-sm">A factory reset erases the server's data, so it can only be done on the Management Server host itself, not over the network. Stop the server, then run this as root (Administrator on Windows):</p>
         <CodeBlock label="On the server host" code={"sudo systemctl stop opendirectory-server\nsudo opendirectory-server factory-reset\nsudo systemctl start opendirectory-server"} />
-        <p className="text-sm text-ink-3">Make a backup first on the Backup &amp; Restore page if you might need anything.</p>
+        <p className="text-sm text-ink-3">Make a backup first in Replication &amp; Failover, Server Backup, if you might need anything.</p>
       </Dialog>
     );
   }

@@ -39,6 +39,7 @@ const NAV: { section: string; items: { to: string; label: string; icon: ReactNod
       { to: "/scripts", label: "Script Library", icon: <Terminal className="size-4" /> },
       { to: "/patches", label: "Patch Management", icon: <Download className="size-4" /> },
       { to: "/vulnerabilities", label: "Vulnerabilities", icon: <ShieldAlert className="size-4" /> },
+      { to: "/backups", label: "Backups", icon: <DatabaseBackup className="size-4" /> },
       { to: "/helpdesk", label: "Help Desk", icon: <LifeBuoy className="size-4" /> },
     ],
   },
@@ -65,7 +66,6 @@ const NAV: { section: string; items: { to: string; label: string; icon: ReactNod
     items: [
       { to: "/network-services", label: "Network Services", icon: <Globe className="size-4" /> },
       { to: "/lab", label: "Network Lab", icon: <FlaskConical className="size-4" /> },
-      { to: "/backups", label: "Backup & Restore", icon: <DatabaseBackup className="size-4" /> },
     ],
   },
 ];
@@ -372,7 +372,7 @@ const QUICK = [
 const PAGES = [
   { label: "Overview", to: "/" }, { label: "Users", to: "/users" }, { label: "Security Groups", to: "/groups" },
   { label: "Organizational Units", to: "/ous" }, { label: "Delegation of Control (delegated admins)", to: "/delegation" }, { label: "Access Policies (IAM, roles, policy simulator)", to: "/iam" }, { label: "Access Analyzer", to: "/iam?tab=analyzer" }, { label: "Endpoints", to: "/endpoints" }, { label: "Mobile Devices", to: "/mobile" }, { label: "Enrollment", to: "/enroll" },
-  { label: "Script Library", to: "/scripts" }, { label: "Patch Management", to: "/patches" }, { label: "Vulnerabilities (CVEs)", to: "/vulnerabilities" }, { label: "Help Desk (chat with users)", to: "/helpdesk" }, { label: "Group Policy", to: "/gpos" }, { label: "Audit Log", to: "/audit" }, { label: "Backup & Restore", to: "/backups" }, { label: "Recycle Bin", to: "/recycle-bin" }, { label: "Password Policies", to: "/password-policies" }, { label: "Network Lab", to: "/lab" }, { label: "Domain Controller (Samba AD DC)", to: "/domain-controller" }, { label: "Replication & Failover (replica servers)", to: "/replication" }, { label: "Network Services (DNS, DHCP, CA, RADIUS)", to: "/network-services" }, { label: "Security Alerts (suspicious activity)", to: "/security-alerts" }, { label: "Topology Map", to: "/topology" }, { label: "Windows Services (integrations)", to: "/integrations?tab=windows" }, { label: "Cloud & Alerts (integrations)", to: "/integrations?tab=cloud" },
+  { label: "Script Library", to: "/scripts" }, { label: "Patch Management", to: "/patches" }, { label: "Vulnerabilities (CVEs)", to: "/vulnerabilities" }, { label: "Help Desk (chat with users)", to: "/helpdesk" }, { label: "Group Policy", to: "/gpos" }, { label: "Audit Log", to: "/audit" }, { label: "Backups (endpoints, backup jobs, repositories)", to: "/backups" }, { label: "Server Backup (Management Server backup and restore)", to: "/replication?tab=backup" }, { label: "Recycle Bin", to: "/recycle-bin" }, { label: "Password Policies", to: "/password-policies" }, { label: "Network Lab", to: "/lab" }, { label: "Domain Controller (Samba AD DC)", to: "/domain-controller" }, { label: "Replication & Failover (replica servers)", to: "/replication" }, { label: "Network Services (DNS, DHCP, CA, RADIUS)", to: "/network-services" }, { label: "Security Alerts (suspicious activity)", to: "/security-alerts" }, { label: "Topology Map", to: "/topology" }, { label: "Windows Services (integrations)", to: "/integrations?tab=windows" }, { label: "Cloud & Alerts (integrations)", to: "/integrations?tab=cloud" },
   { label: "Learn", to: "/learn" }, { label: "Beginner's Guide", to: "/guide" }, { label: "Server & connection settings", to: "/settings" },
 ];
 
