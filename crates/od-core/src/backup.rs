@@ -178,6 +178,107 @@ pub fn auto_name(names: &[String]) -> String {
     }
 }
 
+// ---------------------------------------------------------------- server <-> agent
+
+/// A job as one device gets it: resolved to what fits that device.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeviceJob {
+    pub id: Uuid,
+    pub name: String,
+    pub contents: BTreeSet<Content>,
+    #[serde(default)]
+    pub paths: Vec<String>,
+    #[serde(default)]
+    pub exclude: Vec<String>,
+    #[serde(default)]
+    pub command: String,
+    pub schedule: Schedule,
+    pub repos: Vec<DeviceRepo>,
+    /// Goes up when an admin presses "Back up now".
+    #[serde(default)]
+    pub run_now: u32,
+}
+
+/// Where a device's backups go. One repository for each device and
+/// destination, so no device can read another's.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeviceRepo {
+    pub id: Uuid,
+    pub destination: String,
+    pub password: String,
+}
+
+/// One part of a run, stored as its own snapshot.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct BackupPart {
+    /// The snapshot's id in the repository.
+    pub id: String,
+    pub content: Content,
+    /// Which one, where there are several: a VM, a database.
+    #[serde(default)]
+    pub item: String,
+    pub taken_at: DateTime<Utc>,
+    pub total_bytes: u64,
+    pub added_bytes: u64,
+    pub files: u64,
+    #[serde(default)]
+    pub unreadable: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RunState {
+    Running,
+    /// Taken, and waiting on the device until the destination answers.
+    Queued,
+    Done,
+    Failed,
+}
+
+/// How one run is going at one destination.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RunReport {
+    pub run_id: Uuid,
+    pub job_id: Uuid,
+    pub repo_id: Uuid,
+    pub state: RunState,
+    pub started_at: DateTime<Utc>,
+    #[serde(default)]
+    pub message: String,
+    #[serde(default)]
+    pub parts: Vec<BackupPart>,
+    #[serde(default)]
+    pub next_run_at: Option<DateTime<Utc>>,
+}
+
+/// How to put a backup back.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RestoreOptions {
+    /// Where to: empty for where it came from.
+    pub folder: String,
+    /// Put the person's files in this account's home folder instead.
+    pub as_user: String,
+    pub existing: Existing,
+    /// Install the apps from the list in the backup.
+    pub apps: bool,
+    /// Change nothing; report what would happen and what wouldn't work.
+    pub test: bool,
+}
+
+/// What to do about a file that is already there.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Existing {
+    #[default]
+    KeepBoth,
+    Replace,
+    Skip,
+}
+
+/// The first Endpoint Agent that can run backup jobs.
+pub const MIN_AGENT: &str = "0.26.0";
+
 /// How many backups to keep, with the rules of Proxmox VE and Proxmox Backup
 /// Server: the options apply in this order, each keeps the newest backup of
 /// each of its periods, and periods an earlier option already covers don't

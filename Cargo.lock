@@ -4381,6 +4381,7 @@ name = "od-client"
 version = "0.25.0"
 dependencies = [
  "anyhow",
+ "bytes",
  "futures-util",
  "hex",
  "reqwest 0.12.28",
@@ -4415,6 +4416,7 @@ dependencies = [
  "axum",
  "axum-server",
  "base64 0.22.1",
+ "bytes",
  "chacha20poly1305",
  "chrono",
  "clap",
@@ -4429,6 +4431,7 @@ dependencies = [
  "libc",
  "md-5",
  "md4",
+ "od-backup",
  "od-client",
  "od-core",
  "rand 0.8.8",

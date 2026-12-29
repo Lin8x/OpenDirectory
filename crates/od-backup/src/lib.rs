@@ -23,6 +23,11 @@ use rustic_core::{
 
 pub use store::{BlobStore, DirStore, Kind};
 
+/// The size data files grow to at most, give or take one chunk (8 MiB).
+const MAX_PACK: &str = "64MiB";
+/// No store ever gets a file bigger than this.
+pub const MAX_FILE_BYTES: usize = 128 * 1024 * 1024;
+
 /// One finished backup in a repository.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Backup {
@@ -107,8 +112,12 @@ impl Repo {
         if Repo::exists(&*store)? || !store.list(Kind::Key)?.is_empty() {
             bail!("{} already has a repository", store.describe());
         }
+        // Files stay small enough to hold in memory and to send again after a
+        // dropped connection.
+        let mut config = ConfigOptions::default();
+        config.set_datapack_size_limit = Some(MAX_PACK.parse().map_err(|e| anyhow::anyhow!("{e}"))?);
         let repo = handle(&store, cache)?
-            .init(&Credentials::password(password), &KeyOptions::default(), &ConfigOptions::default())
+            .init(&Credentials::password(password), &KeyOptions::default(), &config)
             .with_context(|| format!("create a repository in {}", store.describe()))?;
         Ok(Repo { store, password: password.into(), cache: cache.map(Path::to_path_buf), repo })
     }

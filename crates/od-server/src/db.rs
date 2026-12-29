@@ -78,6 +78,37 @@ CREATE TABLE IF NOT EXISTS scripts (
 CREATE TABLE IF NOT EXISTS backup_plans (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, sealed BLOB NOT NULL, updated_at TEXT NOT NULL
 );
+-- Device backups. Repositories and their contents have no link to the
+-- endpoint row on purpose: backups must outlive a device that is retired.
+CREATE TABLE IF NOT EXISTS backup_destinations (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, sealed BLOB NOT NULL
+);
+CREATE TABLE IF NOT EXISTS device_backup_jobs (id TEXT PRIMARY KEY, name TEXT NOT NULL, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS backup_run_now (
+  job_id TEXT NOT NULL, endpoint_id TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (job_id, endpoint_id)
+);
+CREATE TABLE IF NOT EXISTS backup_repos (
+  id TEXT PRIMARY KEY, endpoint_id TEXT NOT NULL, destination_id TEXT NOT NULL REFERENCES backup_destinations(id) ON DELETE RESTRICT,
+  hostname TEXT NOT NULL, folder TEXT NOT NULL, password_sealed BLOB NOT NULL,
+  verified_at TEXT, verify_error TEXT NOT NULL DEFAULT '', UNIQUE (endpoint_id, destination_id)
+);
+CREATE TABLE IF NOT EXISTS backup_blobs (
+  repo_id TEXT NOT NULL REFERENCES backup_repos(id) ON DELETE CASCADE, kind TEXT NOT NULL, name TEXT NOT NULL,
+  size INTEGER NOT NULL, at TEXT NOT NULL, PRIMARY KEY (repo_id, kind, name)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS backup_runs (
+  id TEXT NOT NULL, repo_id TEXT NOT NULL REFERENCES backup_repos(id) ON DELETE CASCADE, job_id TEXT NOT NULL,
+  job_name TEXT NOT NULL, taken_at TEXT NOT NULL, parts TEXT NOT NULL, protected INTEGER NOT NULL DEFAULT 0,
+  notes TEXT NOT NULL DEFAULT '', PRIMARY KEY (repo_id, id)
+);
+CREATE TABLE IF NOT EXISTS backup_status (
+  job_id TEXT NOT NULL, repo_id TEXT NOT NULL REFERENCES backup_repos(id) ON DELETE CASCADE, data TEXT NOT NULL,
+  PRIMARY KEY (job_id, repo_id)
+);
+CREATE TABLE IF NOT EXISTS backup_grants (
+  endpoint_id TEXT NOT NULL, repo_id TEXT NOT NULL REFERENCES backup_repos(id) ON DELETE CASCADE, until TEXT NOT NULL,
+  PRIMARY KEY (endpoint_id, repo_id)
+);
 CREATE TABLE IF NOT EXISTS integrations (
   id TEXT PRIMARY KEY, kind TEXT NOT NULL, sealed BLOB NOT NULL, updated_at TEXT NOT NULL
 );

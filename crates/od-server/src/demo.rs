@@ -558,6 +558,7 @@ fn inventory(b: &Machine, r: &mut Rng) -> Inventory {
         _ => "enp0s31f6",
     };
     Inventory {
+        proxmox_ve: false,
         hostname: b.host.into(),
         os_name: b.os_name.into(),
         os_version: b.os_version.into(),
