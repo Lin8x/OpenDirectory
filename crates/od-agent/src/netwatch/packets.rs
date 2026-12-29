@@ -1,11 +1,12 @@
 //! Keeps the packets of the last minutes in memory, so the ones behind an
 //! alert can be saved with it. Everything else is dropped. Linux only so far.
+#![cfg_attr(not(target_os = "linux"), allow(dead_code))]
 
 use std::collections::VecDeque;
 use std::net::IpAddr;
 
 use od_core::netwatch::{is_private, NetworkFinding, HOST_SIGN_IN, LISTENER, SCAN};
-use od_core::packets::{keep, Headers, Packet, MAX_BYTES, MAX_COUNT, MAX_PACKET};
+use od_core::packets::{keep, Headers, Packet, MAX_BYTES, MAX_COUNT};
 
 /// Memory for packets, contents and bookkeeping included.
 const MAX_MEMORY: usize = 24 * 1024 * 1024;
@@ -101,6 +102,8 @@ mod linux {
     use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
+
+    use od_core::packets::MAX_PACKET;
 
     use super::*;
 
