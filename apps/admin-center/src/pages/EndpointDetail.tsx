@@ -4,7 +4,7 @@ import { ArrowLeft, Cpu, KeyRound, TerminalSquare, HardDrive, MemoryStick, Messa
 import { useQuery } from "../lib/hooks";
 import { del, get, patch, post } from "../lib/api";
 import type { Endpoint, Job, OrgUnit, RsopEntry, Shell } from "../lib/types";
-import { viaLabel } from "../lib/internetAccess";
+import { backups, STATE, viaLabel, WAYS, type GatewayView } from "../lib/internetAccess";
 import { ago, bytes, osLabel, uptime } from "../lib/format";
 import { Badge, Button, Callout, Card, Confirm, CopyButton, ErrorNote, Explain, Field, Loading, OsIcon, Select, StatusDot, Tabs, Textarea, complianceLabel, complianceTone, useToast, GuideLink } from "../components/ui";
 import { OuSelect } from "./Users";
@@ -132,9 +132,10 @@ export default function EndpointDetail() {
                 {i.interfaces.map((n) => (
                   <div key={n.name}><div className="font-medium">{n.name}</div><div className="selectable font-mono text-xs text-ink-3">{n.mac}</div>{n.ips.map((ip) => <div key={ip} className="selectable font-mono text-xs">{ip}</div>)}</div>
                 ))}
-                <div className="border-t border-line pt-2 text-xs text-ink-3">Seen from <span className="font-mono">{e.public_ip}</span>{e.connected_via && <> over {viaLabel(e.connected_via)}</>}</div>
+                <div className="border-t border-line pt-2 text-xs text-ink-3">Seen from <span className="font-mono">{e.public_ip}</span></div>
               </div>
             </Card>
+            {e.connected_via && <ConnectionCard e={e} />}
             <Placement e={e} ous={ous.data ?? []} onSaved={ep.reload} />
           </div>
         </div>
@@ -297,5 +298,25 @@ export function LapsCard({ id }: { id: string }) {
         <Button size="sm" variant="ghost" onClick={async () => { try { const r = await post<{ message: string }>(`/endpoints/${id}/laps/rotate`); toast("good", r.message); } catch (e) { toast("bad", (e as Error).message); } }}>Rotate now</Button>
       </div>
     </div>
+  );
+}
+
+/** The way this endpoint reaches the server now, and what it falls back to. */
+function ConnectionCard({ e }: { e: Endpoint }) {
+  const g = useQuery<GatewayView>("/internet-gateway", { poll: 10000 });
+  const used = (via: string) => (e.connections?.[via] ? `Last used ${ago(e.connections[via]!)}` : "Not used yet");
+  const now = g.data?.ways.find((w) => w.kind === e.connected_via);
+  const rows = [
+    { id: e.connected_via!, name: viaLabel(e.connected_via), sub: now?.url ?? (e.connected_via === "lan" ? g.data?.local_url : undefined), badge: <Badge tone={e.online ? "good" : "neutral"}>{e.online ? "In use" : "Last used"}</Badge> },
+    ...(e.connected_via === "lan" ? [] : [{ id: "lan", name: "Local network", sub: used("lan"), badge: <Badge>Preferred</Badge> }]),
+    ...backups(e, g.data?.ways ?? []).map((w) => ({ id: w.kind as string, name: WAYS[w.kind].title, sub: used(w.kind), badge: <Badge tone={w.state === "failing" ? "bad" : "neutral"}>{w.state === "failing" ? STATE.failing.label : "Backup"}</Badge> })),
+  ];
+  return (
+    <Card icon={<Network />} title="Connection to the server">
+      <ul className="divide-y divide-line text-sm">
+        {rows.map((r) => <li key={r.id} className="flex items-start gap-2 py-2 first:pt-0"><span className="min-w-0 flex-1"><span className="block font-medium">{r.name}</span><span className="block break-words text-xs text-ink-3">{r.sub}</span></span>{r.badge}</li>)}
+      </ul>
+      {rows.length === 1 && <p className="mt-2 text-xs text-ink-3">It has no backup. <Link to="/internet-access" className="text-accent hover:underline">Add internet access</Link> so it can check in away from the local network too.</p>}
+    </Card>
   );
 }

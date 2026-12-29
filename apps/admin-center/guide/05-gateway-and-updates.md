@@ -10,7 +10,7 @@ Two things change once your devices are enrolled: some of them leave the local n
 
 Out of the box, your Management Server is reachable on your **local network** (LAN, short for *local area network*: everything connected to the same router). A laptop or phone somewhere else can't reach it, so it stops checking in. It keeps its last settings, but it won't get new ones, and you can't see it.
 
-**Settings > Internet access for agents** fixes that. It has four ways to reach the server, each with its own page. Turn on one, or several: agents try the local network first, then each way that's on, from top to bottom.
+**Settings > Internet access for agents** fixes that. It has four ways to reach the server, each with its own page. Turn on as many as you like. Agents try the local network first, then each way that's on, from top to bottom, so every extra way is a backup for the others.
 
 | Way in | Choose it when | What you need |
 | --- | --- | --- |
@@ -23,7 +23,7 @@ Out of the box, your Management Server is reachable on your **local network** (L
 
 The first three lead to the **Internet Gateway**, a second door into your Management Server that's safe to open to the internet. It serves **only Endpoint Agents**. The Admin Center, the sign-in page and everything else stay on the local network.
 
-![Internet access for agents, with the four ways to reach the server](images/internet-access.png)
+![Internet access for agents, with the live status of each way to reach the server](images/internet-access.png)
 
 ### How it keeps strangers out
 
@@ -42,13 +42,13 @@ Services like Cloudflare and ngrok normally decrypt the traffic they carry. Here
 2. In **Settings > Internet access for agents > Port forwarding**, enter the **public address**: the name or public IP address that reaches your router from outside, with the port, such as `https://od.example.com:8444`. (Some internet connections change their IP address now and then; a dynamic DNS service gives you a name that follows it.)
 3. Click **Turn on and test**.
 
-Some routers can't connect to their own public address from inside. If the test fails but the rule is right, try the address from another network, such as a phone on mobile data.
+Some routers can't connect to their own public address from inside, so the server's own check can fail while the rule is right. As soon as a device checks in this way, the page shows it as working. To try it yourself, open the address from another network, such as a phone on mobile data.
 
 ### Cloudflare Tunnel
 
 1. In Cloudflare, open **My Profile > API Tokens**, choose **Create Custom Token** and add two permissions: `Account · Cloudflare Tunnel · Edit` and `Zone · DNS · Edit`. Limit them to your account and domain.
 2. On the **Cloudflare Tunnel** page, paste the token, choose a name such as `od-agents`, enter your domain and click **Create tunnel**. OpenDirectory creates the tunnel and one DNS record. It uses the token once and doesn't save it, so you can delete it in Cloudflare afterwards. If the name already has a DNS record for something else, nothing is changed.
-3. Install Cloudflare's connector, `cloudflared`, on the computer running the server and run the command the page shows. The command holds the tunnel's secret and is shown only once.
+3. Install Cloudflare's connector, `cloudflared`, on the computer running the server and run the command the page shows. The command holds the tunnel's secret and is shown only once. The page shows **Connected** as soon as the connector runs.
 4. Click **Turn on and test**.
 
 Turning it off here stops agents using it. To remove it completely, also delete the tunnel and its DNS record in Cloudflare, and uninstall `cloudflared`.
@@ -67,7 +67,20 @@ A VPN also lets *you* in: **Settings > Connect another Admin Center or the od CL
 
 At their next check-in, agents learn every address that's on. Nobody has to do anything on the devices. Agents older than 0.26.0 skip the two tunnel options until they've updated.
 
-New devices can **enroll over the internet** too: on the **Enrollment** page, choose **Internet** next to **Connect over**. An endpoint's page shows how it last connected.
+New devices get every address right away. On the **Enrollment** page, **The device connects over** lists the local network and each way that's on, all of them selected. The device uses the first one that answers and keeps the rest as backups, so the same command works in the office and away from it. Clear a box to leave an address out.
+
+### See what's working
+
+The server tests every way that's on, all the time: every 30 seconds, or every 10 while one fails. The Internet access page shows each as **Working** or **Not working**, and each way's own page shows which step failed and what to check. When a way stops working you also get a critical alert on the **Overview** and a **gateway.down** entry in the Audit Log, which your webhooks and other integrations receive, then **gateway.up** when it's back.
+
+On the **Endpoints** page, the **Connection** column shows how each device reaches the server and how many backups it has. The device's own page lists them, with when each was last used.
+
+### When something fails
+
+- **One way stops working:** devices switch to the next one by themselves. Computers go back to the local network within 5 minutes of it being reachable, Android devices within an hour.
+- **The server itself goes down:** more ways in don't help, because they all lead to the same server. Add a **replica server** under **Replication & Failover**. Devices switch to it and keep getting their settings.
+- **Devices outside the local network** need a way in to the replica too. Open the replica's own Admin Center, go to **Settings > Internet access for agents** and turn one on, with an address of its own. Agents learn it from the primary.
+- **The primary isn't coming back:** promote the replica so you can make changes again. It keeps its own addresses.
 
 ---
 

@@ -21,6 +21,7 @@ pub mod iam;
 pub mod netsvc;
 pub mod ops;
 pub mod rbac;
+pub mod reachability;
 pub mod recovery;
 pub mod relay;
 pub mod service;
@@ -331,6 +332,7 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer> {
     api::ad_sync::spawn_scheduler(state.clone());
     api::replication::init(&state);
     netsvc::start_all(&state);
+    reachability::spawn(state.clone());
     api::replication::spawn_sync(state.clone());
     api::samba::spawn_sync(state.clone());
     let mut app = router(state);

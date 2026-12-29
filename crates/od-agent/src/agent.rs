@@ -30,13 +30,22 @@ const MAX_BACKOFF: Duration = Duration::from_secs(300);
 const INTEGRITY_EVERY: Duration = Duration::from_secs(5 * 60);
 
 pub async fn enroll(server: &str, token: &str, fingerprint: Option<String>) -> Result<AgentState> {
-    let target = od_client::ServerTarget { url: server.trim_end_matches('/').to_string(), fingerprint };
-    let client = od_client::Client::new(&target)?;
+    // Several addresses can lead to the server, for example the local network
+    // and a tunnel. The first that answers is used, and all are remembered.
+    let targets: Vec<od_client::ServerTarget> = server
+        .split(',')
+        .map(|u| u.trim().trim_end_matches('/'))
+        .filter(|u| !u.is_empty())
+        .map(|u| od_client::ServerTarget { url: u.to_string(), fingerprint: fingerprint.clone() })
+        .collect();
+    let client = od_client::Client::for_servers(&targets)?;
     let inv = inventory::collect().await;
     let req = EnrollRequest { token: token.trim().to_uppercase(), os: OsFamily::current(), agent_version: VERSION.into(), inventory: inv };
     let resp: EnrollResponse = client.post("/agent/enroll", &req).await.context("enrollment failed")?;
+    let used = client.base_url();
+    let server = targets.iter().find(|t| t.url == used).or(targets.first()).cloned().context("no server address")?;
     let state = AgentState {
-        server: target,
+        server,
         endpoint_id: resp.endpoint_id.to_string(),
         endpoint_secret: resp.endpoint_secret,
         enrolled_at: chrono::Utc::now(),
@@ -44,7 +53,7 @@ pub async fn enroll(server: &str, token: &str, fingerprint: Option<String>) -> R
         script_runs: Default::default(),
         laps: None,
         cert_not_after: None,
-        servers: Vec::new(),
+        servers: if targets.len() > 1 { targets } else { Vec::new() },
         epoch: 0,
         notice_acks: Default::default(),
         protection: Default::default(),

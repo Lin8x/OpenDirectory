@@ -9,7 +9,7 @@ import { autostartEnabled, setAutostart } from "../lib/autostart";
 import { friendlyUpdateError, useUpdates } from "../lib/updates";
 import { useNavigate } from "react-router-dom";
 import { ago } from "../lib/format";
-import { WAYS, type GatewayView } from "../lib/internetAccess";
+import { STATE, WAYS, type GatewayView } from "../lib/internetAccess";
 import { desktop, isDesktop } from "../lib/api";
 import { useLearnMode, useSession } from "../lib/session";
 import { APP_ICONS, iconNote, iconUrl } from "../lib/appIcon";
@@ -622,16 +622,16 @@ function AgentUpdatesCard() {
 
 /** The ways agents reach this server from outside; each has its own page. */
 function InternetAccessCard() {
-  const g = useQuery<GatewayView>("/internet-gateway");
+  const g = useQuery<GatewayView>("/internet-gateway", { poll: 10000 });
   const nav = useNavigate();
   if (!g.data) return null;
   const on = g.data.ways.filter((w) => w.enabled);
   return (
-    <Card icon={<Globe />} color={SETTING_COLOR.remoteAccess} title="Internet access for agents" subtitle="Let devices check in and enroll over the internet, not only on the local network.">
+    <Card icon={<Globe />} color={SETTING_COLOR.remoteAccess} title="Internet access for agents" subtitle="Let devices check in and enroll over the internet as well as the local network.">
       <div className="space-y-3 text-sm">
         <div className="flex flex-wrap items-center gap-2">
-          <Badge tone={on.length ? "good" : "neutral"}>{on.length ? `${on.length} on` : "Off"}</Badge>
-          <span className="text-ink-3">{on.length ? on.map((w) => WAYS[w.kind].title).join(", ") : "Port forwarding, Cloudflare Tunnel, another tunnel or a VPN"}</span>
+          {on.length === 0 && <><Badge>Off</Badge><span className="text-ink-3">Port forwarding, Cloudflare Tunnel, another tunnel or a VPN</span></>}
+          {on.map((w) => <Badge key={w.kind} tone={STATE[w.state].tone}>{WAYS[w.kind].title}: {STATE[w.state].label.toLowerCase()}</Badge>)}
         </div>
         <Button variant={on.length ? "secondary" : "primary"} onClick={() => nav("/internet-access")}>{on.length ? "Manage internet access" : "Set up internet access"}</Button>
       </div>

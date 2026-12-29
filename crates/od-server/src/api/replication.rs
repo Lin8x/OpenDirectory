@@ -57,6 +57,9 @@ pub struct LocalState {
     /// Another server was promoted while this one was primary.
     #[serde(default)]
     pub superseded: bool,
+    /// A replica's own ways in from the internet.
+    #[serde(default)]
+    pub gateway: Option<crate::gateway::GatewayConfig>,
 }
 
 #[derive(Default)]
@@ -77,7 +80,7 @@ impl Runtime {
     pub fn is_replica(&self) -> bool {
         self.get().replica
     }
-    fn update(&self, f: impl FnOnce(&mut LocalState)) {
+    pub fn update(&self, f: impl FnOnce(&mut LocalState)) {
         let mut st = self.state.write().unwrap_or_else(|e| e.into_inner());
         f(&mut st);
         if !self.dir.as_os_str().is_empty() {
@@ -110,6 +113,15 @@ pub struct ReplicaRecord {
     pub last_seen: Option<DateTime<Utc>>,
     #[serde(default)]
     pub version: String,
+    /// Its addresses outside the local network, for agents.
+    #[serde(default)]
+    pub addresses: Vec<String>,
+}
+
+impl ReplicaRecord {
+    pub fn online(&self) -> bool {
+        self.last_seen.map(|t| (Utc::now() - t).num_seconds() < ONLINE_SECS).unwrap_or(false)
+    }
 }
 
 pub fn topology(s: &AppState) -> Topology {
@@ -188,6 +200,8 @@ pub struct PullRequest {
     url: String,
     fingerprint: Option<String>,
     version: String,
+    #[serde(default)]
+    addresses: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -223,7 +237,14 @@ pub async fn sync_now(s: &AppState) -> anyhow::Result<()> {
 }
 
 async fn pull(s: &AppState, primary: &Peer, id: Uuid, token: &str) -> anyhow::Result<()> {
-    let req = PullRequest { id, token: token.into(), url: me(s).url, fingerprint: me(s).fingerprint, version: crate::VERSION.into() };
+    let req = PullRequest {
+        id,
+        token: token.into(),
+        url: me(s).url,
+        fingerprint: me(s).fingerprint,
+        version: crate::VERSION.into(),
+        addresses: crate::gateway::own_addresses(s),
+    };
     let resp: PullResponse = client_for(primary)?.post("/replication/pull", &req).await?;
     let gz = b64().decode(resp.database)?;
     let mut db = vec![];
@@ -283,7 +304,7 @@ fn view(s: &AppState) -> StatusView {
                 url: r.url.clone(),
                 created_at: r.created_at,
                 last_seen: r.last_seen,
-                online: r.last_seen.map(|t| (Utc::now() - t).num_seconds() < ONLINE_SECS).unwrap_or(false),
+                online: r.online(),
                 version: r.version.clone(),
             })
             .collect(),
@@ -344,6 +365,7 @@ pub async fn add(State(s): State<AppState>, admin: Admin, Json(inp): Json<AddInp
         created_at: Utc::now(),
         last_seen: None,
         version: String::new(),
+        addresses: vec![],
     });
     save_topology(&s, &t)?;
     let code = JoinCode { u: url, f: me(&s).fingerprint, i: id, t: token };
@@ -380,6 +402,7 @@ pub async fn serve_pull(State(s): State<AppState>, Json(req): Json<PullRequest>)
     r.url = Some(req.url.chars().take(200).collect());
     r.fingerprint = req.fingerprint.map(|f| f.chars().take(100).collect());
     r.version = req.version.chars().take(32).collect();
+    r.addresses = req.addresses.into_iter().take(4).filter(|a| a.len() <= 300).collect();
     let name = r.name.clone();
     t.primary = Some(me(&s));
     save_topology(&s, &t)?;
@@ -423,8 +446,11 @@ pub async fn join(State(s): State<AppState>, admin: Result<Admin, ApiError>, Jso
         return Err(ApiError::bad_request("That join code is for this server"));
     }
     let before = s.replication.get();
+    // This server keeps its own ways in; the primary's come with the copy.
+    let gateway = crate::gateway::GatewayConfig::load(&s);
     s.replication.update(|st| {
         st.replica = true;
+        st.gateway = Some(gateway);
         st.primary = Some(primary.clone());
         st.replica_id = Some(code.i);
         st.token = Some(code.t.clone());
@@ -435,6 +461,8 @@ pub async fn join(State(s): State<AppState>, admin: Result<Admin, ApiError>, Jso
         s.replication.update(|st| *st = before);
         return Err(ApiError::bad_request(format!("Couldn't copy from the primary: {e:#}")));
     }
+    // Trust the domain's device certificates.
+    crate::gateway::apply(&s).await;
     let who = admin.as_ref().map(|a| a.name().to_string()).unwrap_or_else(|| "Setup".into());
     s.db.audit(&who, "replication.join", &primary.url, "This server is now a replica");
     Ok(Json(view(&s)))
@@ -461,13 +489,17 @@ pub async fn promote(State(s): State<AppState>, admin: Admin) -> ApiResult<Json<
     t.primary = Some(me(&s));
     t.replicas.retain(|r| Some(r.id) != st.replica_id);
     save_topology(&s, &t)?;
+    let gateway = crate::gateway::GatewayConfig::load(&s);
     s.replication.update(|st| {
         st.replica = false;
+        st.gateway = None;
         st.primary = None;
         st.token = None;
         st.replica_id = None;
         st.superseded = false;
     });
+    // Its own ways in replace the old primary's, which lead to that server.
+    gateway.save(&s)?;
     crate::netsvc::start_all(&s);
     s.db.audit(
         admin.name(),
@@ -491,7 +523,8 @@ pub async fn read_only_guard(State(s): State<AppState>, req: Request, next: Next
     if s.replication.is_replica() && !matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS) {
         // Inside the nested router the /api/v1 prefix may already be stripped.
         let p = req.uri().path().trim_start_matches("/api/v1");
-        let allowed = ["/auth/login", "/auth/logout", "/replication/", "/agent/checkin"].iter().any(|a| p.starts_with(a));
+        let allowed =
+            ["/auth/login", "/auth/logout", "/replication/", "/agent/checkin", "/internet-gateway"].iter().any(|a| p.starts_with(a));
         if !allowed {
             let primary = s.replication.get().primary.map(|p| p.url).unwrap_or_default();
             return (

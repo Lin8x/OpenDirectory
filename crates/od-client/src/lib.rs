@@ -127,6 +127,22 @@ impl Client {
         })
     }
 
+    /// A client for the first of these servers that answers. Addresses that
+    /// can't be used are skipped; it's an error when none can.
+    pub fn for_servers(targets: &[ServerTarget]) -> Result<Client> {
+        let mut err = anyhow!("Enter at least one server address");
+        for t in targets {
+            match Self::new(t) {
+                Ok(c) => {
+                    c.set_servers(targets);
+                    return Ok(c);
+                }
+                Err(e) => err = e,
+            }
+        }
+        Err(err)
+    }
+
     /// Present this client certificate on every connection from now on.
     pub fn set_identity(&self, id: Option<Identity>) -> Result<()> {
         let targets: Vec<ServerTarget> = self.conns.read().unwrap_or_else(|e| e.into_inner()).iter().map(|c| c.target.clone()).collect();
@@ -268,14 +284,14 @@ impl Client {
         let mut order: Vec<usize> = if retry_preferred { vec![0, active] } else { vec![active] };
         let rest: Vec<usize> = (0..count).filter(|i| !order.contains(i)).collect();
         order.extend(rest);
-        let mut last_err = None;
+        let mut errors: Vec<String> = vec![];
         for i in order {
             let conn = match self.conns.read().unwrap_or_else(|e| e.into_inner()).get(i) {
                 Some(c) => c.clone(),
                 None => continue,
             };
             match self.send(&conn, method.clone(), path, body).await {
-                Err(e) if e.status.is_none() && count > 1 => last_err = Some(e),
+                Err(e) if e.status.is_none() && count > 1 => errors.push(format!("{}: {}", conn.base, e.message)),
                 other => {
                     if i != active {
                         self.active.store(i, Ordering::SeqCst);
@@ -287,7 +303,8 @@ impl Client {
                 }
             }
         }
-        Err(last_err.unwrap_or(ApiError { status: None, message: "No Management Server is reachable".into() }))
+        let tried = errors.join("; ");
+        Err(ApiError { status: None, message: format!("Can't reach the Management Server at any address. {tried}") })
     }
 
     async fn send(&self, conn: &Conn, method: Method, path: &str, body: Option<&serde_json::Value>) -> Result<serde_json::Value, ApiError> {

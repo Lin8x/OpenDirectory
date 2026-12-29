@@ -2,7 +2,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Monitor, PlusCircle } from "lucide-react";
 import { useQuery } from "../lib/hooks";
 import type { Endpoint, OrgUnit, VulnEndpoint } from "../lib/types";
-import { viaLabel } from "../lib/internetAccess";
+import { backups, viaLabel, WAYS, type GatewayView } from "../lib/internetAccess";
 import { ago, osLabel } from "../lib/format";
 import { Badge, Button, Card, EmptyState, ErrorNote, Explain, Loading, OsIcon, PageHeader, Row, StatusDot, Table, Td } from "../components/ui";
 import { ouFilter, ouPath } from "./Users";
@@ -19,6 +19,8 @@ export function complianceSummary(e: Endpoint) {
 
 export default function Endpoints() {
   const eps = useQuery<Endpoint[]>("/endpoints", { poll: 10000 });
+  const gateway = useQuery<GatewayView>("/internet-gateway");
+  const spare = (e: Endpoint) => backups(e, gateway.data?.ways ?? []);
   const ous = useQuery<OrgUnit[]>("/ous");
   const vulns = useQuery<VulnEndpoint[]>("/vulnerabilities/endpoints", { poll: 60000 });
   const found = new Map((vulns.data ?? []).filter((v) => v.scanned_at).map((v) => [v.id, v.counts]));
@@ -44,7 +46,7 @@ export default function Endpoints() {
       os: { label: "Operating system", get: (e) => `${e.inventory.os_name || e.os} ${e.inventory.os_version}` },
       serial: { label: "Serial number", get: (e) => e.inventory.serial_number },
       ip: { label: "IP address", get: (e) => ipKey(ipv4(e)) },
-      via: { label: "Connected over", get: (e) => viaLabel(e.connected_via) },
+      via: { label: "Connection", get: (e) => viaLabel(e.connected_via) },
       ou: { label: "OU", get: (e) => (e.ou_id ? ouPath(ouList, e.ou_id) : null) },
       compliance: { label: "Compliance", get: (e) => (e.compliance.length ? issues(e) : -1), type: "number" },
       vulnerabilities: { label: "Vulnerabilities", get: (e) => { const c = found.get(e.id); return c ? c.critical * 1e6 + c.high * 1e3 + c.total : -1; }, type: "number" },
@@ -62,7 +64,7 @@ export default function Endpoints() {
       <Card padded={false}>
         <ListToolbar view={view} placeholder="Hostname, serial number, IP, MAC or user" noun={["endpoint", "endpoints"]} />
         {eps.loading && !eps.data ? <Loading /> : eps.error ? <div className="p-4"><ErrorNote message={eps.error} onRetry={eps.reload} /></div> : (
-          <Table view={view} head={[{ label: "Endpoint", sort: "hostname" }, { label: "Operating system", sort: "os" }, { label: "Serial number", sort: "serial" }, { label: "IP address", sort: "ip" }, { label: "OU", sort: "ou" }, { label: "Compliance", sort: "compliance" }, ...(found.size ? [{ label: "Vulnerabilities", sort: "vulnerabilities", className: "hidden very-wide:table-cell" }] : []), { label: "Connected over", sort: "via", className: "hidden very-wide:table-cell" }, { label: "Last seen", sort: "seen" }]}
+          <Table view={view} head={[{ label: "Endpoint", sort: "hostname" }, { label: "Operating system", sort: "os" }, { label: "Serial number", sort: "serial" }, { label: "IP address", sort: "ip" }, { label: "OU", sort: "ou" }, { label: "Compliance", sort: "compliance" }, ...(found.size ? [{ label: "Vulnerabilities", sort: "vulnerabilities", className: "hidden very-wide:table-cell" }] : []), { label: "Connection", sort: "via", className: "hidden wide:table-cell" }, { label: "Last seen", sort: "seen" }]}
             empty={list.length === 0 && (view.total > 0 ? <NoMatches view={view} /> : <EmptyState icon={<Monitor className="size-5" />} title={eps.data?.length ? "No matching endpoints" : "No endpoints enrolled yet"}
               body="Install the Endpoint Agent on a Windows, macOS, Linux or Android device." action={<Button variant="primary" onClick={() => nav("/enroll")}>Enroll your first endpoint</Button>} />)}>
             {list.map((e) => (
@@ -75,7 +77,7 @@ export default function Endpoints() {
                 <Td className="text-ink-2">{ouPath(ous.data ?? [], e.ou_id)}</Td>
                 <Td>{complianceSummary(e)}{/* No room for its own column on most windows. */}{!!found.get(e.id)?.total && <Link to={`/endpoints/${e.id}?tab=vulnerabilities`} onClick={(ev) => ev.stopPropagation()} title="Vulnerabilities" className="mt-1 block very-wide:hidden"><Found counts={found.get(e.id)} /></Link>}</Td>
                 {found.size > 0 && <Td className="hidden very-wide:table-cell"><Found counts={found.get(e.id)} /></Td>}
-                <Td className="hidden text-ink-2 very-wide:table-cell">{viaLabel(e.connected_via)}</Td>
+                <Td className="hidden wide:table-cell">{viaLabel(e.connected_via)}{!e.unenrolled_at && spare(e).length > 0 && <span className="block text-xs text-ink-3" title={`Backup: ${spare(e).map((w) => WAYS[w.kind].title).join(", ")}`}>+ {spare(e).length} backup{spare(e).length === 1 ? "" : "s"}</span>}</Td>
                 <Td className="text-ink-3">{e.unenrolled_at ? <Badge tone="bad">Left management</Badge> : e.online ? <span className="text-good">Online</span> : ago(e.last_seen_at)}</Td>
               </Row>
             ))}

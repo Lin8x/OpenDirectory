@@ -208,6 +208,9 @@ pub struct Endpoint {
     /// `cloudflare` or `tunnel`. Empty before the first one.
     #[serde(default)]
     pub connected_via: String,
+    /// The last check-in over each of those.
+    #[serde(default)]
+    pub connections: std::collections::BTreeMap<String, DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

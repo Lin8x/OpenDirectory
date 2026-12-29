@@ -150,5 +150,6 @@ pub async fn create(State(s): State<AppState>, admin: crate::auth::Admin, Json(i
     s.db.audit(admin.name(), "gateway.cloudflare", &hostname, "Created a Cloudflare Tunnel and its DNS record");
     // The connector needs something to connect to before the tunnel is turned on.
     crate::gateway::apply(&s).await;
+    s.gateway.changed.notify_waiters();
     Ok(Json(Created { hostname, connector_token }))
 }

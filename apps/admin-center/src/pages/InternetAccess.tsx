@@ -1,10 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
-import { Activity, AlertTriangle, Check as CheckIcon, ChevronRight, Cloud, Globe, Router, ShieldCheck, Waypoints } from "lucide-react";
+import { Activity, AlertTriangle, Check as CheckIcon, ChevronRight, Cloud, Globe, LifeBuoy, Network, Router, ShieldCheck, Waypoints } from "lucide-react";
 import { useQuery } from "../lib/hooks";
 import { post, put } from "../lib/api";
 import { useSession } from "../lib/session";
-import { isAddress, WAYS, type Check, type GatewayView, type Way, type WayKind } from "../lib/internetAccess";
+import { ago, dateTime } from "../lib/format";
+import { isAddress, STATE, WAYS, type Check, type GatewayView, type Way, type WayKind, type WayState } from "../lib/internetAccess";
 import { Badge, Button, Callout, Card, CodeBlock, cx, ErrorNote, Field, Input, Loading, PageHeader, Spinner, Tabs, useToast } from "../components/ui";
 
 const ICON: Record<WayKind, ReactNode> = { port: <Router />, cloudflare: <Cloud />, tunnel: <Waypoints />, vpn: <ShieldCheck /> };
@@ -19,46 +20,93 @@ function Crumbs({ here }: { here?: string }) {
   );
 }
 
-/** Every way in, each opening its own page. */
+/** A status that never relies on colour alone. */
+function StateBadge({ state }: { state: WayState }) {
+  const { label, tone } = STATE[state];
+  return <Badge tone={tone}>{state === "checking" ? <Spinner className="size-3" /> : state !== "off" && <span className="size-1.5 rounded-full bg-current" />}{label}</Badge>;
+}
+
+const people = (n: number) => `${n} endpoint${n === 1 ? "" : "s"} connected`;
+const firstProblem = (w: Way) => w.live?.checks.find((c) => c.ok === false)?.detail;
+
+/** Every way in with its live status, each opening its own page. */
 export function InternetAccess() {
-  const g = useQuery<GatewayView>("/internet-gateway");
+  const g = useQuery<GatewayView>("/internet-gateway", { poll: 5000 });
+  const v = g.data;
+  const on = v?.ways.filter((w) => w.enabled) ?? [];
+  const down = on.filter((w) => w.state === "failing");
+  const up = on.filter((w) => w.state === "working");
   return (
     <>
       <Crumbs />
-      <PageHeader title="Internet access for agents" guide="05-gateway-and-updates#the-internet-gateway" subtitle="Let devices check in and enroll over the internet, not only on the local network. Turn on one or more." />
-      {g.error ? <ErrorNote message={g.error} onRetry={g.reload} /> : !g.data ? <Loading /> : <>
-        <Card icon={<Globe />} title="Ways to reach this server" subtitle="Agents try the local network first, then each way that's on, from top to bottom." padded={false}>
+      <PageHeader title="Internet access for agents" guide="05-gateway-and-updates#the-internet-gateway" subtitle="Let devices check in and enroll over the internet as well as the local network. Turn on as many ways as you like; more than one gives devices a backup." />
+      {!v ? (g.error ? <ErrorNote message={g.error} onRetry={g.reload} /> : <Loading />) : <div className="space-y-5">
+        {down.length > 0 && (
+          <Callout tone="warn" title={`${down.map((w) => WAYS[w.kind].title).join(" and ")} ${down.length > 1 ? "aren't" : "isn't"} working`}>
+            {up.length ? <>Devices outside the local network switch to {WAYS[up[0]!.kind].title} on their own.</> : "Devices outside the local network can't reach this server until one of them works again. They keep their settings and keep trying."}
+          </Callout>
+        )}
+        <Card icon={<Globe />} title="Ways to reach this server" subtitle="Devices try these from top to bottom and switch on their own when one stops working." padded={false}>
           <ul className="divide-y divide-line">
-            {g.data.ways.map((w) => (
+            <li className="flex items-center gap-3 px-4 py-3">
+              <span className="text-accent [&>svg]:size-5"><Network /></span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium">Local network</span>
+                <span className="block break-words text-xs text-ink-3">{v.local_url} · {people(v.local_endpoints)}</span>
+              </span>
+              <Badge tone="good">Always on</Badge>
+              <span className="size-4" />
+            </li>
+            {v.ways.map((w) => (
               <li key={w.kind}>
                 <Link to={`/internet-access/${w.kind}`} className="flex items-center gap-3 px-4 py-3 hover:bg-panel-2">
                   <span className="text-accent [&>svg]:size-5">{ICON[w.kind]}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-medium">{WAYS[w.kind].title}</span>
-                    <span className="block break-words text-xs text-ink-3">{w.enabled ? w.url : WAYS[w.kind].summary}</span>
+                    <span className="block break-words text-xs text-ink-3">{w.enabled ? `${w.url} · ${people(w.endpoints)}` : WAYS[w.kind].summary}</span>
+                    {w.state === "failing" && <span className="block break-words text-xs text-bad">{firstProblem(w)}</span>}
                   </span>
-                  <Badge tone={w.enabled ? "good" : "neutral"}>{w.enabled ? "On" : "Off"}</Badge>
+                  <StateBadge state={w.state} />
                   <ChevronRight className="size-4 text-ink-3" />
                 </Link>
               </li>
             ))}
           </ul>
         </Card>
-        <p className="mt-3 text-sm text-ink-3">{g.data.devices_with_certificates} of {g.data.endpoints} endpoints have a device certificate.</p>
-      </>}
+        <Card icon={<LifeBuoy />} title="Failover">
+          <div className="space-y-2 text-sm text-ink-2">
+            <p>A device moves to the next working address by itself when one stops answering, and goes back to the local network within 5 minutes of it being reachable (an hour on Android).</p>
+            {v.role === "replica" ? <p>This is a replica server. What you turn on here leads to this server, so devices outside the local network can reach it if the primary is down.</p>
+              : v.replicas.length === 0 ? <p>Every address here leads to this one server. To keep devices connected if the server itself goes down, add a <Link to="/replication" className="text-accent hover:underline">replica server</Link>.</p>
+              : <>
+                <p>If this server goes down, devices use a replica server:</p>
+                <ul className="divide-y divide-line">
+                  {v.replicas.map((r) => (
+                    <li key={r.name} className="flex items-start gap-3 py-2">
+                      <span className="min-w-0 flex-1"><span className="block font-medium text-ink">{r.name}</span><span className="block break-words text-xs text-ink-3">{r.addresses.join(", ") || "Not joined yet"}</span>
+                        {r.addresses.length === 1 && <span className="block text-xs text-warn">Local network only. To let devices reach it from outside, turn on internet access in that server's own Admin Center.</span>}</span>
+                      <Badge tone={r.online ? "good" : "bad"}>{r.online ? "Online" : "Offline"}</Badge>
+                    </li>
+                  ))}
+                </ul>
+              </>}
+          </div>
+        </Card>
+        <p className="text-sm text-ink-3">{v.devices_with_certificates} of {v.endpoints} endpoints have a device certificate, which every way except the VPN needs. They get it at their first check-in.</p>
+      </div>}
     </>
   );
 }
 
 export function InternetAccessWay() {
   const { kind } = useParams();
-  const g = useQuery<GatewayView>("/internet-gateway");
+  const g = useQuery<GatewayView>("/internet-gateway", { poll: 5000 });
   if (!kind || !(kind in WAYS)) return <Navigate to="/internet-access" replace />;
   const k = kind as WayKind;
   return (
     <>
       <Crumbs here={WAYS[k].title} />
-      {g.error ? <ErrorNote message={g.error} onRetry={g.reload} /> : !g.data ? <Loading />
+      {!g.data ? (g.error ? <ErrorNote message={g.error} onRetry={g.reload} /> : <Loading />)
         : <WayPage key={k} kind={k} v={g.data} onChange={(d) => g.setData?.(d)} reload={() => g.reload()} />}
     </>
   );
@@ -70,20 +118,18 @@ function WayPage({ kind, v, onChange, reload }: { kind: WayKind; v: GatewayView;
   const [url, setUrl] = useState(way.url || (kind === "vpn" ? v.vpn_detected ?? "" : ""));
   const [port, setPort] = useState(v.port);
   const [busy, setBusy] = useState<"save" | "test" | null>(null);
-  const [checks, setChecks] = useState<Check[] | null>(null);
   const clean = url.trim().replace(/\/+$/, "");
   const changed = kind !== "cloudflare" && (clean !== way.url || (kind === "port" && port !== v.port));
   const ready = kind === "cloudflare" ? !!v.cloudflare.hostname && (way.enabled || !!v.cloudflare.tunnel_id) : isAddress(clean) && (kind !== "port" || (port > 0 && port < 65536));
-  const failed = checks?.some((c) => c.ok === false) ?? false;
 
   const test = async () => {
-    setBusy("test"); setChecks(null);
-    try { setChecks(await post<Check[]>(`/internet-gateway/ways/${kind}/test`)); }
+    setBusy("test");
+    try { await post<Check[]>(`/internet-gateway/ways/${kind}/test`); reload(); }
     catch (e) { toast("bad", (e as Error).message); }
     finally { setBusy(null); }
   };
   const save = async (enabled: boolean) => {
-    setBusy("save"); setChecks(null);
+    setBusy("save");
     try {
       // Turning off keeps the saved address, not one that's half typed.
       const r = kind === "port"
@@ -100,19 +146,19 @@ function WayPage({ kind, v, onChange, reload }: { kind: WayKind; v: GatewayView;
   };
 
   const steps = kind === "port" ? <PortSteps url={url} setUrl={setUrl} port={port} setPort={setPort} />
-    : kind === "cloudflare" ? <CloudflareSteps v={v} on={way.enabled} onCreated={reload} />
+    : kind === "cloudflare" ? <CloudflareSteps v={v} way={way} on={way.enabled} onCreated={reload} />
     : kind === "tunnel" ? <TunnelSteps url={url} setUrl={setUrl} relay={v.relay_port} />
     : <VpnSteps url={url} setUrl={setUrl} detected={v.vpn_detected} />;
 
   return (
     <>
       <PageHeader title={WAYS[kind].title} guide="05-gateway-and-updates#the-internet-gateway" subtitle={WAYS[kind].summary}
-        actions={<><Badge tone={way.enabled ? (failed ? "warn" : "good") : "neutral"}>{way.enabled ? (failed ? "On, test failed" : "On") : "Off"}</Badge>
+        actions={<><StateBadge state={way.state} />
           {way.enabled && <Button disabled={!!busy} onClick={() => void save(false)}>Turn off</Button>}</>} />
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <div className="space-y-5">{steps}</div>
         <div className="space-y-5">
-          <Card icon={<Activity />} title={way.enabled ? "Connection" : "Turn on"}>
+          <Card icon={<Activity />} title={way.enabled ? "Live status" : "Turn on"}>
             <div className="space-y-3 text-sm">
               <div>
                 <div className="text-xs text-ink-3">Address for agents</div>
@@ -121,11 +167,12 @@ function WayPage({ kind, v, onChange, reload }: { kind: WayKind; v: GatewayView;
               <div className="flex flex-wrap gap-2">
                 {!way.enabled ? <Button variant="primary" loading={!!busy} disabled={!ready} onClick={() => void save(true)}>Turn on and test</Button> : <>
                   {changed && <Button variant="primary" loading={busy === "save"} disabled={!ready || !!busy} onClick={() => void save(true)}>Save and test</Button>}
-                  <Button loading={busy === "test"} disabled={!!busy || changed} onClick={() => void test()}>Test connection</Button>
+                  <Button loading={busy === "test"} disabled={!!busy || changed} onClick={() => void test()}>Test now</Button>
                 </>}
               </div>
               {busy === "test" && <p className="flex items-center gap-2 text-ink-2" role="status"><Spinner />Connecting the way an agent would…</p>}
-              {checks && <Checks checks={checks} kind={kind} port={v.port} relay={v.relay_port} />}
+              {way.enabled && !way.live && busy !== "test" && <p className="flex items-center gap-2 text-ink-2"><Spinner />Checking…</p>}
+              {way.enabled && way.live && <LiveStatus way={way} port={v.port} relay={v.relay_port} />}
             </div>
           </Card>
           <Card icon={<ShieldCheck />} title="What this opens">
@@ -144,7 +191,21 @@ const ABOUT: Record<WayKind, string> = {
   vpn: "Nothing is open to the internet. Agents use the server's normal port inside the VPN and pin its fingerprint, as on the local network.",
 };
 
-function Checks({ checks, kind, port, relay }: { checks: Check[]; kind: WayKind; port: number; relay: number }) {
+/** What the server's own checks found, kept up to date, and who is using it. */
+function LiveStatus({ way, port, relay }: { way: Way; port: number; relay: number }) {
+  const live = way.live!;
+  const working = way.state === "working";
+  return (
+    <div className="space-y-3">
+      <p className="text-ink-2">{working ? "Working" : "Not working"}{live.ok === working && <> since {dateTime(live.since)}</>}. Checked {ago(live.checked_at)}, and again every {live.ok ? 30 : 10} seconds.</p>
+      {working && !live.ok && <Callout tone="info" title="Devices are connected">This server's own check fails, but devices are checking in this way, so it works. Some routers can't reach their own public address from inside.</Callout>}
+      <Checks checks={live.checks} kind={way.kind} port={port} relay={relay} working={working} />
+      <p className="text-xs text-ink-3">{people(way.endpoints)}. {way.last_used ? `Last check-in this way: ${ago(way.last_used)}.` : "No device has checked in this way yet."}</p>
+    </div>
+  );
+}
+
+function Checks({ checks, kind, port, relay, working }: { checks: Check[]; kind: WayKind; port: number; relay: number; working: boolean }) {
   const bad = checks.find((c) => c.ok === false);
   const why: Record<WayKind, ReactNode> = {
     port: <>Check that your router forwards TCP port {port} to this server and that its firewall allows it. Some routers can't connect to their own public address from inside, so if the rule is right, try the address from another network, such as a phone on mobile data.</>,
@@ -164,7 +225,7 @@ function Checks({ checks, kind, port, relay }: { checks: Check[]; kind: WayKind;
           </li>
         ))}
       </ul>
-      {bad && <Callout tone="warn" title="What to check">{checks[0]?.ok === false ? why[kind] : checks[1]?.ok === false ? "The address leads to a different server, so agents refuse it. Correct the address, the forwarding rule or the tunnel's target." : "Don't use this address until it leads to the agent port only."}</Callout>}
+      {bad && !working && <Callout tone="warn" title="What to check">{checks[0]?.ok === false ? why[kind] : checks[1]?.ok === false ? "The address leads to a different server, so agents refuse it. Correct the address, the forwarding rule or the tunnel's target." : "Don't use this address until it leads to the agent port only."}</Callout>}
     </div>
   );
 }
@@ -185,7 +246,7 @@ function PortSteps({ url, setUrl, port, setPort }: { url: string; setUrl: (v: st
 
 const PERMISSIONS = "Account · Cloudflare Tunnel · Edit\nZone · DNS · Edit";
 
-function CloudflareSteps({ v, on, onCreated }: { v: GatewayView; on: boolean; onCreated: () => void }) {
+function CloudflareSteps({ v, way, on, onCreated }: { v: GatewayView; way: Way; on: boolean; onCreated: () => void }) {
   const toast = useToast();
   const cf = v.cloudflare;
   const [token, setToken] = useState("");
@@ -242,6 +303,9 @@ function CloudflareSteps({ v, on, onCreated }: { v: GatewayView; on: boolean; on
         {!v.in_container && <Tabs value={os} onChange={setOs} tabs={[{ id: "linux", label: "Linux" }, { id: "windows", label: "Windows" }, { id: "macos", label: "macOS" }]} />}
         <CodeBlock code={cmd} label={os === "docker" ? "compose.yaml" : os === "windows" ? "Command Prompt (Administrator)" : "Terminal"} />
       </div> : <p className="text-sm text-ink-3">{created ? "The connector's command was shown once. To see it again, choose Set up again in step 2; it reuses the same tunnel." : "The command appears here after step 2."}</p>}
+      {created && <p className="mt-3 flex items-center gap-2 text-sm" role="status">
+        {way.live?.ok ? <><Badge tone="good">Connected</Badge>The connector is running.</> : <><Spinner />Waiting for the connector. This updates by itself once it's running.</>}
+      </p>}
     </Card>
   </>;
 }

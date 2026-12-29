@@ -56,7 +56,8 @@ pub const DEFAULT_PORT: u16 = 8444;
 /// Device certificates are valid this long; agents renew 30 days before.
 const CERT_DAYS: i64 = 365;
 
-/// Saved in the database, so replica servers can run a gateway too.
+/// Each server has its own. The primary's is in the database; a replica keeps
+/// its own next to its replication settings, because its database is a copy.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 pub struct GatewayConfig {
     pub enabled: bool,
@@ -113,7 +114,7 @@ impl Kind {
             Kind::Vpn => "vpn",
         }
     }
-    fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
             Kind::Port => "Port forwarding",
             Kind::Cloudflare => "Cloudflare Tunnel",
@@ -159,12 +160,28 @@ impl GatewayConfig {
         }
     }
     pub fn save(&self, s: &AppState) -> Result<()> {
+        if s.replication.is_replica() {
+            s.replication.update(|st| st.gateway = Some(self.clone()));
+            return Ok(());
+        }
         s.db.meta_set("internet_gateway", &serde_json::to_string(self)?)
     }
 
     pub fn load(s: &AppState) -> GatewayConfig {
-        let mut c: GatewayConfig =
-            s.db.meta_get("internet_gateway").ok().flatten().and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default();
+        if s.replication.is_replica() {
+            return s.replication.get().gateway.unwrap_or_default().with_port();
+        }
+        Self::load_primary(s)
+    }
+
+    /// The primary's, on any server.
+    fn load_primary(s: &AppState) -> GatewayConfig {
+        let c: Option<GatewayConfig> = s.db.meta_get("internet_gateway").ok().flatten().and_then(|j| serde_json::from_str(&j).ok());
+        c.unwrap_or_default().with_port()
+    }
+
+    fn with_port(self) -> GatewayConfig {
+        let mut c = self;
         if c.port == 0 {
             c.port = DEFAULT_PORT;
         }
@@ -182,6 +199,9 @@ pub struct Runtime {
     failures: Mutex<HashMap<std::net::IpAddr, (u32, Instant)>>,
     relay_task: Mutex<Option<tokio::task::JoinHandle<()>>>,
     pub relay_status: Mutex<String>,
+    pub monitor: crate::reachability::Monitor,
+    /// Settings changed: check again now.
+    pub changed: tokio::sync::Notify,
     /// Connections the relay opened to the gateway: who is behind each one.
     pub relayed: Mutex<HashMap<SocketAddr, (std::net::IpAddr, Kind)>>,
 }
@@ -476,6 +496,11 @@ pub struct GatewayView {
     in_container: bool,
     /// Every way in, in the order agents try them.
     ways: Vec<WayView>,
+    local_url: String,
+    local_endpoints: i64,
+    role: &'static str,
+    /// Replica servers agents fall back to when this server is down.
+    replicas: Vec<ReplicaAddresses>,
 }
 
 #[derive(Serialize)]
@@ -485,6 +510,21 @@ struct WayView {
     url: String,
     /// What `--server` takes.
     agent_url: String,
+    state: crate::reachability::State,
+    /// The latest check; also there for a Cloudflare tunnel being set up.
+    live: Option<crate::reachability::Live>,
+    /// The last time any agent checked in this way.
+    last_used: Option<chrono::DateTime<Utc>>,
+    /// Endpoints whose last check-in came this way.
+    endpoints: i64,
+}
+
+/// The same, for the local network and for replica servers.
+#[derive(Serialize)]
+struct ReplicaAddresses {
+    name: String,
+    online: bool,
+    addresses: Vec<String>,
 }
 
 /// Tailscale gives each device an address in 100.64.0.0/10. Asking the system
@@ -500,9 +540,25 @@ fn vpn_address(s: &AppState) -> Option<String> {
 
 pub async fn get(State(s): State<AppState>, _a: crate::auth::Admin) -> crate::error::ApiResult<Json<GatewayView>> {
     let config = GatewayConfig::load(&s);
+    let used = s.db.last_used_ways()?;
+    let endpoints: Vec<_> = s.db.list_endpoints()?.into_iter().filter(|e| e.unenrolled_at.is_none()).collect();
+    let count = |via: &str| endpoints.iter().filter(|e| e.connected_via == via).count() as i64;
     let ways = Kind::ALL
         .into_iter()
-        .map(|k| WayView { kind: k, enabled: config.is_on(k), url: config.url(k), agent_url: config.agent_url(k) })
+        .map(|k| {
+            let last_used = used.get(k.id()).copied();
+            let (state, live) = crate::reachability::state(&s, &config, k, last_used);
+            WayView {
+                kind: k,
+                enabled: config.is_on(k),
+                url: config.url(k),
+                agent_url: config.agent_url(k),
+                state,
+                live,
+                last_used,
+                endpoints: count(k.id()),
+            }
+        })
         .collect();
     Ok(Json(GatewayView {
         config,
@@ -514,7 +570,19 @@ pub async fn get(State(s): State<AppState>, _a: crate::auth::Admin) -> crate::er
         status: s.gateway.status(),
         tls_fingerprint: s.info.tls_fingerprint.clone(),
         devices_with_certificates: s.db.device_cert_endpoints()?,
-        endpoints: s.db.list_endpoints()?.len() as i64,
+        local_url: s.info.endpoint_url.clone(),
+        local_endpoints: count("lan"),
+        role: if s.replication.is_replica() { "replica" } else { "primary" },
+        replicas: crate::api::replication::topology(&s)
+            .replicas
+            .iter()
+            .map(|r| ReplicaAddresses {
+                name: r.name.clone(),
+                online: r.online(),
+                addresses: r.url.iter().cloned().chain(r.addresses.iter().cloned()).collect(),
+            })
+            .collect(),
+        endpoints: endpoints.len() as i64,
     }))
 }
 
@@ -544,6 +612,7 @@ pub async fn set(
         &format!("Internet Gateway on port {}", c.port),
     );
     apply(&s).await;
+    s.gateway.changed.notify_waiters();
     get(State(s), admin).await
 }
 
@@ -605,73 +674,18 @@ pub async fn set_way(
     if kind != Kind::Vpn {
         apply(&s).await;
     }
+    s.gateway.changed.notify_waiters();
     get(State(s), admin).await
 }
 
-#[derive(Serialize)]
-pub struct Check {
-    name: &'static str,
-    /// `None`: not reached, because an earlier check failed.
-    ok: Option<bool>,
-    detail: String,
-}
-
-/// Connect to one of this server's own addresses the way an agent would.
+/// Check one of this server's own addresses now, on a new connection.
 pub async fn test(
     State(s): State<AppState>,
     _a: crate::auth::Admin,
     axum::extract::Path(kind): axum::extract::Path<Kind>,
-) -> crate::error::ApiResult<Json<Vec<Check>>> {
-    use crate::error::ApiError;
-    let c = GatewayConfig::load(&s);
-    let url = c.agent_url(kind);
-    if url.is_empty() {
-        return Err(ApiError::bad_request("Enter the address first"));
-    }
-    let client = od_client::Client::new(&od_client::ServerTarget { url, fingerprint: s.info.tls_fingerprint.clone() })
-        .map_err(|e| ApiError::bad_request(format!("{e:#}")))?;
-    let started = Instant::now();
-    // Unauthenticated on purpose: any answer proves the pinned connection works.
-    let probe = client.request(od_client::Method::GET, "/agent/wait", None);
-    let res = tokio::time::timeout(Duration::from_secs(25), probe).await;
-    let ms = started.elapsed().as_millis();
-    // Whether it answered, whether it's this server, and what went wrong.
-    let (reach, same, detail) = match res {
-        Err(_) => (false, None, "It didn't answer in time".to_string()),
-        Ok(Err(e)) if e.status.is_none() && e.message.contains("does not match the pinned") => {
-            (true, Some(false), "Another server answered. The address leads to a different computer.".into())
-        }
-        Ok(Err(e)) if e.status.is_none() => (false, None, e.message),
-        Ok(_) => (true, Some(true), String::new()),
-    };
-    let mut out = vec![
-        Check {
-            name: if kind == Kind::Vpn { "VPN address answers" } else { "Address answers" },
-            ok: Some(reach),
-            detail: if reach { format!("{ms} ms") } else { detail.clone() },
-        },
-        Check {
-            name: "It's this Management Server",
-            ok: same,
-            detail: match same {
-                Some(true) => "Its identity matches the fingerprint agents pin".into(),
-                Some(false) => detail.clone(),
-                None => String::new(),
-            },
-        },
-    ];
-    if kind != Kind::Vpn {
-        let mut check = Check { name: "Only Endpoint Agents get through", ok: None, detail: String::new() };
-        if same == Some(true) {
-            let admin_api = client.request(od_client::Method::GET, "/users", None).await;
-            let closed = admin_api.as_ref().err().and_then(|e| e.status) == Some(StatusCode::NOT_FOUND);
-            check.ok = Some(closed);
-            check.detail =
-                if closed { "The Admin Center isn't served here" } else { "The Admin Center API answers on this address" }.into();
-        }
-        out.push(check);
-    }
-    Ok(Json(out))
+) -> crate::error::ApiResult<Json<Vec<crate::reachability::Check>>> {
+    let live = crate::reachability::check_now(&s, kind).await.map_err(|e| crate::error::ApiError::bad_request(format!("{e:#}")))?;
+    Ok(Json(live.checks))
 }
 
 /// The agent asks for (or renews) its device certificate.
@@ -685,19 +699,30 @@ pub async fn agent_certificate(
     Ok(Json(od_core::protocol::CertEnrollResponse { cert_pem, ca_pem, not_after }))
 }
 
-/// Where agents can reach this server from outside the local network, in the
-/// order to try. Older agents skip the tunnel addresses.
-pub fn public_endpoints(s: &AppState) -> Vec<od_core::protocol::ServerEndpoint> {
-    let c = GatewayConfig::load(s);
+/// Addresses this server has outside the local network, in the order to try.
+pub fn own_addresses(s: &AppState) -> Vec<String> {
     if s.info.tls_fingerprint.is_none() {
         return vec![];
     }
-    Kind::ALL
-        .into_iter()
-        .filter(|k| c.is_on(*k))
-        .map(|k| c.agent_url(k))
-        .filter(|u| !u.is_empty())
-        .map(|url| od_core::protocol::ServerEndpoint { url, fingerprint: s.info.tls_fingerprint.clone(), primary: false })
+    addresses(&GatewayConfig::load(s))
+}
+
+fn addresses(c: &GatewayConfig) -> Vec<String> {
+    Kind::ALL.into_iter().filter(|k| c.is_on(*k)).map(|k| c.agent_url(k)).filter(|u| !u.is_empty()).collect()
+}
+
+/// Where agents can reach the domain's servers from outside the local network:
+/// the primary's addresses, then each replica's, each with the fingerprint of
+/// the server it leads to. Older agents skip the tunnel addresses.
+pub fn public_endpoints(s: &AppState) -> Vec<od_core::protocol::ServerEndpoint> {
+    let t = crate::api::replication::topology(s);
+    let primary_fp = if s.replication.is_replica() { t.primary.and_then(|p| p.fingerprint) } else { s.info.tls_fingerprint.clone() };
+    let primary = addresses(&GatewayConfig::load_primary(s)).into_iter().map(|u| (u, primary_fp.clone()));
+    let replicas = t.replicas.into_iter().flat_map(|r| r.addresses.into_iter().map(move |u| (u, r.fingerprint.clone())));
+    primary
+        .chain(replicas)
+        .filter(|(_, fp)| fp.is_some())
+        .map(|(url, fingerprint)| od_core::protocol::ServerEndpoint { url, fingerprint, primary: false })
         .collect()
 }
 

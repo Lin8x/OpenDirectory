@@ -8,7 +8,7 @@ import { useSession } from "../lib/session";
 import type { Endpoint, EnrollmentToken, OrgUnit } from "../lib/types";
 import { ago, dateTime } from "../lib/format";
 import { WAYS, type GatewayView, type WayKind } from "../lib/internetAccess";
-import { Badge, Button, Callout, Card, CodeBlock, Dialog, Explain, Field, Input, OsIcon, PageHeader, Select, Tabs, useToast } from "../components/ui";
+import { Badge, Button, Callout, Card, CodeBlock, cx, Dialog, Explain, Field, Input, OsIcon, PageHeader, Select, Tabs, useToast } from "../components/ui";
 import { OuSelect, ouPath } from "./Users";
 
 /** Agent builds this Management Server holds (Settings > Endpoint Agent updates). */
@@ -25,9 +25,9 @@ export default function Enrollment() {
   const [creating, setCreating] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [os, setOs] = useState<"windows" | "macos" | "linux" | "android">("windows");
-  const gateway = useQuery<GatewayView>("/internet-gateway");
-  const [wayKind, setWayKind] = useState<WayKind | null>(null);
-  const [via, setVia] = useState<"lan" | "internet">("lan");
+  const gateway = useQuery<GatewayView>("/internet-gateway", { poll: 15000 });
+  /** Addresses left out of the command. */
+  const [left, setLeft] = useState<("lan" | WayKind)[]>([]);
   const [source, setSource] = useState<"server" | "copied">("server");
   const agents = useQuery<AgentBuilds>("/agent-updates");
   const [preparing, setPreparing] = useState(false);
@@ -43,15 +43,21 @@ export default function Enrollment() {
   const active = (tokens.data ?? []).filter((t) => (!t.expires_at || new Date(t.expires_at) > new Date()) && (t.max_uses === null || t.uses < t.max_uses));
   const tok = (tokens.data ?? []).find((t) => t.token === selected) ?? active[0];
   const ways = gateway.data?.ways.filter((w) => w.enabled) ?? [];
-  const way = via === "internet" ? ways.find((w) => w.kind === wayKind) ?? ways[0] : undefined;
-  const needsSetup = via === "internet" && !!gateway.data && !way;
-  // `url` answers in a browser; `server` is what the agent uses (a tunnel has its own prefix).
-  const url = way?.url ?? me?.server.endpoint_url ?? "";
-  const server = way?.agent_url ?? url;
-  const throughTunnel = server !== url;
+  // Every address the device gets, in the order it tries them. All are on
+  // unless the admin leaves one out. `url` answers in a browser; `server` is
+  // what the agent uses (a tunnel has its own prefix).
+  const lanUrl = me?.server.endpoint_url ?? "";
+  const choices = [
+    { id: "lan" as "lan" | WayKind, title: "Local network", url: lanUrl, server: lanUrl, failing: false },
+    ...ways.map((w) => ({ id: w.kind as "lan" | WayKind, title: WAYS[w.kind].title, url: w.url, server: w.agent_url, failing: w.state === "failing" })),
+  ];
+  const picked = choices.filter((c) => !left.includes(c.id));
+  const over = picked.length ? picked : choices.slice(0, 1);
+  const server = over.map((c) => c.server).join(",");
+  const outside = over.filter((c) => c.id !== "lan");
   const fp = me?.server.tls_fingerprint;
   const fpArg = fp ? ` --fingerprint ${fp}` : "";
-  const port = url.match(/:(\d+)$/)?.[1] ?? (url.startsWith("https") ? "443" : "80");
+  const port = lanUrl.match(/:(\d+)$/)?.[1] ?? (lanUrl.startsWith("https") ? "443" : "80");
 
   const sha = (platform: string) => agents.data?.builds.find((b) => b.platform === platform && b.cached)?.sha256;
   const missing = (agents.data?.builds ?? []).filter((b) => !b.cached).map((b) => b.platform);
@@ -81,16 +87,18 @@ export default function Enrollment() {
   const cmds = useMemo(() => {
     const t = tok?.token ?? "<TOKEN>";
     const enroll = `enroll --server ${server} --token ${t}${fpArg} --install`;
-    const android = `1. On the phone, open this address in the browser and install the app\n   (it comes from this Management Server; allow installing from the browser when asked):\n   ${url}/api/v1/agent/downloads/android-agent.apk\n2. Open OpenDirectory Agent and enter:\n   Server:      ${server}\n   Token:       ${t}\n   Fingerprint: ${fp ?? "(none)"}\n3. Tap Enroll. It checks in about every 15 minutes, only on a network, so it barely touches the battery.`;
+    // A download ticket can't enroll, so a proxy in between, or whatever
+    // answers at a local address on another network, never sees the token.
+    const key = tok?.download_ticket ?? t;
+    const android = `1. On the phone, open ${over.length > 1 ? "one of these addresses" : "this address"} in the browser and install the app\n   (it comes from this Management Server; allow installing from the browser when asked):\n${over.map((c) => `   ${c.url}/api/v1/agent/downloads/android-agent.apk`).join("\n")}\n2. Open OpenDirectory Agent and enter:\n   Server:      ${server}\n   Token:       ${t}\n   Fingerprint: ${fp ?? "(none)"}\n3. Tap Enroll. It checks in about every 15 minutes, only on a network, so it barely touches the battery.`;
     // The agent comes from this Management Server. Its certificate is
     // self-signed (the agent pins it with --fingerprint), so the download skips
     // the CA check and the SHA-256 of the build is verified instead.
     // A tunnel or proxy has a public certificate, so there it is checked.
-    const curl = throughTunnel ? "curl -fsSL" : "curl -fksSL";
-    // Through a tunnel, the proxy in between can read this request, so it
-    // carries a download ticket, which can't enroll, instead of the token.
-    const key = throughTunnel && tok?.download_ticket ? tok.download_ticket : t;
-    const dl = (platform: string) => `${url}/api/v1/agent/downloads/${platform}?token=${key}`;
+    const wait = over.length > 1 ? 6 : 15;
+    const sources = (platform: string) => over.map((c) => ({ pinned: c.server === c.url, url: `${c.url}/api/v1/agent/downloads/${platform}?token=${key}` }));
+    // The first address that answers.
+    const curl = (platform: string) => sources(platform).map((d) => `curl -f${d.pinned ? "k" : ""}sSL --connect-timeout ${wait} -o opendirectory-agent "${d.url}"`).join(" ||\n  ") + " &&";
     // A build the server doesn't have yet has no known checksum. Then the
     // command leaves the check out rather than carrying a placeholder that
     // makes it fail; the agent still pins the server with --fingerprint.
@@ -106,15 +114,13 @@ export default function Enrollment() {
       windows: [
         "# In an elevated PowerShell (Run as Administrator):",
         "[Net.ServicePointManager]::SecurityProtocol = 'Tls12'",
-        ...(throughTunnel ? [] : ["[Net.ServicePointManager]::ServerCertificateValidationCallback = { $true }"]),
+        ...(over.some((c) => c.server === c.url) ? ["[Net.ServicePointManager]::ServerCertificateValidationCallback = { $true }"] : []),
+        `$got = $false; foreach ($u in ${sources("windows-x64").map((d) => `"${d.url}"`).join(", ")}) { try { Invoke-WebRequest -UseBasicParsing $u -OutFile opendirectory-agent.exe -TimeoutSec 120 -ErrorAction Stop; $got = $true; break } catch { Write-Warning "$_" } }`,
         // One statement, so a failed download or checksum never runs the file:
         // pasted lines run one by one and a `throw` wouldn't stop the next line.
-        ...(sha("windows-x64")
-          ? [
-              `Invoke-WebRequest -UseBasicParsing "${dl("windows-x64")}" -OutFile opendirectory-agent.exe -TimeoutSec 120`,
-              `if ((Get-FileHash opendirectory-agent.exe -ErrorAction SilentlyContinue).Hash -ne "${sha("windows-x64")}") { Write-Error "Download failed or checksum mismatch: not running opendirectory-agent.exe" } else { .\\opendirectory-agent.exe ${enroll} }`,
-            ]
-          : [`try { Invoke-WebRequest -UseBasicParsing "${dl("windows-x64")}" -OutFile opendirectory-agent.exe -TimeoutSec 120 -ErrorAction Stop; .\\opendirectory-agent.exe ${enroll} } catch { Write-Error "Download failed: $_" }`]),
+        sha("windows-x64")
+          ? `if (-not $got -or (Get-FileHash opendirectory-agent.exe -ErrorAction SilentlyContinue).Hash -ne "${sha("windows-x64")}") { Write-Error "Download failed or checksum mismatch: not running opendirectory-agent.exe" } else { .\\opendirectory-agent.exe ${enroll} }`
+          : `if (-not $got) { Write-Error "Download failed" } else { .\\opendirectory-agent.exe ${enroll} }`,
       ].join("\n"),
       // Each step runs only if the one before it worked (&&), so a failed
       // download or checksum stops with its error. No `exit`: pasted into an
@@ -123,20 +129,20 @@ export default function Enrollment() {
         "# In Terminal:",
         `arch=$([ "$(uname -m)" = arm64 ] && echo arm64 || echo x64)`,
         ...(macSums ? [`[ "$arch" = arm64 ] && sum=${sha("macos-arm64")} || sum=${sha("macos-x64")}`] : []),
-        `${curl} --connect-timeout 15 -o opendirectory-agent "${url}/api/v1/agent/downloads/macos-$arch?token=${key}" &&`,
+        curl("macos-$arch"),
         ...(macSums ? [`echo "$sum  opendirectory-agent" | shasum -a 256 -c - &&`] : []),
         "chmod +x opendirectory-agent &&",
         `sudo ./opendirectory-agent ${enroll}`,
       ].join("\n"),
       linux: [
         "# In a terminal:",
-        `${curl} --connect-timeout 15 -o opendirectory-agent "${dl("linux-x64")}" &&`,
+        curl("linux-x64"),
         ...(sha("linux-x64") ? [`echo "${sha("linux-x64")}  opendirectory-agent" | sha256sum -c - &&`] : []),
         "chmod +x opendirectory-agent &&",
         `sudo ./opendirectory-agent ${enroll}`,
       ].join("\n"),
     };
-  }, [tok, url, server, fpArg, fp, source, agents.data]);
+  }, [tok, server, fpArg, fp, source, agents.data]);
 
   const makeFile = async (platform: "windows" | "macos" | "linux" | "conf") => {
     if (!tok) return;
@@ -172,21 +178,26 @@ export default function Enrollment() {
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <Button size="sm" variant={source === "server" ? "primary" : "ghost"} onClick={() => setSource("server")}>Download from this server</Button>
               <Button size="sm" variant={source === "copied" ? "primary" : "ghost"} onClick={() => setSource("copied")}>I copied the file (offline)</Button>
-              <span className="ml-auto flex items-center gap-2 narrow:ml-0">
-                <span className="text-xs text-ink-3">Connect over</span>
-                <Button size="sm" variant={via === "lan" ? "primary" : "ghost"} aria-pressed={via === "lan"} onClick={() => setVia("lan")}>Local network</Button>
-                <Button size="sm" variant={via === "internet" ? "primary" : "ghost"} aria-pressed={via === "internet"} onClick={() => setVia("internet")}>Internet</Button>
-              </span>
             </div>
-            {needsSetup ? (
-              <Callout tone="info" title="Internet access for agents is off">
-                <p>Turn it on once, and devices outside the local network can enroll and check in with the same tokens and commands.</p>
-                <Button size="sm" variant="primary" className="mt-2" onClick={() => nav("/internet-access")}>Set up internet access</Button>
-              </Callout>
-            ) : <>
-            {way && ways.length > 1 && <div className="mb-3"><Field label="Enroll through" hint="Only for the first connection. After it checks in, the device knows every address that's on.">
-              <Select className="w-full" value={way.kind} onChange={(e) => setWayKind(e.target.value as WayKind)}>{ways.map((w) => <option key={w.kind} value={w.kind}>{WAYS[w.kind].title} · {w.url}</option>)}</Select>
-            </Field></div>}
+            <fieldset className="mb-3">
+              <legend className="mb-1.5 text-[13px] font-medium">The device connects over</legend>
+              <div className="flex flex-wrap items-center gap-2">
+                {choices.map((c) => {
+                  const on = over.some((o) => o.id === c.id);
+                  return (
+                    <label key={c.id} className={cx("flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-[13px]", on ? "border-accent bg-accent-soft" : "border-line")}>
+                      <input type="checkbox" className="accent-[var(--accent)]" checked={on} disabled={on && over.length === 1}
+                        onChange={() => setLeft(on ? [...left, c.id] : left.filter((x) => x !== c.id))} />
+                      {c.title}{c.failing && <Badge tone="bad">Not working</Badge>}
+                    </label>
+                  );
+                })}
+                <Button size="sm" variant="ghost" icon={<Plus className="size-3.5" />} onClick={() => nav("/internet-access")}>{ways.length ? "Add another way" : "Add internet access"}</Button>
+              </div>
+              <p className="mt-1.5 text-xs text-ink-3">{over.length > 1 ? "The device uses the first one that answers and keeps the others as backups, so the same command works on the local network and away from it."
+                : outside.length ? "Turn on Local network as well to have the device prefer it when it's there."
+                : ways.length ? "Only devices on the local network can enroll with this command." : "The device has to be on the local network to enroll. Add internet access to enroll and manage devices anywhere."}</p>
+            </fieldset>
             <Tabs value={os} onChange={setOs} tabs={[
               { id: "windows", label: <span className="flex items-center gap-1.5"><OsIcon os="windows" className="size-3.5" />Windows</span> },
               { id: "macos", label: <span className="flex items-center gap-1.5"><OsIcon os="macos" className="size-3.5" />macOS</span> },
@@ -195,8 +206,8 @@ export default function Enrollment() {
             ]} />
             <CodeBlock code={cmds[os]} label={os === "windows" ? "PowerShell (Administrator)" : os === "android" ? "On the phone" : "Terminal"} />
             <div className="mt-3 space-y-2 text-sm text-ink-2">
-              {source === "server" && <p>The computer downloads the Endpoint Agent from this Management Server, checks its SHA-256 and enrolls. It needs to reach <code className="font-mono text-xs">{url}</code>, nothing else.</p>}
-              {source === "server" && os !== "android" && <p>If the download times out or can't connect, the computer can't reach the Management Server{via === "internet" ? <>. Test the address in <Link to="/internet-access" className="text-accent hover:underline">Internet access</Link>.</> : <>: allow inbound TCP {port} in the firewall of the computer running it (on Windows: <code className="font-mono text-xs">New-NetFirewallRule -DisplayName "OpenDirectory Management Server" -Direction Inbound -Protocol TCP -LocalPort {port} -Action Allow</code>).</>}</p>}
+              {source === "server" && <p>The computer downloads the Endpoint Agent from this Management Server, checks its SHA-256 and enrolls. It needs to reach {over.length > 1 ? "one of the addresses above" : <code className="font-mono text-xs">{over[0]!.url}</code>}, nothing else.</p>}
+              {source === "server" && os !== "android" && <p>If the download times out or can't connect, the computer can't reach the Management Server{outside.length ? <>. See what works in <Link to="/internet-access" className="text-accent hover:underline">Internet access</Link>.</> : <>: allow inbound TCP {port} in the firewall of the computer running it (on Windows: <code className="font-mono text-xs">New-NetFirewallRule -DisplayName "OpenDirectory Management Server" -Direction Inbound -Protocol TCP -LocalPort {port} -Action Allow</code>).</>}</p>}
               {source === "server" && missing.length > 0 && (
                 <Callout tone="warn" title="This server doesn't have every agent build yet">
                   <p>Missing: {missing.join(", ")}. The server gets the builds that match its version once, then keeps them for enrollment and agent updates.{preparing ? " Getting them now." : ""}</p>
@@ -209,13 +220,12 @@ export default function Enrollment() {
               {os === "macos" && <p>Installs a launchd daemon at <code className="font-mono text-xs">/Library/LaunchDaemons/dev.opendirectory.agent.plist</code> that starts at boot and stays running.</p>}
               {os === "android" && <p>The browser warns about the server's self-signed certificate; that's expected. The app itself pins the fingerprint above, so it only ever talks to this server.</p>}
               {os === "android" && <p>The app runs no background service: Android's job scheduler wakes it about every 15 minutes when there's a network and the battery isn't low. It reports inventory and security status, shows the managed-device notice and gives the user a Help desk chat.</p>}
-              {way && <p>{way.kind === "vpn" ? "The device needs the VPN connected first. It doesn't need to be on the local network." : "The device can be on any network."}</p>}
+              {over.some((c) => c.id === "vpn") && <p>The VPN address works only while the device has the VPN connected.</p>}
               {os === "linux" && <p>Installs a systemd service <code className="font-mono text-xs">opendirectory-agent.service</code>, enabled at boot with automatic restart.</p>}
             </div>
-            </>}
           </Card>
-          {!needsSetup && <Card icon={<FileDown />} title="Or hand out an enrollment file">
-            <p className="mb-3 text-sm text-ink-2">No command needed: this Management Server builds a ready-to-run installer with its address, the token above and its fingerprint built in. Copy it to the computer by USB, file share or email.</p>
+          <Card icon={<FileDown />} title="Or hand out an enrollment file">
+            <p className="mb-3 text-sm text-ink-2">No command needed: this Management Server builds a ready-to-run installer with the addresses you chose, the token above and its fingerprint built in. Copy it to the computer by USB, file share or email.</p>
             <div className="flex flex-wrap gap-2">
               {([
                 ["windows", "windows", "Windows (.zip)"],
@@ -228,7 +238,7 @@ export default function Enrollment() {
             </div>
             {made && <div className="mt-3"><Callout tone="good" title={made.where ? `Saved ${made.file} to ${made.where}` : `Downloaded ${made.file}`}>{made.instructions}</Callout></div>}
             {!tok && <p className="mt-2 text-xs text-ink-3">Create a token first.</p>}
-          </Card>}
+          </Card>
           <Card icon={<CheckCircle2 />} title="3. Confirm it checked in" actions={waiting
             ? <Button size="sm" variant="ghost" icon={<PauseCircle className="size-3.5" />} onClick={() => setWaiting(false)}>Stop waiting</Button>
             : <Button size="sm" variant="ghost" icon={<PlayCircle className="size-3.5" />} onClick={() => { setOpenedAt(Date.now()); setWaiting(true); }}>Wait again</Button>}>

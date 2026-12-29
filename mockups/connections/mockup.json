@@ -1,6 +1,6 @@
 {
   "name": "connections",
-  "title": "Connections: Enrollment over the local network or the internet, more ways to provide Internet access for agents, and reaching the server from another Admin Center or replica",
+  "title": "Connections: Enrollment over the local network and the internet together, live status and failover for every way to provide Internet access for agents, and reaching the server from another Admin Center or replica",
   "artifact": "https://claude.ai/artifact/Dfs7NMCHegJkDye44TY1rq",
   "status": "approved",
   "approved_at": "2026-12-29",
@@ -19,19 +19,21 @@
     "apps/admin-center/src/lib/internetAccess.ts",
     "apps/admin-center/src/pages/Settings.tsx",
     "apps/admin-center/src/pages/Replication.tsx",
-    "apps/admin-center/src/pages/Endpoints.tsx"
+    "apps/admin-center/src/pages/Endpoints.tsx",
+    "apps/admin-center/src/pages/EndpointDetail.tsx"
   ],
   "screens": [
-    "Enrollment: token, install command, enrollment file and check-in as today, with Connect over: Local network or Internet always shown",
-    "Settings > Internet access for agents: a list of the ways to reach the server, and a full page for each (port forwarding, Cloudflare Tunnel, other tunnel or reverse proxy, VPN) with its steps, connection test and on/off",
+    "Enrollment: token, install command, enrollment file and check-in as today, with The device connects over: local network and every way that's on, any combination, all on by default",
+    "Settings > Internet access for agents: every way to reach the server with its live status, failover and replica servers, and a full page for each (port forwarding, Cloudflare Tunnel, other tunnel or reverse proxy, VPN) with its steps, live checks and on/off",
     "Settings > Connect another Admin Center or od CLI: local network or VPN address",
     "Replication & Failover: the join code as today, with a local network or VPN address",
-    "Endpoints: Connected over column",
+    "Endpoints: Connection column with the way in use and the number of backups",
     "Failures from the control strip: address doesn't answer, another server answers, Cloudflare token can't edit DNS"
   ],
   "notes": [
+    "2026-12-29: Dan asked for live working or failing status for every way in, failover, a clearer name than Connected over, and local network together with internet instead of one or the other, then to release it. Built from that request; Dan hasn't clicked through this version of the mockup.",
     "2026-12-29: Dan asked for a full page for each way in, then to build and release it.",
-    "2026-12-29: Dan rejected the first draft. It replaced enrollment tokens with a separate linking flow and said 'home'. This draft keeps the existing screens and methods and only adds to them; additions carry a New tag.",
+    "2026-12-29: Dan rejected the first draft. It replaced enrollment tokens with a separate linking flow and said 'home'. This draft keeps the existing screens and methods and only adds to them.",
     "Wording is local network and internet, never home and away.",
     "Say device, not computer, wherever Android is included. Dan asked for this on 2026-12-29.",
     "Several ways can be on at once and agents try them in order. Dan asked for this on 2026-12-29 instead of switching between them.",

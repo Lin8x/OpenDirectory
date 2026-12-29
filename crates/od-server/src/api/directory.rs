@@ -873,6 +873,16 @@ fn fleet_health(s: &AppState, users: &[User], endpoints: &[Endpoint], jobs: &[Jo
         });
     }
 
+    for (way, url, why) in crate::reachability::failing(s) {
+        alerts.push(Alert {
+            severity: Severity::Critical,
+            category: "Internet access",
+            title: format!("{way} isn't working"),
+            detail: format!("{url}: {why}"),
+            endpoint_id: None,
+            hostname: None,
+        });
+    }
     alerts.sort_by(|a, b| a.severity.cmp(&b.severity).then_with(|| a.hostname.cmp(&b.hostname)));
     let count = |sev| alerts.iter().filter(|a| a.severity == sev).count();
     let alert_counts = json!({ "critical": count(Severity::Critical), "warning": count(Severity::Warning), "info": count(Severity::Info) });

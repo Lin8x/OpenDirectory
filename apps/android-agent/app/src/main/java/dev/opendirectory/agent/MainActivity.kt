@@ -182,7 +182,7 @@ class MainActivity : Activity() {
         text("OpenDirectory Agent", 34f, bold = true)
         text("Connect this device to your organization's Management Server. Your IT team gives you these three values (Admin Center > Enrollment > Android).", muted = true)
         gap()
-        val server = input("Server, e.g. https://10.0.0.4:8443")
+        val server = input("Server (paste every address you were given)")
         val token = input("Enrollment token, e.g. K7QM-2XPA-9DWE-HT4C")
         val fp = input("TLS fingerprint (sha256:…)", mono = true)
         gap(8)

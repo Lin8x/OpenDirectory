@@ -35,8 +35,8 @@ class Api(private val store: Store, private val identity: () -> Pair<PrivateKey,
     fun post(path: String, body: org.json.JSONArray): JSONObject = postText(path, body.toString(), store.targets)
 
     private fun postText(path: String, body: String, targets: List<Target>): JSONObject {
-        var last: IOException = IOException("No Management Server address is configured")
-        if (targets.isEmpty()) throw last
+        if (targets.isEmpty()) throw IOException("No Management Server address is configured")
+        val errors = mutableListOf<Pair<String, IOException>>()
         for (i in order(targets.size)) {
             try {
                 val r = send(targets[i], path, body)
@@ -45,10 +45,11 @@ class Api(private val store: Store, private val identity: () -> Pair<PrivateKey,
             } catch (e: ApiException) {
                 throw e // The server answered; another address won't say otherwise.
             } catch (e: IOException) {
-                last = e
+                errors += targets[i].url to e
             }
         }
-        throw last
+        if (errors.size == 1) throw errors[0].second
+        throw IOException("Can't reach the Management Server at any address. " + errors.joinToString("; ") { (url, e) -> "$url: ${e.message}" })
     }
 
     private fun send(t: Target, path: String, body: String): JSONObject {

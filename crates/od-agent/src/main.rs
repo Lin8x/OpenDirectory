@@ -47,7 +47,8 @@ struct Cli {
 enum Command {
     /// Enroll this computer with a Management Server.
     Enroll {
-        /// Management Server URL, e.g. https://10.0.0.4:8443
+        /// Management Server URL, e.g. https://10.0.0.4:8443. Several can be
+        /// given, separated by commas; the first that answers is used
         #[arg(long)]
         server: String,
         /// Enrollment token from the Admin Center (Endpoints > Enroll).

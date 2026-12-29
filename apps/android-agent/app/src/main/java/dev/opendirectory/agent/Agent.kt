@@ -15,22 +15,25 @@ class Agent(private val ctx: Context) {
     private fun api() = Api(store) { DeviceCert.identity(store) }
 
     fun enroll(server: String, token: String, fingerprint: String) {
-        val url = server.trim().trimEnd('/')
-        require(url.removePrefix(Tunnel.PREFIX).startsWith("https://")) { "The server address must start with https://" }
+        // Several addresses can lead to the server (the local network and a
+        // tunnel, for example). The first that answers is used, all are kept.
+        val urls = server.split(',', ' ', '\n').map { it.trim().trimEnd('/') }.filter { it.isNotEmpty() }
+        require(urls.isNotEmpty() && urls.all { it.removePrefix(Tunnel.PREFIX).startsWith("https://") }) { "The server address must start with https://" }
         val fp = Tls.normalize(fingerprint)
         require(fp.length == 64) { "Enter the TLS fingerprint shown next to the enrollment token" }
-        val t = Target(url, fp)
+        val targets = urls.map { Target(it, fp) }
         val body = JSONObject()
             .put("token", token.trim().uppercase())
             .put("os", "android")
             .put("agent_version", BuildConfig.VERSION_NAME)
             .put("inventory", Inventory.collect(ctx))
-        val r = Api(store) { null }.withAuth(null).post("/agent/enroll", body, listOf(t))
+        val r = Api(store) { null }.withAuth(null).post("/agent/enroll", body, targets)
+        val used = store.lastGood
         store.clear()
         store.endpointId = r.getString("endpoint_id")
         store.secret = r.getString("endpoint_secret")
-        store.targets = listOf(t)
-        store.lastGood = 0
+        store.targets = targets
+        store.lastGood = used
         store.inventoryHash = ""
         store.lastCheckin = System.currentTimeMillis()
     }

@@ -795,6 +795,7 @@ pub async fn seed(s: &AppState) -> Result<()> {
             last_tamper_at: None,
             protection: None,
             connected_via: "lan".into(),
+            connections: Default::default(),
         };
         s.db.insert_endpoint(&e, &crate::crypto::sha256_hex(Uuid::new_v4().to_string().as_bytes()))?;
         s.db.set_connected_via(eid, &e.connected_via)?;
