@@ -1,0 +1,30 @@
+{
+  "name": "conditional-access",
+  "title": "Conditional Access: limit accounts by the endpoint, server or replica they are used from, plus the MFA requirement and staged agent updates",
+  "artifact": "https://claude.ai/artifact/K1w8Cdpp6rsvi91qEeHbvp",
+  "status": "draft",
+  "drafted_at": "2026-12-29",
+  "drafted_version": "0.25.0",
+  "files": [
+    "index.html",
+    "styles.css",
+    "app.js"
+  ],
+  "sources": [
+    "apps/admin-center/src/pages/Settings.tsx",
+    "apps/admin-center/src/components/Mfa.tsx"
+  ],
+  "screens": [
+    "Directory > Conditional Access: check access, machines, sign-ins, risk and rules",
+    "Machine details: access level, limits for single accounts, risk",
+    "Off, report only, turning on with a 10-minute confirmation",
+    "An endpoint page in a session limited by its machine",
+    "Settings: who must use MFA, single sign-on, time to set it up",
+    "Settings: agent updates as fast as possible, in stages, pilot OUs only or off"
+  ],
+  "notes": [
+    "Dan asked on 2026-12-29 to limit accounts per replica, server and endpoint, by risk.",
+    "Proposed, not confirmed: five fixed access levels, the lowest limit wins, a single-account limit replaces the machine's level, browsers count as unidentified devices.",
+    "A limit on a replica doesn't protect the copy of the directory and keys that the replica holds."
+  ]
+}
