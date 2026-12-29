@@ -14,7 +14,7 @@
   const ALERTS = [
     { id: 1, type: "traffic", sev: "Critical", ep: "lt-avery", when: "8 minutes ago", title: "Connected to an address on a threat list", sum: "updater32.exe reached 203.0.113.66, which is on a list of networks run by criminals.",
       facts: [["Program", "C:\\Users\\avery\\AppData\\Roaming\\updater32.exe"], ["Run by", "CONTOSO\\avery"], ["Address", "203.0.113.66, port 443"], ["Threat list", "Known malicious networks, updated today"]],
-      ev: [["10:42:07", "First connection"], ["10:43 to 10:50", "8 more connections, one a minute"], ["10:50:11", "Latest connection, still open"]],
+      ev: [["10:42:07", "First connection"], ["10:43 to 10:50", "8 more check-ins, one a minute"], ["10:50:11", "Latest check-in, still connected"]],
       ok: "Rarely harmless. A shared hosting address can end up on a list by mistake.", todo: ["End the program and see whether it starts again.", "Run a full antivirus scan on the endpoint.", "If Avery signed in to anything today, reset the password."], act: ["proc", "cap"] },
     { id: 2, type: "signin", sev: "Critical", ep: "web-01", when: "26 minutes ago", title: "Many failed SSH sign-ins, then one that worked", sum: "198.51.100.24 failed 212 times as deploy, then signed in.",
       facts: [["Account", "deploy (local account on web-01)"], ["From", "198.51.100.24"], ["Service", "SSH, port 22"]], ev: [["09:58:12", "First failed sign-in"], ["09:58 to 10:31", "212 failed sign-ins"], ["10:31:40", "Signed in with a password"]],
@@ -38,6 +38,22 @@
       facts: [["Stopped by", "LT-CASEY-03\\casey"], ["Off for", "47 minutes"]], ev: [["Yesterday 14:02", "Service stopped"], ["Yesterday 14:49", "Service running again"]],
       ok: "Can happen during troubleshooting.", todo: ["Ask Casey what they were doing.", "Remove local admin rights if they aren't needed."], act: [] },
   ];
+  // The packets behind an alert: only what matched it. Rows: time, from, to, protocol, bytes, info, why it's suspicious ("" = part of the same connection).
+  const EP1 = "10.20.10.31", BAD = "203.0.113.66", SSH = "198.51.100.24", WEB = "10.20.20.5", SCAN = "10.20.20.12", DHCP2 = "10.20.10.200", KIOSK = "10.20.10.77", DNS = "10.20.10.2";
+  const PACKETS = {
+    1: { n: 164, size: "19 KB", only: `Traffic between LT-AVERY-01 and ${BAD}`, span: "10:42:07 to 10:50:11", rows: [
+      ["10:42:07.118", EP1, BAD, "TCP", 66, "50412 → 443 [SYN]", "First contact with an address on a threat list"], ["10:42:07.161", BAD, EP1, "TCP", 66, "443 → 50412 [SYN, ACK]", "The address answered, so the connection worked"], ["10:42:07.161", EP1, BAD, "TCP", 54, "50412 → 443 [ACK]", ""], ["10:42:07.164", EP1, BAD, "TLS", 571, "Client Hello", "Encryption starts here. What follows can't be read"], ["10:42:07.209", BAD, EP1, "TLS", 1514, "Server Hello", ""], ["10:42:07.302", EP1, BAD, "TLS", 342, "Application Data", ""], ["10:42:07.350", BAD, EP1, "TLS", 118, "Application Data", ""],
+      ["10:43:07.121", EP1, BAD, "TLS", 342, "Application Data", "Same size, exactly one minute later. Typical of a program checking in for orders"], ["10:43:07.166", BAD, EP1, "TLS", 118, "Application Data", ""], ["10:44:07.119", EP1, BAD, "TLS", 342, "Application Data", "Same size again, one minute later"], ["10:44:07.163", BAD, EP1, "TLS", 118, "Application Data", ""]] },
+    2: { n: 6380, size: "1.1 MB", only: `Traffic between web-01 and ${SSH} on port 22`, span: "09:58:12 to 10:36:40", rows: [
+      ["09:58:12.004", SSH, WEB, "TCP", 74, "41822 → 22 [SYN]", "First attempt"], ["09:58:12.004", WEB, SSH, "TCP", 74, "22 → 41822 [SYN, ACK]", ""], ["09:58:12.061", SSH, WEB, "SSH", 87, "Client: SSH-2.0-Go", "An automated client, not a person's SSH program"], ["09:58:13.920", WEB, SSH, "TCP", 66, "22 → 41822 [FIN, ACK]", "Closed after a failed sign-in"], ["09:58:14.102", SSH, WEB, "TCP", 74, "41840 → 22 [SYN]", "Next attempt within a second. Repeats 211 times"],
+      ["10:31:39.870", SSH, WEB, "TCP", 74, "47206 → 22 [SYN]", "The attempt that worked"], ["10:31:41.377", SSH, WEB, "SSH", 134, "Encrypted packet", "Stays open after signing in. What was typed can't be read"], ["10:31:41.379", WEB, SSH, "SSH", 598, "Encrypted packet", ""]] },
+    3: { n: 487, size: "36 KB", only: "Connection attempts from build-02 to port 445", span: "09:47:03 to 09:50:21", rows: [
+      ["09:47:03.201", SCAN, "10.20.10.1", "TCP", 74, "39110 → 445 [SYN]", "First address tried"], ["09:47:03.914", SCAN, "10.20.10.2", "TCP", 74, "39112 → 445 [SYN]", "The next address, less than a second later"], ["09:47:04.622", SCAN, "10.20.10.3", "TCP", 74, "39114 → 445 [SYN]", "One address after another. Repeats up to 10.20.10.241"], ["09:47:10.011", SCAN, "10.20.10.12", "TCP", 74, "39132 → 445 [SYN]", ""], ["09:47:10.012", "10.20.10.12", SCAN, "TCP", 74, "445 → 39132 [SYN, ACK]", "File sharing answered here. One of 6"], ["09:47:10.012", SCAN, "10.20.10.12", "TCP", 54, "39132 → 445 [RST]", "Hung up at once: it only wanted to know whether the port is open"]] },
+    4: { n: 6, size: "2 KB", only: "DHCP offers from 10.20.10.200", span: "08:51:30 to 09:12:04", rows: [
+      ["08:51:30.440", "0.0.0.0", "255.255.255.255", "DHCP", 342, "Discover, from KIOSK-LOBBY", ""], ["08:51:30.447", DHCP2, "255.255.255.255", "DHCP", 342, `Offer 10.20.10.77, gateway ${DHCP2}, DNS ${DHCP2}`, "Not your DHCP server. It names itself as gateway and DNS server"], ["08:51:30.452", DNS, "255.255.255.255", "DHCP", 342, "Offer 10.20.10.77, gateway 10.20.10.1, DNS 10.20.10.2", "Your own server's offer, for comparison"], ["09:12:04.018", DHCP2, "255.255.255.255", "DHCP", 342, `Offer 10.20.10.31, gateway ${DHCP2}, DNS ${DHCP2}`, "The same again, to LT-AVERY-01"]] },
+    5: { n: 1880, size: "262 KB", only: "DNS lookups for t.example.net from KIOSK-LOBBY", span: "07:40:02 to 07:50:00", rows: [
+      ["07:40:02.310", KIOSK, DNS, "DNS", 118, "Query TXT mzxw6ytboi4dcmjq.t.example.net", "A random-looking name that can carry data out"], ["07:40:02.371", DNS, KIOSK, "DNS", 241, "Response TXT \"a91f0c…\"", "The answer carries data back in"], ["07:40:02.940", KIOSK, DNS, "DNS", 118, "Query TXT nbswy3dpeb3w64tm.t.example.net", "A different name every time. Repeats 939 times"], ["07:40:02.998", DNS, KIOSK, "DNS", 97, "Response TXT \"ok\"", ""]] },
+  };
   // what, looks at, where the data comes from, limits, on
   const WATCH = [
     ["traffic", "Connections to addresses on a threat list", "Endpoint Agent", "7 of 8 endpoints", true], ["traffic", "Scanning the network", "Endpoint Agent", "7 of 8 endpoints", true],
@@ -47,7 +63,7 @@
     ["device", "New device on the network", "DHCP server", "Networks where this server runs DHCP", true], ["device", "Second DHCP server, or the gateway changing identity", "Endpoint Agent", "Networks with at least one endpoint", true],
     ["tamper", "Agent stopped, disabled or removed", "Endpoint Agent", "All 8 endpoints", true],
   ].map(([type, name, src, cover, on]) => ({ type, name, src, cover, on }));
-  const S = { page: "list", tab: "open", ep: null, q: "", sev: "", type: "", state: "normal", theme: "", dlg: null, notify: "High", lists: true,
+  const S = { page: "list", tab: "open", ep: null, q: "", sev: "", type: "", state: "normal", theme: "", dlg: null, notify: "High", lists: true, pk: "before", pkFull: "no", flagged: false,
     closed: [{ title: "Scanning the local network", where: "SRV-FILES", why: "Expected, won't alert again", by: "jsmith", at: "Monday 11:15" }, { title: "Connected to an address on a threat list", where: "DT-LAB-07", why: "Real, dealt with", by: "jsmith", at: "12 December 09:03" }] };
   const where = (a) => (a.ep ? EPS[a.ep][0] : a.where);
   const open = () => (S.state === "clear" ? [] : ALERTS.filter((a) => !a.done)).sort((a, b) => RANK[b.sev] - RANK[a.sev] || a.id - b.id);
@@ -59,13 +75,13 @@
   /* ---- shell ---- */
   const NAV = [["", [["layout-dashboard", "Overview"]]], ["Directory", [["users", "Users"], ["users-round", "Security Groups"], ["folder-tree", "Organizational Units"]]], ["Endpoints", [["monitor", "Endpoints", "eps"], ["download", "Patch Management"], ["shield-alert", "Vulnerabilities"]]], ["Policy", [["shield-check", "Group Policy"]]], ["Monitoring", [["siren", "Security Alerts", "list"], ["network", "Topology Map"], ["scroll-text", "Audit Log"], ["copy-plus", "Replication & Failover"]]], ["Administration", [["globe", "Network Services"], ["settings", "Settings"]]]];
   function shell() {
-    const n = S.state === "normal" ? open().filter((a) => RANK[a.sev] > 2).length : 0, on = S.page === "list" ? "list" : "eps";
+    const n = S.state === "normal" ? open().filter((a) => RANK[a.sev] > 2).length : 0, on = S.page === "ep" ? "eps" : "list";
     $("#side").innerHTML = `<div class="brand"><div class="logo">${ic("folder-tree")}</div><div><b>Contoso IT</b><span>corp.contoso.example</span></div></div>` + NAV.map(([h, l]) => `${h ? `<h6>${h}</h6>` : ""}${l.map(([i, t, r]) => `<a href="#" class="${r === on ? "on" : ""}" data-nav="${r || ""}" title="${t}">${ic(i)}<span>${t}</span>${r === "list" && n ? `<span class="n">${n}</span>` : ""}</a>`).join("")}`).join("");
     $("#bnav").innerHTML = [["layout-dashboard", "Overview"], ["monitor", "Endpoints", "eps"], ["siren", "Alerts", "list"], ["menu", "More"]].map(([i, t, r]) => `<a href="#" class="${r === on ? "on" : ""}" data-nav="${r || ""}">${ic(i)}${t}</a>`).join("");
   }
   const loading = () => `<div class="card">${[70, 90, 60, 80, 75].map((w) => `<div class="skel" style="width:${w}%"></div>`).join("")}</div>`;
   const error = () => `<div class="card empty">${ic("wifi-off")}<h3>Couldn't load security alerts</h3><p>The Management Server didn't answer. Check that it's running, then try again.</p><button class="btn" data-act="retry">Try again</button></div>`;
-  const off = () => `<div class="card empty">${ic("siren")}<h3>Get told about suspicious activity</h3><p>OpenDirectory can watch network connections, sign-ins and new devices, and tell you when something needs a look.</p><ul><li>Each endpoint checks its own connections and reports only the ones that raise an alert. Normal browsing isn't sent or stored.</li><li>It sees which program talked to which address, never what was said.</li><li>Threat lists are downloaded to this server. No addresses or names are sent out.</li><li>It alerts you. It doesn't block anything on its own.</li></ul><button class="btn pri" data-act="turnon">Turn on</button></div>`;
+  const off = () => `<div class="card empty">${ic("siren")}<h3>Get told about suspicious activity</h3><p>OpenDirectory can watch network connections, sign-ins and new devices, and tell you when something needs a look.</p><ul><li>Each endpoint checks its own connections and reports only the ones that raise an alert. Normal browsing isn't sent or stored.</li><li>It sees which program talked to which address, and saves the packet headers when something is suspicious. Contents aren't saved unless you choose full packets.</li><li>Threat lists are downloaded to this server. No addresses or names are sent out.</li><li>It alerts you. It doesn't block anything on its own.</li></ul><button class="btn pri" data-act="turnon">Turn on</button></div>`;
   const stateView = () => ({ off, loading, error })[S.state];
 
   /* ---- all alerts ---- */
@@ -95,14 +111,29 @@
     return h + (v ? v() : `<div class="card">${l.length ? `<table>${head(true)}<tbody>${l.map((a) => row(a, true)).join("")}</tbody></table>` : `<div class="empty">${ic("shield-check")}<h3>No open alerts for ${name}</h3></div>`}</div>`);
   }
 
+  /* ---- the packets behind an alert ---- */
+  function packetPage() {
+    const a = ALERTS.find((x) => x.id === S.alert), k = PACKETS[a.id], rows = k.rows.filter((x) => !S.flagged || x[6]), left = k.n - k.rows.length;
+    return `<button class="btn ghost" data-alert="${a.id}">${ic("arrow-left")}Back to the alert</button>
+      <div class="ph" style="margin-top:8px"><div><h1>Suspicious packets</h1><p>${esc(a.title)} · ${esc(where(a))}</p></div><div class="row"><button class="btn" data-act="dl">${ic("download")}Download .pcapng</button></div></div>
+      <div class="card"><div class="tools"><div style="flex:1 1 260px"><b style="font-weight:500">${esc(k.only)}</b><div class="muted small">${k.n.toLocaleString("en-US")} packets · ${k.size} · ${k.span}</div></div><label class="row" style="cursor:pointer;flex-wrap:nowrap"><input type="checkbox" id="flagged" ${S.flagged ? "checked" : ""}>Only the ones with an explanation</label></div>
+      <table class="pk"><thead><tr><th>Time</th><th>From</th><th>To</th><th>Protocol</th><th>Bytes</th><th>Packet</th></tr></thead><tbody>${rows.map((x) => `<tr class="${x[6] ? "flag" : ""}"><td class="mono muted">${x[0]}</td><td class="mono">${x[1]}</td><td class="mono"><span class="ph-only">→ </span>${x[2]}</td><td>${x[3]}</td><td class="hide">${x[4]}</td><td class="pi"><span class="mono">${esc(x[5])}</span>${x[6] ? `<div class="warn small">${esc(x[6])}</div>` : ""}</td></tr>`).join("")}</tbody></table>
+      ${left > 0 ? `<div class="foot"><span>${left.toLocaleString("en-US")} more packets. Download the file to see them all in Wireshark.</span></div>` : ""}</div>
+      <p class="muted small">Only packets that belong to this alert were saved, without the contents of connections. Kept encrypted on the Management Server for 7 days. Viewing and downloading need the Packet capture permission and are in the Audit Log.</p>`;
+  }
+
   /* ---- dialogs ---- */
+  const pkSection = (a) => {
+    const k = PACKETS[a.id]; if (!k) return a.type === "signin" ? `<p class="muted small">No packets for this one. It comes from the sign-in log.</p>` : "";
+    return `<h3>Packets</h3>` + (S.pk === "no" ? `<p class="muted">Not saved. You can turn this on in Security Alerts settings.</p>` : `<div class="pkbox">${ic("activity")}<div><b>${k.n.toLocaleString("en-US")} suspicious packets saved</b><div class="muted small">${esc(k.only)}</div></div><button class="btn pri" data-packets="${a.id}">View packets</button></div>`);
+  };
   function sheet() {
     const d = S.dlg; if (!d) { $("#layer").innerHTML = ""; return; }
     let t, sub, b, f; const a = d.id && ALERTS.find((x) => x.id === d.id);
     if (d.k === "alert") {
       t = a.title; sub = `${where(a)} · ${a.when}`;
-      const steps = [a.act.includes("proc") ? `<button class="btn" data-act="proc">${ic("octagon-x")}End the program…</button>` : "", a.act.includes("cap") ? `<button class="btn" data-act="cap">${ic("activity")}Start packet capture…</button>` : "", a.ep ? `<button class="btn" data-ep="${a.ep}">${ic("monitor")}Open ${where(a)}</button>` : ""].join("");
-      b = `<div class="row">${sev(a.sev)}<span class="muted">${TYPES[a.type]}</span></div><p style="margin-top:10px">${esc(a.sum)}</p><dl>${a.facts.map(([k, v]) => `<dt>${k}</dt><dd class="${/Program|MAC|Example/.test(k) ? "mono" : ""}">${esc(v)}</dd>`).join("")}</dl><h3>Timeline</h3><div class="ev">${a.ev.map(([w, x]) => `<div><time>${w}</time><span>${esc(x)}</span></div>`).join("")}</div><h3>What to do</h3><ul class="tick">${a.todo.map((x) => `<li>${ic("chevron-right")}<span>${esc(x)}</span></li>`).join("")}</ul><h3>Could it be harmless?</h3><p>${esc(a.ok)}</p>${steps ? `<h3>Look closer</h3><div class="next">${steps}</div>` : ""}`;
+      const steps = [a.act.includes("proc") ? `<button class="btn" data-act="proc">${ic("octagon-x")}End the program…</button>` : "", a.act.includes("cap") ? `<button class="btn" data-act="cap">${ic("activity")}Capture more packets…</button>` : "", a.ep ? `<button class="btn" data-ep="${a.ep}">${ic("monitor")}Open ${where(a)}</button>` : ""].join("");
+      b = `<div class="row">${sev(a.sev)}<span class="muted">${TYPES[a.type]}</span></div><p style="margin-top:10px">${esc(a.sum)}</p><dl>${a.facts.map(([k, v]) => `<dt>${k}</dt><dd class="${/Program|MAC|Example/.test(k) ? "mono" : ""}">${esc(v)}</dd>`).join("")}</dl>${pkSection(a)}<h3>Timeline</h3><div class="ev">${a.ev.map(([w, x]) => `<div><time>${w}</time><span>${esc(x)}</span></div>`).join("")}</div><h3>What to do</h3><ul class="tick">${a.todo.map((x) => `<li>${ic("chevron-right")}<span>${esc(x)}</span></li>`).join("")}</ul><h3>Could it be harmless?</h3><p>${esc(a.ok)}</p>${steps ? `<h3>Look closer</h3><div class="next">${steps}</div>` : ""}`;
       f = `<button class="btn" data-act="close">Done</button><button class="btn pri" data-act="toclose">Close alert…</button>`;
     } else if (d.k === "close") {
       t = "Close alert"; sub = `${a.title} · ${where(a)}`;
@@ -112,6 +143,8 @@
       t = "Security Alerts settings"; sub = "For all endpoints.";
       b = `<fieldset><legend>Send to Slack, Teams or a webhook</legend>${radio("notify", "Critical", S.notify, "Critical only")}${radio("notify", "High", S.notify, "High and above")}${radio("notify", "All", S.notify, "Everything")}${radio("notify", "None", S.notify, "Nothing", "Alerts still show here and on the Overview.")}<button class="btn ghost" data-act="other">Set up where they go in Cloud &amp; Alerts</button></fieldset>
         <fieldset><legend>Threat lists</legend><button class="sw" type="button" role="switch" aria-checked="${S.lists}" data-act="lists"><i></i><span>Download lists of known malicious addresses every day<small class="muted" style="display:block">Without them, connections to known malicious addresses aren't noticed.</small></span></button></fieldset>
+        <fieldset><legend>Save the suspicious packets</legend>${radio("pk", "before", S.pk, "From just before the alert", "Endpoints keep the last 2 minutes of packet headers in memory. Only those that match an alert are saved, and the rest is dropped.")}${radio("pk", "after", S.pk, "From the alert on, for 5 minutes", "Lighter on endpoints, but misses what set off the alert.")}${radio("pk", "no", S.pk, "Don't save packets")}</fieldset>
+        ${S.pk === "no" ? "" : `<fieldset><legend>What's in them</legend>${radio("pkFull", "no", S.pkFull, "Headers, DNS and DHCP only", "Who talked to whom, when and how much.")}${radio("pkFull", "yes", S.pkFull, "Full packets", "Can include readable content from unencrypted connections. Encrypted content stays unreadable.")}</fieldset>`}
         <fieldset style="margin:0"><legend>Security Alerts</legend><button class="btn" data-act="turnoff">Turn off for all endpoints</button></fieldset>`;
       f = `<button class="btn pri" data-act="close">Done</button>`;
     }
@@ -123,8 +156,8 @@
   function render() {
     const dark = S.theme ? S.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
     document.documentElement.classList.toggle("dark", dark);
-    const m = $("#main"), key = S.page + S.ep, top = key === shown ? m.scrollTop : 0, f = document.activeElement?.id === "q" ? $("#q").selectionStart : null;
-    shell(); m.innerHTML = `<div class="page">${S.page === "list" ? listPage() : epPage()}</div>`; sheet();
+    const m = $("#main"), key = S.page + S.ep + S.alert, top = key === shown ? m.scrollTop : 0, f = document.activeElement?.id === "q" ? $("#q").selectionStart : null;
+    shell(); m.innerHTML = `<div class="page">${S.page === "list" ? listPage() : S.page === "pk" && !stateView() ? packetPage() : S.page === "pk" ? listPage() : epPage()}</div>`; sheet();
     if (window.lucide) window.lucide.createIcons({ attrs: { class: "i" } });
     m.scrollTop = top; shown = key;
     if (f !== null && $("#q")) { $("#q").focus(); $("#q").setSelectionRange(f, f); }
@@ -136,7 +169,8 @@
     else if ((x = g("[data-ep]"))) { S.page = "ep"; S.ep = x.dataset.ep; S.dlg = null; }
     else if ((x = g("[data-tab]"))) S.tab = x.dataset.tab;
     else if ((x = g("[data-w]"))) WATCH[x.dataset.w].on = !WATCH[x.dataset.w].on;
-    else if ((x = g("[data-alert]"))) S.dlg = { k: "alert", id: +x.dataset.alert };
+    else if ((x = g("[data-packets]"))) { S.page = "pk"; S.alert = +x.dataset.packets; S.flagged = false; S.dlg = null; }
+    else if ((x = g("[data-alert]"))) { if (S.page === "pk") S.page = "list"; S.dlg = { k: "alert", id: +x.dataset.alert }; }
     else if ((x = g("[data-act]"))) {
       const a = x.dataset.act;
       if (a === "close") { if (x.classList.contains("scrim") && ev.target !== x) return; S.dlg = null; }
@@ -150,6 +184,7 @@
       else if (a === "clearf") S.q = S.sev = S.type = "";
       else if (a === "proc") return toast("Asks first, then ends the program, as in Manage › Processes.");
       else if (a === "cap") return toast("Opens New packet capture with this endpoint and address filled in.");
+      else if (a === "dl") return toast("Downloads the packets as a .pcapng file for Wireshark.");
       else if (a === "other") return toast("This isn't part of this mockup.");
       else return;
       $("#states").value = S.state;
@@ -159,6 +194,7 @@
   document.addEventListener("change", (ev) => {
     const t = ev.target;
     if (t.id === "states") { S.state = t.value; S.dlg = null; } else if (t.id === "themes") S.theme = t.value; else if (t.id === "sevf") S.sev = t.value; else if (t.id === "typef") S.type = t.value;
+    else if (t.id === "flagged") S.flagged = t.checked; else if (t.name === "pk") S.pk = t.value; else if (t.name === "pkFull") { S.pkFull = t.value; return; }
     else if (t.name === "why") { S.dlg.why = t.value; return; } else if (t.name === "notify") { S.notify = t.value; return; } else return;
     render();
   });

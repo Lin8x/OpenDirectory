@@ -17,6 +17,7 @@
   "screens": [
     "Monitoring > Security Alerts: open, closed, what's watched and what can't be seen",
     "Alert details with evidence, what to do and whether it could be harmless",
+    "Suspicious packets: the packets behind an alert, with why each one matters, and download as .pcapng",
     "Close alert: real, false alarm, or expected here",
     "Settings: notifications, threat lists, turning it off",
     "Endpoint > Security Alerts tab",
@@ -24,6 +25,7 @@
   ],
   "notes": [
     "Proposed place: its own page under Monitoring, because it covers more than traffic. Packet capture stays a tool that an alert can start.",
-    "Proposed, not confirmed: off until turned on, endpoints report only what raises an alert, and nothing is blocked automatically."
+    "Proposed, not confirmed: off until turned on, endpoints report only what raises an alert, and nothing is blocked automatically.",
+    "Dan asked on 2026-12-29 to see the specific packets that were suspicious. Only packets that match the alert are saved, headers only by default as decided for packet capture on 2026-12-10."
   ]
 }
