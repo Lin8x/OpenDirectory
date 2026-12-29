@@ -1,0 +1,37 @@
+{
+  "name": "connections",
+  "title": "Connections: linking devices with approval, Connect away from home, Test connection, troubleshooting and the command line version",
+  "artifact": "https://claude.ai/artifact/Dfs7NMCHegJkDye44TY1rq",
+  "status": "draft",
+  "approved_at": null,
+  "approved_version": null,
+  "approved_commit": null,
+  "drafted_at": "2026-12-29",
+  "drafted_version": "0.25.0",
+  "files": [
+    "index.html",
+    "styles.css",
+    "app.js"
+  ],
+  "sources": [
+    "apps/admin-center/src/pages/Enrollment.tsx",
+    "apps/admin-center/src/pages/Settings.tsx"
+  ],
+  "screens": [
+    "Linked devices: list, search, details, rename, remove, lost device, upgrade security for older links",
+    "Link a device: phone, administrator's computer, endpoint, another server, command line; QR code, Find nearby, address and code; 6-digit check; permission; approval",
+    "Connect away from home: first question, method, Cloudflare Tunnel (easy and by hand), VPN, own tunnel, another tunnel, own domain and reverse proxy, this network only",
+    "Test connection with a fix for each problem",
+    "Fix a problem",
+    "Command line: link-code, status, test, devices, revoke, away",
+    "Error states from the control strip: expired code, codes differ, token missing a permission, address doesn't answer, not your server"
+  ],
+  "notes": [
+    "Draft. Build nothing until Dan has completed setup in it without help and approved it.",
+    "The Wording switch compares the connection standard's plain words with the project's sysadmin terminology. Dan picks one.",
+    "Replaces Settings > Linked devices in the admin-center mockup once approved.",
+    "Not covered yet: recovery words, passkey sign-in for browsers, app lock, and the phone app's own Settings screens.",
+    "The install commands are simplified. The real ones keep today's checksum and certificate fingerprint checks from the Enrollment page.",
+    "Cloudflare token permission names are from its docs and haven't been tried with a real token."
+  ]
+}

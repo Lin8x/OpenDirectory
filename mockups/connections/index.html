@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenDirectory connections mockup</title>
+<meta name="claude:search" content="A clickable mockup of linking devices and reaching an OpenDirectory server from outside its network. A person links a phone, computer, endpoint, second server or command line with a code that both screens must show, sets up a Cloudflare Tunnel, VPN or other route step by step, tests the connection and fixes problems. It looks like a macOS-style admin console with a pretend phone beside it; all data is made up.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="strip" role="toolbar" aria-label="Mockup controls">
+  <b title="Made-up devices and addresses. Nothing connects anywhere.">Mockup, sample data</b>
+  <label>Make this go wrong <select id="fail"><option value="">Nothing</option><option value="expired">Code expired</option><option value="digits">6-digit codes differ</option><option value="token">Setup token can't do enough</option><option value="down">Away address doesn't answer</option><option value="wrong">It isn't your server</option></select></label>
+  <label>Wording <select id="words"><option value="plain">Plain (your standard)</option><option value="admin">Sysadmin (project rule)</option></select></label>
+  <label>Theme <select id="themes"><option value="">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+  <button id="reset" class="btn" style="min-height:24px;color:#111;background:#fff">Start over</button>
+</div>
+<div class="app">
+  <aside class="side" id="side"></aside>
+  <main id="main"></main>
+</div>
+<nav class="bnav" id="bnav" aria-label="Main"></nav>
+<div id="layer"></div>
+<div id="toasts" role="status"></div>
+<script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
