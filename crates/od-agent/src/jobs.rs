@@ -60,6 +60,12 @@ pub async fn run(job: &AgentJob) -> JobResult {
             }
             JobResult { exit_code: Some(if ok { 0 } else { 1 }), output: out, success: ok }
         }
+        JobKind::RestoreBackup { repo_id, parts, path, options } => {
+            match crate::backup::restore(*repo_id, parts.clone(), path.clone(), options.clone()).await {
+                Ok(output) => JobResult { exit_code: Some(0), output, success: true },
+                Err(e) => JobResult { exit_code: Some(1), output: format!("{e:#}"), success: false },
+            }
+        }
         JobKind::Unknown => {
             JobResult { exit_code: None, output: "This job type needs a newer Endpoint Agent; update the agent".into(), success: false }
         }

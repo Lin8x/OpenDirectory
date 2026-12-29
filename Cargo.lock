@@ -4322,12 +4322,14 @@ name = "od-agent"
 version = "0.25.0"
 dependencies = [
  "anyhow",
+ "bytes",
  "chrono",
  "clap",
  "flate2",
  "futures-util",
  "hex",
  "libc",
+ "od-backup",
  "od-client",
  "od-core",
  "portable-pty",

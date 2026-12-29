@@ -268,6 +268,33 @@ impl Repo {
         Ok(())
     }
 
+    /// Restore `path` (empty for everything) inside `root`, under the full
+    /// path it had on the device.
+    pub fn restore_tree(&self, id: &str, path: &str, root: &Path) -> Result<()> {
+        let path = path.trim_matches('/');
+        if path.split('/').any(|c| c == "..") {
+            bail!("{path} isn't a full path");
+        }
+        let folder = path.is_empty() || {
+            let repo = self.fresh()?.to_indexed()?;
+            repo.node_from_snapshot_path(&format!("{id}:{path}"), |_| true)?.is_dir()
+        };
+        let dest = if folder { root.join(path) } else { root.join(path).parent().unwrap_or(root).to_path_buf() };
+        self.restore(id, path, &dest)
+    }
+
+    /// Write one file of a backup somewhere without storing it first, such as
+    /// a disk image into the program that restores it.
+    pub fn dump(&self, id: &str, path: &str, to: &mut impl std::io::Write) -> Result<()> {
+        let repo = self.fresh()?.to_indexed()?;
+        let node = repo.node_from_snapshot_path(&format!("{id}:{path}"), |_| true)?;
+        if node.is_dir() {
+            bail!("{path} is a folder");
+        }
+        repo.dump(&node, to)?;
+        Ok(())
+    }
+
     /// The files and folders directly inside a folder of a backup.
     pub fn browse(&self, id: &str, path: &str) -> Result<Vec<Entry>> {
         let repo = self.fresh()?.to_indexed()?;

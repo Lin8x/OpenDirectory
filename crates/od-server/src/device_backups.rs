@@ -152,6 +152,8 @@ pub struct RunRow {
     pub parts: Vec<BackupPart>,
     pub protected: bool,
     pub notes: String,
+    /// What is missing from it. Empty for a complete backup.
+    pub problem: String,
 }
 
 /// How a job is doing on one device at one destination.
@@ -164,6 +166,9 @@ pub struct Status {
     /// Failed runs in a row.
     #[serde(default)]
     pub failures: u32,
+    /// Since when backups wait on the device without reaching the destination.
+    #[serde(default)]
+    pub waiting_since: Option<DateTime<Utc>>,
     /// An alert about a missed backup was sent.
     #[serde(default)]
     pub late: bool,
@@ -190,7 +195,7 @@ fn repo_row(r: &rusqlite::Row) -> rusqlite::Result<RepoRow> {
     })
 }
 
-const RUN: &str = "SELECT id, repo_id, job_id, job_name, taken_at, parts, protected, notes FROM backup_runs";
+const RUN: &str = "SELECT id, repo_id, job_id, job_name, taken_at, parts, protected, notes, problem FROM backup_runs";
 fn run_row(r: &rusqlite::Row) -> rusqlite::Result<RunRow> {
     Ok(RunRow {
         id: uid(r, 0)?,
@@ -201,6 +206,7 @@ fn run_row(r: &rusqlite::Row) -> rusqlite::Result<RunRow> {
         parts: serde_json::from_str(&r.get::<_, String>(5)?).unwrap_or_default(),
         protected: r.get(6)?,
         notes: r.get(7)?,
+        problem: r.get(8)?,
     })
 }
 
@@ -573,6 +579,30 @@ pub async fn with_repo<T: Send + 'static>(s: &AppState, r: &RepoRow, f: impl FnO
 
 // ------------------------------------------------------------------ results
 
+/// Keep a run, once its snapshots are really there. Tells whether it is new
+/// and when it was taken.
+fn store_run(s: &AppState, r: &RepoRow, job_name: &str, rep: &RunReport, problem: &str) -> Result<(bool, DateTime<Utc>)> {
+    for p in &rep.parts {
+        if !s.db.has_backup_file(r.id, Kind::Snapshot, &p.id)? {
+            bail!("backup {} never arrived", p.id);
+        }
+    }
+    let taken = rep.parts.iter().map(|p| p.taken_at).min().unwrap_or(rep.started_at);
+    let new = s.db.lock().execute(
+        "INSERT OR IGNORE INTO backup_runs(id, repo_id, job_id, job_name, taken_at, parts, problem) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        params![
+            rep.run_id.to_string(),
+            r.id.to_string(),
+            rep.job_id.to_string(),
+            job_name,
+            taken.to_rfc3339(),
+            serde_json::to_string(&rep.parts)?,
+            problem
+        ],
+    )?;
+    Ok((new > 0, taken))
+}
+
 /// A device says how a run is going.
 pub fn record(s: &AppState, r: &RepoRow, job_name: &str, rep: RunReport) -> Result<()> {
     let old = s.db.backup_status(rep.job_id, r.id)?;
@@ -580,34 +610,20 @@ pub fn record(s: &AppState, r: &RepoRow, job_name: &str, rep: RunReport) -> Resu
         at: Utc::now(),
         last_success_at: old.as_ref().and_then(|o| o.last_success_at),
         failures: old.as_ref().map_or(0, |o| o.failures),
+        waiting_since: old.as_ref().and_then(|o| o.waiting_since),
         late: old.as_ref().is_some_and(|o| o.late),
         last: rep.clone(),
     };
     let what = format!("{} on {}", job_name, r.hostname);
     match rep.state {
-        RunState::Running | RunState::Queued => {}
+        RunState::Running => {}
+        RunState::Queued => st.waiting_since = st.waiting_since.or(Some(Utc::now())),
         RunState::Done => {
             if rep.parts.is_empty() {
                 bail!("the backup has no contents");
             }
-            for p in &rep.parts {
-                if !s.db.has_backup_file(r.id, Kind::Snapshot, &p.id)? {
-                    bail!("backup {} never arrived", p.id);
-                }
-            }
-            let taken = rep.parts.iter().map(|p| p.taken_at).min().unwrap_or(rep.started_at);
-            let new = s.db.lock().execute(
-                "INSERT OR IGNORE INTO backup_runs(id, repo_id, job_id, job_name, taken_at, parts) VALUES (?, ?, ?, ?, ?, ?)",
-                params![
-                    rep.run_id.to_string(),
-                    r.id.to_string(),
-                    rep.job_id.to_string(),
-                    job_name,
-                    taken.to_rfc3339(),
-                    serde_json::to_string(&rep.parts)?
-                ],
-            )?;
-            if new > 0 {
+            let (new, taken) = store_run(s, r, job_name, &rep, "")?;
+            if new {
                 if st.failures >= 3 || st.late {
                     s.db.audit("Device backup", "device_backup.recovered", &what, "Backups work again");
                 }
@@ -615,9 +631,13 @@ pub fn record(s: &AppState, r: &RepoRow, job_name: &str, rep: RunReport) -> Resu
             }
             st.failures = 0;
             st.late = false;
+            st.waiting_since = None;
             st.last_success_at = st.last_success_at.max(Some(taken));
         }
         RunState::Failed => {
+            if !rep.parts.is_empty() {
+                store_run(s, r, job_name, &rep, if rep.message.is_empty() { "Incomplete" } else { &rep.message })?;
+            }
             // The same report can arrive twice after a dropped connection.
             if old.as_ref().is_none_or(|o| o.last.run_id != rep.run_id || o.last.state != RunState::Failed) {
                 st.failures += 1;
@@ -644,9 +664,23 @@ fn when(t: Option<DateTime<Utc>>) -> String {
 
 /// The runs of one job in one repository that retention no longer keeps.
 pub fn expired(keep: &Keep, runs: &[RunRow]) -> Vec<Uuid> {
-    let snaps: Vec<Snapshot> =
-        runs.iter().map(|r| Snapshot { id: r.id.to_string(), taken_at: r.taken_at, protected: r.protected }).collect();
-    keep.expired(&snaps).iter().filter_map(|i| i.parse().ok()).collect()
+    if keep.everything() {
+        return vec![];
+    }
+    let rules = |runs: &[&RunRow]| -> Vec<Uuid> {
+        let snaps: Vec<Snapshot> =
+            runs.iter().map(|r| Snapshot { id: r.id.to_string(), taken_at: r.taken_at, protected: r.protected }).collect();
+        keep.expired(&snaps).iter().filter_map(|i| i.parse().ok()).collect()
+    };
+    // Incomplete backups must never push out complete ones. They go once a
+    // newer complete backup exists; until then the rules apply among them.
+    let (whole, partial): (Vec<&RunRow>, Vec<&RunRow>) = runs.iter().partition(|r| r.problem.is_empty());
+    let newest = whole.iter().map(|r| r.taken_at).max();
+    let (covered, needed): (Vec<&RunRow>, Vec<&RunRow>) = partial.into_iter().partition(|r| newest.is_some_and(|n| n > r.taken_at));
+    let mut gone = rules(&whole);
+    gone.extend(covered.iter().filter(|r| !r.protected).map(|r| r.id));
+    gone.extend(rules(&needed));
+    gone
 }
 
 /// Delete runs and free their space. Fails if a device is using the repository.
@@ -748,7 +782,8 @@ fn late(s: &AppState) -> Result<()> {
     let jobs = s.db.backup_jobs()?;
     for mut st in s.db.backup_statuses()? {
         let Some(job) = jobs.iter().find(|j| j.id == st.last.job_id && j.enabled) else { continue };
-        let overdue = st.last.next_run_at.is_some_and(|t| Utc::now() - t > LATE);
+        let waiting = st.waiting_since.is_some_and(|t| Utc::now() - t > LATE);
+        let overdue = waiting || st.last.next_run_at.is_some_and(|t| Utc::now() - t > LATE);
         if !overdue || st.late {
             continue;
         }
@@ -763,8 +798,38 @@ fn late(s: &AppState) -> Result<()> {
             "Device backup",
             "device_backup.missed",
             &format!("{} on {}", job.name, r.hostname),
-            &format!("No backup for over a day after it was due. Last success: {}", when(st.last_success_at)),
+            &if waiting {
+                format!("Backups have waited on the device for over a day. {}. Last success: {}", st.last.message, when(st.last_success_at))
+            } else {
+                format!("No backup for over a day after it was due. Last success: {}", when(st.last_success_at))
+            },
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn incomplete_backups_never_push_out_complete_ones() {
+        let run = |days: i64, problem: &str| RunRow {
+            id: Uuid::new_v4(),
+            repo_id: Uuid::nil(),
+            job_id: Uuid::nil(),
+            job_name: String::new(),
+            taken_at: Utc::now() - chrono::Duration::days(days),
+            parts: vec![],
+            protected: false,
+            notes: String::new(),
+            problem: problem.into(),
+        };
+        let runs = [run(1, "x"), run(2, "x"), run(3, ""), run(4, "x"), run(5, "")];
+        let keep = Keep { last: 1, ..Default::default() };
+        let gone = expired(&keep, &runs);
+        let left: Vec<usize> = (0..5).filter(|i| !gone.contains(&runs[*i].id)).collect();
+        assert_eq!(left, [0, 2]);
+        assert!(expired(&Keep::default(), &runs).is_empty());
+    }
 }

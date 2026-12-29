@@ -11,9 +11,11 @@ name = "opendirectory-agent"
 path = "src/main.rs"
 
 [dependencies]
+od-backup.workspace = true
 od-core.workspace = true
 od-client.workspace = true
 anyhow.workspace = true
+bytes = "1"
 serde.workspace = true
 serde_json.workspace = true
 uuid.workspace = true

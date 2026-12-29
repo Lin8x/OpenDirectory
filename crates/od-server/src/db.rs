@@ -99,7 +99,7 @@ CREATE TABLE IF NOT EXISTS backup_blobs (
 CREATE TABLE IF NOT EXISTS backup_runs (
   id TEXT NOT NULL, repo_id TEXT NOT NULL REFERENCES backup_repos(id) ON DELETE CASCADE, job_id TEXT NOT NULL,
   job_name TEXT NOT NULL, taken_at TEXT NOT NULL, parts TEXT NOT NULL, protected INTEGER NOT NULL DEFAULT 0,
-  notes TEXT NOT NULL DEFAULT '', PRIMARY KEY (repo_id, id)
+  notes TEXT NOT NULL DEFAULT '', problem TEXT NOT NULL DEFAULT '', PRIMARY KEY (repo_id, id)
 );
 CREATE TABLE IF NOT EXISTS backup_status (
   job_id TEXT NOT NULL, repo_id TEXT NOT NULL REFERENCES backup_repos(id) ON DELETE CASCADE, data TEXT NOT NULL,

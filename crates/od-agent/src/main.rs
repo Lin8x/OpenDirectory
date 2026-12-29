@@ -2,6 +2,7 @@
 
 mod accounts;
 mod agent;
+mod backup;
 mod certs;
 mod desktop;
 mod enduser;

@@ -220,6 +220,9 @@ fn command_output_and_failures() {
     let out = t.dir("out");
     repo.restore(&ok.id, "", &out).unwrap();
     assert!(fs::read(find(&out, "vm-100.vma").unwrap()).unwrap().ends_with(b"end\n"));
+    let mut whole = vec![];
+    repo.dump(&ok.id, "vm-100.vma", &mut whole).unwrap();
+    assert_eq!(whole.len(), 5_000_004);
     assert!(run("echo half a dump; exit 3").is_err());
     assert!(run("true").is_err(), "no output is not a backup");
     assert!(repo.backup("pve", &[], &Source::Command { argv: &["/no/such/program".into()], file_name: "x" }).is_err());
