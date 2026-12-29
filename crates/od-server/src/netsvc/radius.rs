@@ -22,6 +22,11 @@ pub struct RadiusClient {
     /// Only members of this security group are accepted (empty: any enabled user).
     #[serde(default)]
     pub required_group: String,
+    /// Drop requests from this client that don't carry a
+    /// Message-Authenticator. Off by default because older devices don't
+    /// send it for PAP and MS-CHAPv2.
+    #[serde(default)]
+    pub require_message_authenticator: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
@@ -169,11 +174,10 @@ pub fn mschapv2_authenticator_response(
 
 // ------------------------------------------------------------------ responses
 
+/// Every reply carries a Message-Authenticator, as its first attribute, so a
+/// device that checks it can't be given a forged one (CVE-2024-3596).
 fn build(code: u8, req: &Request, secret: &[u8], mut attrs: Vec<(u8, Vec<u8>)>) -> Vec<u8> {
-    let with_ma = req.attr(80).is_some();
-    if with_ma {
-        attrs.push((80, vec![0u8; 16]));
-    }
+    attrs.insert(0, (80, vec![0u8; 16]));
     let mut out = vec![code, req.id, 0, 0];
     out.extend(req.authenticator);
     for (t, v) in &attrs {
@@ -183,13 +187,10 @@ fn build(code: u8, req: &Request, secret: &[u8], mut attrs: Vec<(u8, Vec<u8>)>) 
     }
     let len = out.len() as u16;
     out[2..4].copy_from_slice(&len.to_be_bytes());
-    if with_ma {
-        // HMAC-MD5 over the packet with the request authenticator in place (RFC 3579 §3.2).
-        let pos = out.len() - 16;
-        let mut m = <Hmac<Md5> as Mac>::new_from_slice(secret).expect("any key");
-        m.update(&out);
-        out[pos..].copy_from_slice(&m.finalize().into_bytes());
-    }
+    // HMAC-MD5 over the packet with the request authenticator in place (RFC 3579 §3.2).
+    let mut m = <Hmac<Md5> as Mac>::new_from_slice(secret).expect("any key");
+    m.update(&out);
+    out[22..38].copy_from_slice(&m.finalize().into_bytes());
     let ra = Md5::new().chain_update(&out).chain_update(secret).finalize();
     out[4..20].copy_from_slice(&ra);
     out
@@ -210,6 +211,14 @@ fn message_authenticator_ok(req: &Request, secret: &[u8]) -> bool {
     let mut m = <Hmac<Md5> as Mac>::new_from_slice(secret).expect("any key");
     m.update(&raw);
     crate::crypto::ct_eq(&hex::encode(m.finalize().into_bytes()), &hex::encode(ma))
+}
+
+/// Whether an unsigned request (no Message-Authenticator) must be dropped.
+/// Proxy-State (33) is what the published forgery attack injects, and a
+/// device talking to us directly doesn't send it; EAP (79) always needs a
+/// signature (RFC 3579 §3.1).
+fn unsigned_refused(req: &Request, client: &RadiusClient) -> bool {
+    req.attr(80).is_none() && (client.require_message_authenticator || req.attr(33).is_some() || req.attr(79).is_some())
 }
 
 fn client_for(cfg: &RadiusConfig, ip: IpAddr) -> Option<&RadiusClient> {
@@ -240,6 +249,10 @@ pub fn handle(s: &AppState, cfg: &RadiusConfig, peer: IpAddr, packet: &[u8]) -> 
     let client = client_for(cfg, peer)?; // unknown NAS: silently drop, as RFC 2865 says
     let secret = client.secret.as_bytes();
     if !message_authenticator_ok(&req, secret) {
+        return None;
+    }
+    if unsigned_refused(&req, client) {
+        tracing::warn!("RADIUS: dropped a request from {} without a Message-Authenticator", client.name);
         return None;
     }
     let reject = |msg: &str| Some(build(ACCESS_REJECT, &req, secret, vec![(18, msg.as_bytes().iter().take(200).copied().collect())]));

@@ -28,6 +28,13 @@ fn access_request(id: u8, user: &str, password: &str, secret: &[u8]) -> (Vec<u8>
     (p, ra)
 }
 
+fn hmac_md5(key: &[u8], data: &[u8]) -> Vec<u8> {
+    use hmac::Mac;
+    let mut m = <hmac::Hmac<Md5> as Mac>::new_from_slice(key).unwrap();
+    m.update(data);
+    m.finalize().into_bytes().to_vec()
+}
+
 #[tokio::test]
 async fn radius_pap_accepts_group_members_only() {
     let dir = std::env::temp_dir().join(format!("od-radius-{}", uuid::Uuid::new_v4()));
@@ -79,11 +86,52 @@ async fn radius_pap_accepts_group_members_only() {
         check[4..20].copy_from_slice(&ra);
         let want = Md5::new().chain_update(&check).chain_update(secret.as_bytes()).finalize();
         assert_eq!(&r[4..20], want.as_slice(), "response authenticator");
+        // Every reply is signed, with the Message-Authenticator first.
+        assert_eq!(r[20..22], [80, 18]);
+        let mut signed = r.clone();
+        signed[4..20].copy_from_slice(&ra);
+        signed[22..38].fill(0);
+        assert_eq!(&r[22..38], hmac_md5(secret.as_bytes(), &signed).as_slice(), "Message-Authenticator");
         r[0]
     };
     assert_eq!(ask(1, "vpnuser", "vpn-user-password-1").await, 2, "Access-Accept");
     assert_eq!(ask(2, "CORP\\vpnuser", "wrong-password").await, 3, "Access-Reject");
     assert_eq!(ask(3, "other", "other-password-12").await, 3, "not in the required group");
+
+    // An unsigned request carrying Proxy-State is dropped; signed, it's answered.
+    let answered = async |p: &[u8]| {
+        sock.send_to(p, ("127.0.0.1", port)).await.unwrap();
+        let mut buf = [0u8; 1024];
+        tokio::time::timeout(std::time::Duration::from_secs(1), sock.recv_from(&mut buf)).await.is_ok()
+    };
+    let with = |id: u8, attr: &[u8], sign: bool| {
+        let (mut p, _) = access_request(id, "vpnuser", "vpn-user-password-1", secret.as_bytes());
+        p.extend(attr);
+        if sign {
+            p.extend([80, 18]);
+            p.extend([0u8; 16]);
+        }
+        let len = p.len();
+        p[2..4].copy_from_slice(&(len as u16).to_be_bytes());
+        if sign {
+            let mac = hmac_md5(secret.as_bytes(), &p);
+            p[len - 16..].copy_from_slice(&mac);
+        }
+        p
+    };
+    assert!(!answered(&with(4, &[33, 4, 1, 2], false)).await);
+    assert!(answered(&with(5, &[33, 4, 1, 2], true)).await);
+
+    // A client set to require signed requests.
+    let _: Value = admin
+        .put(
+            "/radius",
+            &json!({"enabled":true,"listen":format!("127.0.0.1:{port}"),"clients":[{"name":"VPN gateway","address":"127.0.0.1","secret":secret,"require_message_authenticator":true}]}),
+        )
+        .await
+        .unwrap();
+    assert!(!answered(&with(6, &[], false)).await);
+    assert!(answered(&with(7, &[], true)).await);
     server.shutdown();
     let _ = std::fs::remove_dir_all(dir);
 }
