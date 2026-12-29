@@ -271,6 +271,7 @@ function Limits({ platforms, picked, guests }: { platforms: Platform[]; picked: 
   if (has("macos")) out.push(["macOS", "The agent needs Full Disk Access to read people's folders. To recover a Mac, reinstall macOS, then restore."]);
   if (has("android")) out.push(["Android", "The agent can copy shared files and, with permission, contacts and the call log. It can't copy other apps' data or messages, or the whole phone."]);
   if (has("proxmox_ve") && picked.includes("guests")) out.push(["Proxmox VE", `${guests.mode === "snapshot" ? "Containers need storage that supports snapshots for this mode. " : ""}Bind mounts are never included. Backups go to the repositories here, not to a Proxmox Backup Server.`]);
+  if (picked.some((c) => c === "users" || c === "files" || c === "whole_computer" || c === "phone_files")) out.push(["Privacy", "Administrators can open the files in these backups. If your managed-device notice says that IT can't read files, update it."]);
   if (!out.length) return null;
   return <Card icon={<Info />} title="Limitations"><ul className="space-y-1.5 text-[13px] leading-relaxed text-ink-2">{out.map(([t, x]) => <li key={t}><b>{t}:</b> {x}</li>)}</ul></Card>;
 }

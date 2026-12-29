@@ -112,7 +112,7 @@ Endpoint Agents pin the certificate fingerprint they see, so keep agents on port
 
 ## Backups and updates
 
-- Use **Backup & Restore** in the Admin Center for scheduled, encrypted backups to SFTP, S3, WebDAV and more. Backing up the `opendirectory-data` volume also works.
+- Use **Replication & Failover > Server Backup** in the Admin Center for scheduled, encrypted backups to SFTP, S3, WebDAV and more. Backing up the `opendirectory-data` volume also works. A repository path is a path inside the container, so mount the backup storage into it.
 - To update: `docker compose pull && docker compose up -d` (or `docker pull` and re-create the container). The database is migrated automatically on start. The web console tells you when a new version is out.
 
 ## Security notes

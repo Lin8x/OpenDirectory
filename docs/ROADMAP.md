@@ -89,6 +89,7 @@
 - Tamper and removal protection on every agent: signed unenroll reports, tamper events (service stopped, disabled or edited, agent not running, Android Device Admin turned off), offline/stale/online alerts with shorter mobile thresholds, an optional one-time unenroll code, and Android Device Admin and Device Owner. See [tamper-protection.md](tamper-protection.md).
 - Vulnerability management: finds known vulnerabilities on every endpoint (Ubuntu, Debian, Fedora, RHEL, Windows, macOS and common apps), marks the ones being exploited, and fixes them on one endpoint, all endpoints or automatically in a maintenance window. API and `od vuln`; the Admin Center pages follow. Needs agent 0.25.0.
 - Internet access for agents: port forwarding, Cloudflare Tunnel, other tunnels and reverse proxies, and VPN addresses, any number at once, each with a setup page and a connection test. Not tried yet with a real Cloudflare account.
+- Endpoint backups: user profiles, files, entire computers, databases, containers, Proxmox VE guests and Android phones, with retention, an offline queue, verification, alerts, and restores to the same or another endpoint. Not yet: Proxmox Backup Server as a repository, Windows disk images and locked files (VSS), and databases on Windows. Not tried yet on real Windows, macOS or Proxmox VE systems.
 
 ## Next
 

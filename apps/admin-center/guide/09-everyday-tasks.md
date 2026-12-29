@@ -55,9 +55,15 @@ Open the endpoint and change **Organizational unit** in the **Placement** card. 
 
 Some vulnerabilities have no update yet, and some apps have to be updated by hand. Those stay on the list and say so. Computers need Endpoint Agent 0.25.0 or later.
 
-### Back up everything
+### Back up endpoints
 
-**Backup & Restore** saves the whole directory, settings and keys into one encrypted `.odbackup` file, on a schedule, to a folder, network share or cloud storage. Set one up as soon as you depend on OpenDirectory, and keep the passphrase somewhere safe: without it, the backup can't be opened.
+**Backups**, under Endpoints, backs up computers, servers, phones, databases and Proxmox VE guests on any schedule. Choose **New backup job**, pick the endpoints, choose a preset such as **Everything** or **User data**, pick where the backups go and choose **Create job**. **Run now** makes the first one right away.
+
+To get something back, open the endpoint, choose its **Backups** tab and then **Restore**. Start with **Run test restore**: it checks the backup and changes nothing. **Restore to another endpoint** moves someone to a new computer. Computers and phones need Endpoint Agent 0.26.0 or later, and a phone's user has to allow it in the app.
+
+### Back up the Management Server
+
+**Server Backup**, in Replication & Failover, saves the whole directory, settings and keys into one encrypted `.odbackup` file, on a schedule, to a folder, network share or cloud storage. Endpoint backups can only be opened with the keys in it. Set one up as soon as you depend on OpenDirectory, and keep the passphrase somewhere safe: without it, the backup can't be opened.
 
 ### Find anything fast
 

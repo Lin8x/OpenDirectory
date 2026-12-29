@@ -14,7 +14,7 @@ These settings need agent version 0.13.0 or newer. Older agents skip them until 
 
 **What it does:** shows each person who signs in a message saying the organization manages this device, and what IT can and can't see. It can ask them to press **I understand**, and records who did and when.
 
-**Why you'd use it:** people have a right to know a computer is managed, and in many workplaces and countries you're required to tell them. It also builds trust: the default text explains that IT can see hardware, software, settings and security status, but can't read files, messages or browsing unless a remote session is opened, and that they'll be told when that happens.
+**Why you'd use it:** people have a right to know a computer is managed, and in many workplaces and countries you're required to tell them. It also builds trust: the default text explains that IT can see hardware, software, settings and security status, but can't read messages or browsing unless a remote session is opened, and that they'll be told when that happens. It also says that IT can open the files in backups. If you set up a notice before version 0.26.0 and start backing up endpoints, update its text.
 
 **Options:**
 
