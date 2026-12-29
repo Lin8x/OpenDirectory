@@ -102,6 +102,9 @@ class Agent(private val ctx: Context) {
 
         val jobs = r.optJSONArray("jobs") ?: JSONArray()
         for (i in 0 until jobs.length()) runJob(api, jobs.getJSONObject(i))
+
+        // Last: installing an update ends this process.
+        r.optJSONObject("update")?.let { SelfUpdate.apply(ctx, store, api, it) }
     }
 
     private fun runJob(api: Api, job: JSONObject) {

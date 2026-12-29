@@ -57,6 +57,15 @@ async fn agent_updates_follow_the_rollout_ring() {
     let r: Value = agent.post("/agent/checkin", &checkin(od_server::VERSION)).await.unwrap();
     assert!(r["update"].is_null());
 
+    // Phones are offered the bundled Android agent, without an upload.
+    let phone = |v: &str| json!({"agent_version": v, "inventory": null, "compliance": [], "platform": "android"});
+    let r: Value = agent.post("/agent/checkin", &phone("0.1.0")).await.unwrap();
+    let apk = agent.get_bytes("/agent/update/android").await.unwrap();
+    assert_eq!(r["update"]["version"], od_server::VERSION);
+    assert_eq!(r["update"]["sha256"].as_str().unwrap(), sha256(&apk));
+    let r: Value = agent.post("/agent/checkin", &phone(od_server::VERSION)).await.unwrap();
+    assert!(r["update"].is_null());
+
     // Pilot ring: only endpoints in the pilot OU.
     let ou: Value = admin.post("/ous", &json!({"name":"Pilot"})).await.unwrap();
     let _: Value = admin.put("/agent-updates", &json!({"mode":"pilot","pilot_ou_ids":[ou["id"]]})).await.unwrap();
@@ -66,6 +75,8 @@ async fn agent_updates_follow_the_rollout_ring() {
     // Off.
     let _: Value = admin.put("/agent-updates", &json!({"mode":"off"})).await.unwrap();
     let r: Value = agent.post("/agent/checkin", &checkin("0.1.0")).await.unwrap();
+    assert!(r["update"].is_null());
+    let r: Value = agent.post("/agent/checkin", &phone("0.1.0")).await.unwrap();
     assert!(r["update"].is_null());
 
     let st: Value = admin.get("/agent-updates").await.unwrap();

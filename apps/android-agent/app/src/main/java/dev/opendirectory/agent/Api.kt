@@ -51,11 +51,27 @@ class Api(private val store: Store, private val identity: () -> Pair<PrivateKey,
         throw last
     }
 
+    /**
+     * Downloads a file, from the address that answered the last request.
+     * Used right after a check-in, so there's no failover here: a failed
+     * download is tried again at the next check-in.
+     */
+    fun getBytes(path: String, limit: Int): ByteArray {
+        val t = store.targets.getOrNull(store.lastGood) ?: throw IOException("No Management Server address is configured")
+        return request(t, path, null, limit)
+    }
+
     private fun send(t: Target, path: String, body: String): JSONObject {
-        if (!t.url.startsWith(Tunnel.PREFIX)) return send(t.url, t, path, body)
+        val text = String(request(t, path, body, MAX_JSON))
+        return if (text.isBlank()) JSONObject() else JSONObject(text)
+    }
+
+    /** POSTs [body], or GETs when it's null. */
+    private fun request(t: Target, path: String, body: String?, limit: Int): ByteArray {
+        if (!t.url.startsWith(Tunnel.PREFIX)) return request(t.url, t, path, body, limit)
         return Tunnel(t.url).use { tunnel ->
             try {
-                send("https://127.0.0.1:${tunnel.port}", t, path, body)
+                request("https://127.0.0.1:${tunnel.port}", t, path, body, limit)
             } catch (e: ApiException) {
                 throw e
             } catch (e: IOException) {
@@ -64,7 +80,7 @@ class Api(private val store: Store, private val identity: () -> Pair<PrivateKey,
         }
     }
 
-    private fun send(base: String, t: Target, path: String, body: String): JSONObject {
+    private fun request(base: String, t: Target, path: String, body: String?, limit: Int): ByteArray {
         val url = URL("${base.trimEnd('/')}/api/v1$path")
         // The local end of a tunnel is on this phone, never behind a proxy.
         val conn = (if (base == t.url) url.openConnection() else url.openConnection(java.net.Proxy.NO_PROXY)) as HttpURLConnection
@@ -77,21 +93,38 @@ class Api(private val store: Store, private val identity: () -> Pair<PrivateKey,
             }
             conn.connectTimeout = 10_000
             conn.readTimeout = 30_000
-            conn.requestMethod = "POST"
-            conn.doOutput = true
-            conn.setRequestProperty("content-type", "application/json")
             conn.setRequestProperty("user-agent", "OpenDirectory-Android/${BuildConfig.VERSION_NAME}")
             auth?.let { conn.setRequestProperty("authorization", it) }
-            conn.outputStream.use { it.write(body.toByteArray()) }
+            if (body != null) {
+                conn.requestMethod = "POST"
+                conn.doOutput = true
+                conn.setRequestProperty("content-type", "application/json")
+                conn.outputStream.use { it.write(body.toByteArray()) }
+            }
             val code = conn.responseCode
-            val text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
             if (code !in 200..299) {
+                val text = conn.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
                 val msg = runCatching { JSONObject(text).optString("error") }.getOrNull().orEmpty().ifEmpty { "Server returned $code" }
                 throw ApiException(code, msg)
             }
-            return if (text.isBlank()) JSONObject() else JSONObject(text)
+            return conn.inputStream.use { read(it, limit) }
         } finally {
             conn.disconnect()
         }
+    }
+
+    private fun read(input: java.io.InputStream, limit: Int): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(64 * 1024)
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) return out.toByteArray()
+            out.write(buf, 0, n)
+            if (out.size() > limit) throw IOException("The server's answer is too large")
+        }
+    }
+
+    private companion object {
+        const val MAX_JSON = 32 * 1024 * 1024
     }
 }

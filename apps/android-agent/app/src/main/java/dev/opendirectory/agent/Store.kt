@@ -56,6 +56,15 @@ class Store(ctx: Context) {
         get() = p.getString("last_error", "") ?: ""
         set(v) = p.edit().putString("last_error", v).apply()
 
+    /** The agent version last handed to Android's installer, and when. */
+    var updateTried: String
+        get() = p.getString("update_tried", "") ?: ""
+        set(v) = p.edit().putString("update_tried", v).apply()
+
+    var updateTriedAt: Long
+        get() = p.getLong("update_tried_at", 0)
+        set(v) = p.edit().putLong("update_tried_at", v).apply()
+
     var epoch: Long
         get() = p.getLong("epoch", 0)
         set(v) = p.edit().putLong("epoch", v).apply()

@@ -32,6 +32,8 @@ Before a new version changes the database, the server saves a copy in `pre-updat
 
 Agents update from the Management Server, not GitHub: **Settings → Endpoint Agent updates** sets the rollout ring (all endpoints, pilot OUs only, or off). Each agent checks the build's SHA-256 and rolls back if the new version can't check in.
 
+Android phones follow the same rollout ring. Fully managed phones (Device Owner) install the update on their own at the next check-in. Android asks for a tap on every other phone, so those show a notification instead. Android can't go back to an older version, so there's no rollback on phones.
+
 ## Web console
 
 It updates with the server. When a new version is deployed, the console shows **Update ready, reload**.
