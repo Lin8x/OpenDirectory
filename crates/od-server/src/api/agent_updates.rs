@@ -128,7 +128,7 @@ pub fn offer(
     ou: Option<Uuid>,
     ou_parent: &HashMap<Uuid, Option<Uuid>>,
 ) -> Option<od_core::protocol::AgentUpdate> {
-    if !PLATFORMS.contains(&platform) || od_core::policy::version_at_least(agent_version, crate::VERSION) {
+    if !(platform == "android" || PLATFORMS.contains(&platform)) || od_core::policy::version_at_least(agent_version, crate::VERSION) {
         return None;
     }
     let p = policy(s);
@@ -139,6 +139,12 @@ pub fn offer(
     };
     if !eligible {
         return None;
+    }
+    // The Android agent is part of this server, so it's always this version.
+    // Only fully managed phones install it; the others can't without a tap.
+    if platform == "android" {
+        let (apk, sha256) = super::downloads::android_build();
+        return Some(od_core::protocol::AgentUpdate { version: crate::VERSION.into(), sha256: sha256.into(), size: apk.len() as u64 });
     }
     match cached(s, platform) {
         Some((_, sha256, size)) => Some(od_core::protocol::AgentUpdate { version: crate::VERSION.into(), sha256, size }),
@@ -155,8 +161,13 @@ pub async fn download(
     EndpointCaller(_auth): EndpointCaller,
     Path(platform): Path<String>,
 ) -> ApiResult<impl IntoResponse> {
-    let (path, sha, _) = cached(&s, &platform).ok_or_else(|| ApiError::not_found("Agent build"))?;
-    let bytes = tokio::fs::read(path).await.map_err(anyhow::Error::from)?;
+    let (bytes, sha) = if platform == "android" {
+        let (apk, sha) = super::downloads::android_build();
+        (Bytes::from_static(apk), sha.to_string())
+    } else {
+        let (path, sha, _) = cached(&s, &platform).ok_or_else(|| ApiError::not_found("Agent build"))?;
+        (tokio::fs::read(path).await.map_err(anyhow::Error::from)?.into(), sha)
+    };
     Ok(([(header::CONTENT_TYPE, "application/octet-stream".to_string()), (header::ETAG, format!("\"{sha}\""))], bytes))
 }
 
