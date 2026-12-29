@@ -1,0 +1,34 @@
+{
+  "name": "backups",
+  "title": "Device backups: which devices, what to copy, where to send it, when and how many to keep, with queueing, alerts and restore",
+  "artifact": "https://claude.ai/artifact/WU2jTG49PWVyT7CVpWbpni",
+  "status": "draft",
+  "approved_at": null,
+  "approved_version": null,
+  "approved_commit": null,
+  "drafted_at": "2026-12-29",
+  "drafted_version": "0.25.0",
+  "files": [
+    "index.html",
+    "styles.css",
+    "app.js"
+  ],
+  "sources": [
+    "apps/admin-center/src/pages/Backups.tsx",
+    "apps/admin-center/src/pages/EndpointDetail.tsx"
+  ],
+  "screens": [
+    "Backup & Restore: Devices, Jobs, Destinations and This server (the existing server backup)",
+    "Backup job: devices, contents per platform, destinations, schedule, Proxmox-style retention with a live preview, queueing, alerts, encryption and verification",
+    "Endpoint > Backups: stored backups, protect, queued backup, recent problems",
+    "Restore: files, whole computers, and Proxmox guests as a new guest or over the existing one",
+    "States from the control strip: Proxmox Backup Server unreachable, nothing set up yet"
+  ],
+  "notes": [
+    "2026-12-29: Dan asked for per-device backups to any destination on any schedule, Proxmox support, retention that replaces older backups, queueing when the connection is down, and alerts.",
+    "Assumed, not confirmed by Dan: Proxmox means both backing up Proxmox hosts and guests and sending to Proxmox Backup Server.",
+    "Retention follows the Proxmox rules: keep-last, hourly, daily, weekly, monthly, yearly, in that order, each skipping periods already covered.",
+    "Proxmox Backup Server has only a Linux client, so Windows, macOS and Android go through the Management Server.",
+    "Android can't back up other apps' data or the whole phone."
+  ]
+}

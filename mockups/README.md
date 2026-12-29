@@ -11,6 +11,7 @@ Clickable HTML prototypes of new or reworked screens. Each one is approved befor
 | [setup-wizard](setup-wizard/) | The setup wizard's Connect to Active Directory step and what Test connection says for each failure (no LDAPS certificate, refused, timeout, DNS, certificate problems, LDAP 49 bind codes, base DN not found, StartTLS, LDAP signing), with next steps and the raw error behind Details; the same on Integrations | Approved | [Open](https://claude.ai/artifact/JEFpuFuR5x6WXYonXYo8Yk) |
 | [connections](connections/) | The existing Enrollment, Settings → Internet access for agents, Connect another Admin Center, Replication and Endpoints screens, with local network or internet at enrollment, and Cloudflare Tunnel, VPN and other tunnels beside port forwarding | Approved | [Open](https://claude.ai/artifact/Dfs7NMCHegJkDye44TY1rq) |
 | [vulnerabilities](vulnerabilities/) | Vulnerabilities across all endpoints and per endpoint: turning scanning on, open and fixed lists, a CVE and where it is, fixing one endpoint or all with a plan first, progress, and automatic fixes with a maintenance window | Approved | [Open](https://claude.ai/artifact/QKvW8cnQA2VLF2ReMY7rh5) |
+| [backups](backups/) | Device backups on Backup & Restore and on each endpoint: jobs with devices, contents, destinations (including Proxmox Backup Server), schedule and Proxmox-style retention, queued and failed backups, alerts, and restoring files or Proxmox guests | Draft | [Open](https://claude.ai/artifact/WU2jTG49PWVyT7CVpWbpni) |
 
 Run `./scripts/mockup-status.sh` (or `.ps1` on Windows) for the live list, including which mockups are stale.
 
@@ -48,4 +49,4 @@ The pages load their icons from unpkg.com, so they need a network connection. Fr
 python3 -m http.server 8000 --directory mockups
 ```
 
-Then open http://localhost:8000/admin-center/ or http://localhost:8000/endpoint-desktop/ or http://localhost:8000/setup-wizard/ or http://localhost:8000/vulnerabilities/ or http://localhost:8000/connections/.
+Then open http://localhost:8000/admin-center/ or http://localhost:8000/endpoint-desktop/ or http://localhost:8000/setup-wizard/ or http://localhost:8000/vulnerabilities/ or http://localhost:8000/connections/ or http://localhost:8000/backups/.

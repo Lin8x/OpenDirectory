@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenDirectory device backups mockup</title>
+<meta name="claude:search" content="A clickable mockup of device backups in the OpenDirectory Admin Center. It lists every device with its last backup, sets up backup jobs (which devices, what to back up, where to send it, when, and how many to keep), manages destinations including Proxmox Backup Server, shows queued and failed backups, and restores files or virtual machines. It looks like a macOS-style admin console; all data is made up.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="strip" role="toolbar" aria-label="Mockup controls">
+  <b title="Made-up devices and backups. Nothing connects anywhere.">Mockup, sample data</b>
+  <label>Show <select id="state"><option value="normal">Normal</option><option value="down">Proxmox Backup Server is unreachable</option><option value="none">Nothing set up yet</option></select></label>
+  <label>Theme <select id="themes"><option value="">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+  <button id="reset" class="btn" style="min-height:24px;color:#111;background:#fff">Start over</button>
+</div>
+<div class="app">
+  <aside class="side" id="side"></aside>
+  <main id="main"></main>
+</div>
+<nav class="bnav" id="bnav" aria-label="Main"></nav>
+<div id="layer"></div>
+<div id="toasts" role="status"></div>
+<script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

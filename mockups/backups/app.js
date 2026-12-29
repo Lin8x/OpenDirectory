@@ -1,0 +1,280 @@
+// Device backups mockup: Backup & Restore with Devices, Jobs, Destinations and
+// the existing server backup, the job editor, a device's backups, and restore.
+// Plain JS, made-up data, nothing connects anywhere.
+{
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const ic = (n) => `<i data-lucide="${n}"></i>`;
+  const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  const list = (a) => a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a.at(-1)}`;
+
+  /* ---------- sample data ---------- */
+  const DEVICES = [
+    { id: "fs", name: "FS-01", os: "windows", ver: "Windows Server 2025", icon: "server", ou: "Servers", last: "Today, 01:14", hist: "ooooooo", size: "412 GB" },
+    { id: "web", name: "web-01", os: "linux", ver: "Ubuntu 24.04 LTS", icon: "terminal", ou: "Servers", last: "Today, 01:06", hist: "ooooooo", size: "38 GB" },
+    { id: "pve", name: "pve-01", os: "pve", ver: "Proxmox VE 9.3", icon: "boxes", ou: "Servers", last: "Today, 02:41", hist: "oooofoo", size: "1.1 TB" },
+    { id: "avery", name: "LT-AVERY-01", os: "windows", ver: "Windows 11 Pro", icon: "app-window", ou: "Sales", last: "Yesterday, 12:33", hist: "oooooof", size: "64 GB", queued: "Internet connection lost at 12:31 today" },
+    { id: "riley", name: "MB-RILEY", os: "macos", ver: "macOS 27.2", icon: "laptop", ou: "Design", last: "Today, 12:38", hist: "ooonooo", size: "118 GB" },
+    { id: "jordan", name: "PIXEL-JORDAN", os: "android", ver: "Android 16", icon: "smartphone", ou: "Sales", last: "Today, 03:20", hist: "ooooooo", size: "9.2 GB" },
+    { id: "kiosk", name: "KIOSK-LOBBY", os: "linux", ver: "Ubuntu 24.04 LTS", icon: "terminal", ou: "Front desk", last: "", hist: "nnnnnnn", size: "" },
+  ];
+  const OS = { windows: "Windows", macos: "macOS", linux: "Linux", pve: "Proxmox VE", android: "Android" };
+  const GUESTS = [
+    { id: 100, n: "dc01", t: "VM", s: "64 GB" }, { id: 101, n: "erp-prod", t: "VM", s: "320 GB" }, { id: 105, n: "nextcloud", t: "Container", s: "210 GB" }, { id: 110, n: "test-win11", t: "VM", s: "80 GB" },
+  ];
+  /* What can be backed up, and on which devices. `off` says why not elsewhere. */
+  const CONTENT = {
+    user: { t: "User folders", s: "Documents, Desktop, Pictures and the rest of each person's home folder", os: ["windows", "macos", "linux"] },
+    files: { t: "Files and folders", s: "Any paths you list, on local or attached disks", os: ["windows", "macos", "linux", "pve"] },
+    system: { t: "Whole computer", s: "Windows: a disk image for bare-metal recovery. Linux: every local file system. macOS: everything except the sealed system volume, which macOS reinstalls", os: ["windows", "macos", "linux"] },
+    db: { t: "Databases", s: "PostgreSQL, MySQL, MariaDB and SQL Server, exported consistently while they run", os: ["windows", "linux", "macos"] },
+    docker: { t: "Docker containers", s: "Volumes, bind mounts and the settings to recreate each container", os: ["linux", "windows", "macos"] },
+    guests: { t: "Virtual machines and containers", s: "Every guest on a Proxmox host, or the ones you pick", os: ["pve"] },
+    host: { t: "Proxmox host configuration", s: "Cluster, storage, network and guest settings, to rebuild the host", os: ["pve"] },
+    phone: { t: "Phone files", s: "Photos, videos, downloads and folders shared with the agent", os: ["android"] },
+    contacts: { t: "Contacts and call history", s: "Saved as standard files. The phone asks its user to allow it", os: ["android"] },
+    cmd: { t: "Command output", s: "Anything else: whatever a command prints is saved as the backup", os: ["windows", "macos", "linux", "pve"] },
+  };
+  const DEST = {
+    pbs: { t: "Proxmox Backup Server", icon: "boxes", s: "Datastore and namespace, with deduplication" },
+    local: { t: "This Management Server", icon: "server", s: "A folder or disk on it" },
+    smb: { t: "SMB or NFS share", icon: "hard-drive", s: "A NAS or file server" },
+    s3: { t: "S3-compatible storage", icon: "cloud", s: "AWS, Backblaze B2, R2, Wasabi, MinIO" },
+    sftp: { t: "SFTP", icon: "terminal", s: "Any SSH server" },
+    ftp: { t: "FTP or FTPS", icon: "upload", s: "Older file servers" },
+    webdav: { t: "WebDAV", icon: "folder-sync", s: "Nextcloud and others" },
+    gdrive: { t: "Google Drive", icon: "cloud", s: "Sign in once" },
+    onedrive: { t: "OneDrive", icon: "cloud", s: "Sign in once" },
+    dropbox: { t: "Dropbox", icon: "cloud", s: "Sign in once" },
+    http: { t: "HTTPS endpoint", icon: "globe", s: "Any server that accepts uploads" },
+    usb: { t: "Disk on the device", icon: "usb", s: "A second or USB drive" },
+  };
+  const FIELDS = {
+    pbs: [["Server", "pbs-01.corp.harborline.example:8007"], ["Datastore", "main"], ["Namespace (optional)", "opendirectory"], ["API token ID", "od@pbs!backup"], ["Token secret", "", 1], ["Certificate fingerprint", "Filled in when you test"]],
+    local: [["Folder on this server", "/srv/backups"]], smb: [["Share", "\\\\nas-01\\backups or nas-01:/backups"], ["User name", "svc-backup"], ["Password", "", 1]],
+    s3: [["Endpoint", "https://s3.us-west-004.backblazeb2.com"], ["Bucket", "harborline-backups"], ["Region", "us-west-004"], ["Access key", ""], ["Secret key", "", 1]],
+    sftp: [["Server", "backup.example.net"], ["User name", "od"], ["Password or private key", "", 1], ["Folder", "/backups"]], ftp: [["Server", "ftp.example.net"], ["User name", "od"], ["Password", "", 1], ["Folder", "/backups"]],
+    webdav: [["Folder URL", "https://cloud.example.com/remote.php/dav/files/od/Backups"], ["User name", "od"], ["App password", "", 1]], http: [["URL", "https://backup.example.com/upload"], ["Authorization header (optional)", "", 1]], usb: [["Folder on each device", "E:\\Backups or /mnt/backup"]],
+  };
+  const JOBS = [
+    { id: "j1", name: "Servers nightly", on: true, scope: "pick", ous: [], devs: ["fs", "web"], what: { system: 1, db: 1, docker: 1 }, dest: ["pbs"], freq: "daily", time: "01:00", keep: { last: 3, hourly: 0, daily: 13, weekly: 8, monthly: 11, yearly: 9 } },
+    { id: "j2", name: "Proxmox guests", on: true, scope: "pick", ous: [], devs: ["pve"], what: { guests: 1, host: 1 }, dest: ["pbs"], freq: "daily", time: "02:00", keep: { last: 3, hourly: 0, daily: 7, weekly: 4, monthly: 6, yearly: 0 } },
+    { id: "j3", name: "Office computers", on: true, scope: "ou", ous: ["Sales", "Design"], devs: [], what: { user: 1 }, dest: ["nas", "b2"], freq: "daily", time: "12:30", keep: { last: 2, hourly: 0, daily: 7, weekly: 4, monthly: 3, yearly: 0 } },
+    { id: "j4", name: "Phones", on: true, scope: "pick", ous: [], devs: ["jordan"], what: { phone: 1, contacts: 1 }, dest: ["nas"], freq: "weekly", time: "03:00", day: "Sunday", keep: { last: 4, hourly: 0, daily: 0, weekly: 0, monthly: 3, yearly: 0 } },
+  ];
+  const DESTS = [
+    { id: "pbs", type: "pbs", name: "pbs-01", at: "main / opendirectory", used: "2.4 TB of 8 TB" },
+    { id: "nas", type: "smb", name: "Office NAS", at: "\\\\nas-01\\backups", used: "610 GB of 4 TB" },
+    { id: "b2", type: "s3", name: "Backblaze B2", at: "harborline-backups", used: "540 GB" },
+  ];
+  const DEFAULTS = { mode: "snapshot", missed: true, enc: true, queue: 20, bw: 0, metered: false, verify: "weekly", retry: 3, stale: 3, notify: "all", paths: "C:\\Data\n/srv", excl: "*.tmp\nnode_modules\n~/Downloads", cmd: "pg_dumpall", guests: "all", gsel: [], unit: "hours", every: 4, cron: "0 2 * * 1-5", day: "Sunday", dom: 1 };
+  const full = (j) => ({ ...DEFAULTS, ...j, what: { ...j.what }, dest: [...j.dest], devs: [...j.devs], ous: [...j.ous], keep: { ...j.keep }, gsel: [...(j.gsel || [])] });
+  const fresh = () => ({ route: "home", tab: "devices", dev: "pve", state: "normal", q: "", jobs: JOBS.map(full), dests: DESTS.map((d) => ({ ...d })), prot: { "pve-3": 1 } });
+  const KEY = "od-backup-mockup-1";
+  let S = fresh(), draft = null, isNew = false, restore = null, nd = null;
+  try { const v = JSON.parse(localStorage.getItem(KEY) || "null"); if (v?.jobs) S = { ...fresh(), ...v, route: "home" }; } catch { /* storage is optional */ }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* storage is optional */ } };
+
+  /* ---------- helpers ---------- */
+  const note = (kind, icon, html) => `<div class="note ${kind}">${ic(icon)}<div>${html}</div></div>`;
+  const card = (icon, title, sub, body, act = "", flush = false) => `<section class="card"><header><div><h3 class="row">${icon ? ic(icon) : ""}${title}</h3>${sub ? `<p>${sub}</p>` : ""}</div>${act}</header>${flush ? body : `<div class="bd">${body}</div>`}</section>`;
+  const seg = (act, on, opts) => `<div class="tabs" role="group">${opts.map(([v, l]) => `<button class="${on === v ? "on" : ""}" aria-pressed="${on === v}" data-act="${act}" data-v="${v}">${l}</button>`).join("")}</div>`;
+  const head = (t, p, a = "") => `<div class="ph"><div><h1>${t}</h1><p>${p}</p></div>${a}</div>`;
+  const toast = (m) => { const e = document.createElement("div"); e.className = "toast"; e.textContent = m; $("#toasts").append(e); setTimeout(() => e.remove(), 3600); };
+  const icons = () => window.lucide?.createIcons({ attrs: { class: "i", "aria-hidden": "true" } });
+  const close = () => { $("#layer").innerHTML = ""; restore = nd = null; };
+  const sheet = (t, b, f) => { const was = $(".sheet"); $("#layer").innerHTML = `<div class="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(t)}"><header><h2>${esc(t)}</h2></header><div class="b">${b}</div><footer>${f}</footer></div></div>`; icons(); if (!was) $(".sheet input, .sheet button")?.focus(); };
+  const empty = (icon, h, p, b) => `<div class="empty">${ic(icon)}<h3>${h}</h3><p>${p}</p>${b}</div>`;
+  const sw = (k, on, label, small = "") => `<button class="sw" role="switch" aria-checked="${!!on}" data-act="flip" data-v="${k}"><i></i><span>${label}${small ? `<br><span class="muted small">${small}</span>` : ""}</span></button>`;
+  const sel = (id, v, opts) => `<select class="in" id="${id}" data-f="${id}">${opts.map(([k, l]) => `<option value="${k}" ${String(k) === String(v) ? "selected" : ""}>${l}</option>`).join("")}</select>`;
+  const dev = (id) => DEVICES.find((d) => d.id === id), dst = (id) => S.dests.find((d) => d.id === id);
+  const members = (j) => DEVICES.filter((d) => j.scope === "all" || (j.scope === "ou" ? j.ous.includes(d.ou) : j.devs.includes(d.id)));
+  const jobsOf = (d) => S.jobs.filter((j) => members(j).includes(d) && Object.keys(j.what).some((k) => CONTENT[k].os.includes(d.os)));
+  const when = (j) => ({ manual: "Only when started by hand", hourly: "Every hour", daily: `Daily at ${j.time}`, weekly: `${j.day}s at ${j.time}`, monthly: `Monthly on day ${j.dom} at ${j.time}`, every: `Every ${j.every} ${j.unit}`, cron: `Cron: ${j.cron}` })[j.freq];
+  const KEEPS = [["last", "Last"], ["hourly", "Hourly"], ["daily", "Daily"], ["weekly", "Weekly"], ["monthly", "Monthly"], ["yearly", "Yearly"]];
+  const keepText = (k) => { const a = KEEPS.filter(([x]) => k[x] > 0).map(([x, l]) => `${k[x]} ${l.toLowerCase()}`); return a.length ? `Keep ${list(a)}` : "Keep everything"; };
+  const down = () => S.state === "down", usesPbs = (d) => jobsOf(d).some((j) => j.dest.includes("pbs"));
+  const status = (d) => {
+    if (!jobsOf(d).length) return ["none", "Not backed up", "w"];
+    if (down() && usesPbs(d)) return ["queued", "Queued", "w"];
+    if (d.queued) return ["queued", "Queued", "w"];
+    return d.last ? ["ok", "Backed up", ""] : ["wait", "First backup pending", "g"];
+  };
+  const why = (d) => down() && usesPbs(d) ? "pbs-01 stopped answering at 00:58 today" : d.queued;
+  const last = (d) => down() && usesPbs(d) ? d.last.replace("Today", "Yesterday") : d.last;
+  const none = () => S.state === "none";
+
+  /* Which backups survive, using the same rules as Proxmox: each option in turn
+     keeps the newest backup of each period that isn't already covered. */
+  function prune(j) {
+    const H = 36e5, step = { hourly: H, daily: 24 * H, weekly: 168 * H, monthly: 730 * H, manual: 168 * H, cron: 24 * H, every: Math.max(1, j.every) * ({ minutes: H / 60, hours: H, days: 24 * H, weeks: 168 * H, months: 730 * H })[j.unit] }[j.freq];
+    const now = Date.UTC(2026, 11, 29, 12), all = Array.from({ length: Math.min(20000, Math.ceil(12 * 8766 * H / step)) }, (_, i) => now - i * step), kept = new Set();
+    const id = { last: (t) => t, hourly: (t) => Math.floor(t / H), daily: (t) => Math.floor(t / 864e5), weekly: (t) => Math.floor((t / 864e5 + 3) / 7), monthly: (t) => new Date(t).toISOString().slice(0, 7), yearly: (t) => new Date(t).getUTCFullYear() };
+    if (!KEEPS.some(([k]) => j.keep[k] > 0)) return null;
+    for (const [k] of KEEPS) {
+      const n = j.keep[k]; if (!n) continue;
+      const had = new Set([...kept].map(id[k])), got = new Set();
+      for (const t of all) { if (kept.has(t)) continue; const p = id[k](t); if (had.has(p) || got.has(p)) continue; if (got.size >= n) break; got.add(p); kept.add(t); }
+    }
+    return [...kept].sort((a, b) => b - a).map((t) => (now - t) / 864e5);
+  }
+  const age = (d) => d < 1 ? "less than a day" : d < 14 ? plural(Math.round(d), "day") : d < 60 ? plural(Math.round(d / 7), "week") : d < 700 ? plural(Math.round(d / 30.4), "month") : plural(Math.round(d / 365), "year");
+  function preview(j) {
+    const k = prune(j); if (!k) return `<p class="muted" style="margin-top:12px">Nothing is removed. Storage use keeps growing until the destination is full.</p>`;
+    const max = k.at(-1) || 1;
+    return `<div class="line" aria-hidden="true">${k.map((d) => `<i style="left:${100 - 99 * Math.sqrt(d / max)}%"></i>`).join("")}</div><div class="ends"><span>${age(max)} ago</span><span>Now</span></div><p style="margin-top:8px"><b>${plural(k.length, "backup")} per device once full</b>, going back ${age(max)}. When a new backup finishes, the ones no rule keeps are removed. Protected backups always stay and don't count.</p>`;
+  }
+
+  /* ---------- Backup & Restore ---------- */
+  const TABS = [["devices", "Devices"], ["jobs", "Jobs"], ["dests", "Destinations"], ["server", "This server"]];
+  function home() {
+    const b = { devices: devicesTab, jobs: jobsTab, dests: destsTab, server: serverTab }[S.tab]();
+    return head("Backup &amp; Restore", "Back up any device, virtual machine or this server, on any schedule, to the places you choose.", `<button class="btn pri" data-act="newjob">${ic("plus")}New backup job</button>`) + seg("tab", S.tab, TABS) + b;
+  }
+  const hist = (d) => `<div class="strip7" role="img" aria-label="Last 7 scheduled backups">${[...d.hist].map((c, i) => `<i class="${i === 6 && why(d) ? "q" : { o: "", f: "x", n: "n" }[c]}"></i>`).join("")}</div>`;
+  function devicesTab() {
+    if (none()) return `<section class="card">${empty("database-backup", "No device is backed up yet", "A backup job says which devices, what to copy, where to send it, when, and how many to keep.", `<button class="btn pri" data-act="newjob">Create a backup job</button>`)}</section>`;
+    const st = DEVICES.map((d) => status(d)[0]), n = (k) => st.filter((x) => x === k).length, l = DEVICES.filter((d) => (d.name + d.ver + d.ou).toLowerCase().includes(S.q.toLowerCase()));
+    return `${down() ? note("b", "triangle-alert", `<b>pbs-01 can't be reached.</b> ${n("queued")} devices are holding their backups and send them when it answers. An alert went to Slack and Teams at 01:10. <button class="btn ghost" data-act="tab" data-v="dests">Open Destinations</button>`) : ""}
+    <section class="card sum4"><div><b class="good">${n("ok")}</b>Backed up</div><div><b class="${n("queued") ? "warn" : ""}">${n("queued")}</b>Queued</div><div><b class="${n("none") ? "warn" : ""}">${n("none")}</b>Not backed up</div><div><b>3.5 TB</b>Stored</div></section>
+    <section class="card"><div class="tools"><label class="search">${ic("search")}<input id="q" value="${esc(S.q)}" placeholder="Search devices" aria-label="Search devices"></label></div>${l.length ? `<table><thead><tr><th>Device</th><th>Status</th><th>Last backup</th><th>Jobs</th><th class="act"></th></tr></thead><tbody>${l.map((d) => { const s = status(d); return `<tr class="click" data-act="open" data-v="${d.id}"><td class="main"><b>${d.name}</b><div class="muted small">${d.ver} · ${d.ou}</div></td><td><span class="tag ${s[2]}">${s[1]}</span>${why(d) && s[0] === "queued" ? `<div class="muted small">${why(d)}</div>` : ""}</td><td>${d.last && s[0] !== "none" ? last(d) : `<span class="muted">Never</span>`}${s[0] !== "none" ? hist(d) : ""}</td><td class="hide">${jobsOf(d).map((j) => esc(j.name)).join("<br>") || `<span class="muted">None</span>`}</td><td class="act">${s[0] === "none" ? `<button class="btn" data-act="newfor" data-v="${d.id}">Back up this device</button>` : `<button class="btn" data-act="run" data-v="${d.id}">Back up now</button>`}</td></tr>`; }).join("")}</tbody></table>` : `<div class="empty"><h3>No match</h3><p>No device matches that search.</p></div>`}</section>`;
+  }
+  function jobsTab() {
+    if (none() || !S.jobs.length) return `<section class="card">${empty("calendar-clock", "No backup jobs yet", "One job can cover a single device, an organizational unit or every device.", `<button class="btn pri" data-act="newjob">Create a backup job</button>`)}</section>`;
+    return `<section class="card"><table><thead><tr><th>Job</th><th>Devices</th><th>Sent to</th><th>When</th><th class="act"></th></tr></thead><tbody>${S.jobs.map((j) => `<tr class="click" data-act="edit" data-v="${j.id}"><td class="main"><b>${esc(j.name)}</b> ${j.on ? "" : `<span class="tag g">Paused</span>`}<div class="muted small">${Object.keys(j.what).map((k) => CONTENT[k].t).join(", ")}</div></td><td class="hide">${j.scope === "all" ? "Every device" : j.scope === "ou" ? j.ous.join(", ") : members(j).map((d) => d.name).join(", ")}</td><td>${j.dest.map((x) => esc(dst(x)?.name || "Removed")).join(", ")}</td><td>${when(j)}<div class="muted small">${keepText(j.keep)}</div></td><td class="act"><button class="btn" data-act="runjob" data-v="${j.id}">Run now</button></td></tr>`).join("")}</tbody></table></section>`;
+  }
+  function destsTab() {
+    const add = `<button class="btn pri" data-act="adddest">${ic("plus")}Add destination</button>`;
+    if (none() || !S.dests.length) return `<section class="card">${empty("hard-drive-upload", "No destinations yet", "Add the places backups can go. Jobs can send to several at once.", add)}</section>`;
+    return card("hard-drive-upload", "Destinations", "Shared by every job. Passwords and keys are stored encrypted and never shown again.", S.dests.map((d) => { const bad = down() && d.type === "pbs"; return `<div class="row" style="padding:10px 16px;border-bottom:1px solid var(--line)">${ic(DEST[d.type].icon)}<div style="flex:1 1 200px"><b>${esc(d.name)}</b><div class="muted small">${DEST[d.type].t} · ${esc(d.at)}</div>${bad ? `<div class="bad small">Connection timed out on TCP 8007 since 00:58. Check that the server is on and that port 8007 is allowed.</div>` : ""}</div><span class="muted small">${d.used || ""}</span><span class="tag ${bad ? "b" : ""}">${bad ? "Unreachable" : "Connected"}</span><button class="btn" data-act="testdest" data-v="${d.id}">Test connection</button></div>`; }).join(""), add, true);
+  }
+  const serverTab = () => card("server", "This Management Server", "The directory, Group Policy, scripts, keys and certificate in one encrypted file.", `<div class="row"><div style="flex:1"><b>Nightly backup</b><div class="muted small">Daily at 02:00 to Office NAS · last succeeded today, 02:00</div></div><span class="tag">Backed up</span></div><p class="muted" style="margin-top:12px">These are the server backups the app already has. They work as they do today and can use the same destinations.</p>`);
+
+  /* ---------- job editor ---------- */
+  function editor() {
+    const j = draft, m = members(j), fams = [...new Set(m.map((d) => d.os))], picked = Object.keys(j.what), can = (k, o) => CONTENT[k].os.includes(o);
+    const ous = [...new Set(DEVICES.map((d) => d.ou))];
+    const sub = (k) => ({
+      files: `<label class="f"><span>Paths, one per line</span><textarea class="in" rows="2" data-f="paths" id="paths">${esc(j.paths)}</textarea><small class="muted">A path that doesn't exist on a device is skipped there.</small></label>`,
+      cmd: `<label class="f"><span>Command</span><input class="in mono" id="cmd" data-f="cmd" value="${esc(j.cmd)}"><small class="muted">Runs with full rights on the device. If it exits with an error, the backup fails and alerts.</small></label>`,
+      guests: `${seg("guests", j.guests, [["all", "All, including new ones"], ["pick", "Only these"], ["except", "All except"]])}${j.guests === "all" ? "" : `<div class="tree">${GUESTS.map((g) => `<label><input type="checkbox" data-act="guest" data-v="${g.id}" ${j.gsel.includes(g.id) ? "checked" : ""}><span>${g.id} ${g.n}</span><small class="muted">${g.t} · ${g.s}</small></label>`).join("")}</div>`}<label class="f"><span>Mode</span>${sel("mode", j.mode, [["snapshot", "Snapshot: keeps running"], ["suspend", "Suspend: brief pause"], ["stop", "Stop: shut down first, most consistent"]])}</label>`,
+    })[k] || "";
+    const items = Object.entries(CONTENT).map(([k, c]) => {
+      const fits = m.filter((d) => can(k, d.os)), na = m.length && !fits.length, on = !!j.what[k];
+      if (na && !on) return "";
+      return `<div class="item ${on ? "on" : ""} ${na ? "na" : ""}"><label><input type="checkbox" data-act="what" data-v="${k}" ${on ? "checked" : ""}><span><b>${c.t}</b><small>${c.s}</small>${m.length > fits.length && fits.length ? `<small>Applies to ${list([...new Set(fits.map((d) => OS[d.os]))])}</small>` : na ? `<small class="warn">None of the chosen devices has this</small>` : ""}</span></label>${on && sub(k) ? `<div class="sub">${sub(k)}</div>` : ""}</div>`;
+    }).join("");
+    const uncovered = m.filter((d) => !picked.some((k) => can(k, d.os)));
+    const pbs = j.dest.some((x) => dst(x)?.type === "pbs"), relay = pbs && fams.some((o) => ["windows", "macos", "android"].includes(o));
+    const limits = [];
+    if (fams.includes("android")) limits.push("<b>Android</b> lets the agent copy shared files and, with permission, contacts and call history. It can't copy other apps' data, messages in them, or the whole phone. Fully managed phones follow the same limits.");
+    if (picked.includes("system") && fams.includes("macos")) limits.push("<b>macOS</b> needs Full Disk Access for the agent. To recover a Mac, reinstall macOS and then restore.");
+    if (picked.includes("guests") && j.mode === "snapshot") limits.push("<b>Proxmox</b> containers need storage that supports snapshots for this mode. Bind mounts are never included.");
+    if (relay) limits.push("<b>Proxmox Backup Server</b> only has a Linux client. Windows, macOS and Android devices send through this Management Server, which passes the backup on.");
+    const ok = j.name.trim() && m.length && picked.length && j.dest.length && !(picked.includes("guests") && j.guests === "pick" && !j.gsel.length);
+    return `<div class="crumb"><button class="btn ghost" data-act="tab" data-v="jobs">Backup jobs</button>${ic("chevron-right")}<span>${isNew ? "New job" : esc(j.name)}</span></div>` + head(isNew ? "New backup job" : esc(j.name), when(j) + ". " + keepText(j.keep) + ".", `<div class="row">${isNew ? "" : `<button class="btn" data-act="pause">${j.on ? "Pause" : "Resume"}</button><button class="btn" data-act="deljob">Delete</button>`}<button class="btn" data-act="tab" data-v="jobs">Cancel</button><button class="btn pri" id="savejob" data-act="savejob" ${ok ? "" : "disabled"}>${isNew ? "Create job" : "Save"}</button></div>`) + `<div class="cols"><div>
+    ${card("monitor", "Devices", "", `<label class="f" style="margin-top:0"><span>Job name</span><input class="in" id="name" data-f="name" value="${esc(j.name)}" placeholder="Servers nightly"></label>${seg("scope", j.scope, [["pick", "Choose devices"], ["ou", "By organizational unit"], ["all", "Every device"]])}${j.scope === "all" ? `<p class="muted">Devices enrolled later are included automatically.</p>` : j.scope === "ou" ? `<div class="tree">${ous.map((o) => `<label><input type="checkbox" data-act="ou" data-v="${o}" ${j.ous.includes(o) ? "checked" : ""}>${ic("folder")}<span>${o}</span><small class="muted">${plural(DEVICES.filter((d) => d.ou === o).length, "device")}</small></label>`).join("")}</div><p class="muted" style="margin-top:8px">Devices that join these units later are included automatically.</p>` : `<div class="tree">${DEVICES.map((d) => `<label><input type="checkbox" data-act="dev" data-v="${d.id}" ${j.devs.includes(d.id) ? "checked" : ""}>${ic(d.icon)}<span>${d.name}</span><small class="muted">${d.ver}</small></label>`).join("")}</div>`}`)}
+    ${card("files", "What to back up", m.length ? `Choices that fit ${list(fams.map((o) => OS[o]))}` : "Choose devices to narrow this down", items + (uncovered.length && picked.length ? note("w", "triangle-alert", `Nothing chosen here applies to ${list(uncovered.map((d) => d.name))}, so ${uncovered.length > 1 ? "they stay" : "it stays"} without a backup.`) : "") + (picked.some((k) => ["user", "files", "system", "phone"].includes(k)) ? `<label class="f"><span>Leave out, one pattern per line</span><textarea class="in" rows="3" id="excl" data-f="excl">${esc(j.excl)}</textarea></label>` : ""))}
+    ${card("hard-drive-upload", "Where to send it", "Choose more than one to keep a second copy elsewhere", `<div class="tree">${S.dests.map((d) => `<label><input type="checkbox" data-act="dest" data-v="${d.id}" ${j.dest.includes(d.id) ? "checked" : ""}>${ic(DEST[d.type].icon)}<span>${esc(d.name)}</span><small class="muted">${DEST[d.type].t}</small></label>`).join("")}</div>`, `<button class="btn" data-act="adddest">${ic("plus")}Add destination</button>`)}
+    ${card("calendar-clock", "When", "", `<div class="grid2"><label class="f" style="margin-top:0"><span>Repeat</span>${sel("freq", j.freq, [["hourly", "Every hour"], ["daily", "Daily"], ["weekly", "Weekly"], ["monthly", "Monthly"], ["every", "Every N minutes, hours, days, weeks or months"], ["cron", "Cron expression"], ["manual", "Only when started by hand"]])}</label>${j.freq === "weekly" ? `<label class="f" style="margin-top:0"><span>Day</span>${sel("day", j.day, ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map((x) => [x, x]))}</label>` : ""}${j.freq === "monthly" ? `<label class="f" style="margin-top:0"><span>Day of the month (31 is the last day)</span><input class="in" type="number" min="1" max="31" id="dom" data-f="dom" value="${j.dom}"></label>` : ""}${["daily", "weekly", "monthly"].includes(j.freq) ? `<label class="f" style="margin-top:0"><span>Time, on the device's clock</span><input class="in" type="time" id="time" data-f="time" value="${j.time}"></label>` : ""}${j.freq === "every" ? `<label class="f" style="margin-top:0"><span>Every</span><span class="row" style="flex-wrap:nowrap"><input class="in" type="number" min="1" id="every" data-f="every" value="${j.every}">${sel("unit", j.unit, ["minutes", "hours", "days", "weeks", "months"].map((x) => [x, x]))}</span></label>` : ""}${j.freq === "cron" ? `<label class="f" style="margin-top:0"><span>Minute, hour, day, month, weekday</span><input class="in mono" id="cron" data-f="cron" value="${esc(j.cron)}"></label>` : ""}</div>${sw("missed", j.missed, "Run a missed backup as soon as the device is back on")}`)}
+    ${card("archive", "How many to keep", "Newer backups replace older ones, with the same rules as Proxmox", `<div class="keep">${KEEPS.map(([k, l]) => `<label><span>${l}</span><input class="in" type="number" min="0" max="999" id="k-${k}" data-k="${k}" value="${j.keep[k]}"></label>`).join("")}</div><div id="prev">${preview(j)}</div>`)}
+    </div><div>
+    ${card("list-checks", "This job covers", "", m.length ? `<ul class="plain">${m.map((d) => { const c = picked.filter((k) => can(k, d.os)); return `<li><b>${d.name}</b>: ${c.length ? c.map((k) => CONTENT[k].t).join(", ") : `<span class="warn">nothing chosen</span>`}</li>`; }).join("")}</ul>` : `<p class="muted">No devices chosen yet.</p>`)}
+    ${limits.length ? card("info", "Good to know", "", `<ul class="plain">${limits.map((x) => `<li>${x}</li>`).join("")}</ul>`) : ""}
+    ${card("wifi-off", "If the connection is down", "", `<p>The device keeps the finished backup, encrypted, and sends it when the destination answers. An interrupted upload continues where it stopped.</p><label class="f"><span>Space the queue may use on the device</span>${sel("queue", j.queue, [[5, "Up to 5 GB"], [20, "Up to 20 GB"], [100, "Up to 100 GB"], [0, "Don't store, run again later"]])}<small class="muted">A backup that doesn't fit runs again once the destination answers.</small></label>${sw("metered", j.metered, "Send over mobile data too")}`)}
+    ${card("bell", "Alerts", "", `<label class="f" style="margin-top:0"><span>Alert when a backup fails</span>${sel("retry", j.retry, [[1, "The first time"], [3, "After 3 tries"], [5, "After 5 tries"]])}</label><label class="f"><span>Alert when a device has no new backup for</span>${sel("stale", j.stale, [[1, "1 day"], [3, "3 days"], [7, "7 days"], [30, "30 days"], [0, "Never"]])}</label><label class="f"><span>Send to</span>${sel("notify", j.notify, [["all", "Admin Center, Slack and Teams"], ["ticket", "The same, and open a Help Desk ticket"], ["app", "Admin Center only"]])}</label>`)}
+    ${card("shield-check", "Protection", "", `${sw("enc", j.enc, "Encrypt on the device before sending", "The destination can't read it. This server keeps the key and includes it in its own backup.")}<label class="f"><span>Check that stored backups are readable</span>${sel("verify", j.verify, [["after", "After every backup"], ["weekly", "Weekly"], ["monthly", "Monthly"], ["never", "Never"]])}</label><label class="f"><span>Upload limit</span>${sel("bw", j.bw, [[0, "No limit"], [5, "5 MB/s"], [25, "25 MB/s"], [100, "100 MB/s"]])}</label>`)}
+    </div></div>`;
+  }
+
+  /* ---------- one device ---------- */
+  const DATES = ["Today, 02:41", "Yesterday, 02:39", "Sun 27 Dec, 02:44", "Sat 26 Dec, 02:40", "Sun 20 Dec, 02:42", "Mon 30 Nov, 02:38"];
+  const snaps = (d) => { const js = jobsOf(d); return !d.last || !js.length ? [] : DATES.map((t, i) => ({ id: `${d.id}-${i}`, t: i ? t : last(d), j: js[0], ok: i !== 1 })).filter((x, i) => i !== 1 || last(d) === d.last && !d.last.startsWith("Yesterday")); };
+  function device() {
+    const d = dev(S.dev), s = status(d), js = jobsOf(d), sn = snaps(d), q = s[0] === "queued";
+    return `<div class="crumb"><button class="btn ghost" data-act="tab" data-v="devices">Backup &amp; Restore</button>${ic("chevron-right")}<span>${d.name}</span></div><div class="eph"><div class="ico">${ic(d.icon)}</div><div style="flex:1"><h1 style="font-size:22px">${d.name}</h1><span class="muted">${d.ver} · ${d.ou}</span></div>${js.length ? `<button class="btn pri" data-act="run" data-v="${d.id}">Back up now</button>` : ""}</div>
+    ${seg("other", "Backups", [["Overview", "Overview"], ["Policy", "Policy &amp; compliance"], ["Backups", "Backups"], ["Manage", "Manage"]])}
+    ${!js.length ? `<section class="card">${empty("database-backup", `${d.name} isn't backed up`, "Add it to a job you already have, or make one just for it.", `<div class="row" style="justify-content:center"><button class="btn pri" data-act="newfor" data-v="${d.id}">Back up this device</button><button class="btn" data-act="addto" data-v="${d.id}">Add to a job</button></div>`)}</section>` : `
+    ${q ? card("clock", "Waiting to send", "", `<div class="row"><div style="flex:1 1 220px"><b>${esc(js[0].name)}</b><div class="muted small">${why(d)}. ${down() ? "Trying again every 15 minutes." : "It sends when the device is online again."} Stored encrypted on the device, 3.1 GB of 20 GB.</div></div><button class="btn" data-act="trynow">Try now</button></div>`) : ""}
+    <div class="cols"><div>${card("archive", "Backups", d.os === "pve" ? "Each entry holds every guest, and guests restore one at a time" : "", sn.length ? `<table><thead><tr><th>Taken</th><th>Contents</th><th>Stored at</th><th class="act"></th></tr></thead><tbody>${sn.map((x) => `<tr class="plain"><td class="main"><b>${x.t}</b>${S.prot[x.id] ? `<div><span class="tag i">Protected</span></div>` : ""}</td><td>${Object.keys(x.j.what).filter((k) => CONTENT[k].os.includes(d.os)).map((k) => CONTENT[k].t).join(", ")}<div class="muted small">${d.size} · ${x.ok ? "Verified" : "Not checked yet"}</div></td><td>${x.j.dest.map((y) => esc(dst(y)?.name || "Removed")).join(", ")}</td><td class="act"><button class="btn" data-act="protect" data-v="${x.id}">${S.prot[x.id] ? "Unprotect" : "Protect"}</button> <button class="btn" data-act="restore" data-v="${x.id}">Restore</button></td></tr>`).join("")}</tbody></table>` : `<div class="empty"><h3>No backups yet</h3><p>The first one runs at the next scheduled time.</p></div>`, "", true)}</div>
+    <div>${card("calendar-clock", "Jobs", "", js.map((j) => `<button class="pick" data-act="edit" data-v="${j.id}">${ic("database-backup")}<span><b>${esc(j.name)}</b><small>${when(j)}<br>${keepText(j.keep)}</small></span>${ic("chevron-right")}</button>`).join(""))}${card("triangle-alert", "Recent problems", "", d.hist.includes("f") ? `<p><b>${d.os === "pve" ? "Fri 25 Dec, 02:12" : "Today, 12:31"}</b><br>${d.os === "pve" ? "Guest 105 nextcloud: the storage was full, so no snapshot could be made. The next run succeeded." : "The connection dropped during the upload. The backup is queued."}</p>` : `<p class="muted">None in the last 30 days.</p>`)}</div></div>`}`;
+  }
+
+  /* ---------- sheets ---------- */
+  const TREE = { windows: [["folder", "Users\\avery\\Documents", "14 GB"], ["folder", "Users\\avery\\Desktop", "2.1 GB"], ["file", "Users\\avery\\Documents\\Q4 forecast.xlsx", "88 KB"]], macos: [["folder", "Users/riley/Documents", "31 GB"], ["folder", "Users/riley/Pictures", "70 GB"], ["file", "Users/riley/Documents/Brand guide.key", "240 MB"]], linux: [["folder", "etc", "11 MB"], ["folder", "srv/www", "6.2 GB"], ["database", "PostgreSQL: storefront", "3.8 GB"], ["container", "Container: redis", "120 MB"]], android: [["folder", "DCIM/Camera", "7.9 GB"], ["folder", "Download", "1.1 GB"], ["contact", "Contacts", "412 entries"]] };
+  function restoreSheet() {
+    const { d, x, done } = restore, pve = d.os === "pve", g = GUESTS.find((y) => y.id === restore.g);
+    if (done) return sheet("Restore started", note("", "circle-check", `<b>${done}</b><br>Progress shows on ${d.name}. You get an alert when it finishes or fails.`), `<button class="btn pri" data-act="close">Close</button>`);
+    if (pve) return sheet(`Restore from ${x.t}`, `<fieldset><legend>Guest</legend>${GUESTS.map((y) => `<label class="opt"><input type="radio" name="g" data-act="rg" data-v="${y.id}" ${y.id === restore.g ? "checked" : ""}><span>${y.id} ${y.n}<small>${y.t} · ${y.s}</small></span></label>`).join("")}</fieldset><fieldset><legend>Restore as</legend>${[["new", "A new guest", "Gets the next free ID, 111. The current one isn't touched"], ["over", `Replace ${g.id} ${g.n}`, "Everything on it since this backup is lost"], ["files", "Only some files", "Browse the backup and download or copy files out"]].map(([k, t, s]) => `<label class="opt"><input type="radio" name="to" data-act="rto" data-v="${k}" ${restore.to === k ? "checked" : ""}><span>${t}<small>${s}</small></span></label>`).join("")}</fieldset>${restore.to === "files" ? "" : `<label class="f"><span>Storage</span>${sel("rst", "", [["", "Same as in the backup"], ["zfs", "local-zfs"], ["lvm", "local-lvm"]])}</label>`}`, `<button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="dorestore">${restore.to === "over" ? `Replace ${g.n}` : restore.to === "files" ? "Browse files" : "Restore"}</button>`);
+    sheet(`Restore from ${x.t}`, `<fieldset><legend>What</legend><div class="tree">${TREE[d.os].map(([i, n, s], k) => `<label><input type="checkbox" data-act="rf" data-v="${k}" ${restore.f.includes(k) ? "checked" : ""}>${ic(i)}<span class="mono">${esc(n)}</span><small class="muted">${s}</small></label>`).join("")}</div></fieldset><fieldset><legend>Where</legend>${[["folder", "A new folder on this device", "Nothing is overwritten"], ["orig", "The original place", "Replaces files that changed since this backup"], ["other", "Another device", "For a replacement computer or phone"], ["dl", "Download here", "Saves a .zip on this computer"]].map(([k, t, s]) => `<label class="opt"><input type="radio" name="to" data-act="rto" data-v="${k}" ${restore.to === k ? "checked" : ""}><span>${t}<small>${s}</small></span></label>`).join("")}${restore.to === "other" ? sel("rdev", "", DEVICES.filter((y) => y !== d && y.os !== "pve").map((y) => [y.id, y.name])) : ""}</fieldset>${d.os !== "android" && jobsOf(d)[0]?.what.system ? note("", "life-buoy", d.os === "windows" ? "To recover the whole computer, start it from Windows installation media and choose System Image Recovery. The steps are in the guide." : "To recover the whole computer, install the system, enroll it, then restore everything to the original place.") : ""}`, `<button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="dorestore" ${restore.f.length ? "" : "disabled"}>Restore</button>`);
+  }
+  function destSheet() {
+    const F = FIELDS[nd.type];
+    sheet(nd.type ? `Add ${DEST[nd.type].t}` : "Add destination", !nd.type ? Object.entries(DEST).map(([k, x]) => `<button class="pick" data-act="dtype" data-v="${k}">${ic(x.icon)}<span><b>${x.t}</b><small>${x.s}</small></span>${ic("chevron-right")}</button>`).join("") : `<label class="f" style="margin-top:0"><span>Name</span><input class="in" id="dname" value="${esc(nd.name || DEST[nd.type].t)}"></label>${F ? F.map(([l, p, secret]) => `<label class="f"><span>${l}</span><input class="in" ${secret ? `type="password" autocomplete="off" placeholder="Don't enter a real one in this mockup"` : `placeholder="${esc(p)}"`}></label>`).join("") : `<p>You sign in on ${DEST[nd.type].t}'s own page. OpenDirectory can only reach the folder it creates.</p>`}${nd.type === "pbs" ? note("", "info", "In Proxmox Backup Server, create an API token and give it the DatastoreBackup role on this datastore. That role can add and read its own backups but can't remove anyone else's.") : ""}${nd.ok ? note("", "circle-check", "<b>Connected.</b> A test file was written, read back and removed.") : ""}`, `${nd.type ? `<button class="btn" data-act="dtype" data-v="">Back</button>` : ""}<button class="btn" data-act="close">Cancel</button>${nd.type ? `<button class="btn" data-act="dtest">Test connection</button><button class="btn pri" data-act="dsave">Add</button>` : ""}`);
+  }
+
+  /* ---------- shell ---------- */
+  const NAV = [["", [["layout-dashboard", "Overview"]]], ["Directory", [["users", "Users"], ["users-round", "Security Groups"], ["folder-tree", "Organizational Units"]]], ["Endpoints", [["monitor", "Endpoints"], ["smartphone", "Mobile Devices"], ["circle-plus", "Enrollment"], ["terminal", "Script Library"], ["download", "Patch Management"], ["shield-alert", "Vulnerabilities"], ["life-buoy", "Help Desk"]]], ["Policy", [["shield-check", "Group Policy"]]], ["Monitoring", [["scroll-text", "Audit Log"], ["copy-plus", "Replication & Failover"]]], ["Administration", [["database-backup", "Backup & Restore", 1], ["settings", "Settings"]]]];
+  const PAGES = { home, editor, device };
+  function render(keep) {
+    const m = $("#main"), top = m.scrollTop, f = document.activeElement?.id, trees = $$(".tree", m).map((x) => x.scrollTop);
+    m.innerHTML = `<div class="page">${PAGES[S.route]()}</div>`;
+    if (keep) { $$(".tree", m).forEach((x, i) => { x.scrollTop = trees[i] || 0; }); m.scrollTop = top; const e = f && f !== "main" && document.getElementById(f); if (e) { e.focus(); if (f === "q") e.setSelectionRange(e.value.length, e.value.length); } } else m.scrollTop = 0;
+    $("#side").innerHTML = `<div class="brand"><div class="logo">${ic("folder-tree")}</div><div><b>OpenDirectory</b><span>corp.harborline.example</span></div></div>` + NAV.map(([h, l]) => `${h ? `<h6>${h}</h6>` : ""}${l.map(([i, t, r]) => `<a href="#" title="${t}" data-act="${r ? "tab" : "other"}" data-v="devices" class="${r ? "on" : "dim"}">${ic(i)}<span>${t}</span></a>`).join("")}`).join("");
+    $("#bnav").innerHTML = [["devices", "monitor", "Devices"], ["jobs", "calendar-clock", "Jobs"], ["dests", "hard-drive-upload", "Destinations"]].map(([k, i, l]) => `<a href="#" class="${S.route === "home" && S.tab === k ? "on" : ""}" data-act="tab" data-v="${k}">${ic(i)}${l}</a>`).join("");
+    icons(); save();
+  }
+  const go = (r) => { close(); S.route = r; render(); };
+  const edit = (j, n) => { draft = full(j); isNew = n; go("editor"); };
+  const blank = (devs = []) => ({ id: "j" + Date.now(), name: devs.length ? `${dev(devs[0]).name} backup` : "", on: true, scope: "pick", ous: [], devs, what: {}, dest: S.dests[0] ? [S.dests[0].id] : [], freq: "daily", time: "02:00", keep: { last: 3, hourly: 0, daily: 7, weekly: 4, monthly: 6, yearly: 0 } });
+  const toggle = (a, v) => a.includes(v) ? a.splice(a.indexOf(v), 1) : a.push(v);
+  const ACT = {
+    close, other: () => toast("This page isn't part of the mockup."),
+    tab: (v) => { S.tab = v; go("home"); }, open: (v) => { S.dev = v; go("device"); },
+    newjob: () => edit(blank(), true), newfor: (v) => edit(blank([v]), true), edit: (v) => edit(S.jobs.find((j) => j.id === v), false),
+    addto: (v) => sheet(`Add ${dev(v).name} to a job`, S.jobs.map((j) => `<button class="pick" data-act="joinjob" data-v="${j.id}">${ic("database-backup")}<span><b>${esc(j.name)}</b><small>${when(j)}</small></span></button>`).join(""), `<button class="btn" data-act="close">Cancel</button>`),
+    joinjob: (v) => { const j = full(S.jobs.find((x) => x.id === v)); if (j.scope === "ou") toggle(j.ous, dev(S.dev).ou); else if (!j.devs.includes(S.dev)) j.devs.push(S.dev); edit(j, false); },
+    run: (v) => { const d = dev(v); toast(down() && usesPbs(d) ? `${d.name}: backup started. It stays queued until pbs-01 answers` : d.queued ? `${d.name} is offline. The backup starts when it's back` : `${d.name}: backup started`); },
+    runjob: (v) => { const j = S.jobs.find((x) => x.id === v); toast(`${j.name}: started on ${plural(members(j).length, "device")}`); },
+    trynow: () => toast(down() ? "pbs-01 still doesn't answer. Next try in 15 minutes" : "The device is still offline"),
+    protect: (v) => { if (S.prot[v]) delete S.prot[v]; else S.prot[v] = 1; toast(S.prot[v] ? "Protected. It stays until you unprotect it" : "No longer protected"); render(true); },
+    restore: (v) => { const d = dev(S.dev), x = snaps(d).find((y) => y.id === v); restore = { d, x, g: 101, to: d.os === "pve" ? "new" : "folder", f: [] }; restoreSheet(); },
+    rg: (v) => { restore.g = +v; restoreSheet(); }, rto: (v) => { restore.to = v; restoreSheet(); }, rf: (v) => { toggle(restore.f, +v); restoreSheet(); },
+    dorestore: () => { const g = GUESTS.find((y) => y.id === restore.g); restore.done = restore.d.os !== "pve" ? `Restoring ${plural(restore.f.length, "item")}` : restore.to === "files" ? `Opening the files in ${g.n}` : restore.to === "over" ? `Replacing ${g.id} ${g.n}` : `Restoring ${g.n} as guest 111`; restoreSheet(); },
+    scope: (v) => { draft.scope = v; render(true); }, dev: (v) => { toggle(draft.devs, v); render(true); }, ou: (v) => { toggle(draft.ous, v); render(true); }, dest: (v) => { toggle(draft.dest, v); render(true); },
+    what: (v) => { if (draft.what[v]) delete draft.what[v]; else draft.what[v] = 1; render(true); }, guests: (v) => { draft.guests = v; render(true); }, guest: (v) => { toggle(draft.gsel, +v); render(true); },
+    flip: (v) => { draft[v] = !draft[v]; render(true); }, pause: () => { draft.on = !draft.on; render(true); toast(draft.on ? "Resumes when you save" : "Pauses when you save"); },
+    savejob: () => { const i = S.jobs.findIndex((x) => x.id === draft.id); if (i < 0) S.jobs.push(draft); else S.jobs[i] = draft; if (none()) setState("normal"); toast(isNew ? "Backup job created" : "Backup job saved"); S.tab = "jobs"; go("home"); },
+    deljob: () => sheet(`Delete ${draft.name}?`, "<p>Scheduled backups stop. Backups already stored stay where they are and can still be restored.</p>", `<button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="reallydel">Delete job</button>`),
+    reallydel: () => { S.jobs = S.jobs.filter((x) => x.id !== draft.id); toast("Backup job deleted"); S.tab = "jobs"; go("home"); },
+    adddest: () => { nd = { type: "" }; destSheet(); }, dtype: (v) => { nd = { type: v }; destSheet(); }, dtest: () => { nd.name = $("#dname").value; nd.ok = true; destSheet(); },
+    dsave: () => { const id = "d" + Date.now(); S.dests.push({ id, type: nd.type, name: $("#dname").value.trim() || DEST[nd.type].t, at: "Added just now", used: "" }); if (S.route === "editor") draft.dest.push(id); if (none()) setState("normal"); close(); toast("Destination added"); render(true); },
+    testdest: (v) => { const d = dst(v); toast(down() && d.type === "pbs" ? `${d.name} doesn't answer on TCP 8007` : `${d.name} works: wrote, read and removed a test file`); },
+  };
+  const setState = (v) => { S.state = v; $("#state").value = v; };
+  document.addEventListener("click", (e) => {
+    if (e.target.classList.contains("scrim")) return close();
+    const el = e.target.closest("[data-act]"); if (!el) return;
+    if (el.tagName === "A") e.preventDefault();
+    ACT[el.dataset.act]?.(el.dataset.v);
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+  document.addEventListener("input", (e) => {
+    const t = e.target;
+    if (t.id === "q") { S.q = t.value; return render(true); }
+    if (!draft || S.route !== "editor") return;
+    if (t.dataset.k) { draft.keep[t.dataset.k] = Math.max(0, Math.min(999, Math.floor(+t.value || 0))); $("#prev").innerHTML = preview(draft); return; }
+    if (t.dataset.f && t.closest("main")) { draft[t.dataset.f] = t.type === "number" ? Math.max(1, +t.value || 1) : t.value; if (t.id === "every" || t.id === "freq" || t.id === "unit") $("#prev").innerHTML = preview(draft); }
+  });
+  document.addEventListener("change", (e) => {
+    const t = e.target;
+    if (t.id === "state") { S.state = t.value; S.route === "editor" ? render(true) : go(S.route); }
+    else if (t.id === "themes") document.documentElement.classList.toggle("dark", t.value === "dark" || (!t.value && matchMedia("(prefers-color-scheme: dark)").matches));
+    else if (S.route === "editor" && t.closest("main") && (t.dataset.f || t.dataset.k)) render(true);
+  });
+  $("#reset").addEventListener("click", () => { S = fresh(); draft = null; setState("normal"); go("home"); });
+  $("#state").value = S.state;
+  document.documentElement.classList.toggle("dark", matchMedia("(prefers-color-scheme: dark)").matches);
+  render();
+}
