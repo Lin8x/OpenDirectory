@@ -104,7 +104,7 @@ fn removing_backups_frees_space_and_keeps_the_rest() {
     for i in 0..3 {
         fs::write(d.join("big"), noise(2_000_000)).unwrap();
         fs::write(d.join("n"), i.to_string()).unwrap();
-        taken.push(repo.backup("h", &[], &paths(&[d.clone()])).unwrap());
+        taken.push(repo.backup("h", &[], &paths(std::slice::from_ref(&d))).unwrap());
     }
     let before = size();
     repo.remove(&[taken[0].id.clone(), taken[1].id.clone()]).unwrap();
@@ -155,16 +155,16 @@ fn queues_while_offline_and_catches_up() {
     let online = Arc::new(AtomicBool::new(true));
     let store: Arc<dyn BlobStore> = Arc::new(Flaky(DirStore::new(t.dir("server")), online.clone()));
     let server = Repo::create(store.clone(), "pw", None).unwrap();
-    server.backup("PC", &[], &paths(&[h.clone()])).unwrap();
+    server.backup("PC", &[], &paths(std::slice::from_ref(&h))).unwrap();
     let queue = server.create_like(t.store("queue")).unwrap();
 
     online.store(false, Ordering::SeqCst);
-    assert!(server.backup("PC", &[], &paths(&[h.clone()])).is_err());
+    assert!(server.backup("PC", &[], &paths(std::slice::from_ref(&h))).is_err());
     // Offline must never look like "no repository yet".
     assert!(Repo::exists(&*store).is_err());
     assert!(Repo::open_or_create(store.clone(), "pw", None).is_err());
     fs::write(h.join("Documents/plan.txt"), "written offline").unwrap();
-    let q = queue.backup("PC", &["job".into()], &paths(&[h.clone()])).unwrap();
+    let q = queue.backup("PC", &["job".into()], &paths(std::slice::from_ref(&h))).unwrap();
     assert!(queue.copy_to(&server).is_err());
 
     online.store(true, Ordering::SeqCst);
@@ -187,7 +187,7 @@ fn damage_wrong_password_and_nothing_to_back_up_are_errors() {
     let t = Tmp::new();
     let h = home(&t);
     let repo = Repo::create(t.store("repo"), "pw", None).unwrap();
-    repo.backup("h", &[], &paths(&[h.clone()])).unwrap();
+    repo.backup("h", &[], &paths(std::slice::from_ref(&h))).unwrap();
     assert!(Repo::open(t.store("repo"), "other", None).is_err());
     assert!(Repo::create(t.store("repo"), "pw", None).is_err());
     assert!(repo.backup("h", &[], &paths(&[h.join("nope")])).is_err());
@@ -233,7 +233,7 @@ fn browse_and_restore_one_folder() {
     let t = Tmp::new();
     let h = home(&t);
     let repo = Repo::create(t.store("repo"), "pw", None).unwrap();
-    let b = repo.backup("h", &[], &paths(&[h.clone()])).unwrap();
+    let b = repo.backup("h", &[], &paths(std::slice::from_ref(&h))).unwrap();
     let top = repo.browse(&b.id, "").unwrap();
     assert_eq!(top.len(), 1, "{top:?}");
     let docs = if cfg!(windows) { return } else { format!("{}/Documents", h.display()) };

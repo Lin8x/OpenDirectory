@@ -119,7 +119,9 @@ fn default_data_dir() -> &'static str {
 fn main() -> anyhow::Result<()> {
     // RUST_LOG (or OD_LOG_LEVEL) sets the level; OD_LOG_FORMAT=json writes one
     // JSON object per line for log collectors.
-    let filter = std::env::var("RUST_LOG").or_else(|_| std::env::var("OD_LOG_LEVEL")).unwrap_or_else(|_| "info,tower_http=warn".into());
+    let filter = std::env::var("RUST_LOG")
+        .or_else(|_| std::env::var("OD_LOG_LEVEL"))
+        .unwrap_or_else(|_| "info,tower_http=warn,rustic_core=warn".into());
     let fmt = tracing_subscriber::fmt().with_env_filter(tracing_subscriber::EnvFilter::new(filter));
     if std::env::var("OD_LOG_FORMAT").is_ok_and(|v| v.eq_ignore_ascii_case("json")) {
         fmt.json().init();

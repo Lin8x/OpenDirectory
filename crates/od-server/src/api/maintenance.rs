@@ -34,7 +34,8 @@ pub const SETTINGS_KEYS: [(&str, &str); 11] = [
     ("ldap_config", "LDAP server settings"),
 ];
 /// Whole tables of settings that a settings reset empties.
-pub const SETTINGS_TABLES: [(&str, &str); 2] = [("backup_plans", "Backup plans"), ("integrations", "Integrations")];
+pub const SETTINGS_TABLES: [(&str, &str); 3] =
+    [("backup_plans", "Backup plans"), ("device_backup_jobs", "Endpoint backup jobs"), ("integrations", "Integrations")];
 
 const TICKET_KEY: &str = "factory_reset_ticket";
 

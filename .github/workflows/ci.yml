@@ -120,6 +120,14 @@ jobs:
           distribution: temurin
           java-version: 17
           cache: gradle
+      # The Android agent's backup engine is Rust (crates/od-android), built
+      # with the NDK that the runner already has.
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android
       - run: cd apps/android-mobile && ./gradlew --no-daemon -q assembleRelease
       - run: cd apps/android-agent && ./gradlew --no-daemon -q assembleRelease
 
