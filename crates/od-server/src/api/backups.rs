@@ -71,6 +71,136 @@ pub struct StoredPlan {
     pub failures: u32,
     #[serde(default)]
     pub last_success_at: Option<DateTime<Utc>>,
+    /// A backup repository shared with endpoint backups. `destination` is
+    /// then a copy of it, refreshed on every load.
+    #[serde(default)]
+    pub repository: Option<Uuid>,
+    #[serde(default)]
+    pub created_by: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RunKind {
+    Backup,
+    /// Opened and read without restoring anything.
+    Check,
+    Restore,
+}
+
+/// One entry in a plan's history.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PlanRun {
+    pub id: Uuid,
+    pub kind: RunKind,
+    pub ok: bool,
+    pub started_at: DateTime<Utc>,
+    pub finished_at: DateTime<Utc>,
+    /// Who or what started it.
+    pub by: String,
+    /// 1 to 3 for an automatic retry after a failure.
+    #[serde(default)]
+    pub retry: u32,
+    /// Where it was stored.
+    pub repository: String,
+    #[serde(default)]
+    pub file: String,
+    #[serde(default)]
+    pub bytes: u64,
+    #[serde(default)]
+    pub encrypted: bool,
+    #[serde(default)]
+    pub contents: Option<Contents>,
+    #[serde(default)]
+    pub server_version: String,
+    #[serde(default)]
+    pub error: String,
+    /// Old backups that the retention policy removed after this one.
+    #[serde(default)]
+    pub removed: Vec<String>,
+    pub log: Vec<LogLine>,
+    /// Filled in when read: the file is still at the repository.
+    #[serde(default)]
+    pub available: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Contents {
+    users: i64,
+    groups: i64,
+    endpoints: i64,
+    policies: i64,
+}
+
+impl From<&backup::Verified> for Contents {
+    fn from(v: &backup::Verified) -> Self {
+        Contents { users: v.users, groups: v.groups, endpoints: v.endpoints, policies: v.policies }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LogLine {
+    at: DateTime<Utc>,
+    text: String,
+}
+
+impl PlanRun {
+    fn start(kind: RunKind, by: &str, repository: String) -> PlanRun {
+        let now = Utc::now();
+        PlanRun {
+            id: Uuid::new_v4(),
+            kind,
+            ok: false,
+            started_at: now,
+            finished_at: now,
+            by: by.into(),
+            retry: 0,
+            repository,
+            file: String::new(),
+            bytes: 0,
+            encrypted: false,
+            contents: None,
+            server_version: String::new(),
+            error: String::new(),
+            removed: vec![],
+            log: vec![],
+            available: false,
+        }
+    }
+
+    fn log(&mut self, text: impl Into<String>) {
+        self.log.push(LogLine { at: Utc::now(), text: text.into() });
+    }
+
+    fn describe(&mut self, v: &backup::Verified) {
+        self.contents = Some(v.into());
+        self.bytes = v.size_bytes as u64;
+        self.encrypted = v.header.encrypted;
+        self.server_version = v.header.server_version.clone();
+    }
+
+    fn finish(mut self, s: &AppState, plan: Uuid, error: Option<String>) {
+        self.ok = error.is_none();
+        if let Some(e) = error {
+            self.log(format!("Failed: {e}"));
+            self.error = e;
+        }
+        self.finished_at = Utc::now();
+        let saved = serde_json::to_string(&self)
+            .map_err(anyhow::Error::from)
+            .and_then(|d| s.db.add_backup_plan_run(plan, self.id, self.started_at, &d));
+        if let Err(e) = saved {
+            tracing::warn!("couldn't add to the backup history: {e:#}");
+        }
+    }
+}
+
+fn megabytes(n: usize) -> String {
+    if n < 1_048_576 {
+        format!("{} KB", n.div_ceil(1024))
+    } else {
+        format!("{:.1} MB", n as f64 / 1_048_576.0)
+    }
 }
 
 /// What the Admin Center sees.
@@ -92,6 +222,8 @@ pub struct PlanView {
     next_run_at: Option<DateTime<Utc>>,
     failures: u32,
     last_success_at: Option<DateTime<Utc>>,
+    repository: Option<Uuid>,
+    created_by: String,
     warnings: Vec<String>,
 }
 
@@ -118,6 +250,8 @@ impl From<&StoredPlan> for PlanView {
             next_run_at: p.next_run_at,
             failures: p.failures,
             last_success_at: p.last_success_at,
+            repository: p.repository,
+            created_by: p.created_by.clone(),
             warnings,
         }
     }
@@ -125,12 +259,26 @@ impl From<&StoredPlan> for PlanView {
 
 fn load(s: &AppState, id: Uuid) -> ApiResult<StoredPlan> {
     let sealed = s.db.get_backup_plan(id)?.ok_or_else(|| ApiError::not_found("Backup plan"))?;
-    Ok(serde_json::from_slice(&s.sealer.open(&sealed)?).map_err(anyhow::Error::from)?)
+    let p = serde_json::from_slice(&s.sealer.open(&sealed)?).map_err(anyhow::Error::from)?;
+    Ok(resolved(s, p)?)
+}
+
+fn resolved(s: &AppState, mut p: StoredPlan) -> anyhow::Result<StoredPlan> {
+    if let Some(d) = p.repository.map(|id| crate::device_backups::destination(s, id)).transpose()?.flatten() {
+        p.destination = d.destination;
+    }
+    Ok(p)
+}
+
+/// The shared repository's name, or the kind of storage.
+fn repository_name(s: &AppState, p: &StoredPlan) -> String {
+    let shared = p.repository.and_then(|id| crate::device_backups::destination(s, id).ok().flatten());
+    shared.map_or_else(|| p.destination.kind().to_string(), |d| d.name)
 }
 pub fn load_all(s: &AppState) -> anyhow::Result<Vec<StoredPlan>> {
     let mut v = vec![];
     for (_, sealed) in s.db.list_backup_plans()? {
-        if let Ok(p) = s.sealer.open(&sealed).and_then(|b| Ok(serde_json::from_slice::<StoredPlan>(&b)?)) {
+        if let Ok(p) = s.sealer.open(&sealed).and_then(|b| resolved(s, serde_json::from_slice::<StoredPlan>(&b)?)) {
             v.push(p);
         }
     }
@@ -148,7 +296,11 @@ pub async fn list(State(s): State<AppState>, _a: Admin) -> ApiResult<Json<Vec<Pl
 #[derive(Deserialize)]
 pub struct PlanInput {
     name: String,
-    destination: Destination,
+    /// Either a shared repository or storage only this plan uses.
+    #[serde(default)]
+    repository: Option<Uuid>,
+    #[serde(default)]
+    destination: Option<Destination>,
     schedule: Schedule,
     #[serde(default = "default_retention")]
     retention: Retention,
@@ -167,12 +319,21 @@ fn default_retention() -> Retention {
     Retention { keep_last: 14, max_age_days: 0, keep_daily: 0, keep_weekly: 0, keep_monthly: 0 }
 }
 
-fn apply_input(p: &mut StoredPlan, inp: PlanInput) -> ApiResult<()> {
+fn apply_input(s: &AppState, p: &mut StoredPlan, inp: PlanInput) -> ApiResult<()> {
     p.name = required("Name", &inp.name)?;
-    let mut d = inp.destination;
-    d.merge_secrets(&p.destination);
-    d.validate().map_err(|e| ApiError::bad_request(e.to_string()))?;
-    p.destination = d;
+    p.destination = match (inp.repository, inp.destination) {
+        (Some(id), _) => crate::device_backups::destination(s, id)?.ok_or_else(|| ApiError::not_found("Backup repository"))?.destination,
+        (None, Some(mut d)) => {
+            // Secrets of a shared repository aren't copied into the plan.
+            if p.repository.is_none() {
+                d.merge_secrets(&p.destination);
+            }
+            d.validate().map_err(|e| ApiError::bad_request(e.to_string()))?;
+            d
+        }
+        (None, None) => return Err(ApiError::bad_request("Choose a backup repository")),
+    };
+    p.repository = inp.repository;
     if inp.schedule.frequency == Frequency::Cron {
         cron::Cron::parse(&inp.schedule.cron).map_err(|e| ApiError::bad_request(format!("Cron expression: {e}")))?;
     }
@@ -226,8 +387,10 @@ pub async fn create(State(s): State<AppState>, admin: Admin, Json(inp): Json<Pla
         next_run_at: None,
         failures: 0,
         last_success_at: None,
+        repository: None,
+        created_by: admin.name().into(),
     };
-    apply_input(&mut p, inp)?;
+    apply_input(&s, &mut p, inp)?;
     save(&s, &p)?;
     s.db.audit(admin.name(), "backup_plan.create", &p.name, p.destination.kind());
     Ok((StatusCode::CREATED, Json((&p).into())))
@@ -240,7 +403,7 @@ pub async fn update(
     Json(inp): Json<PlanInput>,
 ) -> ApiResult<Json<PlanView>> {
     let mut p = load(&s, id)?;
-    apply_input(&mut p, inp)?;
+    apply_input(&s, &mut p, inp)?;
     save(&s, &p)?;
     s.db.audit(admin.name(), "backup_plan.update", &p.name, "");
     Ok(Json((&p).into()))
@@ -261,23 +424,60 @@ pub struct RunResult {
     deleted: Vec<String>,
 }
 
+const SCHEDULED: &str = "Scheduled backup";
+
 /// Make a backup for a plan, upload it and apply retention.
 pub async fn run_plan(s: &AppState, mut p: StoredPlan, actor: &str) -> RunResult {
     let started = Utc::now();
     let data_dir = std::path::PathBuf::from(&s.info.data_dir);
     let name = backup::file_name(&s.db);
+    let place = repository_name(s, &p);
+    let mut run = PlanRun::start(RunKind::Backup, actor, place.clone());
+    run.started_at = started;
+    if actor == SCHEDULED && (1..=3).contains(&p.failures) {
+        run.retry = p.failures;
+    }
+    run.log("Backup started");
     let res: anyhow::Result<(usize, Vec<String>)> = async {
-        let bytes = backup::create(&s.db, &data_dir, if p.encrypt { Some(p.passphrase.as_str()) } else { None })?;
+        let pass = if p.encrypt { Some(p.passphrase.as_str()) } else { None };
+        let bytes = backup::create(&s.db, &data_dir, pass)?;
+        run.log(format!(
+            "Copied the directory, Group Policy, scripts, keys and certificate ({}{})",
+            megabytes(bytes.len()),
+            if p.encrypt { ", encrypted" } else { "" }
+        ));
+        // A backup that can't be opened isn't one. Better to know now.
+        run.describe(&backup::verify(&bytes, pass)?);
+        run.log("Opened it again: the database is intact");
         p.destination.upload(&name, &bytes).await?;
+        run.file = name.clone();
+        run.log(format!("Sent {name} to {place}"));
         let mut deleted = vec![];
-        if p.retention.active() {
-            if let Ok(files) = p.destination.list().await {
-                for f in retention_victims(&files, &p.retention, &name, started) {
-                    if p.destination.delete(&f).await.is_ok() {
-                        deleted.push(f);
+        match p.destination.list().await {
+            Ok(files) => {
+                if let Some(f) = files.iter().find(|f| f.name == name && f.size > 0) {
+                    anyhow::ensure!(
+                        f.size == bytes.len() as u64,
+                        "{place} stored only {} of {} bytes. Check its free space.",
+                        f.size,
+                        bytes.len()
+                    );
+                    run.log("The stored file has the right size");
+                }
+                if p.retention.active() {
+                    for f in retention_victims(&files, &p.retention, &name, started) {
+                        match p.destination.delete(&f).await {
+                            Ok(()) => deleted.push(f),
+                            Err(e) => run.log(format!("Couldn't remove the old backup {f}: {e:#}")),
+                        }
                     }
+                    run.log(match deleted.len() {
+                        0 => "Retention policy: nothing to remove".to_string(),
+                        n => format!("Retention policy: removed {n} old backup(s)"),
+                    });
                 }
             }
+            Err(e) => run.log(format!("Couldn't list the stored backups, so the retention policy didn't run: {e:#}")),
         }
         Ok((bytes.len(), deleted))
     }
@@ -287,8 +487,8 @@ pub async fn run_plan(s: &AppState, mut p: StoredPlan, actor: &str) -> RunResult
             true,
             format!(
                 "Saved {name} ({}) to {}{}",
-                if size < 1_048_576 { format!("{} KB", size.div_ceil(1024)) } else { format!("{:.1} MB", size as f64 / 1_048_576.0) },
-                p.destination.kind(),
+                megabytes(size),
+                place,
                 if deleted.is_empty() { String::new() } else { format!("; removed {} old backup(s)", deleted.len()) }
             ),
             deleted,
@@ -321,6 +521,13 @@ pub async fn run_plan(s: &AppState, mut p: StoredPlan, actor: &str) -> RunResult
             scheduled
         };
     }
+    if !ok {
+        if let Some(t) = p.next_run_at.filter(|_| p.failures <= 3) {
+            run.log(format!("Next try in {} minutes", (t - Utc::now()).num_minutes() + 1));
+        }
+    }
+    run.removed = deleted.clone();
+    run.finish(s, p.id, (!ok).then(|| message.clone()));
     // Keep anything learned during the run (e.g. a pinned SFTP host key).
     if let Ok(current) = load(s, p.id) {
         p.name = current.name;
@@ -331,7 +538,7 @@ pub async fn run_plan(s: &AppState, mut p: StoredPlan, actor: &str) -> RunResult
     if !ok && p.failures == 3 {
         // Webhook, Slack and Teams integrations forward this to the admins.
         s.db.audit(
-            "Scheduled backup",
+            SCHEDULED,
             "backup.failing",
             &p.name,
             &format!(
@@ -521,9 +728,40 @@ pub async fn restore_from_plan(
 ) -> ApiResult<Json<RestoreResult>> {
     let mut p = load(&s, id)?;
     let name = inp.name.clone().ok_or_else(|| ApiError::bad_request("Choose a backup"))?;
-    let bytes = p.destination.download(&name).await.map_err(|e| ApiError::bad_request(format!("{e:#}")))?;
+    let place = repository_name(&s, &p);
+    let mut run = PlanRun::start(if inp.verify_only { RunKind::Check } else { RunKind::Restore }, admin.name(), place.clone());
+    run.file = name.clone();
     let pass = p.passphrase.clone();
-    restore_common(&s, &admin, bytes, &inp, if pass.is_empty() { None } else { Some(pass.as_str()) }).await
+    let res = match p.destination.download(&name).await {
+        Ok(bytes) => {
+            run.log(format!("Downloaded {name} from {place}"));
+            restore_common(&s, &admin, bytes, &inp, if pass.is_empty() { None } else { Some(pass.as_str()) }).await
+        }
+        Err(e) => Err(ApiError::bad_request(format!("{e:#}"))),
+    };
+    if let Ok(r) = &res {
+        run.describe(&r.verified);
+        run.log(&r.message);
+    }
+    run.finish(&s, id, res.as_ref().err().map(|e| e.message.clone()));
+    res
+}
+
+/// A plan's history, newest first.
+pub async fn runs(State(s): State<AppState>, _a: Admin, Path(id): Path<Uuid>) -> ApiResult<Json<Vec<PlanRun>>> {
+    load(&s, id)?;
+    let mut list: Vec<PlanRun> = s.db.backup_plan_runs(id)?.iter().filter_map(|d| serde_json::from_str(d).ok()).collect();
+    mark_available(&mut list);
+    Ok(Json(list))
+}
+
+/// A backup is there until a later run's retention removed it.
+fn mark_available(newest_first: &mut [PlanRun]) {
+    let mut gone = std::collections::HashSet::new();
+    for r in newest_first {
+        gone.extend(r.removed.iter().cloned());
+        r.available = r.ok && r.kind == RunKind::Backup && !gone.contains(&r.file);
+    }
 }
 
 pub async fn restore_upload(State(s): State<AppState>, admin: Admin, Json(inp): Json<RestoreInput>) -> ApiResult<Json<RestoreResult>> {
@@ -563,7 +801,7 @@ pub async fn run_due(s: &AppState) {
     let Ok(plans) = load_all(s) else { return };
     for p in plans {
         if p.enabled && p.next_run_at.map(|t| t <= now).unwrap_or(false) {
-            let r = run_plan(s, p, "Scheduled backup").await;
+            let r = run_plan(s, p, SCHEDULED).await;
             if !r.ok {
                 tracing::warn!("scheduled backup failed: {}", r.message);
             }

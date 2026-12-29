@@ -128,9 +128,9 @@ async fn backups_go_through_the_server_and_only_the_server_deletes() {
         "schedule":{"frequency":"daily","time":"02:00"},"keep":{"last":keep}})
     };
     let job: Value = w.admin.post("/device-backups/jobs", &input(3)).await.unwrap();
-    assert_eq!(job["name"], "Every device");
+    assert_eq!(job["name"], "All endpoints");
     let second: Value = w.admin.post("/device-backups/jobs", &input(2)).await.unwrap();
-    assert_eq!(second["name"], "Every device (2)");
+    assert_eq!(second["name"], "All endpoints (2)");
     w.admin.delete(&format!("/device-backups/jobs/{}", second["id"].as_str().unwrap())).await.unwrap();
 
     // Nothing in the job fits a phone.

@@ -105,7 +105,7 @@ pub async fn create_destination(
 }
 
 fn stored(s: &AppState, id: Uuid) -> ApiResult<StoredDestination> {
-    core::destination(s, id)?.ok_or_else(|| ApiError::not_found("Backup destination"))
+    core::destination(s, id)?.ok_or_else(|| ApiError::not_found("Backup repository"))
 }
 
 pub async fn update_destination(
@@ -137,6 +137,9 @@ pub async fn delete_destination(State(s): State<AppState>, admin: Admin, Path(id
     let d = stored(&s, id)?;
     if let Some(j) = s.db.backup_jobs()?.iter().find(|j| j.destinations.contains(&id)) {
         return Err(ApiError::conflict(format!("The job \"{}\" sends backups here. Change the job first.", j.name)));
+    }
+    if let Some(p) = super::backups::load_all(&s)?.iter().find(|p| p.repository == Some(id)) {
+        return Err(ApiError::conflict(format!("The Management Server backup \"{}\" is stored here. Change that job first.", p.name)));
     }
     let repos: Vec<RepoRow> = s.db.backup_repos()?.into_iter().filter(|r| r.destination_id == id).collect();
     for r in &repos {
@@ -219,12 +222,12 @@ fn scope_name(s: &AppState, scope: &Scope) -> ApiResult<String> {
     let pick = |ids: &[Uuid], all: HashMap<Uuid, String>| -> ApiResult<String> {
         let names: Vec<String> = ids.iter().filter_map(|i| all.get(i).cloned()).collect();
         if names.len() != ids.len() || names.is_empty() {
-            return Err(ApiError::bad_request("Choose at least one device or OU that exists"));
+            return Err(ApiError::bad_request("Select at least one endpoint or OU that exists"));
         }
         Ok(auto_name(&names))
     };
     match scope {
-        Scope::All => Ok("Every device".into()),
+        Scope::All => Ok("All endpoints".into()),
         Scope::Endpoints { ids } => pick(ids, s.db.list_endpoints()?.into_iter().map(|e| (e.id, e.hostname)).collect()),
         Scope::OrgUnits { ids } => pick(ids, s.db.list_ous()?.into_iter().map(|o| (o.id, o.name)).collect()),
     }
@@ -260,8 +263,14 @@ fn to_job(s: &AppState, id: Uuid, inp: JobInput) -> ApiResult<Job> {
     if what.contents.contains(&Content::Command) && what.command.trim().is_empty() {
         return Err(ApiError::bad_request("Enter the command whose output to back up"));
     }
+    if what.guests.pick == GuestPick::Only
+        && what.guests.ids.is_empty()
+        && what.for_platform(Platform::ProxmoxVe).contains(&Content::Guests)
+    {
+        return Err(ApiError::bad_request("Enter the IDs of the VMs and containers to back up"));
+    }
     if inp.destinations.is_empty() {
-        return Err(ApiError::bad_request("Choose where to send the backups"));
+        return Err(ApiError::bad_request("Select a backup repository"));
     }
     for d in &inp.destinations {
         stored(s, *d)?;
@@ -597,7 +606,7 @@ pub async fn write_file(
 
 /// The destination's own words, so the alert says what is wrong with it.
 fn relay_error(e: anyhow::Error) -> ApiError {
-    ApiError::new(StatusCode::BAD_GATEWAY, format!("Backup destination: {e:#}"))
+    ApiError::new(StatusCode::BAD_GATEWAY, format!("Backup repository: {e:#}"))
 }
 
 pub async fn report(

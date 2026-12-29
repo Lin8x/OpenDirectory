@@ -106,6 +106,45 @@ impl Preset {
     }
 }
 
+/// Which Proxmox VMs and containers, and how they are held still meanwhile.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Guests {
+    pub pick: GuestPick,
+    /// VMIDs, for `Only` and `Except`.
+    pub ids: BTreeSet<u32>,
+    pub mode: GuestMode,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GuestPick {
+    #[default]
+    All,
+    Only,
+    Except,
+}
+
+/// The modes of Proxmox's own `vzdump`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GuestMode {
+    #[default]
+    Snapshot,
+    Suspend,
+    Stop,
+}
+
+impl Guests {
+    pub fn includes(&self, vmid: u32) -> bool {
+        match self.pick {
+            GuestPick::All => true,
+            GuestPick::Only => self.ids.contains(&vmid),
+            GuestPick::Except => !self.ids.contains(&vmid),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Selection {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -120,6 +159,8 @@ pub struct Selection {
     pub exclude: Vec<String>,
     #[serde(default)]
     pub command: String,
+    #[serde(default)]
+    pub guests: Guests,
 }
 
 impl Selection {
@@ -192,6 +233,8 @@ pub struct DeviceJob {
     pub exclude: Vec<String>,
     #[serde(default)]
     pub command: String,
+    #[serde(default)]
+    pub guests: Guests,
     pub schedule: Schedule,
     pub repos: Vec<DeviceRepo>,
     /// Goes up when an admin presses "Back up now".

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Result};
 use od_backup::device::{self, From, Item, Person};
-use od_core::backup::{Content, DeviceJob};
+use od_core::backup::{Content, DeviceJob, GuestMode, Guests};
 use serde::Deserialize;
 
 use crate::state::data_dir;
@@ -60,7 +60,7 @@ pub async fn items(job: &DeviceJob, problems: &mut Vec<String>) -> Vec<Item> {
             Content::Command => Ok(vec![shell(&job.command)]),
             Content::Databases => databases().await,
             Content::Containers => containers().await,
-            Content::Guests => guests().await,
+            Content::Guests => guests(&job.guests).await,
             Content::ProxmoxHost => {
                 let p = ["/etc", "/root", "/var/lib/pve-cluster/config.db", "/usr/local/bin", "/var/spool/cron"];
                 Ok(vec![paths(*c, p.iter().map(PathBuf::from).collect(), vec![])])
@@ -268,21 +268,21 @@ fn mounts(inspect: &str) -> Result<Vec<PathBuf>> {
     Ok(out.into_iter().collect())
 }
 
-/// Every VM and container on this Proxmox VE host.
-async fn guests() -> Result<Vec<Item>> {
+/// The VMs and containers a job covers on this Proxmox VE host.
+async fn guests(which: &Guests) -> Result<Vec<Item>> {
     let o = util::run("pvesh", &["get", "/cluster/resources", "--type", "vm", "--output-format", "json"]).await?;
     if !o.ok() {
         bail!("listing the Proxmox guests: {}", o.message());
     }
     let node = sysinfo::System::host_name().unwrap_or_default();
-    let v = guest_items(&o.stdout, node.split('.').next().unwrap_or(""))?;
+    let v = guest_items(&o.stdout, node.split('.').next().unwrap_or(""), which)?;
     if v.is_empty() {
-        tracing::info!("backup: there are no guests on this Proxmox host");
+        tracing::info!("backup: this job covers no guests on this Proxmox host");
     }
     Ok(v)
 }
 
-fn guest_items(json: &str, node: &str) -> Result<Vec<Item>> {
+fn guest_items(json: &str, node: &str, which: &Guests) -> Result<Vec<Item>> {
     #[derive(Deserialize)]
     struct G {
         vmid: u32,
@@ -293,14 +293,19 @@ fn guest_items(json: &str, node: &str) -> Result<Vec<Item>> {
         kind: String,
     }
     let mut all: Vec<G> = serde_json::from_str(json)?;
-    all.retain(|g| g.node == node);
+    all.retain(|g| g.node == node && which.includes(g.vmid));
     all.sort_by_key(|g| g.vmid);
+    let mode = match which.mode {
+        GuestMode::Snapshot => "snapshot",
+        GuestMode::Suspend => "suspend",
+        GuestMode::Stop => "stop",
+    };
     Ok(all
         .into_iter()
         .map(|g| {
             let (id, ext) = (g.vmid.to_string(), if g.kind == "lxc" { "tar" } else { "vma" });
             // Not compressed here: that would hide what hasn't changed.
-            let argv = ["vzdump", &id, "--stdout", "1", "--mode", "snapshot", "--compress", "0", "--quiet", "1"];
+            let argv = ["vzdump", &id, "--stdout", "1", "--mode", mode, "--compress", "0", "--quiet", "1"];
             command(Content::Guests, &format!("{id} {}", g.name), &argv, &format!("{}-{id}.{ext}", g.kind))
         })
         .collect())
@@ -308,6 +313,8 @@ fn guest_items(json: &str, node: &str) -> Result<Vec<Item>> {
 
 #[cfg(test)]
 mod tests {
+    use od_core::backup::GuestPick;
+
     use super::*;
 
     #[test]
@@ -330,9 +337,15 @@ mod tests {
     #[test]
     fn proxmox_guests_of_this_node() {
         let j = r#"[{"vmid":200,"name":"dns","node":"pve-01","type":"lxc"},{"vmid":100,"name":"erp","node":"pve-01","type":"qemu","status":"stopped"},{"vmid":300,"node":"pve-02","type":"qemu"}]"#;
-        let g = guest_items(j, "pve-01").unwrap();
+        let g = guest_items(j, "pve-01", &Guests::default()).unwrap();
         assert_eq!(g.iter().map(|i| i.name.as_str()).collect::<Vec<_>>(), ["100 erp", "200 dns"]);
         let From::Command { argv, file_name } = &g[1].from else { panic!() };
         assert_eq!((argv[1].as_str(), file_name.as_str()), ("200", "lxc-200.tar"));
+        let but = |pick| Guests { pick, ids: [100].into(), mode: GuestMode::Stop };
+        let names = |w: &Guests| guest_items(j, "pve-01", w).unwrap().into_iter().map(|i| i.name).collect::<Vec<_>>();
+        assert_eq!(names(&but(GuestPick::Only)), ["100 erp"]);
+        assert_eq!(names(&but(GuestPick::Except)), ["200 dns"]);
+        let From::Command { argv, .. } = &guest_items(j, "pve-01", &but(GuestPick::Only)).unwrap()[0].from else { panic!() };
+        assert!(argv.join(" ").contains("--mode stop"));
     }
 }

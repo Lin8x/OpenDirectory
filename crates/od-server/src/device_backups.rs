@@ -430,6 +430,7 @@ pub fn jobs_for(s: &AppState, e: &Endpoint, parents: &OuParents) -> Result<Vec<D
             paths: j.what.paths,
             exclude: j.what.exclude,
             command: j.what.command,
+            guests: j.what.guests,
             schedule: j.schedule,
             repos,
             run_now: s.db.run_now_count(j.id, e.id)?,

@@ -78,6 +78,12 @@ CREATE TABLE IF NOT EXISTS scripts (
 CREATE TABLE IF NOT EXISTS backup_plans (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, sealed BLOB NOT NULL, updated_at TEXT NOT NULL
 );
+-- What each server backup plan did: backups, checks and restores.
+CREATE TABLE IF NOT EXISTS backup_plan_runs (
+  id TEXT PRIMARY KEY, plan_id TEXT NOT NULL REFERENCES backup_plans(id) ON DELETE CASCADE, started_at TEXT NOT NULL,
+  data TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS backup_plan_runs_plan ON backup_plan_runs(plan_id, started_at);
 -- Device backups. Repositories and their contents have no link to the
 -- endpoint row on purpose: backups must outlive a device that is retired.
 CREATE TABLE IF NOT EXISTS backup_destinations (
@@ -170,6 +176,9 @@ pub const ONLINE_WINDOW_SECS: i64 = 90;
 /// The built-in group that always contains every user account (AD's
 /// primary group for users). Its membership is computed, never stored.
 pub const DOMAIN_USERS: &str = "Domain Users";
+
+/// Runs kept for each server backup plan: over a year of a nightly one.
+const PLAN_RUNS: u32 = 1000;
 
 #[derive(Clone)]
 pub struct Db {
@@ -1556,6 +1565,27 @@ impl Db {
             params![id.to_string(), name, sealed, ts(Utc::now())],
         )?;
         Ok(())
+    }
+    /// Add to a plan's history. The newest [`PLAN_RUNS`] are kept.
+    pub fn add_backup_plan_run(&self, plan: Uuid, id: Uuid, at: DateTime<Utc>, data: &str) -> Result<()> {
+        let c = self.lock();
+        c.execute(
+            "INSERT INTO backup_plan_runs(id, plan_id, started_at, data) VALUES (?, ?, ?, ?)",
+            params![id.to_string(), plan.to_string(), at.to_rfc3339(), data],
+        )?;
+        c.execute(
+            "DELETE FROM backup_plan_runs WHERE plan_id = ?1 AND id NOT IN
+             (SELECT id FROM backup_plan_runs WHERE plan_id = ?1 ORDER BY started_at DESC LIMIT ?2)",
+            params![plan.to_string(), PLAN_RUNS],
+        )?;
+        Ok(())
+    }
+    /// Newest first.
+    pub fn backup_plan_runs(&self, plan: Uuid) -> Result<Vec<String>> {
+        let c = self.lock();
+        let mut st = c.prepare("SELECT data FROM backup_plan_runs WHERE plan_id = ? ORDER BY started_at DESC")?;
+        let r = st.query_map([plan.to_string()], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        Ok(r)
     }
     pub fn delete_backup_plan(&self, id: Uuid) -> Result<bool> {
         Ok(self.lock().execute("DELETE FROM backup_plans WHERE id = ?", [id.to_string()])? > 0)

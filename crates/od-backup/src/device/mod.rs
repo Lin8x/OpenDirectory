@@ -347,7 +347,7 @@ impl Runner {
         let _working = Working::start(&self.busy);
         let password = self.key(repo).map_err(|e| anyhow::anyhow!("{e}"))?;
         let _lease = Lease::take(&self.host, repo)?;
-        let st = ServerStore::new(self.host.clone(), repo, "the backup destination");
+        let st = ServerStore::new(self.host.clone(), repo, "the backup repository");
         let repo = Repo::open(Arc::new(st), &password, Some(&cache(&self.host.data_dir())))?;
         restore::restore(&*self.host, &repo, parts, path, options)
     }
@@ -475,7 +475,7 @@ impl Runner {
             let repo = match known {
                 Some(r) => r,
                 None => match self.key(id) {
-                    Ok(password) => DeviceRepo { id, destination: "the backup destination".into(), password },
+                    Ok(password) => DeviceRepo { id, destination: "the backup repository".into(), password },
                     Err(e) => {
                         if e.status == Some(404) {
                             tracing::warn!("queued backups dropped: the server no longer keeps backups of this device there");
@@ -570,6 +570,7 @@ mod tests {
             paths: vec![],
             exclude: vec![],
             command: String::new(),
+            guests: Default::default(),
             schedule,
             repos: vec![],
             run_now,

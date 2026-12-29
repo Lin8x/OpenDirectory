@@ -160,6 +160,7 @@ pub fn router(state: AppState) -> Router {
         .route("/backups/plans", get(backups::list).post(backups::create))
         .route("/backups/plans/{id}", put(backups::update).delete(backups::remove))
         .route("/backups/plans/{id}/run", post(backups::run_now))
+        .route("/backups/plans/{id}/runs", get(backups::runs))
         .route("/backups/plans/{id}/test", post(backups::test_plan))
         .route("/backups/plans/{id}/files", get(backups::files))
         .route("/backups/plans/{id}/restore", post(backups::restore_from_plan))
