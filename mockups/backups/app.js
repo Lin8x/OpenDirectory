@@ -112,6 +112,15 @@
   };
   const why = (d) => down() && usesPbs(d) ? "pbs-01 stopped answering at 00:58 today" : d.queued;
   const last = (d) => down() && usesPbs(d) ? d.last.replace("Today", "Yesterday") : d.last;
+  /* A job is named after its devices until someone types a name. Clearing the
+     name goes back to this. Long lists end in "and N others". */
+  function autoName(j) {
+    const a = j.scope === "all" ? ["Every device"] : j.scope === "ou" ? j.ous : members(j).map((d) => d.name);
+    let n = a.length; while (n > 1 && (n > 3 || a.slice(0, n).join(", ").length > 40)) n--;
+    const rest = a.length - n, base = rest ? `${a.slice(0, n).join(", ")} and ${plural(rest, "other")}` : list(a);
+    let name = base, i = 2; while (base && S.jobs.some((x) => x.id !== j.id && x.name === name)) name = `${base} (${i++})`;
+    return name;
+  }
   const presets = () => ({ ...PRESETS, ...S.presets });
   const whatText = (j) => presets()[j.preset]?.t || Object.keys(j.what).map((k) => CONTENT[k].t).join(", ");
   const none = () => S.state === "none";
@@ -164,6 +173,7 @@
 
   /* ---------- job editor ---------- */
   function editor() {
+    if (draft.auto) draft.name = autoName(draft);
     const j = draft, m = members(j), fams = [...new Set(m.map((d) => d.os))], picked = Object.keys(j.what), can = (k, o) => CONTENT[k].os.includes(o);
     const ous = [...new Set(DEVICES.map((d) => d.ou))];
     const sub = (k) => ({
@@ -189,7 +199,7 @@
     if (relay) limits.push("<b>Proxmox Backup Server</b> only has a Linux client. Windows, macOS and Android devices send through this Management Server, which passes the backup on.");
     const ok = j.name.trim() && m.length && picked.length && j.dest.length && !(picked.includes("guests") && j.guests === "pick" && !j.gsel.length);
     return `<div class="crumb"><button class="btn ghost" data-act="tab" data-v="jobs">Backup jobs</button>${ic("chevron-right")}<span>${isNew ? "New job" : esc(j.name)}</span></div>` + head(isNew ? "New backup job" : esc(j.name), when(j) + ". " + keepText(j.keep) + ".", `<div class="row">${isNew ? "" : `<button class="btn" data-act="pause">${j.on ? "Pause" : "Resume"}</button><button class="btn" data-act="deljob">Delete</button>`}<button class="btn" data-act="tab" data-v="jobs">Cancel</button><button class="btn pri" id="savejob" data-act="savejob" ${ok ? "" : "disabled"}>${isNew ? "Create job" : "Save"}</button></div>`) + `<div class="cols"><div>
-    ${card("monitor", "Devices", "", `<label class="f" style="margin-top:0"><span>Job name</span><input class="in" id="name" data-f="name" value="${esc(j.name)}" placeholder="Servers nightly"></label>${seg("scope", j.scope, [["pick", "Choose devices"], ["ou", "By organizational unit"], ["all", "Every device"]])}${j.scope === "all" ? `<p class="muted">Devices enrolled later are included automatically.</p>` : j.scope === "ou" ? `<div class="tree">${ous.map((o) => `<label><input type="checkbox" data-act="ou" data-v="${o}" ${j.ous.includes(o) ? "checked" : ""}>${ic("folder")}<span>${o}</span><small class="muted">${plural(DEVICES.filter((d) => d.ou === o).length, "device")}</small></label>`).join("")}</div><p class="muted" style="margin-top:8px">Devices that join these units later are included automatically.</p>` : `<div class="tree">${DEVICES.map((d) => `<label><input type="checkbox" data-act="dev" data-v="${d.id}" ${j.devs.includes(d.id) ? "checked" : ""}>${ic(d.icon)}<span>${d.name}</span><small class="muted">${d.ver}</small></label>`).join("")}</div>`}`)}
+    ${card("monitor", "Devices", "", `<label class="f" style="margin-top:0"><span>Job name</span><input class="in" id="name" data-f="name" value="${esc(j.name)}" placeholder="Named after the devices you choose"></label>${seg("scope", j.scope, [["pick", "Choose devices"], ["ou", "By organizational unit"], ["all", "Every device"]])}${j.scope === "all" ? `<p class="muted">Devices enrolled later are included automatically.</p>` : j.scope === "ou" ? `<div class="tree">${ous.map((o) => `<label><input type="checkbox" data-act="ou" data-v="${o}" ${j.ous.includes(o) ? "checked" : ""}>${ic("folder")}<span>${o}</span><small class="muted">${plural(DEVICES.filter((d) => d.ou === o).length, "device")}</small></label>`).join("")}</div><p class="muted" style="margin-top:8px">Devices that join these units later are included automatically.</p>` : `<div class="tree">${DEVICES.map((d) => `<label><input type="checkbox" data-act="dev" data-v="${d.id}" ${j.devs.includes(d.id) ? "checked" : ""}>${ic(d.icon)}<span>${d.name}</span><small class="muted">${d.ver}</small></label>`).join("")}</div>`}`)}
     ${card("files", "What to back up", m.length ? `Choices that fit ${list(fams.map((o) => OS[o]))}` : "Choose devices to narrow this down", quick + items + (uncovered.length && picked.length ? note("w", "triangle-alert", `Nothing chosen here applies to ${list(uncovered.map((d) => d.name))}, so ${uncovered.length > 1 ? "they stay" : "it stays"} without a backup.`) : "") + (picked.some((k) => ["user", "files", "system", "phone"].includes(k)) ? `<label class="f"><span>Leave out, one pattern per line</span><textarea class="in" rows="3" id="excl" data-f="excl">${esc(j.excl)}</textarea>${j.preset === "all" ? `<small class="muted">Empty means nothing is left out.</small>` : ""}</label>` : ""))}
     ${card("hard-drive-upload", "Where to send it", "Choose more than one to keep a second copy elsewhere", `<div class="tree">${S.dests.map((d) => `<label><input type="checkbox" data-act="dest" data-v="${d.id}" ${j.dest.includes(d.id) ? "checked" : ""}>${ic(DEST[d.type].icon)}<span>${esc(d.name)}</span><small class="muted">${DEST[d.type].t}</small></label>`).join("")}</div>`, `<button class="btn" data-act="adddest">${ic("plus")}Add destination</button>`)}
     ${card("calendar-clock", "When", "", `<div class="grid2"><label class="f" style="margin-top:0"><span>Repeat</span>${sel("freq", j.freq, [["hourly", "Every hour"], ["daily", "Daily"], ["weekly", "Weekly"], ["monthly", "Monthly"], ["every", "Every N minutes, hours, days, weeks or months"], ["cron", "Cron expression"], ["manual", "Only when started by hand"]])}</label>${j.freq === "weekly" ? `<label class="f" style="margin-top:0"><span>Day</span>${sel("day", j.day, ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map((x) => [x, x]))}</label>` : ""}${j.freq === "monthly" ? `<label class="f" style="margin-top:0"><span>Day of the month (31 is the last day)</span><input class="in" type="number" min="1" max="31" id="dom" data-f="dom" value="${j.dom}"></label>` : ""}${["daily", "weekly", "monthly"].includes(j.freq) ? `<label class="f" style="margin-top:0"><span>Time, on the device's clock</span><input class="in" type="time" id="time" data-f="time" value="${j.time}"></label>` : ""}${j.freq === "every" ? `<label class="f" style="margin-top:0"><span>Every</span><span class="row" style="flex-wrap:nowrap"><input class="in" type="number" min="1" id="every" data-f="every" value="${j.every}">${sel("unit", j.unit, ["minutes", "hours", "days", "weeks", "months"].map((x) => [x, x]))}</span></label>` : ""}${j.freq === "cron" ? `<label class="f" style="margin-top:0"><span>Minute, hour, day, month, weekday</span><input class="in mono" id="cron" data-f="cron" value="${esc(j.cron)}"></label>` : ""}</div>${sw("missed", j.missed, "Run a missed backup as soon as the device is back on")}`)}
@@ -242,7 +252,7 @@
   }
   const go = (r) => { close(); S.route = r; render(); };
   const edit = (j, n) => { draft = full(j); isNew = n; go("editor"); };
-  const blank = (devs = []) => ({ id: "j" + Date.now(), name: devs.length ? `${dev(devs[0]).name} backup` : "", on: true, scope: "pick", ous: [], devs, what: {}, dest: S.dests[0] ? [S.dests[0].id] : [], freq: "daily", time: "02:00", keep: { last: 3, hourly: 0, daily: 7, weekly: 4, monthly: 6, yearly: 0 } });
+  const blank = (devs = []) => ({ id: "j" + Date.now(), name: "", auto: true, on: true, scope: "pick", ous: [], devs, what: {}, dest: S.dests[0] ? [S.dests[0].id] : [], freq: "daily", time: "02:00", keep: { last: 3, hourly: 0, daily: 7, weekly: 4, monthly: 6, yearly: 0 } });
   const toggle = (a, v) => a.includes(v) ? a.splice(a.indexOf(v), 1) : a.push(v);
   const ACT = {
     close, other: () => toast("This page isn't part of the mockup."),
@@ -287,7 +297,7 @@
     if (t.id === "q") { S.q = t.value; return render(true); }
     if (!draft || S.route !== "editor") return;
     if (t.dataset.k) { draft.keep[t.dataset.k] = Math.max(0, Math.min(999, Math.floor(+t.value || 0))); $("#prev").innerHTML = preview(draft); return; }
-    if (t.dataset.f && t.closest("main")) { draft[t.dataset.f] = t.type === "number" ? Math.max(1, +t.value || 1) : t.value; if (t.id === "every" || t.id === "freq" || t.id === "unit") $("#prev").innerHTML = preview(draft); }
+    if (t.dataset.f && t.closest("main")) { if (t.id === "name") draft.auto = !t.value.trim(); draft[t.dataset.f] = t.type === "number" ? Math.max(1, +t.value || 1) : t.value; if (t.id === "every" || t.id === "freq" || t.id === "unit") $("#prev").innerHTML = preview(draft); }
   });
   document.addEventListener("change", (e) => {
     const t = e.target;
