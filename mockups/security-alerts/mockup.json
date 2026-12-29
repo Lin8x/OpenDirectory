@@ -13,7 +13,10 @@
     "styles.css",
     "app.js"
   ],
-  "sources": [],
+  "sources": [
+    "apps/admin-center/src/pages/SecurityAlerts.tsx",
+    "apps/admin-center/src/components/SecurityAlerts.tsx"
+  ],
   "screens": [
     "Monitoring > Security Alerts: open, closed, what's watched and what can't be seen",
     "Alert details with evidence, what to do and whether it could be harmless",

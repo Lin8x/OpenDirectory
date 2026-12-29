@@ -304,6 +304,7 @@ pub fn handle(s: &AppState, cfg: &RadiusConfig, peer: IpAddr, packet: &[u8]) -> 
     }
     s.login_failures.lock().unwrap_or_else(|e| e.into_inner()).remove(&name);
     s.db.audit(&user.username, "radius.accept", &client.name, "");
+    crate::security::sign_in_worked(s, &name, "RADIUS", None);
     reply_attrs.push((18, format!("Welcome, {}", user.display_name).into_bytes()));
     Some(build(ACCESS_ACCEPT, &req, secret, reply_attrs))
 }

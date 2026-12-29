@@ -30,6 +30,7 @@ use od_core::manage::{
     ContainerInfo, ContainerReport, ImageInfo, ManageQuery, ProcessInfo, ProcessReport, QueryResult, ServiceInfo, ServiceReport,
     SoftwareInfo, SoftwareReport,
 };
+use od_core::protection::TamperReport;
 use od_core::vuln::{Finding, PackageFix, Severity};
 use od_core::{
     ComplianceItem, ComplianceState, Disk, Endpoint, Inventory, Job, JobKind, JobStatus, NetInterface, OsFamily, Patch, PatchReport,
@@ -1061,6 +1062,7 @@ pub async fn seed(s: &AppState) -> Result<()> {
     }
 
     seed_vulnerabilities(s, &eps)?;
+    seed_security_alerts(s, &eps)?;
 
     // ---- Help desk tickets, one per person and conversation, in every status.
     let chat = |eid: Uuid, from_it: bool, author: &str, text: &str, mins: i64, read: bool| -> Result<()> {
@@ -1311,6 +1313,50 @@ fn demo_finding(id: Uuid, c: &DemoCve) -> Finding {
 const SOURCES: [&str; 5] = ["osv", "nvd", "msrc", "apple", "dnf"];
 
 /// Scanning is on in a demo, with sample results. Nothing is looked up.
+/// A few alerts, raised the way real ones are and then moved back in time.
+fn seed_security_alerts(s: &AppState, eps: &[(Uuid, &Machine)]) -> Result<()> {
+    use crate::security;
+    security::save_settings(s, &security::Settings { enabled: true, notify: None, ..Default::default() })?;
+    let ip = Some([203, 0, 113, 24].into());
+    for name in ["admin", "administrator", "backup", "root", "scanner", "service", "support", "test", "avery.chen"] {
+        security::sign_in_failed(s, name, "Admin Center", ip);
+    }
+    (0..6).for_each(|_| security::sign_in_failed(s, "jordan.patel", "RADIUS", None));
+    let lease = |mac: &str, name: &str, ip: &str| crate::netsvc::dhcp::Lease {
+        mac: mac.into(),
+        ip: ip.into(),
+        hostname: name.into(),
+        expires: Utc::now() + Duration::hours(8),
+        scope: "HQ Staff".into(),
+        offered: false,
+    };
+    security::device_leased(s, &lease("da:a1:19:42:7e:10", "android-7f3c", "10.20.10.143"));
+    if let Some((id, _)) = eps.iter().find(|(_, m)| m.host == "FIN-DT-003").or(eps.first()) {
+        let r = TamperReport::now(od_core::protection::kind::SERVICE_STOPPED, "");
+        security::tampered(s, *id, &r, "Stopped from the Services console. Off for 47 minutes.");
+    }
+    security::save_settings(s, &security::Settings { enabled: true, ..Default::default() })?;
+    let c = s.db.lock();
+    for (detection, mins) in [("sign_in_spray", 42), ("sign_in_account", 310), ("new_device", 1700), ("agent_tamper", 1480)] {
+        let at = ago(mins);
+        let rows: Vec<(i64, String)> = c
+            .prepare("SELECT id, data FROM security_alerts WHERE detection = ?")?
+            .query_map([detection], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        for (id, data) in rows {
+            let mut d: serde_json::Value = serde_json::from_str(&data)?;
+            for (i, t) in d["timeline"].as_array_mut().into_iter().flatten().enumerate() {
+                t["at"] = serde_json::json!(at + Duration::seconds(i as i64 * 20));
+            }
+            c.execute(
+                "UPDATE security_alerts SET data = ?1, first_at = ?2, last_at = ?2 WHERE id = ?3",
+                rusqlite::params![d.to_string(), at.timestamp(), id],
+            )?;
+        }
+    }
+    Ok(())
+}
+
 fn seed_vulnerabilities(s: &AppState, eps: &[(Uuid, &Machine)]) -> Result<()> {
     crate::vuln::save_settings(&s.db, &crate::vuln::Settings { scanning: true, ..Default::default() })?;
     for (id, b) in eps {

@@ -204,6 +204,20 @@ export interface ContainerInfo { id: string; name: string; image: string; state:
 export interface ImageInfo { id: string; repository: string; tag: string; size: string; created: string }
 export interface ContainerReport { runtime: string; version: string; containers: ContainerInfo[]; images: ImageInfo[]; error: string }
 
+// ------------------------------------------------------------ security alerts
+export type AlertCategory = "traffic" | "sign_in" | "device" | "tamper";
+export interface SecurityDetection {
+  id: string; category: AlertCategory; name: string; source: string; covers: string; advice: string[]; harmless: string; technique: [string, string] | null;
+}
+export interface SecurityAlert {
+  id: number; detection: string; severity: "critical" | "high" | "medium" | "low"; title: string; summary: string;
+  endpoint_id: Uuid | null; hostname: string | null; place: string; facts: [string, string][]; analysis: [string, string][];
+  timeline: { at: string; text: string }[]; first_at: string; last_at: string; count: number;
+  closed: { at: string; by: string; reason: "resolved" | "false_alarm" | "expected"; note: string; muted: boolean } | null;
+}
+export interface SecurityAlertList { enabled: boolean; alerts: SecurityAlert[]; detections: SecurityDetection[] }
+export interface SecurityAlertSettings { enabled: boolean; off: string[]; notify: SecurityAlert["severity"] | null }
+
 // ------------------------------------------------------------ vulnerabilities
 export type Severity = "critical" | "high" | "medium" | "low" | "unrated";
 export interface VulnCounts { critical: number; high: number; medium: number; low: number; unrated: number; total: number; exploited: number; fixable: number }

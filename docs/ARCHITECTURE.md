@@ -100,6 +100,16 @@ Tunnels and proxies that end TLS would break pinning and mutual TLS, so for them
 
 Every 15 seconds the agent sends inventory (on change or every few minutes), compliance results and the versions of the accounts it manages. The server answers with the current RSoP, the accounts to create or update, and queued jobs (remote script, refresh inventory, restart agent). Network failures back off exponentially. Pull-only means endpoints need no inbound ports and work behind NAT.
 
+### Security Alerts
+
+Off by default; a Domain Admin turns it on (`PUT /settings/security-alerts`). `crates/od-server/src/security.rs` holds the detections, which use data the server already has:
+
+- **Sign-ins.** Five failures for one account within an hour, or one address failing on eight accounts. A sign-in that works after five failures makes the alert High. RADIUS clients ask for others, so they don't count as an address.
+- **New devices.** The first DHCP lease of a MAC address that no endpoint has. Devices with a lease when it's turned on are taken as known.
+- **Agent tampering.** The reports described under tamper protection.
+
+The same thing happening again updates the open alert. Closing one as expected mutes it until someone chooses Alert again. A new alert, or one that gets worse, at or above the chosen severity writes `security.alert` to the Audit Log, which is what Slack, Teams and webhooks receive. Delegated operators see only the alerts of their own endpoints, and only a Domain Admin can close one. Network connections aren't watched yet.
+
 ### Vulnerability management
 
 Off by default; a Domain Admin turns scanning on (`PUT /settings/vulnerabilities`).

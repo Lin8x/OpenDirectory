@@ -17,6 +17,7 @@ import { ManageTab } from "../components/manage/Manage";
 import { Dialog, Input } from "../components/ui";
 import { ProtectionCard, UnenrollCodeDialog, recentTamper } from "../components/EndpointProtection";
 import { useSession } from "../lib/session";
+import { EndpointSecurityAlerts, useSecurityAlerts } from "../components/SecurityAlerts";
 import { EndpointVulnerabilities, useEndpointVulnerabilities } from "../components/Vulnerabilities";
 
 export default function EndpointDetail() {
@@ -27,10 +28,11 @@ export default function EndpointDetail() {
   const ep = useQuery<Endpoint>(`/endpoints/${id}`, { poll: 8000 });
   const ous = useQuery<OrgUnit[]>("/ous");
   const { features } = useFeatures();
-  const [tab, setTab] = useState<"overview" | "policy" | "vulnerabilities" | "manage" | "scripts" | "helpdesk">(params.get("tab") === "vulnerabilities" ? "vulnerabilities" : "overview");
+  const [tab, setTab] = useState<"overview" | "policy" | "vulnerabilities" | "security" | "manage" | "scripts" | "helpdesk">(params.get("tab") === "security" ? "security" : params.get("tab") === "vulnerabilities" ? "vulnerabilities" : "overview");
+  const alerts = useSecurityAlerts(ep.data ? `/security-alerts?endpoint=${ep.data.id}` : null);
   const vulns = useEndpointVulnerabilities(ep.data && ep.data.os !== "android" ? ep.data.id : null);
   // Following a link to the tab while this page is already open.
-  useEffect(() => { if (params.get("tab") === "vulnerabilities") setTab("vulnerabilities"); }, [params, id]);
+  useEffect(() => { const t = params.get("tab"); if (t === "vulnerabilities" || t === "security") setTab(t); }, [params, id]);
   const sessions = useRemoteSessions();
   const [confirm, setConfirm] = useState(false);
   const [codeOpen, setCodeOpen] = useState(false);
@@ -72,6 +74,7 @@ export default function EndpointDetail() {
       <Tabs value={tab} onChange={setTab} tabs={[
         { id: "overview", label: "Overview" }, { id: "policy", label: "Policy & compliance" },
         ...(e.os === "android" ? [] : [{ id: "vulnerabilities" as const, label: `Vulnerabilities${vulns.data?.findings.length ? ` (${vulns.data.findings.length.toLocaleString()})` : ""}` }, { id: "manage" as const, label: "Manage" }, { id: "scripts" as const, label: "Remote scripts" }]),
+        { id: "security", label: `Security Alerts${alerts.data?.alerts.length ? ` (${alerts.data.alerts.length.toLocaleString()})` : ""}` },
         ...(features.helpdesk ? [{ id: "helpdesk" as const, label: "Help desk" }] : []),
       ]} />
       {tab === "helpdesk" && features.helpdesk && <div className="rounded-xl border border-line bg-panel"><HelpDeskChat endpointId={e.id} hostname={e.hostname} /></div>}
@@ -141,6 +144,7 @@ export default function EndpointDetail() {
         </div>
       )}
       {tab === "policy" && <PolicyTab e={e} />}
+      {tab === "security" && <EndpointSecurityAlerts endpoint={e} query={alerts} />}
       {tab === "vulnerabilities" && e.os !== "android" && <EndpointVulnerabilities key={e.id} endpoint={e} query={vulns} />}
       {tab === "manage" && <ManageTab endpoint={e} />}
       {tab === "scripts" && <ScriptsTab e={e} />}
