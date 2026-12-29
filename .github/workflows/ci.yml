@@ -38,7 +38,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release -p od-agent -p od-server -p od-cli
-      - run: cargo test -p od-core -p od-backup -p od-agent
+      - run: cargo test --no-fail-fast -p od-core -p od-backup -p od-agent
       - uses: actions/upload-artifact@v4
         with:
           name: opendirectory-${{ matrix.os }}
