@@ -9,6 +9,7 @@
 //! ([`Repo::remove`]) is the Management Server's job, so malware on a device
 //! can't delete that device's backups.
 
+pub mod device;
 pub mod store;
 
 use std::path::{Path, PathBuf};

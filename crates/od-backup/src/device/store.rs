@@ -6,19 +6,17 @@ use std::time::Duration;
 
 use anyhow::{anyhow, bail, Result};
 use bytes::Bytes;
-use od_backup::{BlobStore, DirStore, Kind};
-use od_client::{ApiError, Client};
-use reqwest::{Method, StatusCode};
-use tokio::runtime::Handle;
 use uuid::Uuid;
+
+use super::{Failure, Host};
+use crate::{BlobStore, DirStore, Kind};
 
 /// Short outages are waited out here. Longer ones go to the queue.
 const TRIES: u32 = 5;
 
 pub struct ServerStore {
-    client: Client,
+    host: Arc<dyn Host>,
     repo: Uuid,
-    rt: Handle,
     /// For messages.
     name: String,
     /// Set when the server or the destination behind it stopped answering.
@@ -34,17 +32,25 @@ pub enum NotNow {
     Refused(String),
 }
 
-fn offline(e: &ApiError) -> bool {
+impl From<NotNow> for anyhow::Error {
+    fn from(e: NotNow) -> Self {
+        match e {
+            NotNow::Offline(e) | NotNow::Refused(e) => anyhow!("{e}"),
+        }
+    }
+}
+
+fn offline(e: &Failure) -> bool {
     match e.status {
         None => true,
         // A replica answers 409; 5xx is the server or a proxy in trouble.
-        Some(s) => s == StatusCode::CONFLICT || matches!(s.as_u16(), 502..=504),
+        Some(s) => s == 409 || matches!(s, 502..=504),
     }
 }
 
 impl ServerStore {
-    pub fn new(client: Client, repo: Uuid, name: &str) -> ServerStore {
-        ServerStore { client, repo, rt: Handle::current(), name: name.into(), down: Default::default() }
+    pub fn new(host: Arc<dyn Host>, repo: Uuid, name: &str) -> ServerStore {
+        ServerStore { host, repo, name: name.into(), down: Default::default() }
     }
 
     /// Tells, after a failure, whether waiting could help.
@@ -52,11 +58,11 @@ impl ServerStore {
         self.down.clone()
     }
 
-    fn call(&self, method: Method, path: &str, body: Option<Bytes>) -> Result<Bytes> {
+    fn call(&self, method: &str, path: &str, body: Option<Bytes>) -> Result<Bytes> {
         let url = format!("/agent/backups/repos/{}/{path}", self.repo);
         let mut wait = Duration::from_secs(2);
         for n in 1.. {
-            match self.rt.block_on(self.client.request_bytes(method.clone(), &url, body.clone())) {
+            match self.host.call(method, &url, body.clone()) {
                 Ok(b) => return Ok(b),
                 Err(e) if n < TRIES && offline(&e) => {
                     tracing::debug!("backup: {e}; trying again");
@@ -76,15 +82,15 @@ impl ServerStore {
 }
 
 /// Reserve the repository, waiting while the server cleans up old backups.
-pub async fn lease(client: &Client, repo: Uuid) -> Result<(), NotNow> {
+pub fn lease(host: &dyn Host, repo: Uuid) -> Result<(), NotNow> {
     let url = format!("/agent/backups/repos/{repo}/lease");
     let mut last = String::new();
     for n in 0..60 {
-        match client.request_bytes(Method::POST, &url, None).await {
+        match host.call("POST", &url, None) {
             Ok(_) => return Ok(()),
-            Err(e) if e.status == Some(StatusCode::SERVICE_UNAVAILABLE) => {
+            Err(e) if e.status == Some(503) => {
                 last = e.message;
-                tokio::time::sleep(Duration::from_secs(if n < 10 { 3 } else { 30 })).await;
+                std::thread::sleep(Duration::from_secs(if n < 10 { 3 } else { 30 }));
             }
             Err(e) if offline(&e) => return Err(NotNow::Offline(e.message)),
             Err(e) => return Err(NotNow::Refused(e.message)),
@@ -93,8 +99,8 @@ pub async fn lease(client: &Client, repo: Uuid) -> Result<(), NotNow> {
     Err(NotNow::Offline(last))
 }
 
-pub async fn release(client: &Client, repo: Uuid) {
-    let _ = client.request_bytes(Method::DELETE, &format!("/agent/backups/repos/{repo}/lease"), None).await;
+pub fn release(host: &dyn Host, repo: Uuid) {
+    let _ = host.call("DELETE", &format!("/agent/backups/repos/{repo}/lease"), None);
 }
 
 impl BlobStore for ServerStore {
@@ -102,16 +108,16 @@ impl BlobStore for ServerStore {
         self.name.clone()
     }
     fn list(&self, kind: Kind) -> Result<Vec<(String, u64)>> {
-        Ok(serde_json::from_slice(&self.call(Method::GET, kind.as_str(), None)?)?)
+        Ok(serde_json::from_slice(&self.call("GET", kind.as_str(), None)?)?)
     }
     fn read(&self, kind: Kind, name: &str) -> Result<Bytes> {
-        self.call(Method::GET, &format!("{}/{name}", kind.as_str()), None)
+        self.call("GET", &format!("{}/{name}", kind.as_str()), None)
     }
     fn read_range(&self, kind: Kind, name: &str, offset: u64, len: u64) -> Result<Bytes> {
-        self.call(Method::GET, &format!("{}/{name}?offset={offset}&len={len}", kind.as_str()), None)
+        self.call("GET", &format!("{}/{name}?offset={offset}&len={len}", kind.as_str()), None)
     }
     fn write(&self, kind: Kind, name: &str, data: Bytes) -> Result<()> {
-        self.call(Method::PUT, &format!("{}/{name}", kind.as_str()), Some(data)).map(|_| ())
+        self.call("PUT", &format!("{}/{name}", kind.as_str()), Some(data)).map(|_| ())
     }
     fn delete(&self, _: Kind, _: &str) -> Result<()> {
         Err(anyhow!("a device can't delete backups"))
@@ -132,12 +138,30 @@ impl QueueStore {
 }
 
 /// Free and total bytes of the disk that holds `path`.
+#[cfg(unix)]
 pub fn space(path: &Path) -> Option<(u64, u64)> {
-    let path = path.ancestors().find_map(|p| p.canonicalize().ok())?;
-    let disks = sysinfo::Disks::new_with_refreshed_list();
-    let at = |d: &sysinfo::Disk| d.mount_point().canonicalize().unwrap_or_else(|_| d.mount_point().to_path_buf());
-    let d = disks.list().iter().filter(|d| path.starts_with(at(d))).max_by_key(|d| at(d).components().count())?;
-    Some((d.available_space(), d.total_space()))
+    use std::os::unix::ffi::OsStrExt;
+    let path = path.ancestors().find(|p| p.exists())?;
+    let c = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+    let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
+    // SAFETY: `c` is a valid C string and `st` a writable statvfs.
+    if unsafe { libc::statvfs(c.as_ptr(), &mut st) } != 0 {
+        return None;
+    }
+    #[allow(clippy::unnecessary_cast)] // the field types differ per platform
+    Some((st.f_bavail as u64 * st.f_frsize as u64, st.f_blocks as u64 * st.f_frsize as u64))
+}
+
+#[cfg(windows)]
+pub fn space(path: &Path) -> Option<(u64, u64)> {
+    use std::os::windows::ffi::OsStrExt;
+    let path = path.ancestors().find(|p| p.exists())?;
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    let (mut free, mut total) = (0u64, 0u64);
+    // SAFETY: `wide` ends in a zero and both numbers are writable.
+    let ok =
+        unsafe { windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(wide.as_ptr(), &mut free, &mut total, std::ptr::null_mut()) };
+    (ok != 0).then_some((free, total))
 }
 
 impl BlobStore for QueueStore {

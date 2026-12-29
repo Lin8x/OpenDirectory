@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/od-core", "crates/od-backup", "crates/od-client", "crates/od-server", "crates/od-agent", "crates/od-cli", "apps/admin-center/src-tauri", "xtask"]
+members = ["crates/od-core", "crates/od-backup", "crates/od-client", "crates/od-server", "crates/od-agent", "crates/od-cli", "crates/od-android", "apps/admin-center/src-tauri", "xtask"]
 # The desktop app needs WebKitGTK/WebView2 to build, so it is not built by default.
 default-members = ["crates/od-core", "crates/od-backup", "crates/od-client", "crates/od-server", "crates/od-agent", "crates/od-cli", "xtask"]
 

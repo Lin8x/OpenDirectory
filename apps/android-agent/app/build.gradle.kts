@@ -16,6 +16,15 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// The backup engine, built from crates/od-android with the Android NDK.
+// OD_ANDROID_ABIS limits it for quick local builds, e.g. "x86_64".
+val engineDir = layout.buildDirectory.dir("engine").get().asFile
+val buildEngine by tasks.registering(Exec::class) {
+    val abis = (System.getenv("OD_ANDROID_ABIS") ?: "arm64-v8a armeabi-v7a x86_64").split(" ")
+    commandLine(listOf("bash", "../../../scripts/build-android-engine.sh", engineDir.path) + abis)
+}
+tasks.named("preBuild") { dependsOn(buildEngine) }
+
 android {
     namespace = "dev.opendirectory.agent"
     compileSdk = 35
@@ -42,6 +51,9 @@ android {
     }
 
     sourceSets["main"].java.srcDir("../../android-shared/java")
+    sourceSets["main"].jniLibs.srcDir(engineDir)
+    // Compressed in the APK: phones download it from the Management Server.
+    packaging { jniLibs { useLegacyPackaging = true } }
 
     buildTypes {
         release {

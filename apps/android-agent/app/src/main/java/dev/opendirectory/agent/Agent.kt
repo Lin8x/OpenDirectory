@@ -103,6 +103,12 @@ class Agent(private val ctx: Context) {
         Notices.maintain(ctx, store)
         mergeChat(r.optJSONArray("chat") ?: JSONArray())
 
+        val backup = Backup(ctx, store)
+        runCatching {
+            backup.setJobs(r.optJSONArray("backups"))
+            if (backup.pending()) BackupJob.runSoon(ctx)
+        }
+
         val jobs = r.optJSONArray("jobs") ?: JSONArray()
         for (i in 0 until jobs.length()) runJob(api, jobs.getJSONObject(i))
 
@@ -118,6 +124,12 @@ class Agent(private val ctx: Context) {
                 Notices.message(ctx, kind.optString("title"), kind.optString("message"))
                 true to "Shown as a notification"
             }
+            "restore_backup" ->
+                if (Backup.available) {
+                    runCatching { true to Backup(ctx, store).restore(kind) }.getOrElse { false to (it.message ?: it.toString()) }
+                } else {
+                    false to "Backups aren't available on this phone's processor"
+                }
             else -> false to "This job type isn't available on Android"
         }
         runCatching {
@@ -171,6 +183,7 @@ class Agent(private val ctx: Context) {
         }
         Protection.release(ctx)
         CheckinJob.cancel(ctx)
+        Backup.clear(ctx)
         store.clear()
     }
 

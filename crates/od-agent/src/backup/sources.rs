@@ -3,30 +3,15 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Result};
+use od_backup::device::{self, From, Item, Person};
 use od_core::backup::{Content, DeviceJob};
 use serde::Deserialize;
 
 use crate::state::data_dir;
 use crate::util;
 
-/// One snapshot to take.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Item {
-    pub content: Content,
-    /// Which VM, container or database server. Empty when there is one.
-    pub name: String,
-    pub from: From,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub enum From {
-    Paths { paths: Vec<PathBuf>, exclude: Vec<String> },
-    Command { argv: Vec<String>, file_name: String },
-}
-
-/// Lists written just before a backup (accounts, apps, container settings).
-pub fn notes_dir() -> PathBuf {
-    data_dir().join("backup-notes")
+fn notes_dir() -> PathBuf {
+    device::notes_dir(&data_dir())
 }
 
 fn write_note(name: &str, text: &str) -> Result<PathBuf> {
@@ -98,14 +83,6 @@ fn shell(cmd: &str) -> Item {
         let sh = if Path::new("/bin/bash").exists() { vec!["/bin/bash", "-o", "pipefail", "-c", cmd] } else { vec!["/bin/sh", "-c", cmd] };
         command(Content::Command, "", &sh, "output")
     }
-}
-
-/// A person's account and home folder.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, Deserialize)]
-pub struct Person {
-    pub name: String,
-    pub full_name: String,
-    pub home: PathBuf,
 }
 
 /// People in an `/etc/passwd`, with root because servers are often run as it.
@@ -182,8 +159,7 @@ async fn users(exclude: &[String]) -> Result<Vec<Item>> {
 
 async fn whole(exclude: &[String]) -> Result<Vec<Item>> {
     let mut ex: Vec<String> = exclude.to_vec();
-    let own = |n: &str| data_dir().join(n).to_string_lossy().replace('\\', "/");
-    ex.extend([own("backup-queue"), own("backup-cache")]);
+    ex.extend(device::own_folders(&data_dir()).map(|p| p.to_string_lossy().replace('\\', "/")));
     if cfg!(target_os = "linux") {
         // Not files on a disk, or refilled at start.
         for d in
@@ -209,6 +185,7 @@ async fn whole(exclude: &[String]) -> Result<Vec<Item>> {
 /// Database servers running here, dumped with their own tools so the copy is
 /// consistent while they are in use.
 async fn databases() -> Result<Vec<Item>> {
+    #[allow(unused_mut)] // none on Windows yet
     let mut v = vec![];
     #[cfg(unix)]
     {

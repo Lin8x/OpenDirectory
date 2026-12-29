@@ -8,64 +8,266 @@ use std::collections::BTreeMap;
 use std::io::{BufReader, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::Arc;
 
 use anyhow::{bail, Context, Result};
-use od_backup::Repo;
 use od_core::backup::{BackupPart, Content, Existing, RestoreOptions};
-use od_core::manage::{PackageOp, SoftwareReport};
 use uuid::Uuid;
 
-use super::sources::{people, Person};
-use super::store::{space, NotNow, ServerStore};
-use super::{blocking, cache, client, key, private_dir, Lease, Working};
-use crate::state::data_dir;
+use super::store::space;
+use super::{private_dir, Host, Person, NOTES};
+use crate::Repo;
 
-/// Backs the "Restore" and "Test" actions. Returns what happened, for the
-/// job's output.
-pub async fn restore(repo: Uuid, parts: Vec<BackupPart>, path: String, opt: RestoreOptions) -> Result<String> {
-    let _working = Working::start();
-    let client = client()?;
-    let password = key(&client, repo).await.map_err(|e| anyhow::anyhow!("{e}"))?;
-    let lease = Lease::take(&client, repo).await.map_err(|e| match e {
-        NotNow::Offline(e) | NotNow::Refused(e) => anyhow::anyhow!("{e}"),
-    })?;
-    let st = ServerStore::new(client.clone(), repo, "the backup destination");
-    let people = people().await.unwrap_or_default();
-    let o = opt.clone();
-    let res = blocking(move || {
-        let repo = Repo::open(Arc::new(st), &password, Some(&cache()))?;
-        let mut log = vec![];
-        let mut apps = None;
-        for p in &parts {
-            let name = if p.item.is_empty() { String::new() } else { format!("{}: ", p.item) };
-            let text = part(&repo, p, &path, &o, &people).with_context(|| format!("{name}not restored"))?;
-            log.push(format!("{name}{text}"));
-            if p.content == Content::Users && o.apps {
-                apps = note(&repo, &p.id, "apps.json").and_then(|t| serde_json::from_str::<SoftwareReport>(&t).ok());
-            }
-        }
-        Ok((log, apps))
-    })
-    .await;
-    lease.release().await;
-    let (mut log, apps) = res?;
-    if opt.apps {
-        match apps {
-            Some(a) => log.push(install_apps(a, opt.test).await),
-            None => log.push("This backup has no list of apps.".into()),
+pub fn restore(host: &dyn Host, repo: &Repo, parts: &[BackupPart], path: &str, o: &RestoreOptions) -> Result<String> {
+    let people = host.people();
+    let mut log = vec![];
+    if o.test {
+        log.push("Test only: nothing on this device was changed. Every file was read back and checked.".into());
+    }
+    let mut apps = None;
+    for p in parts {
+        let name = if p.item.is_empty() { String::new() } else { format!("{}: ", p.item) };
+        let cx = Cx { home: host.data_dir(), repo, o, people: &people };
+        let text = cx.part(p, path).with_context(|| format!("{name}not restored"))?;
+        log.push(format!("{name}{text}"));
+        if p.content == Content::Users && o.apps {
+            apps = cx.note(&p.id, "apps.json");
         }
     }
-    if opt.test {
-        log.insert(0, "Test only: nothing on this device was changed. Every file was read back and checked.".into());
+    if o.apps {
+        log.push(apps.map_or("This backup has no list of apps.".into(), |a| host.install_apps(&a, o.test)));
     }
     Ok(log.join("\n"))
 }
 
-fn part(repo: &Repo, p: &BackupPart, path: &str, o: &RestoreOptions, people: &[Person]) -> Result<String> {
-    match p.content {
-        Content::Databases | Content::Guests | Content::Command => stream(repo, p, o),
-        _ => files(repo, p, path, o, people),
+struct Cx<'a> {
+    /// The agent's private folder.
+    home: PathBuf,
+    repo: &'a Repo,
+    o: &'a RestoreOptions,
+    people: &'a [Person],
+}
+
+/// Is `program` on PATH?
+fn which(program: &str) -> bool {
+    std::env::var_os("PATH")
+        .is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(program).is_file() || d.join(format!("{program}.exe")).is_file()))
+}
+
+impl Cx<'_> {
+    fn part(&self, p: &BackupPart, path: &str) -> Result<String> {
+        match p.content {
+            Content::Databases | Content::Guests | Content::Command => self.stream(p),
+            Content::Contacts => self.contacts(p),
+            _ => self.files(p, path),
+        }
+    }
+
+    /// Standard files that any contacts app imports.
+    fn contacts(&self, p: &BackupPart) -> Result<String> {
+        let dir = match self.o.folder.trim() {
+            "" => Path::new("/storage/emulated/0/Download"),
+            f if Path::new(f).is_absolute() => Path::new(f),
+            f => bail!("{f} isn't a full path"),
+        };
+        let found: Vec<(&str, String)> =
+            ["contacts.vcf", "call-history.csv"].into_iter().filter_map(|n| Some((n, self.note(&p.id, n)?))).collect();
+        if found.is_empty() {
+            bail!("the backup has no contacts");
+        }
+        let count = found[0].1.matches("BEGIN:VCARD").count();
+        if self.o.test {
+            return Ok(format!("{count} contact(s), would be saved in {}", dir.display()));
+        }
+        std::fs::create_dir_all(dir)?;
+        for (n, text) in found {
+            let dst = dir.join(n);
+            std::fs::write(if dst.exists() { beside(&dst) } else { dst }, text)?;
+        }
+        Ok(format!("{count} contact(s) saved in {}. Open contacts.vcf on the phone to import them", dir.display()))
+    }
+
+    /// A file OpenDirectory wrote into the backup next to people's files.
+    fn note(&self, id: &str, name: &str) -> Option<String> {
+        let dirs = [
+            self.home.clone(),
+            PathBuf::from("/var/lib/opendirectory-agent"),
+            PathBuf::from("/Library/Application Support/OpenDirectory/agent"),
+            PathBuf::from("C:/ProgramData/OpenDirectory/agent"),
+        ];
+        dirs.iter().find_map(|d| {
+            let mut out = vec![];
+            for p in [inside(d), d.to_string_lossy().replace('\\', "/").trim_matches('/').to_string()] {
+                if self.repo.dump(id, &format!("{p}/{NOTES}/{name}"), &mut out).is_ok() {
+                    return String::from_utf8(out).ok();
+                }
+                out.clear();
+            }
+            None
+        })
+    }
+
+    fn files(&self, p: &BackupPart, path: &str) -> Result<String> {
+        let Cx { repo, o, people, .. } = *self;
+        let folder = match o.folder.trim() {
+            "" => None,
+            f if Path::new(f).is_absolute() => Some(PathBuf::from(f)),
+            f => bail!("{f} isn't a full path"),
+        };
+        let everything = path.trim_matches('/').is_empty();
+        if folder.is_none() && everything && matches!(p.content, Content::WholeComputer | Content::ProxmoxHost) {
+            // Overwriting a running system's own files leaves it broken.
+            bail!(
+            "a whole computer can't be restored over the one that is running. Choose a folder to restore it to, or pick the files you need"
+        );
+        }
+
+        // Whose files go where.
+        let mut map: Vec<(PathBuf, PathBuf)> = vec![];
+        let mut owner = None;
+        if folder.is_none() && p.content == Content::Users {
+            let old: Vec<Person> = self.note(&p.id, "users.json").and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+            let wanted = |h: &str| {
+                everything || Path::new(path.trim_matches('/')).starts_with(h) || Path::new(h).starts_with(path.trim_matches('/'))
+            };
+            let old: Vec<Person> = old.into_iter().filter(|u| wanted(&inside(&u.home))).collect();
+            if !o.as_user.is_empty() {
+                let to = people.iter().find(|x| x.name.eq_ignore_ascii_case(&o.as_user));
+                let to = to.with_context(|| format!("{} has no account on this device", o.as_user))?;
+                let [from] = &old[..] else { bail!("choose one person's files to put in {}'s home folder", o.as_user) };
+                map.push((inside(&from.home).into(), to.home.clone()));
+                owner = Some(to.clone());
+            } else {
+                let mut missing = vec![];
+                for u in &old {
+                    match people.iter().find(|x| x.name.eq_ignore_ascii_case(&u.name)) {
+                        Some(x) => map.push((inside(&u.home).into(), x.home.clone())),
+                        None => missing.push(u.name.clone()),
+                    }
+                }
+                if !missing.is_empty() {
+                    bail!(
+                        "{} has no account on this device. Create it first, choose another account, or restore to a folder",
+                        missing.join(", ")
+                    );
+                }
+            }
+        }
+
+        let near = match &folder {
+            // Same disk, so files are moved and not copied again.
+            Some(f) if !o.test => {
+                std::fs::create_dir_all(f).with_context(|| format!("create {}", f.display()))?;
+                f.clone()
+            }
+            _ => self.home.clone(),
+        };
+        if everything {
+            if let Some((free, total)) = space(&near) {
+                if free < p.total_bytes + total / 20 {
+                    bail!("not enough free space: the backup needs {}, and {} is free", size(p.total_bytes), size(free));
+                }
+            }
+        }
+        let staging = Staging::new(&near)?;
+        repo.restore_tree(&p.id, path, &staging.0)?;
+
+        let stopped = if p.content == Content::Containers && folder.is_none() && !o.test { stop_containers() } else { vec![] };
+        let mut done = Placed::default();
+        let placed = place(&staging.0, Path::new(""), &mut done, o, &|rel: &Path| {
+            if rel.components().any(|c| c.as_os_str() == NOTES) && p.content == Content::Users {
+                return None;
+            }
+            Some(match &folder {
+                Some(f) => f.join(rel),
+                None => match map.iter().find_map(|(from, to)| rel.strip_prefix(from).ok().map(|r| to.join(r))) {
+                    Some(t) => t,
+                    None => native(rel),
+                },
+            })
+        });
+        start_containers(&stopped);
+        placed?;
+        if let (Some(u), false) = (&owner, o.test) {
+            for f in &done.written {
+                give_to(f, u);
+            }
+        }
+        Ok(done.summary(o.test))
+    }
+
+    fn stream(&self, p: &BackupPart) -> Result<String> {
+        let Cx { repo, o, .. } = *self;
+        let name = stream_name(repo, p)?;
+        let into = if o.folder.trim().is_empty() { loader(p, &name, o)? } else { None };
+        if o.test {
+            let mut c = Count(0);
+            repo.dump(&p.id, &name, &mut c)?;
+            return Ok(match into {
+                Some((_, what)) => format!("{}, would be {what}", size(c.0)),
+                None => format!("{}, would be saved as {name}", size(c.0)),
+            });
+        }
+        let Some((argv, what)) = into else {
+            let dir = match o.folder.trim() {
+                "" => self.home.join("restored"),
+                f if Path::new(f).is_absolute() => PathBuf::from(f),
+                f => bail!("{f} isn't a full path"),
+            };
+            if o.folder.trim().is_empty() {
+                private_dir(&dir)?;
+            } else {
+                std::fs::create_dir_all(&dir)?;
+            }
+            if let Some((free, _)) = space(&dir).filter(|(free, _)| *free < p.total_bytes) {
+                bail!("not enough free space: the backup needs {}, and {} is free", size(p.total_bytes), size(free));
+            }
+            let mut dst = dir.join(&name);
+            if dst.symlink_metadata().is_ok() {
+                match o.existing {
+                    Existing::Skip => return Ok(format!("{} is already there", dst.display())),
+                    Existing::KeepBoth => dst = beside(&dst),
+                    Existing::Replace => {}
+                }
+            }
+            let tmp = dir.join(format!(".od-{}", Uuid::new_v4()));
+            let write = || -> Result<()> {
+                let mut n = std::fs::OpenOptions::new();
+                n.write(true).create_new(true);
+                #[cfg(unix)]
+                std::os::unix::fs::OpenOptionsExt::mode(&mut n, 0o600);
+                let mut f = n.open(&tmp)?;
+                repo.dump(&p.id, &name, &mut f)?;
+                f.sync_all()?;
+                Ok(std::fs::rename(&tmp, &dst)?)
+            };
+            write().inspect_err(|_| drop(std::fs::remove_file(&tmp)))?;
+            return Ok(format!("saved as {}", dst.display()));
+        };
+        let mut child = Command::new(&argv[0])
+            .args(&argv[1..])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .with_context(|| format!("start {}", argv[0]))?;
+        // Read what it says while it works, or a chatty program blocks.
+        let mut err = child.stderr.take().context("no stderr")?;
+        let said = std::thread::spawn(move || {
+            let mut s = vec![];
+            let _ = err.read_to_end(&mut s);
+            String::from_utf8_lossy(&s).trim().to_string()
+        });
+        let mut stdin = child.stdin.take().context("no stdin")?;
+        let sent = repo.dump(&p.id, &name, &mut stdin);
+        drop(stdin);
+        let status = child.wait()?;
+        let said = said.join().unwrap_or_default();
+        if !status.success() {
+            let tail: Vec<&str> = said.lines().rev().take(5).collect();
+            bail!("{} failed: {}", argv[0], tail.into_iter().rev().collect::<Vec<_>>().join("; "));
+        }
+        sent?;
+        Ok(what)
     }
 }
 
@@ -91,26 +293,6 @@ fn inside(home: &Path) -> String {
     home.to_string_lossy().replace('\\', "/").replace(':', "").trim_matches('/').to_string()
 }
 
-/// A file OpenDirectory wrote into the backup next to people's files.
-fn note(repo: &Repo, id: &str, name: &str) -> Option<String> {
-    let dirs = [
-        data_dir(),
-        PathBuf::from("/var/lib/opendirectory-agent"),
-        PathBuf::from("/Library/Application Support/OpenDirectory/agent"),
-        PathBuf::from("C:/ProgramData/OpenDirectory/agent"),
-    ];
-    dirs.iter().find_map(|d| {
-        let mut out = vec![];
-        for p in [inside(d), d.to_string_lossy().replace('\\', "/").trim_matches('/').to_string()] {
-            if repo.dump(id, &format!("{p}/backup-notes/{name}"), &mut out).is_ok() {
-                return String::from_utf8(out).ok();
-            }
-            out.clear();
-        }
-        None
-    })
-}
-
 /// Deletes a private folder when it goes out of scope.
 struct Staging(PathBuf);
 impl Staging {
@@ -124,93 +306,6 @@ impl Drop for Staging {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
-}
-
-fn files(repo: &Repo, p: &BackupPart, path: &str, o: &RestoreOptions, people: &[Person]) -> Result<String> {
-    let folder = match o.folder.trim() {
-        "" => None,
-        f if Path::new(f).is_absolute() => Some(PathBuf::from(f)),
-        f => bail!("{f} isn't a full path"),
-    };
-    let everything = path.trim_matches('/').is_empty();
-    if folder.is_none() && everything && matches!(p.content, Content::WholeComputer | Content::ProxmoxHost) {
-        // Overwriting a running system's own files leaves it broken.
-        bail!(
-            "a whole computer can't be restored over the one that is running. Choose a folder to restore it to, or pick the files you need"
-        );
-    }
-
-    // Whose files go where.
-    let mut map: Vec<(PathBuf, PathBuf)> = vec![];
-    let mut owner = None;
-    if folder.is_none() && p.content == Content::Users {
-        let old: Vec<Person> = note(repo, &p.id, "users.json").and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-        let wanted =
-            |h: &str| everything || Path::new(path.trim_matches('/')).starts_with(h) || Path::new(h).starts_with(path.trim_matches('/'));
-        let old: Vec<Person> = old.into_iter().filter(|u| wanted(&inside(&u.home))).collect();
-        if !o.as_user.is_empty() {
-            let to = people.iter().find(|x| x.name.eq_ignore_ascii_case(&o.as_user));
-            let to = to.with_context(|| format!("{} has no account on this device", o.as_user))?;
-            let [from] = &old[..] else { bail!("choose one person's files to put in {}'s home folder", o.as_user) };
-            map.push((inside(&from.home).into(), to.home.clone()));
-            owner = Some(to.clone());
-        } else {
-            let mut missing = vec![];
-            for u in &old {
-                match people.iter().find(|x| x.name.eq_ignore_ascii_case(&u.name)) {
-                    Some(x) => map.push((inside(&u.home).into(), x.home.clone())),
-                    None => missing.push(u.name.clone()),
-                }
-            }
-            if !missing.is_empty() {
-                bail!(
-                    "{} has no account on this device. Create it first, choose another account, or restore to a folder",
-                    missing.join(", ")
-                );
-            }
-        }
-    }
-
-    let near = match &folder {
-        // Same disk, so files are moved and not copied again.
-        Some(f) if !o.test => {
-            std::fs::create_dir_all(f).with_context(|| format!("create {}", f.display()))?;
-            f.clone()
-        }
-        _ => data_dir(),
-    };
-    if everything {
-        if let Some((free, total)) = space(&near) {
-            if free < p.total_bytes + total / 20 {
-                bail!("not enough free space: the backup needs {}, and {} is free", size(p.total_bytes), size(free));
-            }
-        }
-    }
-    let staging = Staging::new(&near)?;
-    repo.restore_tree(&p.id, path, &staging.0)?;
-
-    let stopped = if p.content == Content::Containers && folder.is_none() && !o.test { stop_containers() } else { vec![] };
-    let mut done = Placed::default();
-    let placed = place(&staging.0, Path::new(""), &mut done, o, &|rel: &Path| {
-        if rel.components().any(|c| c.as_os_str() == "backup-notes") && p.content == Content::Users {
-            return None;
-        }
-        Some(match &folder {
-            Some(f) => f.join(rel),
-            None => match map.iter().find_map(|(from, to)| rel.strip_prefix(from).ok().map(|r| to.join(r))) {
-                Some(t) => t,
-                None => native(rel),
-            },
-        })
-    });
-    start_containers(&stopped);
-    placed?;
-    if let (Some(u), false) = (&owner, o.test) {
-        for f in &done.written {
-            give_to(f, u);
-        }
-    }
-    Ok(done.summary(o.test))
 }
 
 #[derive(Default)]
@@ -417,7 +512,7 @@ fn size(b: u64) -> String {
 // ------------------------------------------------------------------ containers
 
 fn container_tool() -> Option<&'static str> {
-    ["docker", "podman"].into_iter().find(|t| crate::util::which(t))
+    ["docker", "podman"].into_iter().find(|t| which(t))
 }
 
 /// Containers must not write to their volumes while those are replaced.
@@ -456,80 +551,6 @@ impl Write for Count {
     }
 }
 
-fn stream(repo: &Repo, p: &BackupPart, o: &RestoreOptions) -> Result<String> {
-    let name = stream_name(repo, p)?;
-    let into = if o.folder.trim().is_empty() { loader(p, &name, o)? } else { None };
-    if o.test {
-        let mut c = Count(0);
-        repo.dump(&p.id, &name, &mut c)?;
-        return Ok(match into {
-            Some((_, what)) => format!("{}, would be {what}", size(c.0)),
-            None => format!("{}, would be saved as {name}", size(c.0)),
-        });
-    }
-    let Some((argv, what)) = into else {
-        let dir = match o.folder.trim() {
-            "" => data_dir().join("restored"),
-            f if Path::new(f).is_absolute() => PathBuf::from(f),
-            f => bail!("{f} isn't a full path"),
-        };
-        if o.folder.trim().is_empty() {
-            private_dir(&dir)?;
-        } else {
-            std::fs::create_dir_all(&dir)?;
-        }
-        if let Some((free, _)) = space(&dir).filter(|(free, _)| *free < p.total_bytes) {
-            bail!("not enough free space: the backup needs {}, and {} is free", size(p.total_bytes), size(free));
-        }
-        let mut dst = dir.join(&name);
-        if dst.symlink_metadata().is_ok() {
-            match o.existing {
-                Existing::Skip => return Ok(format!("{} is already there", dst.display())),
-                Existing::KeepBoth => dst = beside(&dst),
-                Existing::Replace => {}
-            }
-        }
-        let tmp = dir.join(format!(".od-{}", Uuid::new_v4()));
-        let write = || -> Result<()> {
-            let mut n = std::fs::OpenOptions::new();
-            n.write(true).create_new(true);
-            #[cfg(unix)]
-            std::os::unix::fs::OpenOptionsExt::mode(&mut n, 0o600);
-            let mut f = n.open(&tmp)?;
-            repo.dump(&p.id, &name, &mut f)?;
-            f.sync_all()?;
-            Ok(std::fs::rename(&tmp, &dst)?)
-        };
-        write().inspect_err(|_| drop(std::fs::remove_file(&tmp)))?;
-        return Ok(format!("saved as {}", dst.display()));
-    };
-    let mut child = Command::new(&argv[0])
-        .args(&argv[1..])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .spawn()
-        .with_context(|| format!("start {}", argv[0]))?;
-    // Read what it says while it works, or a chatty program blocks.
-    let mut err = child.stderr.take().context("no stderr")?;
-    let said = std::thread::spawn(move || {
-        let mut s = vec![];
-        let _ = err.read_to_end(&mut s);
-        String::from_utf8_lossy(&s).trim().to_string()
-    });
-    let mut stdin = child.stdin.take().context("no stdin")?;
-    let sent = repo.dump(&p.id, &name, &mut stdin);
-    drop(stdin);
-    let status = child.wait()?;
-    let said = said.join().unwrap_or_default();
-    if !status.success() {
-        let tail: Vec<&str> = said.lines().rev().take(5).collect();
-        bail!("{} failed: {}", argv[0], tail.into_iter().rev().collect::<Vec<_>>().join("; "));
-    }
-    sent?;
-    Ok(what)
-}
-
 /// The program that loads it, and what to say afterwards. `None` saves the
 /// file instead.
 fn loader(p: &BackupPart, name: &str, o: &RestoreOptions) -> Result<Option<(Vec<String>, String)>> {
@@ -540,9 +561,9 @@ fn loader(p: &BackupPart, name: &str, o: &RestoreOptions) -> Result<Option<(Vec<
             return Ok(None);
         }
         let argv = match p.item.as_str() {
-            "PostgreSQL" if crate::util::which("runuser") => v(&["runuser", "-u", "postgres", "--", "psql", "-q", "-d", "postgres"]),
+            "PostgreSQL" if which("runuser") => v(&["runuser", "-u", "postgres", "--", "psql", "-q", "-d", "postgres"]),
             "PostgreSQL" => v(&["sudo", "-n", "-u", "postgres", "psql", "-q", "-d", "postgres"]),
-            "MySQL" => v(&[if crate::util::which("mariadb") { "mariadb" } else { "mysql" }]),
+            "MySQL" => v(&[if which("mariadb") { "mariadb" } else { "mysql" }]),
             "MongoDB" => v(&["mongorestore", "--archive", "--drop", "--quiet"]),
             _ => return Ok(None),
         };
@@ -551,7 +572,7 @@ fn loader(p: &BackupPart, name: &str, o: &RestoreOptions) -> Result<Option<(Vec<
     if p.content != Content::Guests {
         return Ok(None);
     }
-    if !crate::util::which("qm") {
+    if !which("qm") {
         bail!("this device isn't a Proxmox VE host. Choose a folder to save the VM's backup file to");
     }
     let old = p.item.split(' ').next().unwrap_or("").to_string();
@@ -582,44 +603,6 @@ fn loader(p: &BackupPart, name: &str, o: &RestoreOptions) -> Result<Option<(Vec<
 
 fn guest_ids(vmlist: &str) -> BTreeMap<String, serde_json::Value> {
     serde_json::from_str::<serde_json::Value>(vmlist).ok().and_then(|v| serde_json::from_value(v["ids"].clone()).ok()).unwrap_or_default()
-}
-
-// ------------------------------------------------------------------ apps
-
-async fn install_apps(list: SoftwareReport, test: bool) -> String {
-    let have = match crate::manage::software::list().await {
-        Ok(h) => h,
-        Err(e) => return format!("Apps weren't installed: {e:#}"),
-    };
-    let has = |id: &str| have.items.iter().any(|h| h.package_id.eq_ignore_ascii_case(id));
-    let (can, cannot): (Vec<_>, Vec<_>) = list
-        .items
-        .iter()
-        .filter(|a| a.package_id.is_empty() || !has(&a.package_id))
-        .partition(|a| !a.package_id.is_empty() && have.managers.contains(&a.manager));
-    // Without a package manager there is nowhere to get them from.
-    let by_hand: Vec<&str> = cannot.iter().filter(|a| !have.items.iter().any(|h| h.name == a.name)).map(|a| a.name.as_str()).collect();
-    let mut t = vec![];
-    if test {
-        t.push(format!("Apps: {} would be installed.", can.len()));
-    } else {
-        let (mut ok, mut failed) = (0, vec![]);
-        for a in can {
-            match crate::manage::software::package(PackageOp::Install, &a.package_id, &a.manager).await {
-                Ok(_) => ok += 1,
-                Err(e) => failed.push(format!("{} ({e:#})", a.name)),
-            }
-        }
-        t.push(format!("Apps: {ok} installed."));
-        if !failed.is_empty() {
-            t.push(format!("Failed: {}.", failed.join(", ")));
-        }
-    }
-    if !by_hand.is_empty() {
-        let more = if by_hand.len() > 20 { format!(" and {} more", by_hand.len() - 20) } else { String::new() };
-        t.push(format!("Install by hand: {}{more}.", by_hand[..by_hand.len().min(20)].join(", ")));
-    }
-    t.join(" ")
 }
 
 #[cfg(test)]

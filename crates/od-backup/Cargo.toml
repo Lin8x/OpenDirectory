@@ -11,10 +11,20 @@ anyhow.workspace = true
 bytes = "1"
 chrono.workspace = true
 hex.workspace = true
+od-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+uuid.workspace = true
 # Its API and behavior still change between releases, and this writes people's
 # only copies: update on purpose, never by accident.
 rustic_core = { version = "=0.15.0", default-features = false }
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.52", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
+
 [dev-dependencies]
 rand.workspace = true
-uuid.workspace = true

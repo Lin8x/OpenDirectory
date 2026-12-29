@@ -4350,6 +4350,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "od-android"
+version = "0.25.0"
+dependencies = [
+ "anyhow",
+ "bytes",
+ "jni 0.21.1",
+ "od-backup",
+ "od-core",
+ "serde",
+ "serde_json",
+ "uuid",
+]
+
+[[package]]
 name = "od-backup"
 version = "0.25.0"
 dependencies = [
@@ -4357,9 +4371,15 @@ dependencies = [
  "bytes",
  "chrono",
  "hex",
+ "libc",
+ "od-core",
  "rand 0.8.8",
  "rustic_core",
+ "serde",
+ "serde_json",
+ "tracing",
  "uuid",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
