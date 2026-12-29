@@ -80,11 +80,18 @@ impl Cx<'_> {
             return Ok(format!("{count} contact(s), would be saved in {}", dir.display()));
         }
         std::fs::create_dir_all(dir)?;
+        let mut names = vec![];
         for (n, text) in found {
             let dst = dir.join(n);
-            std::fs::write(if dst.exists() { beside(&dst) } else { dst }, text)?;
+            let dst = if dst.exists() { beside(&dst) } else { dst };
+            std::fs::write(&dst, text)?;
+            names.push(dst.file_name().unwrap_or_default().to_string_lossy().into_owned());
         }
-        Ok(format!("{count} contact(s) saved in {}. Open contacts.vcf on the phone to import them", dir.display()))
+        let to = dir.display();
+        Ok(match count {
+            0 => format!("saved in {to}: {}", names.join(", ")),
+            _ => format!("{count} contact(s) saved in {to}. Open \"{}\" on the phone to import them", names[0]),
+        })
     }
 
     /// A file OpenDirectory wrote into the backup next to people's files.
