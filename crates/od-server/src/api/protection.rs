@@ -150,6 +150,7 @@ pub fn record_tamper(s: &AppState, endpoint: Uuid, hostname: &str, reports: &[Ta
         };
         s.db.audit("Endpoint Agent", "endpoint.tamper", hostname, &details);
         let _ = s.db.record_tamper(endpoint, at);
+        crate::security::tampered(s, endpoint, r, &detail);
     }
 }
 

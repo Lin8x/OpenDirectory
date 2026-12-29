@@ -24,6 +24,7 @@ pub mod rbac;
 pub mod reachability;
 pub mod recovery;
 pub mod relay;
+pub mod security;
 pub mod service;
 pub mod tls;
 pub mod vuln;
@@ -199,6 +200,9 @@ fn spawn_housekeeping(state: AppState) {
                         _ => {}
                     }
                 }
+            }
+            if let Err(e) = security::prune(&state.db) {
+                tracing::warn!("security alerts: {e:#}");
             }
             match api::recycle::expire(&state) {
                 Ok(n) if n > 0 => tracing::info!("recycle bin: purged {n} expired object(s)"),

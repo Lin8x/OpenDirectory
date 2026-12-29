@@ -352,6 +352,10 @@ pub async fn serve(s: AppState, cfg: DhcpConfig) -> Result<()> {
         let Some(req) = parse(&buf[..n]) else { continue };
         let (resp, changed) = engine.handle(&req);
         if changed {
+            // An acknowledged lease, not just an offer.
+            if let Some(l) = engine.leases.last().filter(|l| !l.offered && l.mac == fmt_mac(&req.chaddr)) {
+                crate::security::device_leased(&s, l);
+            }
             let now = Utc::now();
             engine.leases.retain(|l| l.expires > now);
             if let Ok(j) = serde_json::to_string(&engine.leases) {

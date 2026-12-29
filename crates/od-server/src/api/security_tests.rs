@@ -1,0 +1,135 @@
+//! Security Alerts: raising, grouping, closing, muting and who sees what.
+
+use super::*;
+use crate::netsvc::dhcp::Lease;
+use crate::security;
+
+async fn fail(app: &Router, who: &str) {
+    call(app, Method::POST, "/auth/login", None, Some(json!({"username": who, "password": "wrong"}))).await;
+}
+
+async fn ready() -> (AppState, Router, String) {
+    let s = state();
+    let app = app_with(s.clone());
+    let tok = setup(&app).await;
+    let (st, v) = call(&app, Method::PUT, "/settings/security-alerts", Some(&tok), Some(json!({"enabled": true}))).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    (s, app, tok)
+}
+
+async fn open(app: &Router, tok: &str) -> Vec<Value> {
+    let (st, v) = call(app, Method::GET, "/security-alerts", Some(tok), None).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    v["alerts"].as_array().unwrap().clone()
+}
+
+fn lease(mac: &str, name: &str) -> Lease {
+    Lease {
+        mac: mac.into(),
+        ip: "10.0.20.100".into(),
+        hostname: name.into(),
+        expires: chrono::Utc::now() + chrono::Duration::hours(8),
+        scope: "Staff".into(),
+        offered: false,
+    }
+}
+
+#[tokio::test]
+async fn nothing_is_raised_until_it_is_turned_on() {
+    let app = app();
+    let tok = setup(&app).await;
+    for _ in 0..5 {
+        fail(&app, "avery").await;
+    }
+    let (_, v) = call(&app, Method::GET, "/security-alerts", Some(&tok), None).await;
+    assert_eq!((&v["enabled"], v["alerts"].as_array().unwrap().len()), (&json!(false), 0));
+}
+
+#[tokio::test]
+async fn failed_sign_ins_raise_one_alert_that_can_be_closed_and_muted() {
+    let (s, app, tok) = ready().await;
+    for _ in 0..4 {
+        fail(&app, "avery").await;
+    }
+    assert!(open(&app, &tok).await.is_empty(), "four mistakes are nothing special");
+    fail(&app, "avery").await;
+    security::sign_in_failed(&s, "avery", "RADIUS", None);
+    let l = open(&app, &tok).await;
+    assert_eq!(l.len(), 1, "{l:?}");
+    assert_eq!((&l[0]["severity"], &l[0]["count"]), (&json!("medium"), &json!(2)));
+    assert_eq!(l[0]["facts"][1], json!(["From", "10.0.0.5"]));
+
+    // The password may have been guessed: the same alert gets worse.
+    security::sign_in_worked(&s, "avery", "Admin Center", Some([10, 0, 0, 5].into()));
+    let l = open(&app, &tok).await;
+    assert_eq!((l.len(), &l[0]["severity"]), (1, &json!("high")));
+    let (_, audit) = call(&app, Method::GET, "/audit?q=security.alert", Some(&tok), None).await;
+    assert_eq!(audit.as_array().unwrap().iter().filter(|a| a["action"] == "security.alert").count(), 1, "only High and above is sent");
+
+    let path = format!("/security-alerts/{}", l[0]["id"]);
+    let close = |reason: &str| Some(json!({"reason": reason, "note": "Old phone"}));
+    let (st, v) = call(&app, Method::POST, &format!("{path}/close"), Some(&tok), close("expected")).await;
+    assert_eq!((st, &v["closed"]["muted"]), (StatusCode::OK, &json!(true)), "{v}");
+    let (st, _) = call(&app, Method::POST, &format!("{path}/close"), Some(&tok), close("resolved")).await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    let again = || (0..5).for_each(|_| security::sign_in_failed(&s, "avery", "RADIUS", None));
+    again();
+    assert!(open(&app, &tok).await.is_empty(), "expected things don't alert again");
+    let (st, _) = call(&app, Method::POST, &format!("{path}/unmute"), Some(&tok), None).await;
+    assert_eq!(st, StatusCode::OK);
+    again();
+    assert_eq!(open(&app, &tok).await.len(), 1);
+    let (_, v) = call(&app, Method::GET, "/security-alerts?closed=true", Some(&tok), None).await;
+    assert_eq!(v["alerts"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn one_address_trying_many_accounts_is_one_alert() {
+    let (_, app, tok) = ready().await;
+    for i in 0..12 {
+        fail(&app, &format!("user{i}")).await;
+    }
+    let l = open(&app, &tok).await;
+    assert_eq!(l.len(), 1, "{l:?}");
+    assert_eq!((&l[0]["detection"], &l[0]["title"]), (&json!("sign_in_spray"), &json!("One address tried 12 accounts")));
+}
+
+#[tokio::test]
+async fn new_devices_are_reported_once_and_known_ones_never() {
+    let s = state();
+    let app = app_with(s.clone());
+    let tok = setup(&app).await;
+    let known = lease("02:00:00:00:00:01", "printer");
+    s.db.meta_set("dhcp_leases", &serde_json::to_string(&vec![&known]).unwrap()).unwrap();
+    call(&app, Method::PUT, "/settings/security-alerts", Some(&tok), Some(json!({"enabled": true}))).await;
+    security::device_leased(&s, &known);
+    assert!(open(&app, &tok).await.is_empty());
+    let new = lease("da:a1:19:42:7e:10", "android-7f3c");
+    security::device_leased(&s, &new);
+    security::device_leased(&s, &new);
+    let l = open(&app, &tok).await;
+    assert_eq!((l.len(), &l[0]["count"], &l[0]["severity"]), (1, &json!(1), &json!("low")));
+    assert_eq!(l[0]["analysis"][0][1], "Private, made up by the device");
+}
+
+#[tokio::test]
+async fn tampering_shows_on_the_endpoint_and_detections_can_be_off() {
+    let (_, app, tok) = ready().await;
+    let (id, ep) = enroll(&app, Some(&tok), "linux", "WEB-01", None).await;
+    let (other, _) = enroll(&app, Some(&tok), "linux", "WEB-02", None).await;
+    let report = |kind: &str| Some(json!([{"kind": kind, "detail": "", "at": chrono::Utc::now()}]));
+    let (st, v) = call(&app, Method::POST, "/agent/tamper", Some(&ep), report(od_core::protection::kind::SERVICE_DISABLED)).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let l = open(&app, &tok).await;
+    assert_eq!((l.len(), &l[0]["hostname"], &l[0]["severity"]), (1, &json!("WEB-01"), &json!("high")));
+    for (id, n) in [(&id, 1), (&other, 0)] {
+        let (_, v) = call(&app, Method::GET, &format!("/security-alerts?endpoint={id}"), Some(&tok), None).await;
+        assert_eq!(v["alerts"].as_array().unwrap().len(), n);
+    }
+    let off = |x: &str| Some(json!({"enabled": true, "off": [x]}));
+    let (st, _) = call(&app, Method::PUT, "/settings/security-alerts", Some(&tok), off("nonsense")).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    call(&app, Method::PUT, "/settings/security-alerts", Some(&tok), off("agent_tamper")).await;
+    call(&app, Method::POST, "/agent/tamper", Some(&ep), report(od_core::protection::kind::SERVICE_STOPPED)).await;
+    assert_eq!(open(&app, &tok).await.len(), 1, "no new alert while it's off");
+}
