@@ -28,7 +28,7 @@ Every endpoint needs Endpoint Agent 0.26.0 or later.
 | Files and folders | Windows, macOS, Linux, Proxmox VE | Any paths, with exclusions |
 | Entire computer | Windows, macOS, Linux | Every file on the built-in disks. It isn't a disk image: to recover, install the system, enroll it and restore the files. |
 | Databases | Linux, macOS | PostgreSQL, MySQL, MariaDB, MongoDB and Redis, dumped while they run |
-| Docker containers | Windows, macOS, Linux | Volumes, bind mounts and each container's settings |
+| Docker containers | Windows, macOS, Linux | Volumes, bind mounts and each container's settings. Docker Desktop keeps volumes inside its own virtual machine, so there the job names them and fails; use bind mounts or a command |
 | Virtual machines and containers | Proxmox VE | All guests, only some, or all except some, with `vzdump` in snapshot, suspend or stop mode |
 | Proxmox VE host configuration | Proxmox VE | Cluster, storage, network and guest settings |
 | Shared storage, contacts and call log | Android | Only after the phone's user allows it in the app |

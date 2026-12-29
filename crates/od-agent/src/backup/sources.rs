@@ -1,5 +1,6 @@
 //! What each kind of content is on this device.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Result};
@@ -55,7 +56,7 @@ pub async fn items(job: &DeviceJob, problems: &mut Vec<String>) -> Vec<Item> {
             Content::Files => Ok(vec![paths(*c, job.paths.iter().map(PathBuf::from).collect(), job.exclude.clone())]),
             Content::Command => Ok(vec![shell(&job.command)]),
             Content::Databases => databases().await,
-            Content::Containers => containers().await,
+            Content::Containers => containers(problems).await,
             Content::Guests => guests(&job.guests).await,
             Content::ProxmoxHost => {
                 let p = ["/etc", "/root", "/var/lib/pve-cluster/config.db", "/usr/local/bin", "/var/spool/cron"];
@@ -219,7 +220,7 @@ async fn databases() -> Result<Vec<Item>> {
 
 /// Docker or Podman: every container's settings and its volumes. Images come
 /// from their registry again.
-async fn containers() -> Result<Vec<Item>> {
+async fn containers(problems: &mut Vec<String>) -> Result<Vec<Item>> {
     let Some(tool) = ["docker", "podman"].into_iter().find(|t| util::which(t)) else { return Ok(vec![]) };
     let ids = util::run(tool, &["ps", "-aq"]).await?;
     if !ids.ok() {
@@ -235,33 +236,74 @@ async fn containers() -> Result<Vec<Item>> {
     if !o.ok() {
         bail!("{tool} inspect: {}", o.message());
     }
-    let mut all = mounts(&o.stdout)?;
-    all.retain(|p| p.exists());
+    let mut all = vec![];
+    let mut hidden = vec![];
+    for (path, volume) in mounts(&o.stdout)? {
+        match volume {
+            _ if path.exists() => all.push(path),
+            Some(name) => hidden.push(name),
+            None => tracing::info!("backup: {} is no longer there", path.display()),
+        }
+    }
+    if !hidden.is_empty() {
+        // Docker Desktop keeps volumes on the disk of its own virtual machine.
+        problems.push(format!(
+            "These {tool} volumes were not backed up, because {tool} keeps them where this computer can't read them: {}. Use a bind mount, or a job with a command that exports them",
+            hidden.join(", ")
+        ));
+    }
     all.push(write_note("containers.json", &o.stdout)?);
     Ok(vec![paths(Content::Containers, all, vec![])])
 }
 
-/// Volumes, folders and compose files that `docker inspect` names.
-fn mounts(inspect: &str) -> Result<Vec<PathBuf>> {
+/// Volumes, folders and compose files that `docker inspect` names, each
+/// with the name of the volume if it is one.
+fn mounts(inspect: &str) -> Result<BTreeMap<PathBuf, Option<String>>> {
     let v: Vec<serde_json::Value> = serde_json::from_str(inspect)?;
-    let mut out = std::collections::BTreeSet::new();
+    let mut out = BTreeMap::new();
     for c in &v {
         for m in c["Mounts"].as_array().into_iter().flatten() {
             let kind = m["Type"].as_str().unwrap_or("");
-            let Some(src) = m["Source"].as_str().filter(|s| Path::new(s).is_absolute()) else { continue };
+            let Some(src) = m["Source"].as_str().map(on_host).filter(|s| absolute(s)) else { continue };
             // Mapped system folders belong to the computer, not the container.
             let system = ["/", "/proc", "/sys", "/dev", "/run", "/var/run", "/etc", "/usr", "/tmp"]
                 .iter()
                 .any(|s| src == *s || (*s != "/" && *s != "/etc" && src.starts_with(&format!("{s}/"))));
-            if (kind == "volume" || kind == "bind") && !system {
-                out.insert(PathBuf::from(src));
+            if kind == "volume" {
+                let name = m["Name"].as_str().unwrap_or(&src).to_string();
+                out.insert(PathBuf::from(src), Some(name));
+            } else if kind == "bind" && !system {
+                out.entry(PathBuf::from(src)).or_insert(None);
             }
         }
         if let Some(f) = c["Config"]["Labels"]["com.docker.compose.project.config_files"].as_str() {
-            out.extend(f.split(',').map(PathBuf::from).filter(|p| p.is_absolute()));
+            for p in f.split(',').filter(|p| absolute(p)) {
+                out.entry(PathBuf::from(p)).or_insert(None);
+            }
         }
     }
-    Ok(out.into_iter().collect())
+    Ok(out)
+}
+
+/// Linux paths too: on Windows, Docker names volumes by the path in its
+/// virtual machine.
+fn absolute(p: &str) -> bool {
+    p.starts_with('/') || Path::new(p).is_absolute()
+}
+
+/// The path on this computer of a folder that Docker Desktop shows as its
+/// virtual machine sees it.
+fn on_host(p: &str) -> String {
+    if let Some(rest) = p.strip_prefix("/run/desktop/mnt/host/") {
+        let (drive, rest) = rest.split_once('/').unwrap_or((rest, ""));
+        if drive.len() == 1 {
+            return format!("{}:\\{}", drive.to_uppercase(), rest.replace('/', "\\"));
+        }
+    }
+    match p.strip_prefix("/host_mnt/") {
+        Some(rest) => format!("/{rest}"),
+        None => p.into(),
+    }
 }
 
 /// The VMs and containers a job covers on this Proxmox VE host.
@@ -322,12 +364,16 @@ mod tests {
 
     #[test]
     fn container_mounts() {
-        let j = r#"[{"Mounts":[{"Type":"volume","Source":"/var/lib/docker/volumes/db/_data"},{"Type":"bind","Source":"/srv/app"},
+        let j = r#"[{"Mounts":[{"Type":"volume","Name":"db","Source":"/var/lib/docker/volumes/db/_data"},{"Type":"bind","Source":"/srv/app"},
             {"Type":"bind","Source":"/var/run/docker.sock"},{"Type":"bind","Source":"/"},{"Type":"bind","Source":"/etc/app"},{"Type":"tmpfs","Source":""}],
             "Config":{"Labels":{"com.docker.compose.project.config_files":"/srv/compose.yml"}}},{"Mounts":[],"Config":{"Labels":null}}]"#;
         let m = mounts(j).unwrap();
-        let want = ["/etc/app", "/srv/app", "/srv/compose.yml", "/var/lib/docker/volumes/db/_data"];
-        assert_eq!(m, want.map(PathBuf::from));
+        let want = [("/etc/app", None), ("/srv/app", None), ("/srv/compose.yml", None), ("/var/lib/docker/volumes/db/_data", Some("db"))];
+        assert_eq!(m, want.map(|(p, v)| (PathBuf::from(p), v.map(String::from))).into());
+        // Folders as Docker Desktop names them on Windows and macOS.
+        assert_eq!(on_host("/run/desktop/mnt/host/c/apps/web"), r"C:\apps\web");
+        assert_eq!(on_host("/host_mnt/Users/avery/web"), "/Users/avery/web");
+        assert_eq!(on_host("/srv/app"), "/srv/app");
     }
 
     #[test]
