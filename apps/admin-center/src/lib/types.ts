@@ -214,12 +214,17 @@ export interface SecurityAlert {
   endpoint_id: Uuid | null; hostname: string | null; place: string; facts: [string, string][]; analysis: [string, string][];
   timeline: { at: string; text: string }[]; first_at: string; last_at: string; count: number;
   closed: { at: string; by: string; reason: "resolved" | "false_alarm" | "expected"; note: string; muted: boolean } | null;
+  packets: { at: string; count: number; bytes: number } | null;
+}
+export interface AlertPackets {
+  title: string; hostname: string; endpoint_id: Uuid; count: number; bytes: number; first: number; last: number;
+  rows: { at: number; from: string; to: string; protocol: string; bytes: number; info: string; why: string }[];
 }
 export interface SecurityAlertList {
   enabled: boolean; alerts: SecurityAlert[]; detections: SecurityDetection[];
   threat_list: { networks: number; published: string; copyright: string } | null; agents_watching: number; agents: number;
 }
-export interface SecurityAlertSettings { enabled: boolean; off: string[]; notify: SecurityAlert["severity"] | null }
+export interface SecurityAlertSettings { enabled: boolean; off: string[]; notify: SecurityAlert["severity"] | null; packets: "off" | "after" | "before"; full_packets: boolean }
 
 // ------------------------------------------------------------ vulnerabilities
 export type Severity = "critical" | "high" | "medium" | "low" | "unrated";

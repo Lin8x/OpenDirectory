@@ -17,7 +17,8 @@ use std::time::Instant;
 
 use anyhow::{bail, Context, Result};
 use chrono::{DateTime, Duration, Utc};
-use od_core::netwatch::{self, NetworkFinding, WatchConfig};
+use od_core::netwatch::{self, NetworkFinding, SavePackets, WatchConfig};
+use od_core::packets::{Headers, Packet, ACK, MAX_BYTES, MAX_COUNT, SYN};
 use od_core::protection::{kind, TamperReport};
 use rusqlite::{params, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
@@ -34,6 +35,8 @@ const SIGN_IN_WINDOW_MINUTES: i64 = 60;
 const ACCOUNT_FAILURES: usize = 5;
 /// This many different accounts tried from one address raise an alert.
 const SPRAY_ACCOUNTS: usize = 8;
+/// Saved packets are kept this long.
+const KEEP_PACKETS_DAYS: i64 = 7;
 /// Closed alerts are kept this long.
 const KEEP_CLOSED_DAYS: i64 = 90;
 /// Free to use with credit to The Spamhaus Project; at most one download an hour.
@@ -220,11 +223,19 @@ pub struct Settings {
     pub off: BTreeSet<String>,
     /// Alerts this severe or worse go to Slack, Teams and webhooks. None: nothing does.
     pub notify: Option<Severity>,
+    pub packets: SavePackets,
+    pub full_packets: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { enabled: false, off: BTreeSet::from([netwatch::BEACON.to_string()]), notify: Some(Severity::High) }
+        Settings {
+            enabled: false,
+            off: BTreeSet::from([netwatch::BEACON.to_string()]),
+            notify: Some(Severity::High),
+            packets: SavePackets::Before,
+            full_packets: false,
+        }
     }
 }
 
@@ -293,6 +304,15 @@ pub struct Alert {
     pub last_at: DateTime<Utc>,
     pub count: i64,
     pub closed: Option<Closed>,
+    pub packets: Option<Saved>,
+}
+
+/// About the packets saved with an alert.
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct Saved {
+    pub at: DateTime<Utc>,
+    pub count: i64,
+    pub bytes: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -314,20 +334,26 @@ pub enum Reason {
     Expected,
 }
 
-/// Raise an alert, or add to the open one for the same thing.
-pub fn raise(s: &AppState, f: Found) {
+/// Raise an alert, or add to the open one for the same thing. Gives its number.
+pub fn raise(s: &AppState, f: Found) -> Option<i64> {
     if !watching(s, f.detection) {
-        return;
+        return None;
     }
     let (sev, title, summary) = (f.severity, f.title.clone(), f.summary.clone());
     let place = f.endpoint.and_then(|id| s.db.get_endpoint(id).ok().flatten()).map(|e| e.hostname).unwrap_or_else(|| f.place.clone());
     match s.db.security_raise(f) {
         // Tell people once, and again when it gets worse.
-        Ok(Some(true)) if settings(&s.db).notify.is_some_and(|min| sev >= min) => {
-            s.db.audit("Security Alerts", "security.alert", &place, &format!("{title}: {summary}"));
+        Ok(Some((id, worse))) => {
+            if worse && settings(&s.db).notify.is_some_and(|min| sev >= min) {
+                s.db.audit("Security Alerts", "security.alert", &place, &format!("{title}: {summary}"));
+            }
+            Some(id)
         }
-        Ok(_) => {}
-        Err(e) => tracing::warn!("couldn't save a security alert: {e:#}"),
+        Ok(None) => None,
+        Err(e) => {
+            tracing::warn!("couldn't save a security alert: {e:#}");
+            None
+        }
     }
 }
 
@@ -653,7 +679,7 @@ pub fn agent_config(s: &AppState, endpoint: Uuid, have: &str) -> Result<WatchCon
     if !s.replication.is_replica() {
         s.db.network_watched(endpoint)?;
     }
-    let mut c = WatchConfig { enabled: true, off: v.off, ..Default::default() };
+    let mut c = WatchConfig { enabled: true, off: v.off, packets: v.packets, full_packets: v.full_packets, ..Default::default() };
     if let Some(l) = threat_list(&s.db).filter(|_| !c.off.contains(netwatch::THREAT_LIST)) {
         c.list_version = l.fetched.timestamp().to_string();
         c.networks = (c.list_version != have).then_some(l.networks);
@@ -663,8 +689,8 @@ pub fn agent_config(s: &AppState, endpoint: Uuid, have: &str) -> Result<WatchCon
 
 /// An agent found something in its connections. The agent isn't trusted to
 /// choose how serious it is or what the alert says.
-pub fn network_found(s: &AppState, endpoint: Uuid, f: &NetworkFinding) {
-    let Some(detection) = netwatch::AGENT_DETECTIONS.into_iter().find(|d| *d == f.detection) else { return };
+pub fn network_found(s: &AppState, endpoint: Uuid, f: &NetworkFinding) -> Option<i64> {
+    let detection = netwatch::AGENT_DETECTIONS.into_iter().find(|d| *d == f.detection)?;
     let clean = |v: &str, max: usize| v.chars().filter(|c| !c.is_control()).take(max).collect::<String>();
     if detection == netwatch::HOST_SIGN_IN {
         let (account, service) = (clean(&f.account, 64), if f.service == "SSH" { "SSH" } else { "Windows, over the network" });
@@ -779,7 +805,45 @@ pub fn network_found(s: &AppState, endpoint: Uuid, f: &NetworkFinding) {
             ]),
             event,
         },
-    );
+    )
+}
+
+/// Why a packet matters, for the ones that show how it went. Empty for the rest.
+pub fn explain(detection: &str, packets: &[Packet]) -> Vec<&'static str> {
+    let mut asked: HashSet<(IpAddr, IpAddr, u16)> = HashSet::new();
+    let (mut first, mut answered, mut contents) = (true, HashSet::new(), false);
+    packets
+        .iter()
+        .map(|p| {
+            let Some(h) = Headers::read(&p.data).filter(|h| h.protocol == 6) else { return "" };
+            match h.flags & (SYN | ACK) {
+                SYN => {
+                    asked.insert((h.from, h.to, h.to_port));
+                    if !std::mem::take(&mut first) {
+                        return "";
+                    }
+                    match detection {
+                        netwatch::THREAT_LIST => "First attempt to reach an address on a threat list",
+                        netwatch::SCAN => "First address tried",
+                        netwatch::HOST_SIGN_IN => "First connection from this address",
+                        _ => "First connection",
+                    }
+                }
+                f if f == SYN | ACK && asked.contains(&(h.to, h.from, h.from_port)) && answered.insert(h.from) => {
+                    if detection == netwatch::SCAN {
+                        "This address answered, so the port is open there"
+                    } else {
+                        "It answered, so the connection worked"
+                    }
+                }
+                _ if detection == netwatch::THREAT_LIST && !contents && p.len as usize > h.end + 1 => {
+                    contents = true;
+                    "First data exchanged"
+                }
+                _ => "",
+            }
+        })
+        .collect()
 }
 
 struct Lookups {
@@ -873,6 +937,7 @@ pub fn prune(db: &Db) -> Result<()> {
         "DELETE FROM security_alerts WHERE closed_at < ? AND muted = 0",
         [(Utc::now() - Duration::days(KEEP_CLOSED_DAYS)).timestamp()],
     )?;
+    c.execute("DELETE FROM alert_packets WHERE at < ?", [(Utc::now() - Duration::days(KEEP_PACKETS_DAYS)).timestamp()])?;
     c.execute("DELETE FROM sign_in_failures WHERE at < ?", [(Utc::now() - Duration::minutes(SIGN_IN_WINDOW_MINUTES)).timestamp()])?;
     Ok(())
 }
@@ -897,7 +962,8 @@ fn severity(n: i64) -> Severity {
 }
 
 const COLUMNS: &str =
-    "id, detection, severity, title, summary, endpoint_id, place, data, first_at, last_at, count, closed_at, closed_by, reason, note, muted";
+    "id, detection, severity, title, summary, endpoint_id, place, data, first_at, last_at, count, closed_at, closed_by, reason, note, muted,
+     (SELECT p.at || ' ' || p.count || ' ' || p.bytes FROM alert_packets p WHERE p.alert_id = security_alerts.id)";
 
 fn alert(r: &Row) -> rusqlite::Result<Alert> {
     let data: Data = serde_json::from_str(&r.get::<_, String>(7)?).unwrap_or_default();
@@ -926,12 +992,16 @@ fn alert(r: &Row) -> rusqlite::Result<Alert> {
         last_at: time(r.get(9)?),
         count: r.get(10)?,
         closed,
+        packets: r.get::<_, Option<String>>(16)?.and_then(|v| {
+            let mut n = v.split(' ').map(|n| n.parse::<i64>().unwrap_or_default());
+            Some(Saved { at: time(n.next()?), count: n.next()?, bytes: n.next()? })
+        }),
     })
 }
 
 impl Db {
-    /// Save a finding. `Some(true)` when it's new or got worse, `None` when it's muted.
-    fn security_raise(&self, f: Found) -> Result<Option<bool>> {
+    /// Save a finding: the alert's number, and whether it's new or got worse. `None` when it's muted.
+    fn security_raise(&self, f: Found) -> Result<Option<(i64, bool)>> {
         let c = self.lock();
         if c.prepare("SELECT 1 FROM security_alerts WHERE key = ? AND muted = 1")?.exists([&f.key])? {
             return Ok(None);
@@ -961,7 +1031,7 @@ impl Db {
                     now.timestamp()
                 ],
             )?;
-            return Ok(Some(true));
+            return Ok(Some((c.last_insert_rowid(), true)));
         };
         data.timeline = serde_json::from_str::<Data>(&old).unwrap_or_default().timeline;
         data.timeline.push(moment);
@@ -980,7 +1050,7 @@ impl Db {
             "UPDATE security_alerts SET data = ?, last_at = ?, count = count + 1 WHERE id = ?",
             params![serde_json::to_string(&data)?, now.timestamp(), id],
         )?;
-        Ok(Some(worse))
+        Ok(Some((id, worse)))
     }
 
     /// Open alerts, worst and newest first, or closed ones, newest first.
@@ -1047,6 +1117,38 @@ impl Db {
             "INSERT OR IGNORE INTO known_devices(mac, first_seen) VALUES (?, ?)",
             params![mac.to_lowercase(), Utc::now().timestamp()],
         )? > 0)
+    }
+
+    /// Save packets with an alert, after the ones it already has.
+    pub fn packets_save(&self, sealer: &crate::crypto::Sealer, alert: i64, new: Vec<Packet>) -> Result<()> {
+        let mut all = self.packets(sealer, alert)?;
+        let last = all.last().map(|p| p.at).unwrap_or(i64::MIN);
+        let mut bytes: usize = all.iter().map(|p| p.data.len()).sum();
+        for p in new.into_iter().filter(|p| p.at > last && p.data.len() <= od_core::packets::MAX_PACKET && Headers::read(&p.data).is_some())
+        {
+            bytes += p.data.len();
+            if all.len() >= MAX_COUNT || bytes > MAX_BYTES {
+                break;
+            }
+            all.push(p);
+        }
+        if all.is_empty() {
+            return Ok(());
+        }
+        let bytes: usize = all.iter().map(|p| p.data.len()).sum();
+        let sealed = sealer.seal(&serde_json::to_vec(&all)?)?;
+        self.lock().execute(
+            "INSERT INTO alert_packets(alert_id, at, count, bytes, sealed) VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(alert_id) DO UPDATE SET at = ?2, count = ?3, bytes = ?4, sealed = ?5",
+            params![alert, Utc::now().timestamp(), all.len() as i64, bytes as i64, sealed],
+        )?;
+        Ok(())
+    }
+
+    pub fn packets(&self, sealer: &crate::crypto::Sealer, alert: i64) -> Result<Vec<Packet>> {
+        let sealed: Option<Vec<u8>> =
+            self.lock().query_row("SELECT sealed FROM alert_packets WHERE alert_id = ?", [alert], |r| r.get(0)).optional()?;
+        sealed.map_or(Ok(vec![]), |b| Ok(serde_json::from_slice(&sealer.open(&b)?)?))
     }
 
     fn network_watched(&self, endpoint: Uuid) -> Result<()> {

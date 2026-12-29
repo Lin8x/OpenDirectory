@@ -22,6 +22,7 @@ import PolicyEditor from "./pages/PolicyEditor";
 import Scripts from "./pages/Scripts";
 import Patches from "./pages/Patches";
 import SecurityAlerts from "./pages/SecurityAlerts";
+import AlertPackets from "./pages/AlertPackets";
 import Vulnerabilities from "./pages/Vulnerabilities";
 import Backups from "./pages/Backups";
 import Mobile from "./pages/Mobile";
@@ -81,6 +82,7 @@ function Gate() {
             <Route path="/scripts" element={<Scripts />} />
             <Route path="/patches" element={<Patches />} />
             <Route path="/security-alerts" element={<SecurityAlerts />} />
+            <Route path="/security-alerts/:id/packets" element={<AlertPackets />} />
             <Route path="/vulnerabilities" element={<Vulnerabilities />} />
             <Route path="/scripts/:id" element={<ScriptEditor />} />
             <Route path="/audit" element={<Audit />} />

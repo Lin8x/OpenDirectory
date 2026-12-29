@@ -3,6 +3,7 @@
 //! Off unless an admin turned Security Alerts on.
 
 mod logons;
+mod packets;
 mod table;
 mod watcher;
 
@@ -11,7 +12,8 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
-use od_core::netwatch::{NetworkFinding, Networks, Program, WatchConfig};
+use od_core::netwatch::{NetworkFinding, Networks, Program, SavePackets, WatchConfig};
+use packets::{Capture, Filter, Ring};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, RefreshKind, System, UpdateKind, Users};
@@ -158,6 +160,86 @@ fn redact(args: &[String]) -> String {
     out.join(" ").chars().take(500).collect()
 }
 
+/// Packets are saved from this long before an alert, and this long after it.
+const BEFORE_SECS: i64 = 120;
+const AFTER_SECS: i64 = 60;
+/// Without packets from before the alert, more is saved after it.
+const ONLY_AFTER_SECS: i64 = 300;
+
+/// Packets to send once enough time has passed since the alert.
+struct Waiting {
+    alert: i64,
+    filter: Filter,
+    from: i64,
+    until: DateTime<Utc>,
+}
+
+/// Saving packets: what is being captured, and for which alerts.
+#[derive(Default)]
+struct Saving {
+    mode: SavePackets,
+    full: bool,
+    capture: Option<Capture>,
+    /// Don't try again after an error until the settings change.
+    broken: bool,
+    waiting: Vec<Waiting>,
+}
+
+impl Saving {
+    fn set(&mut self, mode: SavePackets, full: bool) {
+        if (self.mode, self.full) != (mode, full) {
+            *self = Saving { mode, full, ..Default::default() };
+        }
+        self.run();
+    }
+
+    /// Capture exactly while it's needed.
+    fn run(&mut self) {
+        let need = match self.mode {
+            SavePackets::Off => false,
+            SavePackets::Before => true,
+            SavePackets::After => !self.waiting.is_empty(),
+        };
+        if !need {
+            self.capture = None;
+        } else if self.capture.is_none() && !self.broken {
+            let secs = if self.mode == SavePackets::Before { BEFORE_SECS + AFTER_SECS } else { ONLY_AFTER_SECS } + 30;
+            match Capture::start(Ring::new(secs, self.full)) {
+                Ok(c) => self.capture = Some(c),
+                Err(e) => {
+                    tracing::info!("packets can't be saved here: {e}");
+                    self.broken = true;
+                }
+            }
+        }
+    }
+
+    fn alerted(&mut self, f: &NetworkFinding, alert: i64) {
+        // One capture for an alert at a time, and not too many at once.
+        if self.mode == SavePackets::Off || self.broken || self.waiting.len() >= 20 || self.waiting.iter().any(|w| w.alert == alert) {
+            return;
+        }
+        let Some(filter) = Filter::of(f) else { return };
+        let (before, after) = if self.mode == SavePackets::Before { (BEFORE_SECS, AFTER_SECS) } else { (0, ONLY_AFTER_SECS) };
+        let from = f.at.timestamp_micros() - before * 1_000_000;
+        self.waiting.push(Waiting { alert, filter, from, until: Utc::now() + chrono::Duration::seconds(after) });
+        self.run();
+    }
+
+    async fn send(&mut self, client: &od_client::Client) {
+        let now = Utc::now();
+        let (due, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.waiting).into_iter().partition(|w| w.until <= now);
+        self.waiting = rest;
+        for w in due {
+            let Some(p) = self.capture.as_ref().map(|c| c.matching(&w.filter, w.from)).filter(|p| !p.is_empty()) else { continue };
+            if let Err(e) = client.post::<serde_json::Value, _>(&format!("/agent/packets/{}", w.alert), &p).await {
+                tracing::debug!("sending packets: {e}");
+            }
+        }
+        self.run();
+    }
+}
+
 /// Watch connections for as long as the agent runs.
 pub fn spawn(client: od_client::Client) {
     tokio::spawn(async move {
@@ -168,6 +250,7 @@ pub fn spawn(client: od_client::Client) {
         let mut asked: Option<Instant> = None;
         let mut look: Option<Look> = None;
         let mut queue: VecDeque<NetworkFinding> = VecDeque::new();
+        let mut saving = Saving::default();
         let (mut sign_ins, mut read_log) = (logons::Logons::default(), None::<Instant>);
         loop {
             if !asked.is_some_and(|t| t.elapsed() < ASK_EVERY) {
@@ -190,10 +273,12 @@ pub fn spawn(client: od_client::Client) {
             if !cfg.enabled {
                 look = None;
                 (sign_ins, read_log) = Default::default();
+                saving = Saving::default();
                 queue.clear();
                 tokio::time::sleep(ASK_EVERY.saturating_sub(asked.map(|t| t.elapsed()).unwrap_or_default())).await;
                 continue;
             }
+            saving.set(cfg.packets, cfg.full_packets);
             let mut l = look.take().unwrap_or_else(Look::new);
             let (off, n) = (cfg.off.clone(), nets.clone());
             match tokio::task::spawn_blocking(move || {
@@ -223,10 +308,18 @@ pub fn spawn(client: od_client::Client) {
             }
             if !queue.is_empty() {
                 match client.post::<serde_json::Value, _>("/agent/network-findings", &queue).await {
-                    Ok(_) => queue.clear(),
+                    Ok(v) => {
+                        // One alert number for each finding, or null when it didn't raise one.
+                        for (i, f) in queue.drain(..).enumerate() {
+                            if let Some(alert) = v["alerts"][i].as_i64() {
+                                saving.alerted(&f, alert);
+                            }
+                        }
+                    }
                     Err(e) => tracing::debug!("reporting network findings: {e}"),
                 }
             }
+            saving.send(&client).await;
             tokio::time::sleep(LOOK_EVERY).await;
         }
     });

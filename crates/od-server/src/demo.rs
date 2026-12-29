@@ -1357,7 +1357,25 @@ fn seed_security_alerts(s: &AppState, eps: &[(Uuid, &Machine)]) -> Result<()> {
             },
             ..Default::default()
         };
-        security::network_found(s, *id, &f);
+        if let Some(alert) = security::network_found(s, *id, &f) {
+            let packet = |ms: i64, out: bool, flags: u8, len: u32| {
+                let (me, bad) = ([10, 20, 10, 31], [203, 0, 113, 66]);
+                let (from, to, ports) = if out { (me, bad, [50412u16, 443]) } else { (bad, me, [443, 50412]) };
+                let mut data = vec![0u8; 40];
+                (data[0], data[8], data[9], data[32], data[33]) = (0x45, 64, 6, 5 << 4, flags);
+                data[2..4].copy_from_slice(&(len as u16).to_be_bytes());
+                data[12..16].copy_from_slice(&from);
+                data[16..20].copy_from_slice(&to);
+                data[20..22].copy_from_slice(&ports[0].to_be_bytes());
+                data[22..24].copy_from_slice(&ports[1].to_be_bytes());
+                od_core::packets::Packet { at: ago(8).timestamp_micros() + ms * 1000, len, data }
+            };
+            let mut all = vec![packet(0, true, 2, 52), packet(43, false, 18, 52), packet(44, true, 16, 40)];
+            for i in 0..8 {
+                all.extend([packet(60 + i * 60_000, true, 24, 342), packet(104 + i * 60_000, false, 24, 118)]);
+            }
+            s.db.packets_save(&s.sealer, alert, all)?;
+        }
     }
     security::save_settings(s, &security::Settings { enabled: true, ..Default::default() })?;
     let c = s.db.lock();

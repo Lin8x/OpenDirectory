@@ -15,7 +15,8 @@
   ],
   "sources": [
     "apps/admin-center/src/pages/SecurityAlerts.tsx",
-    "apps/admin-center/src/components/SecurityAlerts.tsx"
+    "apps/admin-center/src/components/SecurityAlerts.tsx",
+    "apps/admin-center/src/pages/AlertPackets.tsx"
   ],
   "screens": [
     "Monitoring > Security Alerts: open, closed, what's watched and what can't be seen",

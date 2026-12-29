@@ -77,7 +77,7 @@ pub struct ActionInfo {
     pub group: &'static str,
 }
 
-pub const ACTIONS: [ActionInfo; 14] = [
+pub const ACTIONS: [ActionInfo; 15] = [
     a(
         "endpoint:View",
         Permission::ViewEndpoints,
@@ -104,6 +104,13 @@ pub const ACTIONS: [ActionInfo; 14] = [
     a("endpoint:RunScripts", Permission::RunScripts, "Run scripts", "Run ad-hoc and Script Library scripts.", "Endpoints"),
     a("endpoint:ReadLapsPassword", Permission::ReadLaps, "Read LAPS password", "Read and rotate the local admin password.", "Endpoints"),
     a("endpoint:HelpDeskChat", Permission::HelpDesk, "Help Desk chat", "Chat with the signed-in user.", "Endpoints"),
+    a(
+        "endpoint:CapturePackets",
+        Permission::CapturePackets,
+        "Packet capture",
+        "See and download packets saved with security alerts.",
+        "Endpoints",
+    ),
     a(
         "endpoint:ManageServices",
         Permission::ManageServices,

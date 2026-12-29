@@ -2,15 +2,15 @@
 // and the settings. Used by the Security Alerts page and an endpoint's tab.
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { ChevronRight, Monitor, ShieldCheck, Siren } from "lucide-react";
+import { Activity, ChevronRight, Monitor, ShieldCheck, Siren } from "lucide-react";
 import { useQuery } from "../lib/hooks";
-import { post, put } from "../lib/api";
-import { useSession } from "../lib/session";
-import { ago, dateTime } from "../lib/format";
+import { get, post, put } from "../lib/api";
+import { useCan, useSession } from "../lib/session";
+import { ago, bytes, dateTime } from "../lib/format";
 import type { AlertCategory, Endpoint, SecurityAlert, SecurityAlertList, SecurityAlertSettings, SecurityDetection } from "../lib/types";
 import { Button, Callout, Card, CopyButton, Dialog, EmptyState, ErrorNote, Loading, Row, Table, Td, Textarea, useToast } from "./ui";
 import { ListToolbar, NoMatches, useListView } from "./DataView";
-import { SeverityBadge, severityLabel, severityRank, useShowMore } from "./Vulnerabilities";
+import { SeverityBadge, plural, severityLabel, severityRank, useShowMore } from "./Vulnerabilities";
 
 export const categoryLabel: Record<AlertCategory, string> = { traffic: "Suspicious traffic", sign_in: "Sign-ins", device: "Devices on the network", tamper: "Agent tampering" };
 export const reasonLabel = { resolved: "Real, and dealt with", false_alarm: "False alarm", expected: "Expected here" } as const;
@@ -30,11 +30,11 @@ export function AlertsOff({ onChanged }: { onChanged: () => void }) {
       <EmptyState icon={<Siren />} title="Get told about suspicious activity"
         body={<>
           <p>OpenDirectory can watch connections, sign-ins, new devices and its own agents, and tell you when something needs a look.</p>
-          <p className="mt-2">Each endpoint checks its own connections and reports only what stands out. The server downloads a public list of harmful networks from Spamhaus once a day and sends nothing about you. Nothing is blocked automatically.</p>
+          <p className="mt-2">Each endpoint checks its own connections and reports only what stands out. On Linux it also saves the packet headers behind an alert, without contents. The server downloads a public list of harmful networks from Spamhaus once a day and sends nothing about you. Nothing is blocked automatically.</p>
         </>}
         action={me?.domain_admin ? <Button variant="primary" loading={busy} onClick={async () => {
           setBusy(true);
-          try { await put("/settings/security-alerts", { enabled: true }); toast("good", "Security Alerts is on"); onChanged(); }
+          try { await put("/settings/security-alerts", { ...(await get<SecurityAlertSettings>("/settings/security-alerts")), enabled: true }); toast("good", "Security Alerts is on"); onChanged(); }
           catch (e) { toast("bad", (e as Error).message); }
           finally { setBusy(false); }
         }}>Turn on</Button> : <span className="text-xs text-ink-3">A Domain Admin can turn it on.</span>} />
@@ -100,7 +100,9 @@ export function AlertDialog({ alert: a, detections, onClose, onChanged }: { aler
   const [reason, setReason] = useState<keyof typeof reasonLabel>("resolved");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const canSee = useCan()("capture_packets");
   const d = detections.find((x) => x.id === a.detection);
+  const fromNetwork = d?.source === "Endpoint Agent" && d.category !== "tamper";
   const act = async (path: string, body: unknown, done: string) => {
     setBusy(true);
     try { await post(`/security-alerts/${a.id}/${path}`, body); toast("good", done); window.dispatchEvent(new Event(ALERTS_CHANGED)); onChanged(); onClose(); }
@@ -135,6 +137,16 @@ export function AlertDialog({ alert: a, detections, onClose, onChanged }: { aler
       {a.closed && <div className="mb-3"><Callout title={`Closed by ${a.closed.by}`}>{reasonLabel[a.closed.reason]}, {dateTime(a.closed.at)}{a.closed.note && <div className="mt-1">{a.closed.note}</div>}</Callout></div>}
       <p className="mb-3 text-sm">{a.summary}</p>
       {a.facts.length > 0 && <Pairs rows={a.facts} />}
+      {fromNetwork && <>
+        <Heading>Packets</Heading>
+        {a.packets ? (
+          <div className="flex flex-wrap items-center gap-3 rounded-lg border border-line px-3 py-2.5 text-[13px]">
+            <Activity className="size-4 shrink-0 text-ink-3" />
+            <div className="min-w-0 flex-1"><div className="font-medium">{plural(a.packets.count, "packet")} saved</div><div className="text-xs text-ink-3">{bytes(a.packets.bytes)}, kept for 7 days</div></div>
+            {canSee ? <Link to={`/security-alerts/${a.id}/packets`} onClick={onClose} className="font-medium text-accent hover:underline narrow:py-2">View packets</Link> : <span className="text-xs text-ink-3">Needs the Packet capture permission</span>}
+          </div>
+        ) : <p className="text-[13px] text-ink-3">None saved. They arrive a few minutes after the alert, from Linux endpoints only so far, and are kept for 7 days.</p>}
+      </>}
       <Heading>Timeline</Heading>
       <ul className="divide-y divide-line/70 rounded-lg border border-line text-[13px]">
         {a.timeline.map((t, i) => <li key={i} className="flex gap-3 px-3 py-1.5"><time className="w-36 shrink-0 text-xs leading-5 text-ink-3">{dateTime(t.at)}</time><span className="min-w-0 [overflow-wrap:anywhere]">{t.text}</span></li>)}
@@ -162,10 +174,12 @@ export function AlertDialog({ alert: a, detections, onClose, onChanged }: { aler
 export function SettingsDialog({ settings, onClose, onSaved }: { settings: SecurityAlertSettings; onClose: () => void; onSaved: () => void }) {
   const toast = useToast();
   const [notify, setNotify] = useState(settings.notify);
+  const [packets, setPackets] = useState(settings.packets);
+  const [full, setFull] = useState(settings.full_packets);
   const [busy, setBusy] = useState(false);
   const save = async (v: Partial<SecurityAlertSettings>, done: string) => {
     setBusy(true);
-    try { await put("/settings/security-alerts", { ...settings, notify, ...v }); toast("good", done); onSaved(); onClose(); }
+    try { await put("/settings/security-alerts", { ...settings, notify, packets, full_packets: full, ...v }); toast("good", done); onSaved(); onClose(); }
     catch (e) { toast("bad", (e as Error).message); }
     finally { setBusy(false); }
   };
@@ -180,6 +194,26 @@ export function SettingsDialog({ settings, onClose, onSaved }: { settings: Secur
         ))}
         <p className="mt-1 text-xs text-ink-3">Sent as <code>security.alert</code> to the connections in <Link to="/integrations?tab=cloud" className="text-accent hover:underline">Cloud &amp; Alerts</Link> that include that event.</p>
       </fieldset>
+      <fieldset className="mt-5">
+        <legend className="mb-1 text-[13px] font-semibold">Save the suspicious packets</legend>
+        {([["before", "From just before the alert", "Endpoints keep about the last 3 minutes of packet headers in memory. Only those that match an alert are saved, and the rest is dropped."],
+          ["after", "From the alert on, for 5 minutes", "Lighter on endpoints, but misses what set off the alert."], ["off", "Don't save packets", ""]] as const).map(([v, label, hint]) => (
+          <label key={v} className="flex cursor-pointer items-start gap-2.5 py-1 text-sm narrow:py-2">
+            <input type="radio" name="packets" checked={packets === v} onChange={() => setPackets(v)} className="mt-[3px] size-4 shrink-0" />
+            <span>{label}{hint && <span className="block text-xs text-ink-3">{hint}</span>}</span>
+          </label>
+        ))}
+        <p className="mt-1 text-xs text-ink-3">Linux endpoints only so far.</p>
+      </fieldset>
+      {packets !== "off" && <fieldset className="mt-5">
+        <legend className="mb-1 text-[13px] font-semibold">What&apos;s in them</legend>
+        {([[false, "Headers, DNS and DHCP only", "Who talked to whom, when and how much."], [true, "Full packets", "Can include readable content from unencrypted connections. Encrypted content stays unreadable."]] as const).map(([v, label, hint]) => (
+          <label key={label} className="flex cursor-pointer items-start gap-2.5 py-1 text-sm narrow:py-2">
+            <input type="radio" name="full" checked={full === v} onChange={() => setFull(v)} className="mt-[3px] size-4 shrink-0" />
+            <span>{label}<span className="block text-xs text-ink-3">{hint}</span></span>
+          </label>
+        ))}
+      </fieldset>}
       <div className="mt-5 border-t border-line/70 pt-4"><Button loading={busy} onClick={() => void save({ enabled: false }, "Security Alerts is off")}>Turn off Security Alerts</Button><p className="mt-1 text-xs text-ink-3">Alerts you already have are kept.</p></div>
     </Dialog>
   );

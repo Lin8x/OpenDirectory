@@ -87,7 +87,8 @@ function ClosedList({ query, onOpen }: { query: ReturnType<typeof useSecurityAle
 }
 
 const CANT_SEE = [
-  "What's inside traffic, such as web pages and messages. Only the address, port, program and time.",
+  "What's inside encrypted traffic, such as web pages and messages. Only the address, port, program and time.",
+  "The packets behind an alert on Windows and macOS. Only Linux endpoints save them so far.",
   "Very short connections. Agents look every 10 seconds, or 30 on a Mac, so some can come and go unseen.",
   "Traffic of devices without the Endpoint Agent, and connections made by apps on Android phones.",
   "Programs that were already listening when Security Alerts was turned on.",

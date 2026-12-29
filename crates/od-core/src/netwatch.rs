@@ -21,6 +21,18 @@ pub const HOST_SIGN_IN: &str = "endpoint_sign_in";
 /// Everything agents watch for.
 pub const AGENT_DETECTIONS: [&str; 5] = [THREAT_LIST, SCAN, LISTENER, BEACON, HOST_SIGN_IN];
 
+/// When agents save the packets behind an alert.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SavePackets {
+    #[default]
+    Off,
+    /// From the alert on.
+    After,
+    /// From just before the alert, which needs all packet headers of the last minutes in memory.
+    Before,
+}
+
 /// Answer to `GET /agent/network-watch`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct WatchConfig {
@@ -29,6 +41,11 @@ pub struct WatchConfig {
     /// Detections that are turned off.
     #[serde(default)]
     pub off: BTreeSet<String>,
+    #[serde(default)]
+    pub packets: SavePackets,
+    /// Whole packets, not just headers, DNS and DHCP.
+    #[serde(default)]
+    pub full_packets: bool,
     #[serde(default)]
     pub list_version: String,
     /// The threat list, unless the agent already has this version.

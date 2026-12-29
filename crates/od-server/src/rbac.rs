@@ -63,10 +63,12 @@ pub enum Permission {
     ManageProcesses,
     /// Container and image actions, and reading container logs.
     ManageContainers,
+    /// See and download the packets saved with security alerts.
+    CapturePackets,
 }
 
 impl Permission {
-    pub const ALL: [Permission; 14] = [
+    pub const ALL: [Permission; 15] = [
         Permission::ViewEndpoints,
         Permission::RemoteDesktop,
         Permission::BackgroundSession,
@@ -81,6 +83,7 @@ impl Permission {
         Permission::ManageSoftware,
         Permission::ManageProcesses,
         Permission::ManageContainers,
+        Permission::CapturePackets,
     ];
     pub fn is_endpoint(self) -> bool {
         !matches!(self, Permission::ViewUsers | Permission::ResetPasswords)

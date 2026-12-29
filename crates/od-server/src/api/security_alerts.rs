@@ -8,11 +8,13 @@ use axum::Json;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use od_core::netwatch::{NetworkFinding, WatchConfig};
+use od_core::netwatch::{NetworkFinding, SavePackets, WatchConfig};
+use od_core::packets::{Headers, Packet};
 use od_core::OsFamily;
 
 use crate::auth::{Admin, EndpointCaller, Operator};
 use crate::error::{ApiError, ApiResult};
+use crate::rbac::Permission;
 use crate::security::{self, Alert, Detection, Reason, Settings, DETECTIONS};
 use crate::AppState;
 
@@ -114,10 +116,92 @@ pub async fn agent_findings(
     EndpointCaller(auth): EndpointCaller,
     Json(found): Json<Vec<NetworkFinding>>,
 ) -> Json<serde_json::Value> {
-    for f in found.iter().take(100) {
-        security::network_found(&s, auth.id, f);
+    let alerts: Vec<Option<i64>> = found.iter().take(100).map(|f| security::network_found(&s, auth.id, f)).collect();
+    Json(serde_json::json!({ "alerts": alerts }))
+}
+
+/// The packets behind an alert, from the endpoint the alert is about.
+pub async fn agent_packets(
+    State(s): State<AppState>,
+    EndpointCaller(auth): EndpointCaller,
+    Path(alert): Path<i64>,
+    Json(packets): Json<Vec<Packet>>,
+) -> ApiResult<Json<serde_json::Value>> {
+    let v = security::settings(&s.db);
+    let a = s.db.security_alert(alert)?.filter(|a| a.endpoint_id == Some(auth.id)).ok_or_else(|| ApiError::not_found("Alert"))?;
+    if v.enabled && v.packets != SavePackets::Off && a.closed.is_none() && !s.replication.is_replica() {
+        s.db.packets_save(&s.sealer, alert, packets)?;
     }
-    Json(serde_json::json!({ "ok": true }))
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+/// The alert, its packets and why some of them matter, for someone who may see packets.
+fn saved_packets(s: &AppState, op: &Operator, id: i64) -> ApiResult<(Alert, String, Vec<Packet>, Vec<&'static str>)> {
+    let a = s.db.security_alert(id)?.ok_or_else(|| ApiError::not_found("Alert"))?;
+    let e = a.endpoint_id.map(|e| s.db.get_endpoint(e)).transpose()?.flatten().ok_or_else(|| ApiError::not_found("Alert"))?;
+    op.need_endpoint(&e, Permission::CapturePackets)?;
+    let packets = s.db.packets(&s.sealer, id)?;
+    if packets.is_empty() {
+        return Err(ApiError::not_found("Packets"));
+    }
+    let why = security::explain(&a.detection, &packets);
+    Ok((a, e.hostname, packets, why))
+}
+
+#[derive(Serialize)]
+pub struct PacketRow {
+    /// Microseconds since 1970.
+    at: i64,
+    from: String,
+    to: String,
+    protocol: &'static str,
+    bytes: u32,
+    info: String,
+    why: &'static str,
+}
+
+/// Rows shown on the page. The file has them all.
+const SHOWN: usize = 1000;
+
+pub async fn packets(State(s): State<AppState>, op: Operator, Path(id): Path<i64>) -> ApiResult<Json<serde_json::Value>> {
+    let (a, host, packets, why) = saved_packets(&s, &op, id)?;
+    s.db.audit(op.name(), "security.packets", &host, &format!("Viewed the packets of: {}", a.title));
+    let rows: Vec<PacketRow> = packets
+        .iter()
+        .zip(&why)
+        .take(SHOWN)
+        .filter_map(|(p, why)| {
+            let h = Headers::read(&p.data)?;
+            let name = h.is_lookup().then(|| crate::netsvc::dns::parse_question(p.data.get(h.end..)?)).flatten().map(|q| q.name);
+            let info =
+                name.map(|n| format!("{} {n}", if h.from_port == 53 { "Answer for" } else { "Lookup of" })).unwrap_or_else(|| h.info());
+            Some(PacketRow {
+                at: p.at,
+                from: h.from.to_string(),
+                to: h.to.to_string(),
+                protocol: h.protocol_name(),
+                bytes: p.len,
+                info,
+                why,
+            })
+        })
+        .collect();
+    Ok(Json(serde_json::json!({
+        "title": a.title, "hostname": host, "endpoint_id": a.endpoint_id, "count": packets.len(),
+        "bytes": packets.iter().map(|p| p.data.len()).sum::<usize>(),
+        "first": packets.first().map(|p| p.at), "last": packets.last().map(|p| p.at), "rows": rows,
+    })))
+}
+
+/// All packets as a .pcapng file, for Wireshark.
+pub async fn packets_file(State(s): State<AppState>, op: Operator, Path(id): Path<i64>) -> ApiResult<Json<serde_json::Value>> {
+    use base64::Engine;
+    let (a, host, packets, why) = saved_packets(&s, &op, id)?;
+    s.db.audit(op.name(), "security.packets", &host, &format!("Downloaded the packets of: {}", a.title));
+    let file = od_core::packets::pcapng(packets.iter().zip(why));
+    Ok(Json(serde_json::json!({
+        "name": format!("alert-{id}-{host}.pcapng"), "data": base64::engine::general_purpose::STANDARD.encode(file),
+    })))
 }
 
 pub async fn get_settings(State(s): State<AppState>, _op: Operator) -> Json<Settings> {
@@ -132,10 +216,16 @@ pub async fn put_settings(State(s): State<AppState>, admin: Admin, Json(v): Json
     security::save_settings(&s, &v)?;
     if before != v {
         let off: Vec<&str> = v.off.iter().filter_map(|x| security::detection(x)).map(|d| d.name).collect();
+        let packets = match (v.packets, v.full_packets) {
+            (SavePackets::Off, _) => "no packets saved",
+            (_, false) => "packet headers saved",
+            (_, true) => "full packets saved",
+        };
         let mut what = if v.enabled { "On".to_string() } else { "Off".into() };
         if !off.is_empty() {
             what += &format!("; not watching: {}", off.join(", "));
         }
+        what += &format!("; {packets}");
         s.db.audit(admin.name(), "settings.security_alerts", "Security Alerts", &what);
     }
     Ok(Json(v))

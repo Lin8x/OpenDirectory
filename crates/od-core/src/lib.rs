@@ -9,6 +9,7 @@ pub mod manage;
 pub mod model;
 pub mod netwatch;
 pub mod notify;
+pub mod packets;
 pub mod policy;
 pub mod protection;
 pub mod protocol;

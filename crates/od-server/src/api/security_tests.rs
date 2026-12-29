@@ -209,3 +209,100 @@ async fn sign_ins_to_an_endpoint_and_other_dhcp_servers() {
     assert_eq!(got, [("critical", 1), ("high", 1), ("medium", 2)], "{l:?}");
     assert_eq!(l[0]["summary"], "198.51.100.24 failed 12 times, then signed in as deploy.");
 }
+
+/// IPv4 and TCP headers without contents.
+fn header(from: [u8; 4], to: [u8; 4], ports: (u16, u16), flags: u8) -> Vec<u8> {
+    let mut b = vec![0u8; 40];
+    (b[0], b[9], b[32], b[33]) = (0x45, 6, 5 << 4, flags);
+    b[12..16].copy_from_slice(&from);
+    b[16..20].copy_from_slice(&to);
+    b[20..22].copy_from_slice(&ports.0.to_be_bytes());
+    b[22..24].copy_from_slice(&ports.1.to_be_bytes());
+    b
+}
+
+#[tokio::test]
+async fn packets_are_kept_with_their_alert_for_those_who_may_see_them() {
+    use base64::Engine;
+    let (s, app, tok) = ready().await;
+    let (_, ep) = enroll(&app, Some(&tok), "linux", "WEB-01", None).await;
+    let (_, other) = enroll(&app, Some(&tok), "linux", "WEB-02", None).await;
+    let (_, cfg) = call(&app, Method::GET, "/agent/network-watch", Some(&ep), None).await;
+    assert_eq!((&cfg["packets"], &cfg["full_packets"]), (&json!("before"), &json!(false)));
+    let found = json!([{"detection": "threat_list", "remote": "203.0.113.66", "port": 443, "count": 1, "at": chrono::Utc::now()}, {"detection": "nonsense"}]);
+    let (_, v) = call(&app, Method::POST, "/agent/network-findings", Some(&ep), Some(found)).await;
+    let id = v["alerts"][0].as_i64().unwrap();
+    assert!(v["alerts"][1].is_null());
+
+    let (me, bad) = ([10, 0, 0, 4], [203, 0, 113, 66]);
+    let p = |at: i64, data: Vec<u8>| json!({"at": at, "len": 60, "data": base64::engine::general_purpose::STANDARD.encode(data)});
+    let two = json!([
+        p(1_000_000, header(me, bad, (50412, 443), 2)),
+        p(1_040_000, header(bad, me, (443, 50412), 18)),
+        p(1_050_000, vec![1, 2, 3])
+    ]);
+    let path = format!("/agent/packets/{id}");
+    let (st, _) = call(&app, Method::POST, &path, Some(&other), Some(two.clone())).await;
+    assert_eq!(st, StatusCode::NOT_FOUND, "another endpoint's alert");
+    for _ in 0..2 {
+        let (st, v) = call(&app, Method::POST, &path, Some(&ep), Some(two.clone())).await;
+        assert_eq!(st, StatusCode::OK, "{v}");
+    }
+    assert_eq!(open(&app, &tok).await[0]["packets"]["count"], 2, "sent twice, kept once, and only packets");
+    let stored: Vec<u8> = s.db.lock().query_row("SELECT sealed FROM alert_packets", [], |r| r.get(0)).unwrap();
+    assert!(!String::from_utf8_lossy(&stored).contains("\"at\""), "encrypted");
+
+    let (_, v) = call(&app, Method::GET, &format!("/security-alerts/{id}/packets"), Some(&tok), None).await;
+    assert_eq!(
+        (&v["rows"][0]["info"], &v["rows"][0]["why"]),
+        (&json!("50412 → 443 [SYN]"), &json!("First attempt to reach an address on a threat list"))
+    );
+    assert_eq!(v["rows"][1]["why"], "It answered, so the connection worked");
+    let (_, v) = call(&app, Method::GET, &format!("/security-alerts/{id}/packets/file"), Some(&tok), None).await;
+    assert!(v["data"].as_str().unwrap().starts_with("Cg0NC"), "a pcapng file");
+    let (_, audit) = call(&app, Method::GET, "/audit?q=security.packets", Some(&tok), None).await;
+    assert_eq!(audit.as_array().unwrap().iter().filter(|a| a["action"] == "security.packets").count(), 2);
+
+    // Kept for seven days.
+    s.db.lock().execute("UPDATE alert_packets SET at = at - 8 * 86400", []).unwrap();
+    security::prune(&s.db).unwrap();
+    assert!(open(&app, &tok).await[0]["packets"].is_null());
+    call(&app, Method::PUT, "/settings/security-alerts", Some(&tok), Some(json!({"enabled": true, "packets": "off"}))).await;
+    call(&app, Method::POST, &path, Some(&ep), Some(two)).await;
+    assert!(open(&app, &tok).await[0]["packets"].is_null(), "turned off");
+}
+
+#[tokio::test]
+async fn delegated_operators_need_the_packet_capture_permission() {
+    let (_, app, tok) = ready().await;
+    let auth = Some(tok.as_str());
+    let (id, ep) = enroll(&app, auth, "linux", "WEB-01", None).await;
+    let (_, u) =
+        call(&app, Method::POST, "/users", auth, Some(json!({"username": "erin", "display_name": "Erin", "password": "s3cure-pass!"})))
+            .await;
+    let (_, v) = call(
+        &app,
+        Method::POST,
+        "/agent/network-findings",
+        Some(&ep),
+        Some(json!([{"detection": "threat_list", "remote": "203.0.113.66", "port": 443, "count": 1, "at": chrono::Utc::now()}])),
+    )
+    .await;
+    let alert = v["alerts"][0].as_i64().unwrap();
+    security::sign_in_failed(&state(), "x", "LDAP", None);
+    let mut d = json!({"name": "Web", "trustee_kind": "user", "trustee_id": u["id"], "scope": [{"kind": "endpoint", "id": id}], "permissions": ["view_endpoints"]});
+    let (st, made) = call(&app, Method::POST, "/delegations", auth, Some(d.clone())).await;
+    assert!(st.is_success(), "{made}");
+    let (_, l) = call(&app, Method::POST, "/auth/login", None, Some(json!({"username": "erin", "password": "s3cure-pass!"}))).await;
+    let erin = format!("Bearer {}", l["token"].as_str().unwrap_or_else(|| panic!("{l}")));
+    assert_eq!(open(&app, &erin).await.len(), 1);
+    let path = format!("/security-alerts/{alert}/packets");
+    assert_eq!(call(&app, Method::GET, &path, Some(&erin), None).await.0, StatusCode::FORBIDDEN);
+    let (st, _) =
+        call(&app, Method::POST, &format!("/security-alerts/{alert}/close"), Some(&erin), Some(json!({"reason": "resolved"}))).await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    d["permissions"] = json!(["view_endpoints", "capture_packets"]);
+    let (st, v) = call(&app, Method::PUT, &format!("/delegations/{}", made["id"].as_str().unwrap()), auth, Some(d)).await;
+    assert!(st.is_success(), "{v}");
+    assert_eq!(call(&app, Method::GET, &path, Some(&erin), None).await.0, StatusCode::NOT_FOUND, "allowed, but nothing was saved");
+}

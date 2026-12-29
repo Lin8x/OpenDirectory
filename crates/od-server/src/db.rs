@@ -135,6 +135,10 @@ CREATE TABLE IF NOT EXISTS security_alerts (
   note TEXT NOT NULL DEFAULT '', muted INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS security_alerts_key ON security_alerts(key);
+CREATE TABLE IF NOT EXISTS alert_packets (
+  alert_id INTEGER PRIMARY KEY REFERENCES security_alerts(id) ON DELETE CASCADE, at INTEGER NOT NULL,
+  count INTEGER NOT NULL, bytes INTEGER NOT NULL, sealed BLOB NOT NULL
+);
 CREATE TABLE IF NOT EXISTS sign_in_failures (
   at INTEGER NOT NULL, account TEXT NOT NULL, service TEXT NOT NULL, source TEXT NOT NULL DEFAULT ''
 );
