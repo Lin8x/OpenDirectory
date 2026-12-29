@@ -352,7 +352,7 @@ impl PixelFormat {
                 out.extend_from_slice(row);
                 continue;
             }
-            for px in row.chunks_exact(4) {
+            for px in row.as_chunks::<4>().0 {
                 if rgbx {
                     out.extend_from_slice(&[px[2], px[1], px[0], 0]);
                     continue;
@@ -398,7 +398,7 @@ async fn read_messages(mut rd: BufReader<OwnedReadHalf>, tx: mpsc::UnboundedSend
                 let n = u16::from_be_bytes([b[1], b[2]]) as usize;
                 let mut e = vec![0u8; n * 4];
                 rd.read_exact(&mut e).await?;
-                Msg::Encodings(e.chunks_exact(4).map(|c| i32::from_be_bytes([c[0], c[1], c[2], c[3]])).collect())
+                Msg::Encodings(e.as_chunks::<4>().0.iter().map(|c| i32::from_be_bytes([c[0], c[1], c[2], c[3]])).collect())
             }
             3 => {
                 let mut b = [0u8; 9];

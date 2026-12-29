@@ -1476,7 +1476,7 @@ pub fn spawn_simulator(s: AppState) {
                 }
                 let _ = backups::simulate(&s, *id);
             }
-            if tick % 20 == 0 {
+            if tick.is_multiple_of(20) {
                 let now = ts(Utc::now());
                 let c = s.db.lock();
                 for id in &online {

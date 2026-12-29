@@ -89,7 +89,7 @@ impl Request {
 
 /// Decrypt PAP User-Password (RFC 2865 §5.2).
 pub fn pap_decrypt(secret: &[u8], authenticator: &[u8; 16], enc: &[u8]) -> Option<String> {
-    if enc.is_empty() || enc.len() % 16 != 0 || enc.len() > 128 {
+    if enc.is_empty() || !enc.len().is_multiple_of(16) || enc.len() > 128 {
         return None;
     }
     let mut out = Vec::with_capacity(enc.len());
