@@ -478,7 +478,7 @@ function ResetSettingsDialog({ onClose }: { onClose: () => void }) {
       }}>Reset settings</Button></>}>
       <p className="text-sm">These go back to their defaults. The directory itself is kept.</p>
       <ul className="list-disc pl-5 text-sm text-ink-2">{data?.reset.map((r) => <li key={r}>{r}</li>)}</ul>
-      <Callout tone="warn">Management Server backup jobs and integrations are deleted, including their saved credentials. Network services (DNS, DHCP, RADIUS, LDAP) turn off.</Callout>
+      <Callout tone="warn">All backup jobs (server and endpoints) and integrations are deleted, with the credentials saved in them. Backup repositories and restore points stay. Network services (DNS, DHCP, RADIUS, LDAP) turn off.</Callout>
       <Switch checked={prefs} onChange={setPrefs} label="Also reset this Admin Center's preferences (theme, layout, Learn mode)" />
       <ConfirmFields domain={domain} pw={pw} setPw={setPw} typed={typed} setTyped={setTyped} />
       {err && <Callout tone="warn">{err}</Callout>}
