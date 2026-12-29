@@ -100,7 +100,7 @@ pub async fn create_destination(
 ) -> ApiResult<(StatusCode, Json<DestinationView>)> {
     let d = StoredDestination { id: Uuid::new_v4(), name: required("Name", &inp.name)?, destination: checked(inp.destination).await? };
     core::save_destination(&s, &d)?;
-    s.db.audit(admin.name(), "device_backup.destination_create", &d.name, d.destination.kind());
+    s.db.audit(admin.name(), "endpoint_backup.destination_create", &d.name, d.destination.kind());
     Ok((StatusCode::CREATED, Json(destination_view(&s, &d, &[])?)))
 }
 
@@ -119,7 +119,7 @@ pub async fn update_destination(
     d.merge_secrets(&old.destination);
     let d = StoredDestination { id, name: required("Name", &inp.name)?, destination: checked(d).await? };
     core::save_destination(&s, &d)?;
-    s.db.audit(admin.name(), "device_backup.destination_update", &d.name, "");
+    s.db.audit(admin.name(), "endpoint_backup.destination_update", &d.name, "");
     Ok(Json(destination_view(&s, &d, &s.db.backup_repos()?)?))
 }
 
@@ -154,7 +154,7 @@ pub async fn delete_destination(State(s): State<AppState>, admin: Admin, Path(id
         tx.execute("DELETE FROM backup_destinations WHERE id = ?", [id.to_string()]).map_err(anyhow::Error::from)?;
         tx.commit().map_err(anyhow::Error::from)?;
     }
-    s.db.audit(admin.name(), "device_backup.destination_delete", &d.name, "");
+    s.db.audit(admin.name(), "endpoint_backup.destination_delete", &d.name, "");
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -289,7 +289,7 @@ fn to_job(s: &AppState, id: Uuid, inp: JobInput) -> ApiResult<Job> {
 pub async fn create_job(State(s): State<AppState>, admin: Admin, Json(inp): Json<JobInput>) -> ApiResult<(StatusCode, Json<JobView>)> {
     let j = to_job(&s, Uuid::new_v4(), inp)?;
     s.db.save_backup_job(&j)?;
-    s.db.audit(admin.name(), "device_backup.job_create", &j.name, "");
+    s.db.audit(admin.name(), "endpoint_backup.job_create", &j.name, "");
     let v = job_view(j, &s.db.list_endpoints()?, &parents(&s)?);
     v.devices.iter().for_each(|d| s.hub.wake(d.id));
     Ok((StatusCode::CREATED, Json(v)))
@@ -308,7 +308,7 @@ pub async fn update_job(
     job(&s, id)?;
     let j = to_job(&s, id, inp)?;
     s.db.save_backup_job(&j)?;
-    s.db.audit(admin.name(), "device_backup.job_update", &j.name, "");
+    s.db.audit(admin.name(), "endpoint_backup.job_update", &j.name, "");
     let v = job_view(j, &s.db.list_endpoints()?, &parents(&s)?);
     v.devices.iter().for_each(|d| s.hub.wake(d.id));
     Ok(Json(v))
@@ -317,7 +317,7 @@ pub async fn update_job(
 pub async fn delete_job(State(s): State<AppState>, admin: Admin, Path(id): Path<Uuid>) -> ApiResult<StatusCode> {
     let j = job(&s, id)?;
     s.db.delete_backup_job(id)?;
-    s.db.audit(admin.name(), "device_backup.job_delete", &j.name, "Backups already made are kept");
+    s.db.audit(admin.name(), "endpoint_backup.job_delete", &j.name, "Backups already made are kept");
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -347,7 +347,7 @@ pub async fn run_now(
             started += 1;
         }
     }
-    s.db.audit(admin.name(), "device_backup.run_now", &v.job.name, &format!("{started} device(s)"));
+    s.db.audit(admin.name(), "endpoint_backup.run_now", &v.job.name, &format!("{started} device(s)"));
     Ok(Json(serde_json::json!({ "started": started })))
 }
 
@@ -426,7 +426,7 @@ pub async fn edit_run(
     }
     s.db.edit_backup_run(repo_id, id, protected, &notes)?;
     if protected != old.protected {
-        let what = if protected { "device_backup.protect" } else { "device_backup.unprotect" };
+        let what = if protected { "endpoint_backup.protect" } else { "endpoint_backup.unprotect" };
         s.db.audit(admin.name(), what, &repo(&s, repo_id)?.hostname, &old.taken_at.to_rfc3339());
     }
     Ok(Json(run(&s, repo_id, id)?))
@@ -438,14 +438,14 @@ pub async fn delete_run(State(s): State<AppState>, admin: Admin, Path((repo_id, 
         return Err(ApiError::conflict("This backup is protected. Remove the protection first."));
     }
     core::delete_runs(&s, &r, &[id]).await.map_err(bad)?;
-    s.db.audit(admin.name(), "device_backup.delete", &r.hostname, &b.taken_at.to_rfc3339());
+    s.db.audit(admin.name(), "endpoint_backup.delete", &r.hostname, &b.taken_at.to_rfc3339());
     Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn verify(State(s): State<AppState>, admin: Admin, Path(repo_id): Path<Uuid>) -> ApiResult<Json<serde_json::Value>> {
     let r = repo(&s, repo_id)?;
     let res = core::verify(&s, &r, 100).await;
-    s.db.audit(admin.name(), "device_backup.verify", &r.hostname, if res.is_ok() { "All data is intact" } else { "Problems found" });
+    s.db.audit(admin.name(), "endpoint_backup.verify", &r.hostname, if res.is_ok() { "All data is intact" } else { "Problems found" });
     Ok(Json(serde_json::json!({ "ok": res.is_ok(), "message": res.err().map_or(String::new(), |e| format!("{e:#}")) })))
 }
 
@@ -520,7 +520,7 @@ pub async fn restore(
     s.hub.wake(e.id);
     s.db.audit(
         admin.name(),
-        "device_backup.restore",
+        "endpoint_backup.restore",
         &e.hostname,
         &format!("{} from {} of {}", job.kind.summary(), b.taken_at.to_rfc3339(), r.hostname),
     );

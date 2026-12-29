@@ -288,6 +288,6 @@ async fn failures_raise_alerts_and_a_missing_disk_is_an_error() {
     assert_eq!(o["statuses"][0]["failures"], 4);
     let log: Value = w.admin.get("/audit?limit=100").await.unwrap();
     let count = |a: &str| log.to_string().matches(&format!("\"{a}\"")).count();
-    assert_eq!((count("device_backup.failed"), count("device_backup.failing")), (4, 1), "{log}");
+    assert_eq!((count("endpoint_backup.failed"), count("endpoint_backup.failing")), (4, 1), "{log}");
     let _ = std::fs::remove_dir_all(&w.dir);
 }

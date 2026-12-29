@@ -626,9 +626,9 @@ pub fn record(s: &AppState, r: &RepoRow, job_name: &str, rep: RunReport) -> Resu
             let (new, taken) = store_run(s, r, job_name, &rep, "")?;
             if new {
                 if st.failures >= 3 || st.late {
-                    s.db.audit("Device backup", "device_backup.recovered", &what, "Backups work again");
+                    s.db.audit("Endpoint backup", "endpoint_backup.recovered", &what, "Backups work again");
                 }
-                s.db.audit("Device backup", "device_backup.success", &what, &rep.message);
+                s.db.audit("Endpoint backup", "endpoint_backup.success", &what, &rep.message);
             }
             st.failures = 0;
             st.late = false;
@@ -642,11 +642,11 @@ pub fn record(s: &AppState, r: &RepoRow, job_name: &str, rep: RunReport) -> Resu
             // The same report can arrive twice after a dropped connection.
             if old.as_ref().is_none_or(|o| o.last.run_id != rep.run_id || o.last.state != RunState::Failed) {
                 st.failures += 1;
-                s.db.audit("Device backup", "device_backup.failed", &what, &rep.message);
+                s.db.audit("Endpoint backup", "endpoint_backup.failed", &what, &rep.message);
                 if st.failures == 3 {
                     s.db.audit(
-                        "Device backup",
-                        "device_backup.failing",
+                        "Endpoint backup",
+                        "endpoint_backup.failing",
                         &what,
                         &format!("3 backups in a row failed. Last error: {}. Last success: {}", rep.message, when(st.last_success_at)),
                     );
@@ -712,7 +712,7 @@ pub async fn verify(s: &AppState, r: &RepoRow, percent: u8) -> Result<()> {
         params![Utc::now().to_rfc3339(), msg, r.id.to_string()],
     )?;
     if !msg.is_empty() && msg != r.verify_error {
-        s.db.audit("Device backup", "device_backup.verify_failed", &r.hostname, &msg);
+        s.db.audit("Endpoint backup", "endpoint_backup.verify_failed", &r.hostname, &msg);
     }
     res
 }
@@ -760,7 +760,7 @@ async fn tidy(s: &AppState, r: &RepoRow) -> Result<()> {
     }
     if !gone.is_empty() {
         delete_runs(s, r, &gone).await?;
-        s.db.audit("Device backup", "device_backup.pruned", &r.hostname, &format!("Removed {} old backup(s)", gone.len()));
+        s.db.audit("Endpoint backup", "endpoint_backup.pruned", &r.hostname, &format!("Removed {} old backup(s)", gone.len()));
     }
     let left = orphans(s, r, &runs)?;
     if !left.is_empty() {
@@ -796,8 +796,8 @@ fn late(s: &AppState) -> Result<()> {
         st.late = true;
         s.db.save_backup_status(&st)?;
         s.db.audit(
-            "Device backup",
-            "device_backup.missed",
+            "Endpoint backup",
+            "endpoint_backup.missed",
             &format!("{} on {}", job.name, r.hostname),
             &if waiting {
                 format!("Backups have waited on the device for over a day. {}. Last success: {}", st.last.message, when(st.last_success_at))
