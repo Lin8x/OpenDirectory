@@ -1152,3 +1152,41 @@ mod ftp {
         Ok(r)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Against real servers: `OD_TEST_DESTINATIONS` is a JSON list of
+    /// destinations. `cargo test -p od-server --lib objects_on_real -- --ignored`
+    #[tokio::test]
+    #[ignore]
+    async fn objects_on_real_servers() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let list: Vec<Destination> = serde_json::from_str(&std::env::var("OD_TEST_DESTINATIONS").unwrap()).unwrap();
+        for mut d in list {
+            let kind = d.kind();
+            d.test_objects().await.unwrap_or_else(|e| panic!("{kind}: {e:#}"));
+            let big: Vec<u8> = (0..20_000_000u32).map(|i| (i * 7 % 251) as u8).collect();
+            for dir in ["pc-1/data/ab", "pc-1/data/cd", "pc-1/keys"] {
+                d.put_object(dir, "x", &big).await.unwrap_or_else(|e| panic!("{kind} {dir}: {e:#}"));
+            }
+            assert!(d.get_object("pc-1/data/cd", "x").await.unwrap() == big, "{kind}");
+            d.delete_object("pc-1/data/cd", "x").await.unwrap();
+            assert!(d.get_object("pc-1/data/cd", "x").await.is_err(), "{kind}");
+            assert!(d.get_object("pc-1/data/ab", "x").await.unwrap() == big, "{kind}");
+            println!("{kind}: ok");
+        }
+    }
+
+    #[test]
+    fn folders_go_inside_the_destination() {
+        let at = |v: Value| serde_json::to_value(serde_json::from_value::<Destination>(v).unwrap().at("pc/data")).unwrap();
+        assert_eq!(at(json!({"type":"sftp","host":"h","username":"u","path":""}))["path"], "pc/data");
+        assert_eq!(at(json!({"type":"sftp","host":"h","username":"u","path":"/b/"}))["path"], "/b/pc/data");
+        assert_eq!(at(json!({"type":"webdav","url":"https://h/x/"}))["url"], "https://h/x/pc/data");
+        assert_eq!(at(json!({"type":"dropbox","app_key":"k"}))["folder"], "/OpenDirectory Backups/pc/data");
+        let g: Destination = serde_json::from_value(json!({"type":"google_drive","client_id":"c","folder_id":"f"})).unwrap();
+        assert_eq!(g.object("pc/data/ab", "x").1, "pc-data-ab-x");
+    }
+}

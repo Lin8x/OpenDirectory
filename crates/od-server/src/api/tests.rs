@@ -34,6 +34,7 @@ fn state() -> AppState {
         replication: Default::default(),
         gateway: Default::default(),
         vuln: Default::default(),
+        backups: Default::default(),
     }
 }
 
@@ -710,6 +711,7 @@ async fn webhook_integration_receives_signed_events() {
         replication: Default::default(),
         gateway: Default::default(),
         vuln: Default::default(),
+        backups: Default::default(),
     };
     super::integrations::spawn_dispatcher(state.clone());
     let app = super::router(state).layer(MockConnectInfo(SocketAddr::from(([10, 0, 0, 5], 5555))));
