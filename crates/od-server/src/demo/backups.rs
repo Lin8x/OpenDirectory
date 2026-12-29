@@ -232,7 +232,7 @@ async fn server(s: &AppState, api: &Api, repository: Uuid, r: &mut Rng) -> Resul
     let made = |day: i64| clock("03:00", day);
     for day in (0..30).rev() {
         let at = made(day);
-        let bytes = (6 << 20) + (30 - day as u64) * 41_000 + r.range(0, 30_000);
+        let bytes = 186_000 + (30 - day as u64) * 950 + r.range(0, 700);
         let removed = if day < 16 { vec![name(made(day + 14))] } else { vec![] };
         if day == 9 {
             add("backup", at, 21, "Schedule", 0, 0, "The repository can't be reached: connection timed out", vec![])?;
@@ -241,7 +241,7 @@ async fn server(s: &AppState, api: &Api, repository: Uuid, r: &mut Rng) -> Resul
             add("backup", at, 3 + r.range(0, 2) as i64, "Schedule", 0, bytes, "", removed)?;
         }
     }
-    add("check", clock("03:00", 2) + Duration::hours(6), 2, ACCOUNTS[0].username, 0, (6 << 20) + 1_100_000, "", vec![])?;
+    add("check", clock("03:00", 2) + Duration::hours(6), 2, ACCOUNTS[0].username, 0, 213_000, "", vec![])?;
     if let Some(mut p) = crate::api::backups::load_all(s)?.into_iter().find(|p| p.id == plan) {
         let last = made(0);
         p.created_at = ago(41 * DAY);

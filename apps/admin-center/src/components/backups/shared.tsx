@@ -43,7 +43,7 @@ export function ScheduleFields({ value: s, onChange, clock }: { value: Schedule;
   const set = (v: Partial<Schedule>) => onChange({ ...s, ...v });
   const num = (e: React.ChangeEvent<HTMLInputElement>, max: number) => Math.min(max, Math.max(1, Math.round(Number(e.target.value)) || 1));
   return (
-    <div className="grid gap-3 sm:grid-cols-2 narrow:grid-cols-1">
+    <div className="relative grid gap-3 sm:grid-cols-2 narrow:grid-cols-1">
       <Field label="Frequency"><Select value={s.frequency} onChange={(e) => set({ frequency: e.target.value as Frequency })}>
         <option value="hourly">Every hour</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option>
         <option value="every">Custom interval</option><option value="cron">Cron expression</option><option value="manual">Manual only</option>
