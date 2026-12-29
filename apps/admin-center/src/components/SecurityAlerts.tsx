@@ -29,8 +29,8 @@ export function AlertsOff({ onChanged }: { onChanged: () => void }) {
     <Card>
       <EmptyState icon={<Siren />} title="Get told about suspicious activity"
         body={<>
-          <p>OpenDirectory can watch sign-ins, new devices and its own agents, and tell you when something needs a look.</p>
-          <p className="mt-2">Everything is checked on this Management Server and nothing is sent out. It alerts you and doesn&apos;t block anything on its own.</p>
+          <p>OpenDirectory can watch connections, sign-ins, new devices and its own agents, and tell you when something needs a look.</p>
+          <p className="mt-2">Each endpoint checks its own connections and reports only what stands out. The server downloads a public list of harmful networks from Spamhaus once a day and sends nothing about you. Nothing is blocked automatically.</p>
         </>}
         action={me?.domain_admin ? <Button variant="primary" loading={busy} onClick={async () => {
           setBusy(true);
@@ -149,7 +149,7 @@ export function AlertDialog({ alert: a, detections, onClose, onChanged }: { aler
       <details className="mt-5 border-t border-line/70 pt-3">
         <summary className="cursor-pointer text-[13px] font-semibold narrow:py-2">Details for analysis</summary>
         <div className="mt-2 space-y-3">
-          <Pairs rows={[...a.analysis, ["First seen", dateTime(a.first_at)], ["Last seen", dateTime(a.last_at)],
+          <Pairs rows={[...a.analysis.map(([k, v]): [string, ReactNode] => [k, k === "SHA-256" ? <><span className="font-mono text-xs">{v}</span><a className="block text-accent hover:underline" target="_blank" rel="noreferrer" href={`https://www.virustotal.com/gui/file/${v}`}>Look it up on VirusTotal</a></> : v]), ["First seen", dateTime(a.first_at)], ["Last seen", dateTime(a.last_at)],
             ...(d?.technique ? [["MITRE ATT&CK", <a key="t" className="text-accent hover:underline" target="_blank" rel="noreferrer" href={`https://attack.mitre.org/techniques/${d.technique[0].replace(".", "/")}/`}>{d.technique.join(" ")}</a>] as [string, ReactNode]] : [])]} />
           <CopyButton text={asText(a, d)} label="Copy all details" />
         </div>

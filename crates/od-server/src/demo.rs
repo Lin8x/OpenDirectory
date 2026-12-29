@@ -30,6 +30,7 @@ use od_core::manage::{
     ContainerInfo, ContainerReport, ImageInfo, ManageQuery, ProcessInfo, ProcessReport, QueryResult, ServiceInfo, ServiceReport,
     SoftwareInfo, SoftwareReport,
 };
+use od_core::netwatch::{self, NetworkFinding};
 use od_core::protection::TamperReport;
 use od_core::vuln::{Finding, PackageFix, Severity};
 use od_core::{
@@ -1335,9 +1336,34 @@ fn seed_security_alerts(s: &AppState, eps: &[(Uuid, &Machine)]) -> Result<()> {
         let r = TamperReport::now(od_core::protection::kind::SERVICE_STOPPED, "");
         security::tampered(s, *id, &r, "Stopped from the Services console. Off for 47 minutes.");
     }
+    security::demo_threat_list(&s.db)?;
+    for (id, _) in eps.iter().filter(|(_, m)| m.os != OsFamily::Android) {
+        security::agent_config(s, *id, "")?;
+    }
+    if let Some((id, _)) = eps.iter().find(|(_, m)| m.host == "FIN-LT-014") {
+        let f = NetworkFinding {
+            detection: netwatch::THREAT_LIST.into(),
+            remote: Some([203, 0, 113, 66].into()),
+            port: 443,
+            count: 9,
+            program: netwatch::Program {
+                pid: 6120,
+                path: "C:\\Users\\avery.chen\\AppData\\Roaming\\updater32.exe".into(),
+                command: "updater32.exe -s".into(),
+                user: "avery.chen".into(),
+                parent: "WINWORD.EXE".into(),
+                started: Some(ago(9)),
+                sha256: crate::crypto::sha256_hex(b"sample"),
+            },
+            ..Default::default()
+        };
+        security::network_found(s, *id, &f);
+    }
     security::save_settings(s, &security::Settings { enabled: true, ..Default::default() })?;
     let c = s.db.lock();
-    for (detection, mins) in [("sign_in_spray", 42), ("sign_in_account", 310), ("new_device", 1700), ("agent_tamper", 1480)] {
+    for (detection, mins) in
+        [(netwatch::THREAT_LIST, 8), ("sign_in_spray", 42), ("sign_in_account", 310), ("new_device", 1700), ("agent_tamper", 1480)]
+    {
         let at = ago(mins);
         let rows: Vec<(i64, String)> = c
             .prepare("SELECT id, data FROM security_alerts WHERE detection = ?")?

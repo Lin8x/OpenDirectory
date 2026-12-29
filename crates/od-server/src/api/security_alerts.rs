@@ -8,7 +8,10 @@ use axum::Json;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::auth::{Admin, Operator};
+use od_core::netwatch::{NetworkFinding, WatchConfig};
+use od_core::OsFamily;
+
+use crate::auth::{Admin, EndpointCaller, Operator};
 use crate::error::{ApiError, ApiResult};
 use crate::security::{self, Alert, Detection, Reason, Settings, DETECTIONS};
 use crate::AppState;
@@ -26,6 +29,10 @@ pub struct List {
     enabled: bool,
     alerts: Vec<View>,
     detections: &'static [Detection],
+    threat_list: Option<security::ThreatListInfo>,
+    /// Endpoints whose agent watches connections, of those that can.
+    agents_watching: usize,
+    agents: usize,
 }
 
 #[derive(Deserialize)]
@@ -36,8 +43,10 @@ pub struct Filter {
 }
 
 pub async fn list(State(s): State<AppState>, op: Operator, Query(f): Query<Filter>) -> ApiResult<Json<List>> {
-    let names: HashMap<Uuid, String> =
-        s.db.list_endpoints()?.into_iter().filter(|e| op.access.sees_endpoint(e)).map(|e| (e.id, e.hostname)).collect();
+    let endpoints: Vec<_> = s.db.list_endpoints()?.into_iter().filter(|e| op.access.sees_endpoint(e)).collect();
+    let watching = s.db.network_watching()?;
+    let can: Vec<Uuid> = endpoints.iter().filter(|e| e.unenrolled_at.is_none() && e.os != OsFamily::Android).map(|e| e.id).collect();
+    let names: HashMap<Uuid, String> = endpoints.into_iter().map(|e| (e.id, e.hostname)).collect();
     let alerts =
         s.db.security_alerts(f.closed)?
             .into_iter()
@@ -45,7 +54,14 @@ pub async fn list(State(s): State<AppState>, op: Operator, Query(f): Query<Filte
             .filter(|a| op.access.domain_admin || a.endpoint_id.is_some_and(|id| names.contains_key(&id)))
             .map(|alert| View { hostname: alert.endpoint_id.and_then(|id| names.get(&id).cloned()), alert })
             .collect();
-    Ok(Json(List { enabled: security::settings(&s.db).enabled, alerts, detections: &DETECTIONS }))
+    Ok(Json(List {
+        enabled: security::settings(&s.db).enabled,
+        alerts,
+        detections: &DETECTIONS,
+        threat_list: security::threat_list_info(&s.db),
+        agents_watching: can.iter().filter(|id| watching.contains(id)).count(),
+        agents: can.len(),
+    }))
 }
 
 #[derive(Deserialize)]
@@ -77,6 +93,31 @@ pub async fn unmute(State(s): State<AppState>, admin: Admin, Path(id): Path<i64>
         s.db.audit(admin.name(), "security.unmute", &a.title, "Alerts again");
     }
     Ok(Json(s.db.security_alert(id)?.ok_or_else(|| ApiError::not_found("Alert"))?))
+}
+
+#[derive(Deserialize)]
+pub struct Have {
+    #[serde(default)]
+    have: String,
+}
+
+pub async fn agent_config(
+    State(s): State<AppState>,
+    EndpointCaller(auth): EndpointCaller,
+    Query(q): Query<Have>,
+) -> ApiResult<Json<WatchConfig>> {
+    Ok(Json(security::agent_config(&s, auth.id, &q.have)?))
+}
+
+pub async fn agent_findings(
+    State(s): State<AppState>,
+    EndpointCaller(auth): EndpointCaller,
+    Json(found): Json<Vec<NetworkFinding>>,
+) -> Json<serde_json::Value> {
+    for f in found.iter().take(100) {
+        security::network_found(&s, auth.id, f);
+    }
+    Json(serde_json::json!({ "ok": true }))
 }
 
 pub async fn get_settings(State(s): State<AppState>, _op: Operator) -> Json<Settings> {

@@ -226,6 +226,8 @@ pub fn router(state: AppState) -> Router {
         .route("/agent/jobs/{id}/result", post(agent::job_result))
         .route("/agent/script-runs", post(agent::script_run))
         .route("/agent/software", post(vulnerabilities::agent_report))
+        .route("/agent/network-watch", get(security_alerts::agent_config))
+        .route("/agent/network-findings", post(security_alerts::agent_findings))
         .route("/agent/laps", post(agent::laps_escrow))
         .route("/agent/unenroll", post(protection::agent_unenroll))
         .route("/agent/tamper", post(protection::agent_tamper))

@@ -11,7 +11,7 @@ import type { SecurityAlert, SecurityAlertList, SecurityAlertSettings } from "..
 import { Button, Card, EmptyState, ErrorNote, Loading, PageHeader, Row, Switch, Table, Tabs, Td, useToast } from "../components/ui";
 import { AlertDialog, AlertTable, AlertsOff, SettingsDialog, alertPlace, categoryLabel, reasonLabel, useSecurityAlerts } from "../components/SecurityAlerts";
 import { ListToolbar, NoMatches, useListView } from "../components/DataView";
-import { useShowMore } from "../components/Vulnerabilities";
+import { plural, useShowMore } from "../components/Vulnerabilities";
 
 type Tab = "open" | "closed" | "watched";
 
@@ -28,7 +28,7 @@ export default function SecurityAlerts() {
   const reload = () => { void open.reload(); void closed.reload(); void settings.reload(); };
   const l = open.data;
   const header = (
-    <PageHeader title="Security Alerts" subtitle="Suspicious sign-ins, devices and changes on your endpoints and network that someone should look at."
+    <PageHeader title="Security Alerts" subtitle="Suspicious traffic, sign-ins, devices and changes on your endpoints and network that someone should look at."
       actions={l?.enabled && me?.domain_admin ? <Button icon={<Settings2 className="size-4" />} disabled={!settings.data} onClick={() => setEdit(true)}>Settings…</Button> : undefined} />
   );
   if (open.loading && !l) return <>{header}<Loading /></>;
@@ -87,7 +87,11 @@ function ClosedList({ query, onOpen }: { query: ReturnType<typeof useSecurityAle
 }
 
 const CANT_SEE = [
-  "Network traffic. Connections made by endpoints aren't watched yet.",
+  "What's inside traffic, such as web pages and messages. Only the address, port, program and time.",
+  "Very short connections. Agents look every 10 seconds, or 30 on a Mac, so some can come and go unseen.",
+  "Traffic of devices without the Endpoint Agent, and connections made by apps on Android phones.",
+  "Programs that were already listening when Security Alerts was turned on.",
+  "Lookups by programs that use their own encrypted DNS.",
   "Sign-ins to an endpoint itself, such as SSH, Remote Desktop or its own sign-in screen.",
   "New devices on networks where another DHCP server gives out the addresses.",
 ];
@@ -111,11 +115,14 @@ function Watched({ list, settings, onChanged }: { list: SecurityAlertList; setti
             <Row key={d.id}>
               <Td><div className="font-medium">{d.name}</div><div className="text-xs text-ink-3">{categoryLabel[d.category]}</div></Td>
               <Td>{d.source}</Td>
-              <Td className="text-ink-3">{d.covers}</Td>
+              <Td className="text-ink-3">{d.covers}{d.source === "Endpoint Agent" && d.category === "traffic" && <div className="text-xs">{list.agents_watching} of {plural(list.agents, "endpoint")}</div>}</Td>
               <Td><Switch checked={!!settings && !settings.off.includes(d.id)} disabled={!me?.domain_admin || !settings || !!busy} onChange={(v) => void set(d.id, v)} label={<span className="sr-only">{d.name}</span>} /></Td>
             </Row>
           ))}
         </Table>
+        <p className="border-t border-line/70 px-4 py-3 text-xs text-ink-3">
+          {list.threat_list ? <>Threat list: {list.threat_list.networks.toLocaleString()} networks from <a className="text-accent hover:underline" target="_blank" rel="noreferrer" href="https://www.spamhaus.org/drop/">Spamhaus DROP</a>, {dateTime(list.threat_list.published)}. {list.threat_list.copyright}</> : "The threat list hasn't been downloaded yet. The Management Server needs to reach www.spamhaus.org."}
+        </p>
       </Card>
       <Card title="What this can't see">
         <ul className="space-y-1.5 text-[13px]">{CANT_SEE.map((t) => <li key={t} className="flex gap-2"><EyeOff className="mt-0.5 size-4 shrink-0 text-ink-3" />{t}</li>)}</ul>

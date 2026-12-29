@@ -11,6 +11,7 @@ mod inventory;
 mod jobs;
 mod laps;
 mod manage;
+mod netwatch;
 mod notify;
 mod patches;
 mod policy;

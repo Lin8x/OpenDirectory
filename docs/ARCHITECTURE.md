@@ -107,8 +107,11 @@ Off by default; a Domain Admin turns it on (`PUT /settings/security-alerts`). `c
 - **Sign-ins.** Five failures for one account within an hour, or one address failing on eight accounts. A sign-in that works after five failures makes the alert High. RADIUS clients ask for others, so they don't count as an address.
 - **New devices.** The first DHCP lease of a MAC address that no endpoint has. Devices with a lease when it's turned on are taken as known.
 - **Agent tampering.** The reports described under tamper protection.
+- **DNS lookups.** 150 different long, random-looking names under one domain from one device in ten minutes, on networks that use the built-in DNS server.
+- **Connections.** Agents (`crates/od-agent/src/netwatch/`) ask `GET /agent/network-watch` every five minutes what to watch, look at the TCP connection table every 10 seconds (30 on macOS), and compare it themselves: addresses on the threat list, one program trying 30 local addresses on a port within five minutes, programs that newly accept connections, and, off by default, connections at even intervals. Only matches go to `POST /agent/network-findings`, with the program's path, command line, user, parent and SHA-256. The server decides the severity and wording.
+- **Threat list.** The server downloads Spamhaus DROP once a day and hands it to agents. Its date and copyright line stay with it and are shown on the page, as its terms ask.
 
-The same thing happening again updates the open alert. Closing one as expected mutes it until someone chooses Alert again. A new alert, or one that gets worse, at or above the chosen severity writes `security.alert` to the Audit Log, which is what Slack, Teams and webhooks receive. Delegated operators see only the alerts of their own endpoints, and only a Domain Admin can close one. Network connections aren't watched yet.
+The same thing happening again updates the open alert. Closing one as expected mutes it until someone chooses Alert again. A new alert, or one that gets worse, at or above the chosen severity writes `security.alert` to the Audit Log, which is what Slack, Teams and webhooks receive. Delegated operators see only the alerts of their own endpoints, and only a Domain Admin can close one. 
 
 ### Vulnerability management
 

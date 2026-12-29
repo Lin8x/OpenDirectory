@@ -6,14 +6,18 @@
 //! Alerts or that detection is off, or for something an admin closed as
 //! expected. Off until an admin turns it on.
 //!
-//! What is watched now comes from data the server already has: sign-ins to
-//! OpenDirectory, DHCP leases and tamper reports from agents.
+//! The data comes from the server itself (sign-ins to OpenDirectory, DHCP
+//! leases, DNS lookups) and from agents (tamper reports, and connections that
+//! match what [`agent_config`] tells them to watch for).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::net::IpAddr;
+use std::sync::{LazyLock, Mutex};
+use std::time::Instant;
 
-use anyhow::Result;
+use anyhow::{bail, Context, Result};
 use chrono::{DateTime, Duration, Utc};
+use od_core::netwatch::{self, NetworkFinding, WatchConfig};
 use od_core::protection::{kind, TamperReport};
 use rusqlite::{params, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
@@ -32,6 +36,13 @@ const ACCOUNT_FAILURES: usize = 5;
 const SPRAY_ACCOUNTS: usize = 8;
 /// Closed alerts are kept this long.
 const KEEP_CLOSED_DAYS: i64 = 90;
+/// Free to use with credit to The Spamhaus Project; at most one download an hour.
+const THREAT_LISTS: [&str; 2] = ["https://www.spamhaus.org/drop/drop_v4.json", "https://www.spamhaus.org/drop/drop_v6.json"];
+const THREAT_LIST_KEY: &str = "threat_list";
+const THREAT_LIST_HOURS: i64 = 24;
+/// Long, random-looking names under one domain from one device within ten minutes.
+const ODD_LOOKUPS: usize = 150;
+const LOOKUP_WINDOW: std::time::Duration = std::time::Duration::from_secs(600);
 /// An alert's timeline keeps its first entry and the latest ones.
 const MAX_TIMELINE: usize = 20;
 
@@ -64,8 +75,68 @@ pub const SIGN_IN_ACCOUNT: &str = "sign_in_account";
 pub const SIGN_IN_SPRAY: &str = "sign_in_spray";
 pub const NEW_DEVICE: &str = "new_device";
 pub const AGENT_TAMPER: &str = "agent_tamper";
+pub const DNS_LOOKUPS: &str = "dns_lookups";
 
-pub const DETECTIONS: [Detection; 4] = [
+const ENDPOINT_AGENT: &str = "Endpoint Agent";
+
+pub const DETECTIONS: [Detection; 9] = [
+    Detection {
+        id: netwatch::THREAT_LIST,
+        category: "traffic",
+        name: "Connections to addresses on a threat list",
+        source: ENDPOINT_AGENT,
+        covers: "Networks on the Spamhaus DROP list",
+        advice: &[
+            "End the program and see whether it starts again.",
+            "Run a full antivirus scan on the endpoint.",
+            "If anyone signed in to something important there today, reset the password.",
+        ],
+        harmless: "Rarely. A shared hosting address can end up on a list by mistake.",
+        technique: Some(("T1071", "Application Layer Protocol")),
+    },
+    Detection {
+        id: netwatch::SCAN,
+        category: "traffic",
+        name: "Scanning the network",
+        source: ENDPOINT_AGENT,
+        covers: "One program trying many local addresses",
+        advice: &["Check who started the program and why.", "If it's one of your tools, close this alert as expected."],
+        harmless: "Network inventory and monitoring tools do this on purpose.",
+        technique: Some(("T1046", "Network Service Discovery")),
+    },
+    Detection {
+        id: netwatch::LISTENER,
+        category: "traffic",
+        name: "New program listening for connections",
+        source: ENDPOINT_AGENT,
+        covers: "Programs that weren't there when Security Alerts was turned on",
+        advice: &[
+            "Check that someone installed the program on purpose.",
+            "If other devices don't need it, block its port in the firewall.",
+        ],
+        harmless: "Usually newly installed software, such as a printer driver, a game or a developer tool.",
+        technique: None,
+    },
+    Detection {
+        id: DNS_LOOKUPS,
+        category: "traffic",
+        name: "Unusual DNS lookups",
+        source: "DNS server",
+        covers: "Devices that use this server for DNS",
+        advice: &["Find the program making the lookups.", "Data can be smuggled out this way, so treat an unknown program as suspect."],
+        harmless: "Some antivirus and content delivery services use long names too.",
+        technique: Some(("T1071.004", "DNS")),
+    },
+    Detection {
+        id: netwatch::BEACON,
+        category: "traffic",
+        name: "Same address contacted at regular intervals",
+        source: ENDPOINT_AGENT,
+        covers: "Many false alarms, so off to start with",
+        advice: &["Check that you know the program and who the address belongs to."],
+        harmless: "Usually. Many programs look for updates or messages on a timer.",
+        technique: Some(("T1071", "Application Layer Protocol")),
+    },
     Detection {
         id: SIGN_IN_ACCOUNT,
         category: "sign_in",
@@ -128,7 +199,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { enabled: false, off: BTreeSet::new(), notify: Some(Severity::High) }
+        Settings { enabled: false, off: BTreeSet::from([netwatch::BEACON.to_string()]), notify: Some(Severity::High) }
     }
 }
 
@@ -417,6 +488,289 @@ pub fn tampered(s: &AppState, endpoint: Uuid, r: &TamperReport, detail: &str) {
     );
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct ThreatList {
+    networks: Vec<String>,
+    /// When Spamhaus made the list, and its copyright line, which stays with it.
+    published: DateTime<Utc>,
+    copyright: String,
+    fetched: DateTime<Utc>,
+}
+
+/// What the page says about the threat list.
+#[derive(Debug, Clone, Serialize)]
+pub struct ThreatListInfo {
+    pub networks: usize,
+    pub published: DateTime<Utc>,
+    pub copyright: String,
+}
+
+fn threat_list(db: &Db) -> Option<ThreatList> {
+    serde_json::from_str(&db.meta_get(THREAT_LIST_KEY).ok()??).ok()
+}
+
+pub fn threat_list_info(db: &Db) -> Option<ThreatListInfo> {
+    threat_list(db).map(|l| ThreatListInfo { networks: l.networks.len(), published: l.published, copyright: l.copyright })
+}
+
+/// Add one downloaded file (a JSON object per line, the last one about the file).
+fn read_threat_list(text: &str, into: &mut ThreatList) -> Result<()> {
+    let mut complete = false;
+    for line in text.lines().filter(|l| !l.trim().is_empty()) {
+        let v: serde_json::Value = serde_json::from_str(line).context("the threat list isn't in the expected format")?;
+        if let Some(c) = v["cidr"].as_str() {
+            into.networks.push(c.into());
+        } else if v["type"] == "metadata" {
+            complete = true;
+            into.published = into.published.max(time(v["timestamp"].as_i64().unwrap_or_default()));
+            into.copyright = v["copyright"].as_str().unwrap_or_default().chars().take(200).collect();
+        }
+    }
+    if !complete {
+        bail!("the threat list was cut off");
+    }
+    Ok(())
+}
+
+async fn fetch_threat_list() -> Result<ThreatList> {
+    let http = reqwest::Client::builder()
+        .user_agent(concat!("OpenDirectory-Server/", env!("CARGO_PKG_VERSION")))
+        .timeout(std::time::Duration::from_secs(60))
+        .build()?;
+    let mut l = ThreatList { fetched: Utc::now(), ..Default::default() };
+    for url in THREAT_LISTS {
+        let text = http.get(url).send().await?.error_for_status()?.text().await?;
+        read_threat_list(&text, &mut l)?;
+    }
+    if netwatch::Networks::new(l.networks.iter().map(String::as_str)).is_empty() {
+        bail!("the threat list is empty");
+    }
+    Ok(l)
+}
+
+/// A made-up list for the demo directory, which downloads nothing.
+pub fn demo_threat_list(db: &Db) -> Result<()> {
+    let l = ThreatList {
+        networks: vec!["203.0.113.0/24".into()],
+        published: Utc::now(),
+        copyright: "Sample data.".into(),
+        fetched: Utc::now(),
+    };
+    db.meta_set(THREAT_LIST_KEY, &serde_json::to_string(&l)?)
+}
+
+/// Pruning, and downloading the threat list once a day while it's used.
+pub fn spawn_upkeep(s: AppState) {
+    tokio::spawn(async move {
+        let mut tried: Option<Instant> = None;
+        loop {
+            if let Err(e) = prune(&s.db) {
+                tracing::warn!("security alerts: {e:#}");
+            }
+            let old = || !threat_list(&s.db).is_some_and(|l| Utc::now() - l.fetched <= Duration::hours(THREAT_LIST_HOURS));
+            if watching(&s, netwatch::THREAT_LIST)
+                && !crate::demo::is_demo(&s)
+                && old()
+                && !tried.is_some_and(|t| t.elapsed().as_secs() <= 3700)
+            {
+                tried = Some(Instant::now());
+                match fetch_threat_list().await {
+                    Ok(l) => {
+                        tracing::info!("threat list: {} networks", l.networks.len());
+                        if let Err(e) = serde_json::to_string(&l).map_err(Into::into).and_then(|v| s.db.meta_set(THREAT_LIST_KEY, &v)) {
+                            tracing::warn!("saving the threat list: {e:#}");
+                        }
+                    }
+                    Err(e) => tracing::warn!("downloading the threat list: {e:#}"),
+                }
+            }
+            // Short, so the list is there soon after Security Alerts is turned on.
+            tokio::time::sleep(std::time::Duration::from_secs(15)).await;
+        }
+    });
+}
+
+/// What an agent should watch for. `have` is the threat list it already has.
+pub fn agent_config(s: &AppState, endpoint: Uuid, have: &str) -> Result<WatchConfig> {
+    let v = settings(&s.db);
+    if !v.enabled {
+        return Ok(WatchConfig::default());
+    }
+    if !s.replication.is_replica() {
+        s.db.network_watched(endpoint)?;
+    }
+    let mut c = WatchConfig { enabled: true, off: v.off, ..Default::default() };
+    if let Some(l) = threat_list(&s.db).filter(|_| !c.off.contains(netwatch::THREAT_LIST)) {
+        c.list_version = l.fetched.timestamp().to_string();
+        c.networks = (c.list_version != have).then_some(l.networks);
+    }
+    Ok(c)
+}
+
+/// An agent found something in its connections. The agent isn't trusted to
+/// choose how serious it is or what the alert says.
+pub fn network_found(s: &AppState, endpoint: Uuid, f: &NetworkFinding) {
+    let Some(detection) = netwatch::AGENT_DETECTIONS.into_iter().find(|d| *d == f.detection) else { return };
+    let clean = |v: &str, max: usize| v.chars().filter(|c| !c.is_control()).take(max).collect::<String>();
+    let p = &f.program;
+    let path = if p.path.is_empty() { "Unknown program".to_string() } else { clean(&p.path, 300) };
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(&path).to_string();
+    let to = f.remote.map(|ip| ip.to_canonical().to_string()).unwrap_or_default();
+    let port = f.port;
+    let sample: Vec<String> = f.sample.iter().take(10).map(|ip| ip.to_string()).collect();
+    let (severity, title, summary, subject, event) = match detection {
+        netwatch::THREAT_LIST => (
+            Severity::Critical,
+            "Connected to an address on a threat list".to_string(),
+            format!("{name} reached {to}, which is on a list of networks run by criminals."),
+            to.clone(),
+            format!("{} to {to}, port {port}", if f.count == 1 { "Connection".into() } else { format!("{} connections", f.count) }),
+        ),
+        netwatch::SCAN => (
+            Severity::High,
+            "Scanning the local network".into(),
+            format!("{name} tried port {port} on {} addresses in 5 minutes.", f.count),
+            format!("{path}|{port}"),
+            format!("Tried {} addresses, port {port}", f.count),
+        ),
+        netwatch::LISTENER => (
+            Severity::Low,
+            "New program listening for connections".into(),
+            format!("{name} accepts connections from the network on port {port}."),
+            path.clone(),
+            format!("Listening on port {port}"),
+        ),
+        _ => (
+            Severity::Medium,
+            "Same address contacted at regular intervals".into(),
+            format!("{name} contacts {to} about every {} seconds.", f.interval_secs),
+            to.clone(),
+            format!("{} connections, about {} seconds apart", f.count, f.interval_secs),
+        ),
+    };
+    let elsewhere = s.db.security_elsewhere(detection, endpoint, &subject).unwrap_or(0);
+    let list = threat_list_info(&s.db).filter(|_| detection == netwatch::THREAT_LIST);
+    raise(
+        s,
+        Found {
+            detection,
+            key: format!("{detection}:{endpoint}:{subject}"),
+            severity,
+            title,
+            summary,
+            endpoint: Some(endpoint),
+            place: String::new(),
+            facts: pairs([
+                ("Program", path),
+                ("Run by", clean(&p.user, 100)),
+                ("Address", if to.is_empty() { String::new() } else { format!("{to}, port {port}") }),
+                ("Port", if to.is_empty() { port.to_string() } else { String::new() }),
+                ("Threat list", list.map(|l| format!("Spamhaus DROP, {}", l.published.format("%Y-%m-%d"))).unwrap_or_default()),
+            ]),
+            analysis: pairs([
+                ("Command line", clean(&p.command, 500)),
+                ("Started by", clean(&p.parent, 100)),
+                ("Started", p.started.map(|t| t.format("%Y-%m-%d %H:%M:%S UTC").to_string()).unwrap_or_default()),
+                ("Process ID", if p.pid == 0 { String::new() } else { p.pid.to_string() }),
+                ("Some of the addresses", sample.join(", ")),
+                (
+                    "SHA-256",
+                    if p.sha256.len() == 64 && p.sha256.chars().all(|c| c.is_ascii_hexdigit()) { p.sha256.clone() } else { String::new() },
+                ),
+                (
+                    "Other endpoints",
+                    if elsewhere == 0 { "None had the same alert".into() } else { format!("{elsewhere} had the same alert") },
+                ),
+            ]),
+            event,
+        },
+    );
+}
+
+struct Lookups {
+    since: Instant,
+    names: HashSet<u64>,
+    example: String,
+}
+
+/// Lookups per device and domain in the current window.
+static LOOKUPS: LazyLock<Mutex<HashMap<(IpAddr, String), Lookups>>> = LazyLock::new(Default::default);
+
+/// The registered domain and the part before it. A guess without the public
+/// suffix list: short second levels such as co.uk count as part of the ending.
+fn split_domain(name: &str) -> Option<(&str, &str)> {
+    let labels: Vec<&str> = name.split('.').collect();
+    let n = labels.len();
+    let ending = if n >= 3 && labels[n - 1].len() == 2 && labels[n - 2].len() <= 3 { 3 } else { 2 };
+    if n <= ending || labels[n - 1] == "arpa" {
+        return None;
+    }
+    let at = labels[..n - ending].iter().map(|l| l.len() + 1).sum::<usize>();
+    Some((&name[..at - 1], &name[at..]))
+}
+
+/// Does this look like data rather than a name? Judged by how many different
+/// characters it uses for its length.
+fn random_looking(sub: &str) -> bool {
+    let text: Vec<u8> = sub.bytes().filter(u8::is_ascii_alphanumeric).collect();
+    if text.len() < 16 {
+        return false;
+    }
+    let mut n = [0f64; 256];
+    text.iter().for_each(|b| n[*b as usize] += 1.0);
+    let len = text.len() as f64;
+    let bits: f64 = n.iter().filter(|c| **c > 0.0).map(|c| -(c / len) * (c / len).log2()).sum();
+    bits > 3.0
+}
+
+/// Someone looked up a name through the DNS server.
+pub fn looked_up(s: &AppState, name: &str, from: IpAddr) {
+    use std::hash::{Hash, Hasher};
+    let name = name.trim_end_matches('.').to_lowercase();
+    let Some((sub, domain)) = split_domain(&name) else { return };
+    if !random_looking(sub) || !watching(s, DNS_LOOKUPS) {
+        return;
+    }
+    let from = from.to_canonical();
+    let (count, example) = {
+        let mut all = LOOKUPS.lock().unwrap_or_else(|e| e.into_inner());
+        all.retain(|_, l| l.since.elapsed() < LOOKUP_WINDOW);
+        // A flood of made-up domains can't use up the memory.
+        if all.len() >= 2000 {
+            return;
+        }
+        let l = all.entry((from, domain.to_string())).or_insert_with(|| Lookups {
+            since: Instant::now(),
+            names: HashSet::new(),
+            example: name.chars().take(120).collect(),
+        });
+        let mut h = std::hash::DefaultHasher::new();
+        sub.hash(&mut h);
+        l.names.insert(h.finish());
+        if l.names.len() != ODD_LOOKUPS {
+            return;
+        }
+        // Counted once per window. `ODD_LOOKUPS` more names can't raise it again.
+        l.names.insert(0);
+        (ODD_LOOKUPS, l.example.clone())
+    };
+    raise(
+        s,
+        Found {
+            detection: DNS_LOOKUPS,
+            key: format!("dns:{from}:{domain}"),
+            severity: Severity::Medium,
+            title: "Unusual DNS lookups".into(),
+            summary: format!("More than {count} long, random-looking names under {domain} within 10 minutes."),
+            endpoint: s.db.endpoint_with_ip(&from.to_string()),
+            place: from.to_string(),
+            facts: pairs([("Domain", domain.into()), ("Example", example), ("From", from.to_string())]),
+            analysis: vec![],
+            event: format!("More than {count} different names"),
+        },
+    );
+}
+
 /// Forget old closed alerts and failed sign-ins.
 pub fn prune(db: &Db) -> Result<()> {
     let c = db.lock();
@@ -600,11 +954,66 @@ impl Db {
         )? > 0)
     }
 
+    fn network_watched(&self, endpoint: Uuid) -> Result<()> {
+        self.lock().execute(
+            "INSERT INTO network_watch(endpoint_id, at) VALUES (?1, ?2) ON CONFLICT(endpoint_id) DO UPDATE SET at = ?2",
+            params![endpoint.to_string(), Utc::now().timestamp()],
+        )?;
+        Ok(())
+    }
+
+    /// Endpoints whose agent asked what to watch for in the last day.
+    pub fn network_watching(&self) -> Result<HashSet<Uuid>> {
+        let c = self.lock();
+        let mut st = c.prepare("SELECT endpoint_id FROM network_watch WHERE at >= ?")?;
+        let ids: Vec<String> =
+            st.query_map([(Utc::now() - Duration::days(1)).timestamp()], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        Ok(ids.iter().filter_map(|i| Uuid::parse_str(i).ok()).collect())
+    }
+
+    /// How many other endpoints had an alert about the same program or address.
+    fn security_elsewhere(&self, detection: &str, endpoint: Uuid, subject: &str) -> Result<i64> {
+        // Keys are `detection:endpoint:subject`, and an endpoint id has 36 characters.
+        Ok(self.lock().query_row(
+            "SELECT COUNT(DISTINCT endpoint_id) FROM security_alerts
+             WHERE detection = ?1 AND endpoint_id != ?2 AND substr(key, length(?1) + 39) = ?3",
+            params![detection, endpoint.to_string(), subject],
+            |r| r.get(0),
+        )?)
+    }
+
     fn endpoint_with_ip(&self, ip: &str) -> Option<Uuid> {
         let mut with = self.list_endpoints().ok()?.into_iter().filter(|e| {
             e.unenrolled_at.is_none() && e.inventory.interfaces.iter().any(|i| i.ips.iter().any(|x| x.split('/').next() == Some(ip)))
         });
         // Two sites can use the same address: then it can't be told which one it is.
         with.next().filter(|_| with.next().is_none()).map(|e| e.id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_threat_list_must_be_complete() {
+        let net = r#"{"cidr":"203.0.113.0/24","sblid":"SBL1","rir":"apnic"}"#;
+        let end = r#"{"type":"metadata","timestamp":1798378004,"size":1,"records":1,"copyright":"(c) 2026 The Spamhaus Project SLU"}"#;
+        let mut l = ThreatList::default();
+        read_threat_list(&format!("{net}\n{end}\n"), &mut l).unwrap();
+        assert_eq!((l.networks.len(), l.published.timestamp()), (1, 1798378004));
+        assert!(l.copyright.contains("Spamhaus"));
+        assert!(read_threat_list(net, &mut ThreatList::default()).is_err());
+        assert!(read_threat_list("<html>", &mut ThreatList::default()).is_err());
+    }
+
+    #[test]
+    fn domains_are_split_and_names_judged() {
+        assert_eq!(split_domain("a.b.example.com"), Some(("a.b", "example.com")));
+        assert_eq!(split_domain("a.example.co.uk"), Some(("a", "example.co.uk")));
+        assert_eq!(split_domain("example.com"), None);
+        assert_eq!(split_domain("1.0.0.10.in-addr.arpa"), None);
+        assert!(random_looking("mzxw6ytboi4dcmjq9fkw"));
+        assert!(!random_looking("www") && !random_looking("aaaaaaaaaaaaaaaaaaaaaaaa"));
     }
 }

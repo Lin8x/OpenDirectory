@@ -180,6 +180,7 @@ pub fn build_state(data_dir: &std::path::Path, info: ServerInfo) -> Result<AppSt
 /// Background work: scheduled backups (checked every minute) and the daily
 /// audit log retention chosen at onboarding.
 fn spawn_housekeeping(state: AppState) {
+    security::spawn_upkeep(state.clone());
     let s2 = state.clone();
     tokio::spawn(async move {
         loop {
@@ -200,9 +201,6 @@ fn spawn_housekeeping(state: AppState) {
                         _ => {}
                     }
                 }
-            }
-            if let Err(e) = security::prune(&state.db) {
-                tracing::warn!("security alerts: {e:#}");
             }
             match api::recycle::expire(&state) {
                 Ok(n) if n > 0 => tracing::info!("recycle bin: purged {n} expired object(s)"),

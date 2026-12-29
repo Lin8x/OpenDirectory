@@ -215,7 +215,10 @@ export interface SecurityAlert {
   timeline: { at: string; text: string }[]; first_at: string; last_at: string; count: number;
   closed: { at: string; by: string; reason: "resolved" | "false_alarm" | "expected"; note: string; muted: boolean } | null;
 }
-export interface SecurityAlertList { enabled: boolean; alerts: SecurityAlert[]; detections: SecurityDetection[] }
+export interface SecurityAlertList {
+  enabled: boolean; alerts: SecurityAlert[]; detections: SecurityDetection[];
+  threat_list: { networks: number; published: string; copyright: string } | null; agents_watching: number; agents: number;
+}
 export interface SecurityAlertSettings { enabled: boolean; off: string[]; notify: SecurityAlert["severity"] | null }
 
 // ------------------------------------------------------------ vulnerabilities
