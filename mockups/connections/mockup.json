@@ -21,14 +21,14 @@
   ],
   "screens": [
     "Enrollment: token, install command, enrollment file and check-in as today, with Connect over: Local network or Internet always shown",
-    "Settings > Internet access for agents: port forwarding as today, plus Cloudflare Tunnel, VPN and other tunnel or reverse proxy, with checks and Test connection",
+    "Settings > Internet access for agents: a list of the ways to reach the server, and a full page for each (port forwarding, Cloudflare Tunnel, other tunnel or reverse proxy, VPN) with its steps, connection test and on/off",
     "Settings > Connect another Admin Center or od CLI: local network or VPN address",
     "Replication & Failover: the join code as today, with a local network or VPN address",
     "Endpoints: Connected over column",
     "Failures from the control strip: address doesn't answer, another server answers, Cloudflare token can't edit DNS"
   ],
   "notes": [
-    "Draft. Build nothing until Dan approves it.",
+    "2026-12-29: Dan asked for a full page for each way in, then to build and release it.",
     "2026-12-29: Dan rejected the first draft. It replaced enrollment tokens with a separate linking flow and said 'home'. This draft keeps the existing screens and methods and only adds to them; additions carry a New tag.",
     "Wording is local network and internet, never home and away.",
     "Say device, not computer, wherever Android is included. Dan asked for this on 2026-12-29. Enrollment.tsx still says computer; change it when this is built.",
