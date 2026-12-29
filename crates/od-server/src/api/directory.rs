@@ -844,11 +844,12 @@ fn fleet_health(s: &AppState, users: &[User], endpoints: &[Endpoint], jobs: &[Jo
     let day_ago = now - Duration::hours(24);
     let failed_sign_ins: Vec<AuditEntry> =
         s.db.list_audit(1000, Some("auth.failed"))?.into_iter().filter(|a| a.action == "auth.failed" && a.at > day_ago).collect();
-    let mut by_target: HashMap<&str, usize> = HashMap::new();
+    // Sign-in failures are recorded with the account as the actor and no target.
+    let mut by_account: HashMap<&str, usize> = HashMap::new();
     for a in &failed_sign_ins {
-        *by_target.entry(a.target.as_str()).or_default() += 1;
+        *by_account.entry(if a.target.is_empty() { &a.actor } else { &a.target }).or_default() += 1;
     }
-    for (who, n) in &by_target {
+    for (who, n) in &by_account {
         if *n >= 5 {
             alerts.push(Alert {
                 severity: Severity::Warning,
