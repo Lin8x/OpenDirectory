@@ -29,6 +29,7 @@
     "Assumed, not confirmed by Dan: Proxmox means both backing up Proxmox hosts and guests and sending to Proxmox Backup Server.",
     "Retention follows the Proxmox rules: keep-last, hourly, daily, weekly, monthly, yearly, in that order, each skipping periods already covered.",
     "Proxmox Backup Server has only a Linux client, so Windows, macOS and Android go through the Management Server.",
-    "Android can't back up other apps' data or the whole phone."
+    "Android can't back up other apps' data or the whole phone.",
+    "2026-12-29: Dan asked for an Everything button and other presets for choosing what to back up. A preset stays with the job, each device gets the parts that fit it, and people can save their own."
   ]
 }
