@@ -205,7 +205,7 @@ pub fn verify(bytes: &[u8], passphrase: Option<&str>) -> Result<Verified> {
     std::fs::create_dir_all(&dir)?;
     let res = (|| -> Result<Verified> {
         let p = dir.join(DB_FILE);
-        std::fs::write(&p, &files[DB_FILE])?;
+        crate::crypto::write_private(&p, &files[DB_FILE])?;
         let c = rusqlite::Connection::open(&p)?;
         let ok: String = c.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
         if ok != "ok" {

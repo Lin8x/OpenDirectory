@@ -93,7 +93,7 @@ fn with_inbox<T>(f: impl FnOnce(&mut Vec<InAppNotice>) -> T) -> T {
 }
 
 fn save(v: &[InAppNotice]) {
-    let _ = std::fs::write(inbox_path(), serde_json::to_vec(v).unwrap_or_default());
+    let _ = od_core::private_fs::write(&inbox_path(), &serde_json::to_vec(v).unwrap_or_default());
 }
 
 fn push(r: &Rendered) {

@@ -283,9 +283,35 @@ pub async fn start_isolated(config: ServerConfig) -> Result<RunningServer> {
     server
 }
 
+/// Where the Management Server keeps its data unless told otherwise.
+pub fn default_data_dir() -> &'static str {
+    if cfg!(target_os = "windows") {
+        "C:\\ProgramData\\OpenDirectory\\server"
+    } else if cfg!(target_os = "macos") {
+        "/Library/Application Support/OpenDirectory/server"
+    } else {
+        "/var/lib/opendirectory"
+    }
+}
+
+/// Keep other local users out of the data folder, which holds the directory
+/// database and its keys. A failure is logged and doesn't stop the server.
+fn secure_data_dir(dir: &std::path::Path) {
+    let default = std::path::Path::new(default_data_dir());
+    match od_core::private_fs::lock_dir(dir, default, &["directory.db", "master.key"], 0o700) {
+        Ok(true) => {}
+        Ok(false) => tracing::warn!("{} holds other files too, so its permissions were left as they are", dir.display()),
+        Err(e) => tracing::warn!("couldn't restrict access to {}: {e}", dir.display()),
+    }
+}
+
 /// Start the Management Server and return once it is listening.
 pub async fn start(config: ServerConfig) -> Result<RunningServer> {
     let _ = rustls::crypto::ring::default_provider().install_default();
+    // The Admin Center hosts its directory in the user's own profile.
+    if config.local_listen.is_none() {
+        secure_data_dir(&config.data_dir);
+    }
     std::fs::create_dir_all(&config.data_dir)?;
     let host = config.public_host.clone().unwrap_or_else(detect_host);
 

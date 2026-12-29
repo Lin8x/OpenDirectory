@@ -118,15 +118,10 @@ impl Sealer {
     }
 }
 
-/// Write a file readable only by the owner (on Unix).
+/// Write a file readable only by the owner. On Windows it inherits the data
+/// folder's access list (see `od_core::private_fs`).
 pub fn write_private(path: &Path, data: &[u8]) -> Result<()> {
-    std::fs::write(path, data).with_context(|| format!("write {}", path.display()))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
-    }
-    Ok(())
+    od_core::private_fs::write(path, data).with_context(|| format!("write {}", path.display()))
 }
 
 /// Make an existing file readable only by the owner (on Unix).

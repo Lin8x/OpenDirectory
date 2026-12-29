@@ -142,7 +142,7 @@ pub async fn run_script(
     std::fs::create_dir_all(&dir)?;
     let path = dir.join(format!("{id}.{ext}"));
     let body = if ext == "cmd" { script.replace('\n', "\r\n") } else { script.to_string() };
-    std::fs::write(&path, body)?;
+    od_core::private_fs::write(&path, body.as_bytes())?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;

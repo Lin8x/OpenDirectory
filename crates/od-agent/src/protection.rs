@@ -38,7 +38,7 @@ pub fn queue(report: TamperReport) {
     q.push(report);
     let skip = q.len().saturating_sub(50);
     let _ = std::fs::create_dir_all(data_dir());
-    let _ = std::fs::write(queue_path(), serde_json::to_vec(&q[skip..]).unwrap_or_default());
+    let _ = od_core::private_fs::write(&queue_path(), &serde_json::to_vec(&q[skip..]).unwrap_or_default());
 }
 
 /// Reports waiting for the next check-in.
@@ -55,7 +55,7 @@ pub fn sent(sent: &[TamperReport]) {
     if left.is_empty() {
         let _ = std::fs::remove_file(queue_path());
     } else {
-        let _ = std::fs::write(queue_path(), serde_json::to_vec(&left).unwrap_or_default());
+        let _ = od_core::private_fs::write(&queue_path(), &serde_json::to_vec(&left).unwrap_or_default());
     }
 }
 

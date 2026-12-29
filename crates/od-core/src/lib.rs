@@ -9,6 +9,7 @@ pub mod manage;
 pub mod model;
 pub mod notify;
 pub mod policy;
+pub mod private_fs;
 pub mod protection;
 pub mod protocol;
 pub mod release;

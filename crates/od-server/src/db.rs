@@ -330,7 +330,7 @@ pub fn snapshot_file(src: &Path, dest: &Path) -> Result<()> {
     if let Some(dir) = dest.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let _ = std::fs::remove_file(dest);
+    crate::crypto::write_private(dest, b"")?;
     let conn = Connection::open_with_flags(src, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     conn.execute("VACUUM INTO ?", [dest.to_string_lossy().to_string()])?;
     crate::crypto::restrict(dest);
@@ -395,6 +395,14 @@ fn prune_snapshots(dir: &Path, keep: usize) {
 
 impl Db {
     pub fn open(path: &Path) -> Result<Db> {
+        // SQLite gives a new database (and its journal) the process's default
+        // mode, which other users can read. Create it owner-only first.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            let _ = std::fs::OpenOptions::new().append(true).create(true).mode(0o600).open(path);
+        }
+        crate::crypto::restrict(path);
         let conn = Connection::open(path).with_context(|| format!("open database {}", path.display()))?;
         migrate(&conn)?;
         Ok(Db { conn: Arc::new(Mutex::new(conn)), events: Default::default() })
@@ -443,6 +451,8 @@ impl Db {
     /// A consistent copy of the whole database, taken while it's in use.
     pub fn snapshot(&self) -> Result<Vec<u8>> {
         let tmp = std::env::temp_dir().join(format!("od-snapshot-{}.db", Uuid::new_v4()));
+        // VACUUM INTO accepts an existing empty file.
+        crate::crypto::write_private(&tmp, b"")?;
         self.lock().execute("VACUUM INTO ?", [tmp.to_string_lossy().to_string()])?;
         let bytes = std::fs::read(&tmp);
         let _ = std::fs::remove_file(&tmp);

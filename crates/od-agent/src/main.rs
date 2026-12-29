@@ -138,6 +138,7 @@ fn init_logging(to_file: bool) {
 fn main() -> Result<()> {
     let cli = Cli::parse();
     if let Command::Service = cli.command {
+        state::secure_data_dir();
         init_logging(true);
         #[cfg(windows)]
         return service::win::run_dispatcher();
@@ -145,6 +146,9 @@ fn main() -> Result<()> {
         anyhow::bail!("The `service` command is only used on Windows; use `run` instead");
     }
     init_logging(false);
+    if matches!(cli.command, Command::Enroll { .. } | Command::Install { .. } | Command::Run) {
+        state::secure_data_dir();
+    }
     runtime()?.block_on(async_main(cli.command))
 }
 
