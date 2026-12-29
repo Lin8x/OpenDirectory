@@ -394,7 +394,8 @@ async fn send(client: &Client, r: &DeviceRepo, run: Uuid, items: &[sources::Item
 /// then do queued backups share data with those already there.
 fn open_remote(r: &DeviceRepo, st: Arc<dyn BlobStore>) -> Result<Repo> {
     let dir = queue_dir(r.id);
-    let queue = Arc::new(QueueStore::new(dir.clone()));
+    private_dir(&dir)?;
+    let queue = Arc::new(QueueStore::new(dir));
     if Repo::exists(&*st)? {
         let repo = Repo::open(st, &r.password, Some(&cache()))?;
         if !Repo::exists(&*queue)? {

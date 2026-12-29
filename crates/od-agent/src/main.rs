@@ -119,7 +119,7 @@ enum Command {
 }
 
 fn init_logging(to_file: bool) {
-    let filter = tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into());
+    let filter = tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info,rustic_core=warn".into());
     if to_file {
         let dir = state::data_dir();
         let _ = std::fs::create_dir_all(&dir);
