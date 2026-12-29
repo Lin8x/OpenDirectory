@@ -31,6 +31,7 @@
     "Draft. Build nothing until Dan approves it.",
     "2026-12-29: Dan rejected the first draft. It replaced enrollment tokens with a separate linking flow and said 'home'. This draft keeps the existing screens and methods and only adds to them; additions carry a New tag.",
     "Wording is local network and internet, never home and away.",
+    "Say device, not computer, wherever Android is included. Dan asked for this on 2026-12-29. Enrollment.tsx still says computer; change it when this is built.",
     "An enrollment token is the approval for endpoints. There is no 6-digit check and no approval step.",
     "The Admin Center and sign-in stay off the internet. From outside, admins use a VPN.",
     "Cloudflare token permission names are from its docs and haven't been tried with a real token."
