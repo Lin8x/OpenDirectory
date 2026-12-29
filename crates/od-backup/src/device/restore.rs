@@ -14,7 +14,8 @@ use od_core::backup::{BackupPart, Content, Existing, RestoreOptions};
 use uuid::Uuid;
 
 use super::store::space;
-use super::{private_dir, Host, Person, NOTES};
+use super::{Host, Person, HOME, NOTES};
+use crate::private::private_dir;
 use crate::Repo;
 
 pub fn restore(host: &dyn Host, repo: &Repo, parts: &[BackupPart], path: &str, o: &RestoreOptions) -> Result<String> {
@@ -97,7 +98,7 @@ impl Cx<'_> {
         dirs.iter().find_map(|d| {
             let mut out = vec![];
             for p in [inside(d), d.to_string_lossy().replace('\\', "/").trim_matches('/').to_string()] {
-                if self.repo.dump(id, &format!("{p}/{NOTES}/{name}"), &mut out).is_ok() {
+                if self.repo.dump(id, &format!("{p}/{HOME}/{NOTES}/{name}"), &mut out).is_ok() {
                     return String::from_utf8(out).ok();
                 }
                 out.clear();
@@ -156,7 +157,7 @@ impl Cx<'_> {
         let near = match &folder {
             // Same disk, so files are moved and not copied again.
             Some(f) if !o.test => {
-                std::fs::create_dir_all(f).with_context(|| format!("create {}", f.display()))?;
+                new_folder(f)?;
                 f.clone()
             }
             _ => self.home.clone(),
@@ -216,7 +217,7 @@ impl Cx<'_> {
             if o.folder.trim().is_empty() {
                 private_dir(&dir)?;
             } else {
-                std::fs::create_dir_all(&dir)?;
+                new_folder(&dir)?;
             }
             if let Some((free, _)) = space(&dir).filter(|(free, _)| *free < p.total_bytes) {
                 bail!("not enough free space: the backup needs {}, and {} is free", size(p.total_bytes), size(free));
@@ -294,6 +295,15 @@ fn inside(home: &Path) -> String {
 }
 
 /// Deletes a private folder when it goes out of scope.
+/// The folder an admin typed. On Windows everyone can open a new folder at
+/// the top of a disk, so one made there is for administrators only.
+fn new_folder(p: &Path) -> Result<()> {
+    if cfg!(windows) && !p.exists() && p.parent().is_some_and(|d| d.parent().is_none()) {
+        return private_dir(p);
+    }
+    std::fs::create_dir_all(p).with_context(|| format!("create {}", p.display()))
+}
+
 struct Staging(PathBuf);
 impl Staging {
     fn new(near: &Path) -> Result<Staging> {

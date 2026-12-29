@@ -453,7 +453,8 @@ impl Db {
     /// Replace the whole database with `bytes` (a snapshot from another
     /// server), keeping this server's own rows in `keep` tables.
     pub fn restore_from(&self, bytes: &[u8], keep: &[&str]) -> Result<()> {
-        let tmp = std::env::temp_dir().join(format!("od-restore-{}.db", Uuid::new_v4()));
+        let dir = od_backup::private::PrivateTemp::new()?;
+        let tmp = dir.path().join("restore.db");
         crate::crypto::write_private(&tmp, bytes)?;
         let res = (|| -> Result<()> {
             let mut conn = self.lock();
@@ -476,17 +477,16 @@ impl Db {
             }
             Ok(())
         })();
-        let _ = std::fs::remove_file(&tmp);
+        drop(dir);
         res
     }
 
     /// A consistent copy of the whole database, taken while it's in use.
     pub fn snapshot(&self) -> Result<Vec<u8>> {
-        let tmp = std::env::temp_dir().join(format!("od-snapshot-{}.db", Uuid::new_v4()));
+        let dir = od_backup::private::PrivateTemp::new()?;
+        let tmp = dir.path().join("snapshot.db");
         self.lock().execute("VACUUM INTO ?", [tmp.to_string_lossy().to_string()])?;
-        let bytes = std::fs::read(&tmp);
-        let _ = std::fs::remove_file(&tmp);
-        Ok(bytes?)
+        Ok(std::fs::read(&tmp)?)
     }
 
     // ---------- external directory links ----------

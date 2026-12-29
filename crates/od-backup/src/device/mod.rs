@@ -19,6 +19,7 @@ use od_core::backup::{BackupPart, Content, DeviceJob, DeviceRepo, RestoreOptions
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::private::private_dir;
 use crate::{BlobStore, Repo};
 use store::{NotNow, QueueStore, ServerStore};
 
@@ -77,16 +78,27 @@ pub struct Person {
     pub home: PathBuf,
 }
 
+/// Everything about backups that the agent keeps. It holds repository
+/// passwords, so only the agent and administrators can open it.
+fn home(data_dir: &Path) -> PathBuf {
+    data_dir.join(HOME)
+}
+const HOME: &str = "backups";
+
 /// Lists written just before a backup (accounts, apps, container settings).
 pub fn notes_dir(data_dir: &Path) -> PathBuf {
-    data_dir.join(NOTES)
+    home(data_dir).join(NOTES)
 }
 const NOTES: &str = "backup-notes";
+
+fn state_file(data_dir: &Path) -> PathBuf {
+    home(data_dir).join("state.json")
+}
 
 /// Folders of the agent that a backup must not contain: the backups waiting
 /// in the queue would end up inside themselves.
 pub fn own_folders(data_dir: &Path) -> [PathBuf; 2] {
-    [data_dir.join("backup-queue"), data_dir.join("backup-cache")]
+    [home(data_dir).join("queue"), home(data_dir).join("cache")]
 }
 
 /// Kept on disk, so backups go on while the server is away and after a
@@ -113,6 +125,12 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 fn load(p: &Path) -> Saved {
+    // Jobs run commands, so a file that someone else could have written
+    // must not be read.
+    if let Err(e) = p.parent().context("no folder").and_then(private_dir) {
+        tracing::error!("the folder for backups can't be protected: {e:#}");
+        return Saved::default();
+    }
     match std::fs::read(p) {
         Ok(raw) => serde_json::from_slice(&raw).unwrap_or_else(|e| {
             tracing::warn!("backup state is unreadable, starting over: {e}");
@@ -124,7 +142,7 @@ fn load(p: &Path) -> Saved {
 
 fn store_state(p: &Path, s: &Saved) -> Result<()> {
     use std::io::Write;
-    std::fs::create_dir_all(p.parent().context("no folder")?)?;
+    private_dir(p.parent().context("no folder")?)?;
     let tmp = p.with_extension("json.tmp");
     let _ = std::fs::remove_file(&tmp);
     let mut o = std::fs::OpenOptions::new();
@@ -177,11 +195,11 @@ fn due(s: &Saved, spread: chrono::Duration, now: DateTime<Utc>) -> Option<Device
 }
 
 fn cache(dir: &Path) -> PathBuf {
-    dir.join("backup-cache")
+    home(dir).join("cache")
 }
 
 fn queue_dir(dir: &Path, repo: Uuid) -> PathBuf {
-    dir.join("backup-queue").join(repo.to_string())
+    home(dir).join("queue").join(repo.to_string())
 }
 
 /// Keeps the repository reserved during long stretches without traffic.
@@ -279,14 +297,14 @@ enum Sent {
 
 impl Runner {
     pub fn new(host: Arc<dyn Host>) -> Runner {
-        let saved = load(&host.data_dir().join("backups.json"));
+        let saved = load(&state_file(&host.data_dir()));
         Runner { host, saved: Mutex::new(saved), busy: AtomicU32::new(0) }
     }
 
     fn with_saved<T>(&self, f: impl FnOnce(&mut Saved) -> T) -> T {
         let mut s = lock(&self.saved);
         let out = f(&mut s);
-        if let Err(e) = store_state(&self.host.data_dir().join("backups.json"), &s) {
+        if let Err(e) = store_state(&state_file(&self.host.data_dir()), &s) {
             tracing::warn!("saving the backup state: {e:#}");
         }
         out
@@ -546,13 +564,6 @@ fn open_remote(home: &Path, r: &DeviceRepo, st: Arc<dyn BlobStore>) -> Result<Re
     let repo = Repo::create(st, &r.password, Some(&cache(home)))?;
     repo.create_like(queue)?;
     Ok(repo)
-}
-
-fn private_dir(dir: &Path) -> Result<()> {
-    std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
-    #[cfg(unix)]
-    std::fs::set_permissions(dir, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
-    Ok(())
 }
 
 #[cfg(test)]

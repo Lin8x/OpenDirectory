@@ -15,13 +15,9 @@ fn notes_dir() -> PathBuf {
 }
 
 fn write_note(name: &str, text: &str) -> Result<PathBuf> {
+    od_backup::private::private_dir(&notes_dir())?;
     let p = notes_dir().join(name);
     util::write_file(&p, text)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(notes_dir(), std::fs::Permissions::from_mode(0o700))?;
-    }
     Ok(p)
 }
 

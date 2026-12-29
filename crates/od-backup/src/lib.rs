@@ -10,6 +10,7 @@
 //! can't delete that device's backups.
 
 pub mod device;
+pub mod private;
 pub mod store;
 
 use std::path::{Path, PathBuf};
