@@ -1,6 +1,6 @@
 {
   "name": "connections",
-  "title": "Connections: linking devices with approval, Connect away from home, Test connection, troubleshooting and the command line version",
+  "title": "Connections: Enrollment over the local network or the internet, more ways to provide Internet access for agents, and reaching the server from another Admin Center or replica",
   "artifact": "https://claude.ai/artifact/Dfs7NMCHegJkDye44TY1rq",
   "status": "draft",
   "approved_at": null,
@@ -15,23 +15,24 @@
   ],
   "sources": [
     "apps/admin-center/src/pages/Enrollment.tsx",
-    "apps/admin-center/src/pages/Settings.tsx"
+    "apps/admin-center/src/pages/Settings.tsx",
+    "apps/admin-center/src/pages/Replication.tsx",
+    "apps/admin-center/src/pages/Endpoints.tsx"
   ],
   "screens": [
-    "Linked devices: list, search, details, rename, remove, lost device, upgrade security for older links",
-    "Link a device: phone, administrator's computer, endpoint, another server, command line; QR code, Find nearby, address and code; 6-digit check; permission; approval",
-    "Connect away from home: first question, method, Cloudflare Tunnel (easy and by hand), VPN, own tunnel, another tunnel, own domain and reverse proxy, this network only",
-    "Test connection with a fix for each problem",
-    "Fix a problem",
-    "Command line: link-code, status, test, devices, revoke, away",
-    "Error states from the control strip: expired code, codes differ, token missing a permission, address doesn't answer, not your server"
+    "Enrollment: token, install command, enrollment file and check-in as today, with Connect over: Local network or Internet always shown",
+    "Settings > Internet access for agents: port forwarding as today, plus Cloudflare Tunnel, VPN and other tunnel or reverse proxy, with checks and Test connection",
+    "Settings > Connect another Admin Center or od CLI: local network or VPN address",
+    "Replication & Failover: the join code as today, with a local network or VPN address",
+    "Endpoints: Connected over column",
+    "Failures from the control strip: address doesn't answer, another server answers, Cloudflare token can't edit DNS"
   ],
   "notes": [
-    "Draft. Build nothing until Dan has completed setup in it without help and approved it.",
-    "The Wording switch compares the connection standard's plain words with the project's sysadmin terminology. Dan picks one.",
-    "Replaces Settings > Linked devices in the admin-center mockup once approved.",
-    "Not covered yet: recovery words, passkey sign-in for browsers, app lock, and the phone app's own Settings screens.",
-    "The install commands are simplified. The real ones keep today's checksum and certificate fingerprint checks from the Enrollment page.",
+    "Draft. Build nothing until Dan approves it.",
+    "2026-12-29: Dan rejected the first draft. It replaced enrollment tokens with a separate linking flow and said 'home'. This draft keeps the existing screens and methods and only adds to them; additions carry a New tag.",
+    "Wording is local network and internet, never home and away.",
+    "An enrollment token is the approval for endpoints. There is no 6-digit check and no approval step.",
+    "The Admin Center and sign-in stay off the internet. From outside, admins use a VPN.",
     "Cloudflare token permission names are from its docs and haven't been tried with a real token."
   ]
 }
