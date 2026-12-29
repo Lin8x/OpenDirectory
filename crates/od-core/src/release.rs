@@ -46,6 +46,19 @@ pub fn checksum_for(sums: &str, asset: &str) -> Option<String> {
     })
 }
 
+/// Checks `data` is the official `asset` of a release: `sums` (its
+/// `SHA256SUMS`) carries our signature and lists this file's SHA-256.
+pub fn verify_asset(sums: &[u8], sig_b64: &str, asset: &str, data: &[u8]) -> Result<(), String> {
+    use sha2::Digest;
+    verify_signature(sums, sig_b64).map_err(|e| format!("SHA256SUMS: {e} Nothing was installed."))?;
+    let want = checksum_for(&String::from_utf8_lossy(sums), asset).ok_or_else(|| format!("{asset} isn't in this release"))?;
+    let got: String = sha2::Sha256::digest(data).iter().map(|b| format!("{b:02x}")).collect();
+    if got != want {
+        return Err(format!("{asset} doesn't match the signed checksum. Nothing was installed."));
+    }
+    Ok(())
+}
+
 /// True when version `a` is newer than `b` (semver, `v` prefix optional;
 /// a release beats its own pre-releases).
 pub fn is_newer(a: &str, b: &str) -> bool {
@@ -91,6 +104,18 @@ mod tests {
         tampered[0] = b'f';
         assert!(verify_signature(&tampered, sig).is_err());
         assert!(verify_signature(sums, "not base64!").is_err());
+    }
+
+    #[test]
+    fn assets_must_match_the_signed_list() {
+        let sums = include_bytes!("../tests-data/SHA256SUMS");
+        let sig = include_str!("../tests-data/SHA256SUMS.sig");
+        let listed = std::str::from_utf8(sums).unwrap().split_whitespace().nth(1).unwrap().trim_start_matches('*');
+        assert!(verify_asset(sums, sig, listed, b"something else").unwrap_err().contains("signed checksum"));
+        assert!(verify_asset(sums, sig, "not-listed", b"x").unwrap_err().contains("isn't in this release"));
+        // A list the attacker wrote to match their own file fails on the signature.
+        let forged = format!("{}  {listed}\n", "0".repeat(64));
+        assert!(verify_asset(forged.as_bytes(), sig, listed, b"x").unwrap_err().contains("SHA256SUMS"));
     }
 
     #[test]

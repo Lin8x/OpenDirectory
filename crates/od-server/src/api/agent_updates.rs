@@ -1,8 +1,10 @@
 //! Endpoint Agent updates. The Management Server offers agents older than
 //! itself the matching agent build, following a rollout ring (off, pilot
 //! OUs only, or every endpoint). Builds come from this version's GitHub
-//! release (or a mirror set with OD_AGENT_UPDATE_URL), or an admin uploads
-//! them for networks without internet access. Agents download from the
+//! release (or a mirror set with OD_AGENT_UPDATE_URL) and are only accepted
+//! when they match its signed SHA256SUMS, so a mirror needs `SHA256SUMS` and
+//! `SHA256SUMS.sig` next to the builds. On networks without internet access a
+//! Domain Admin uploads them instead; an upload isn't signature-checked. Agents download from the
 //! Management Server over their pinned connection and check the SHA-256.
 //!
 //! The same cached builds are what new computers install: the enrollment
@@ -83,10 +85,20 @@ fn in_flight() -> &'static Mutex<HashSet<String>> {
 /// Download this version's agent build for a platform.
 pub async fn fetch(s: &AppState, platform: &str) -> anyhow::Result<String> {
     let base = std::env::var("OD_AGENT_UPDATE_URL").unwrap_or_else(|_| DEFAULT_SOURCE.into());
-    let url = format!("{}/v{}/{}", base.trim_end_matches('/'), crate::VERSION, asset(platform));
-    let resp = reqwest::Client::builder().timeout(std::time::Duration::from_secs(600)).build()?.get(&url).send().await?;
-    anyhow::ensure!(resp.status().is_success(), "{url} returned {}", resp.status());
-    let bytes = resp.bytes().await?;
+    let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(600)).build()?;
+    let get = |file: String| {
+        let url = format!("{}/v{}/{file}", base.trim_end_matches('/'), crate::VERSION);
+        let req = http.get(&url);
+        async move {
+            let resp = req.send().await?;
+            anyhow::ensure!(resp.status().is_success(), "{url} returned {}", resp.status());
+            Ok(resp.bytes().await?)
+        }
+    };
+    let sums = get("SHA256SUMS".into()).await?;
+    let sig = get("SHA256SUMS.sig".into()).await?;
+    let bytes = get(asset(platform)).await?;
+    od_core::release::verify_asset(&sums, &String::from_utf8_lossy(&sig), &asset(platform), &bytes).map_err(anyhow::Error::msg)?;
     let sha = store(s, platform, &bytes)?;
     tracing::info!("cached Endpoint Agent {} for {platform} ({} bytes)", crate::VERSION, bytes.len());
     Ok(sha)

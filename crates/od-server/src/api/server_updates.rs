@@ -419,12 +419,7 @@ pub(crate) async fn fetch_verified(version: &str, asset: &str) -> Result<Vec<u8>
     };
     let sums = get(release::asset_url(version, "SHA256SUMS")).await?;
     let sig = get(release::asset_url(version, "SHA256SUMS.sig")).await?;
-    release::verify_signature(&sums, &String::from_utf8_lossy(&sig)).map_err(|e| format!("SHA256SUMS: {e} Nothing was installed."))?;
-    let want = release::checksum_for(&String::from_utf8_lossy(&sums), asset).ok_or_else(|| format!("{asset} isn't in this release"))?;
     let data = get(release::asset_url(version, asset)).await?;
-    let got = crate::crypto::sha256_hex(&data);
-    if got != want {
-        return Err(format!("{asset} doesn't match the signed checksum. Nothing was installed."));
-    }
+    release::verify_asset(&sums, &String::from_utf8_lossy(&sig), asset, &data)?;
     Ok(data)
 }
