@@ -103,3 +103,4 @@ textarea.in { height: auto; padding: 7px 9px; font: 12px/1.5 var(--mono); width:
 @media (max-width: 640px) { .keep { grid-template-columns: repeat(3, minmax(0, 1fr)); } .grid2 { grid-template-columns: minmax(0, 1fr); } .sum4 { grid-template-columns: 1fr 1fr; } .sum4 > div:nth-child(2) { border-right: 0; } .sum4 > div:nth-child(-n+2) { border-bottom: 1px solid var(--line); } td.act { grid-column: 1 / -1; text-align: left; } tr.plain td, tr.click td { grid-column: 1 / -1; } tr.click td.main { grid-column: 1 / -1; } }
 .presets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .presets .pick { margin: 0; } .presets .pick:first-child { grid-column: 1 / -1; }
 @media (max-width: 640px) { .presets { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 700px) { .ph > .row { flex-wrap: wrap; } .ph > .row .btn { flex: 1 1 auto; } }
