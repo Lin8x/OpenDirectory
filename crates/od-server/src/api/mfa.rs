@@ -142,9 +142,38 @@ pub struct Setup {
     otpauth_uri: String,
 }
 
+/// Check the signed-in user's password and current code before their MFA
+/// changes, so a stolen session isn't enough. Wrong answers count towards
+/// the account lockout, like at sign-in.
+async fn reauthenticate(s: &AppState, op: &Operator, inp: &ReauthInput) -> ApiResult<()> {
+    if super::directory::locked_out(s, op.name()).is_some() {
+        return Err(ApiError::new(StatusCode::TOO_MANY_REQUESTS, "Too many failed attempts. Try again later."));
+    }
+    let password_ok = match super::ad_sync::authenticate(s, &op.user, &inp.password).await {
+        super::ad_sync::Pass::Accepted => true,
+        super::ad_sync::Pass::Rejected(_) => false,
+        super::ad_sync::Pass::NotLinked | super::ad_sync::Pass::Unavailable => {
+            verify_password(&inp.password, &s.db.user_secrets(op.user.id)?.password_hash.unwrap_or_default())
+        }
+    };
+    if !password_ok || !verify(s, op.user.id, &inp.code)? {
+        super::directory::record_failed_login(s, op.name(), "Wrong password or code while changing MFA");
+        return Err(ApiError::bad_request("The password or code is incorrect"));
+    }
+    Ok(())
+}
+
 /// Start enrolling: make a new secret. It becomes active once a code from
-/// it is confirmed with `enable`.
-pub async fn setup(State(s): State<AppState>, op: Operator) -> ApiResult<Json<Setup>> {
+/// it is confirmed with `enable`. Replacing an authenticator that's already
+/// on needs the password and a code from the current one; someone who lost
+/// it asks a Domain Admin to reset it.
+pub async fn setup(State(s): State<AppState>, op: Operator, body: axum::body::Bytes) -> ApiResult<Json<Setup>> {
+    if enabled(&s, op.user.id) {
+        let inp: ReauthInput = serde_json::from_slice(&body).map_err(|_| {
+            ApiError::bad_request("Two-factor sign-in is already on. To replace the authenticator, send your password and a current code")
+        })?;
+        reauthenticate(&s, &op, &inp).await?;
+    }
     let mut secret = [0u8; 20];
     rand::thread_rng().fill_bytes(&mut secret);
     s.db.set_mfa_pending(op.user.id, Some(&s.sealer.seal(&secret)?))?;
@@ -178,20 +207,17 @@ pub async fn enable(State(s): State<AppState>, op: Operator, Json(inp): Json<Cod
 }
 
 #[derive(Deserialize)]
-pub struct DisableInput {
+pub struct ReauthInput {
     password: String,
     code: String,
 }
 
 /// Turn off your own MFA. Needs your password and a current code.
-pub async fn disable(State(s): State<AppState>, op: Operator, Json(inp): Json<DisableInput>) -> ApiResult<StatusCode> {
+pub async fn disable(State(s): State<AppState>, op: Operator, Json(inp): Json<ReauthInput>) -> ApiResult<StatusCode> {
     if must_enroll_if_removed(&s, &op) {
         return Err(ApiError::forbidden("MFA is required for your account by the domain's sign-in policy"));
     }
-    let hash = s.db.user_secrets(op.user.id)?.password_hash.unwrap_or_default();
-    if !verify_password(&inp.password, &hash) || !verify(&s, op.user.id, &inp.code)? {
-        return Err(ApiError::bad_request("The password or code is incorrect"));
-    }
+    reauthenticate(&s, &op, &inp).await?;
     s.db.set_mfa_secret(op.user.id, None)?;
     s.db.audit(op.name(), "mfa.disable", op.name(), "");
     Ok(StatusCode::NO_CONTENT)
