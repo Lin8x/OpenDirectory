@@ -31,7 +31,7 @@ import java.util.Date
 /**
  * The app's only screen: enrollment, then status, the managed-device
  * notice and the help desk. Built from plain platform views to keep the app
- * small. Nothing runs while it's closed except the scheduled check-in.
+ * small. Nothing runs while it's closed except scheduled check-ins and backups.
  */
 class MainActivity : Activity() {
     private lateinit var agent: Agent
@@ -186,7 +186,7 @@ class MainActivity : Activity() {
         val token = input("Enrollment token, e.g. K7QM-2XPA-9DWE-HT4C")
         val fp = input("TLS fingerprint (sha256:…)", mono = true)
         gap(8)
-        text("Once enrolled, IT can see this device's model, Android version, security patch level, storage, network addresses and whether a screen lock and encryption are on. IT can't see your apps' data, messages, photos or location, and can't control this phone remotely. You can leave management from this app; your organization may require a code from IT to do that.", 13f, muted = true)
+        text("Once enrolled, IT can see this device's model, Android version, security patch level, storage, network addresses and whether a screen lock and encryption are on. IT can't see your apps' data, messages or location, and can't control this phone remotely. If your organization backs up phones, this app asks you before it copies files, photos, contacts or the call log. You can leave management from this app; your organization may require a code from IT to do that.", 13f, muted = true)
         val go = button("Enroll") {}
         go.setOnClickListener {
             go.isEnabled = false
@@ -228,8 +228,9 @@ class MainActivity : Activity() {
             }
         }
         gap(8)
-        text("Checks in about every 15 minutes, only when there's a network and the battery isn't low. Nothing runs in the background between check-ins.", 13f, muted = true)
+        text("Checks in about every 15 minutes, only when there's a network and the battery isn't low." + (if (s.backupContents.isEmpty()) " Nothing runs in the background between check-ins." else " Backups run on your organization's schedule."), 13f, muted = true)
         button("Check in now") { refresh(quiet = false) }
+        if (s.backupContents.isNotEmpty()) backupSection(s)
         gap()
         button("Leave management", destructive = true) {
             AlertDialog.Builder(this)
@@ -239,6 +240,58 @@ class MainActivity : Activity() {
                 .setNegativeButton("Cancel", null)
                 .show()
         }
+    }
+
+    /** What is backed up, and the permissions for it. Only the phone's user can give them. */
+    private fun backupSection(s: Store) {
+        gap()
+        text("Backups", 22f, bold = true)
+        val files = "phone_files" in s.backupContents
+        val contacts = "contacts" in s.backupContents
+        val what = listOfNotNull(if (files) "photos, videos, downloads and other shared files" else null, if (contacts) "contacts and the call log" else null)
+        text("Your organization backs up this phone's ${what.joinToString(", and ")}. Backups are encrypted on the phone, and IT can restore them. Other apps' data and messages are never included.", 15f)
+        if (files) {
+            text("Files: " + if (Backup.filesAllowed(this)) "allowed" else "not allowed, so nothing is copied")
+            if (!Backup.filesAllowed(this)) button("Allow access to files") { askForFiles() }
+        }
+        if (contacts) {
+            text("Contacts and call log: " + if (Backup.contactsAllowed(this)) "allowed" else "not allowed yet")
+            if (!Backup.contactsAllowed(this)) button("Allow contacts and call log") { askForContacts() }
+        }
+        if (Backup.missing(this, s).size < s.backupContents.size && !getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)) {
+            button("Let long backups finish") {
+                open(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+            }
+            text("Android stops background work after about ten minutes. Allow this so a large first backup can finish.", 13f, muted = true)
+        }
+        text("You can take these permissions back at any time in Android's Settings. IT sees that the backup is incomplete.", 13f, muted = true)
+    }
+
+    private fun open(action: String) = runCatching { startActivity(android.content.Intent(action, android.net.Uri.parse("package:$packageName"))) }.isSuccess
+
+    private fun askForFiles() {
+        if (Build.VERSION.SDK_INT < 30) return requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE), REQUEST_FILES)
+        // Some makers leave out the page for one app.
+        if (!open(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)) {
+            runCatching { startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
+        }
+    }
+
+    private fun askForContacts() = requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.READ_CALL_LOG), REQUEST_CONTACTS)
+
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, permissions, results)
+        if (code != REQUEST_FILES && code != REQUEST_CONTACTS) return
+        // After two refusals Android stops asking; only its app settings page still can.
+        val refused = permissions.indices.any { results.getOrNull(it) != PackageManager.PERMISSION_GRANTED && !shouldShowRequestPermissionRationale(permissions[it]) }
+        if (refused) {
+            AlertDialog.Builder(this)
+                .setMessage("To allow this, open the app's settings and choose Permissions.")
+                .setPositiveButton("Open settings") { _, _ -> open(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS) }
+                .setNegativeButton("Not now", null)
+                .show()
+        }
+        render()
     }
 
     /** Android's own screen to turn on the agent's Device Admin (uninstall protection). */
@@ -365,6 +418,8 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQUEST_ADMIN = 7
+        private const val REQUEST_FILES = 8
+        private const val REQUEST_CONTACTS = 9
         @Volatile var visible = false
     }
 }

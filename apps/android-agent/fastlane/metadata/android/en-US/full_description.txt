@@ -4,7 +4,8 @@ The OpenDirectory Endpoint Agent connects a phone or tablet to your organization
 <li>Reports inventory and security status (screen lock, encryption, patch level)</li>
 <li>Shows your IT team's managed-device notice</li>
 <li>Help desk chat with IT</li>
-<li>No background service: a check-in about every 15 minutes through Android's JobScheduler</li>
+<li>Backups of shared files, contacts and the call log, only if your organization turns them on and you allow it</li>
+<li>No permanent background service: a check-in about every 15 minutes through Android's JobScheduler</li>
 </ul>
 
-IT can't see your apps' data, messages, photos or location, and can't control the device remotely.
+IT can't see your apps' data, messages or location, and can't control the device remotely. If your organization backs up phones, the app asks you before it copies files, photos, contacts or the call log.

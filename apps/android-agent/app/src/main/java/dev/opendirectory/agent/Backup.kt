@@ -26,17 +26,25 @@ import java.util.Locale
  */
 class Backup(private val ctx: Context, private val store: Store) {
     private val dir = File(ctx.noBackupFilesDir, "backup")
-    private val notes = File(dir, "backup-notes")
+    // The engine's own folder and file names (crates/od-backup/src/device/mod.rs).
+    private val notes = File(dir, "backups/backup-notes")
+    private val started get() = File(dir, "backups/state.json").exists()
 
     /** Jobs from a check-in. Null: an older server that doesn't have backups. */
     fun setJobs(jobs: JSONArray?) {
         if (jobs == null || !available) return
+        val wanted = (0 until jobs.length()).flatMap { i ->
+            val c = jobs.getJSONObject(i).optJSONArray("contents") ?: JSONArray()
+            (0 until c.length()).map { c.getString(it) }
+        }.toSortedSet()
+        store.backupContents = wanted
+        Notices.backups(ctx, store)
         // Most phones have no backup jobs; don't load the engine for them.
-        if (jobs.length() == 0 && !File(dir, "backups.json").exists()) return
+        if (jobs.length() == 0 && !started) return
         call("set_jobs", jobs.toString())
     }
 
-    fun pending() = available && File(dir, "backups.json").exists() && call("pending") == "true"
+    fun pending() = available && started && call("pending") == "true"
 
     /** Do everything that is due. Can take hours for the first backup. */
     fun pass() { call("pass") }
@@ -150,6 +158,13 @@ class Backup(private val ctx: Context, private val store: Store) {
 
         fun filesAllowed(ctx: Context) =
             if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager() else granted(ctx, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+
+        fun contactsAllowed(ctx: Context) = granted(ctx, Manifest.permission.READ_CONTACTS) && granted(ctx, Manifest.permission.READ_CALL_LOG)
+
+        /** What the organization wants to back up and the phone's user hasn't allowed yet. */
+        fun missing(ctx: Context, store: Store): List<String> = store.backupContents.filter {
+            (it == "phone_files" && !filesAllowed(ctx)) || (it == "contacts" && !contactsAllowed(ctx))
+        }
 
         /** Forget jobs, passwords and queued backups when the phone leaves management. */
         fun clear(ctx: Context) { File(ctx.noBackupFilesDir, "backup").deleteRecursively() }
