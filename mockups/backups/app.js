@@ -1,5 +1,5 @@
-// Device backups mockup: Backup & Restore with Devices, Jobs, Destinations and
-// the existing server backup, the job editor, a device's backups, and restore.
+// Device backups mockup: Endpoints > Device Backups with Devices, Jobs and
+// Destinations, the existing server backup under Administration, the job editor, a device's backups, and restore.
 // Plain JS, made-up data, nothing connects anywhere.
 {
   const $ = (s, r = document) => r.querySelector(s);
@@ -147,10 +147,10 @@
   }
 
   /* ---------- Backup & Restore ---------- */
-  const TABS = [["devices", "Devices"], ["jobs", "Jobs"], ["dests", "Destinations"], ["server", "This server"]];
+  const TABS = [["devices", "Devices"], ["jobs", "Jobs"], ["dests", "Destinations"]];
   function home() {
-    const b = { devices: devicesTab, jobs: jobsTab, dests: destsTab, server: serverTab }[S.tab]();
-    return head("Backup &amp; Restore", "Back up any device, virtual machine or this server, on any schedule, to the places you choose.", `<button class="btn pri" data-act="newjob">${ic("plus")}New backup job</button>`) + seg("tab", S.tab, TABS) + b;
+    const b = { devices: devicesTab, jobs: jobsTab, dests: destsTab }[S.tab]();
+    return head("Device Backups", "Back up any endpoint or virtual machine, on any schedule, to the places you choose.", `<button class="btn pri" data-act="newjob">${ic("plus")}New backup job</button>`) + seg("tab", S.tab, TABS) + b;
   }
   const hist = (d) => `<div class="strip7" role="img" aria-label="Last 7 scheduled backups">${[...d.hist].map((c, i) => `<i class="${i === 6 && why(d) ? "q" : { o: "", f: "x", n: "n" }[c]}"></i>`).join("")}</div>`;
   function devicesTab() {
@@ -169,7 +169,7 @@
     if (none() || !S.dests.length) return `<section class="card">${empty("hard-drive-upload", "No destinations yet", "Add the places backups can go. Jobs can send to several at once.", add)}</section>`;
     return card("hard-drive-upload", "Destinations", "Shared by every job. Passwords and keys are stored encrypted and never shown again.", S.dests.map((d) => { const bad = down() && d.type === "pbs"; return `<div class="row" style="padding:10px 16px;border-bottom:1px solid var(--line)">${ic(DEST[d.type].icon)}<div style="flex:1 1 200px"><b>${esc(d.name)}</b><div class="muted small">${DEST[d.type].t} · ${esc(d.at)}</div>${bad ? `<div class="bad small">Connection timed out on TCP 8007 since 00:58. Check that the server is on and that port 8007 is allowed.</div>` : ""}</div><span class="muted small">${d.used || ""}</span><span class="tag ${bad ? "b" : ""}">${bad ? "Unreachable" : "Connected"}</span><button class="btn" data-act="testdest" data-v="${d.id}">Test connection</button></div>`; }).join(""), add, true);
   }
-  const serverTab = () => card("server", "This Management Server", "The directory, Group Policy, scripts, keys and certificate in one encrypted file.", `<div class="row"><div style="flex:1"><b>Nightly backup</b><div class="muted small">Daily at 02:00 to Office NAS · last succeeded today, 02:00</div></div><span class="tag">Backed up</span></div><p class="muted" style="margin-top:12px">These are the server backups the app already has. They work as they do today and can use the same destinations.</p>`);
+  const server = () => head("Backup &amp; Restore", "Back up this server's whole configuration, as today. Endpoints have their own page, Device Backups.", `<button class="btn" data-act="tab" data-v="devices">Open Device Backups</button>`) + card("server", "This Management Server", "The directory, Group Policy, scripts, keys and certificate in one encrypted file.", `<div class="row"><div style="flex:1"><b>Nightly backup</b><div class="muted small">Daily at 02:00 to Office NAS · last succeeded today, 02:00</div></div><span class="tag">Backed up</span></div><p class="muted" style="margin-top:12px">These are the server backups the app already has. They work as they do today and can use the same destinations.</p>`);
 
   /* ---------- job editor ---------- */
   function editor() {
@@ -218,7 +218,7 @@
   const snaps = (d) => { const js = jobsOf(d); return !d.last || !js.length ? [] : DATES.map((t, i) => ({ id: `${d.id}-${i}`, t: i ? t : last(d), j: js[0], ok: i !== 1 })).filter((x, i) => i !== 1 || last(d) === d.last && !d.last.startsWith("Yesterday")); };
   function device() {
     const d = dev(S.dev), s = status(d), js = jobsOf(d), sn = snaps(d), q = s[0] === "queued";
-    return `<div class="crumb"><button class="btn ghost" data-act="tab" data-v="devices">Backup &amp; Restore</button>${ic("chevron-right")}<span>${d.name}</span></div><div class="eph"><div class="ico">${ic(d.icon)}</div><div style="flex:1"><h1 style="font-size:22px">${d.name}</h1><span class="muted">${d.ver} · ${d.ou}</span></div>${js.length ? `<button class="btn pri" data-act="run" data-v="${d.id}">Back up now</button>` : ""}</div>
+    return `<div class="crumb"><button class="btn ghost" data-act="tab" data-v="devices">Device Backups</button>${ic("chevron-right")}<span>${d.name}</span></div><div class="eph"><div class="ico">${ic(d.icon)}</div><div style="flex:1"><h1 style="font-size:22px">${d.name}</h1><span class="muted">${d.ver} · ${d.ou}</span></div>${js.length ? `<button class="btn pri" data-act="run" data-v="${d.id}">Back up now</button>` : ""}</div>
     ${seg("other", "Backups", [["Overview", "Overview"], ["Policy", "Policy &amp; compliance"], ["Backups", "Backups"], ["Manage", "Manage"]])}
     ${!js.length ? `<section class="card">${empty("database-backup", `${d.name} isn't backed up`, "Add it to a job you already have, or make one just for it.", `<div class="row" style="justify-content:center"><button class="btn pri" data-act="newfor" data-v="${d.id}">Back up this device</button><button class="btn" data-act="addto" data-v="${d.id}">Add to a job</button></div>`)}</section>` : `
     ${q ? card("clock", "Waiting to send", "", `<div class="row"><div style="flex:1 1 220px"><b>${esc(js[0].name)}</b><div class="muted small">${why(d)}. ${down() ? "Trying again every 15 minutes." : "It sends when the device is online again."} Stored encrypted on the device, 3.1 GB of 20 GB.</div></div><button class="btn" data-act="trynow">Try now</button></div>`) : ""}
@@ -240,13 +240,13 @@
   }
 
   /* ---------- shell ---------- */
-  const NAV = [["", [["layout-dashboard", "Overview"]]], ["Directory", [["users", "Users"], ["users-round", "Security Groups"], ["folder-tree", "Organizational Units"]]], ["Endpoints", [["monitor", "Endpoints"], ["smartphone", "Mobile Devices"], ["circle-plus", "Enrollment"], ["terminal", "Script Library"], ["download", "Patch Management"], ["shield-alert", "Vulnerabilities"], ["life-buoy", "Help Desk"]]], ["Policy", [["shield-check", "Group Policy"]]], ["Monitoring", [["scroll-text", "Audit Log"], ["copy-plus", "Replication & Failover"]]], ["Administration", [["database-backup", "Backup & Restore", 1], ["settings", "Settings"]]]];
-  const PAGES = { home, editor, device };
+  const NAV = [["", [["layout-dashboard", "Overview"]]], ["Directory", [["users", "Users"], ["users-round", "Security Groups"], ["folder-tree", "Organizational Units"]]], ["Endpoints", [["monitor", "Endpoints"], ["smartphone", "Mobile Devices"], ["circle-plus", "Enrollment"], ["terminal", "Script Library"], ["download", "Patch Management"], ["shield-alert", "Vulnerabilities"], ["database-backup", "Device Backups", "devices"], ["life-buoy", "Help Desk"]]], ["Policy", [["shield-check", "Group Policy"]]], ["Monitoring", [["scroll-text", "Audit Log"], ["copy-plus", "Replication & Failover"]]], ["Administration", [["archive-restore", "Backup & Restore", "server"], ["settings", "Settings"]]]];
+  const PAGES = { home, server, editor, device };
   function render(keep) {
     const m = $("#main"), top = m.scrollTop, f = document.activeElement?.id, trees = $$(".tree", m).map((x) => x.scrollTop);
     m.innerHTML = `<div class="page">${PAGES[S.route]()}</div>`;
     if (keep) { $$(".tree", m).forEach((x, i) => { x.scrollTop = trees[i] || 0; }); m.scrollTop = top; const e = f && f !== "main" && document.getElementById(f); if (e) { e.focus(); if (f === "q") e.setSelectionRange(e.value.length, e.value.length); } } else m.scrollTop = 0;
-    $("#side").innerHTML = `<div class="brand"><div class="logo">${ic("folder-tree")}</div><div><b>OpenDirectory</b><span>corp.harborline.example</span></div></div>` + NAV.map(([h, l]) => `${h ? `<h6>${h}</h6>` : ""}${l.map(([i, t, r]) => `<a href="#" title="${t}" data-act="${r ? "tab" : "other"}" data-v="devices" class="${r ? "on" : "dim"}">${ic(i)}<span>${t}</span></a>`).join("")}`).join("");
+    $("#side").innerHTML = `<div class="brand"><div class="logo">${ic("folder-tree")}</div><div><b>OpenDirectory</b><span>corp.harborline.example</span></div></div>` + NAV.map(([h, l]) => `${h ? `<h6>${h}</h6>` : ""}${l.map(([i, t, r]) => `<a href="#" title="${t}" data-act="${r === "server" ? "server" : r ? "tab" : "other"}" data-v="devices" class="${!r ? "dim" : (r === "server") === (S.route === "server") ? "on" : ""}">${ic(i)}<span>${t}</span></a>`).join("")}`).join("");
     $("#bnav").innerHTML = [["devices", "monitor", "Devices"], ["jobs", "calendar-clock", "Jobs"], ["dests", "hard-drive-upload", "Destinations"]].map(([k, i, l]) => `<a href="#" class="${S.route === "home" && S.tab === k ? "on" : ""}" data-act="tab" data-v="${k}">${ic(i)}${l}</a>`).join("");
     icons(); save();
   }
@@ -256,7 +256,7 @@
   const toggle = (a, v) => a.includes(v) ? a.splice(a.indexOf(v), 1) : a.push(v);
   const ACT = {
     close, other: () => toast("This page isn't part of the mockup."),
-    tab: (v) => { S.tab = v; go("home"); }, open: (v) => { S.dev = v; go("device"); },
+    server: () => go("server"), tab: (v) => { S.tab = v; go("home"); }, open: (v) => { S.dev = v; go("device"); },
     newjob: () => edit(blank(), true), newfor: (v) => { const j = blank([v]); j.preset = "all"; j.excl = ""; j.what = Object.fromEntries(PRESETS.all.what.map((k) => [k, 1])); edit(j, true); }, edit: (v) => edit(S.jobs.find((j) => j.id === v), false),
     addto: (v) => sheet(`Add ${dev(v).name} to a job`, S.jobs.map((j) => `<button class="pick" data-act="joinjob" data-v="${j.id}">${ic("database-backup")}<span><b>${esc(j.name)}</b><small>${when(j)}</small></span></button>`).join(""), `<button class="btn" data-act="close">Cancel</button>`),
     joinjob: (v) => { const j = full(S.jobs.find((x) => x.id === v)); if (j.scope === "ou") toggle(j.ous, dev(S.dev).ou); else if (!j.devs.includes(S.dev)) j.devs.push(S.dev); edit(j, false); },
