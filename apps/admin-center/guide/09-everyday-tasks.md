@@ -77,7 +77,7 @@ Press **Ctrl K** (or **Cmd K** on a Mac) to search users, groups, computers, GPO
 ### A computer shows as offline
 
 - It may simply be off or asleep. Agents check in every 15 seconds while the computer is on.
-- If it's a laptop that left the office, set up the [Internet Gateway](05-gateway-and-updates.md).
+- If it left the local network, set up [internet access for agents](05-gateway-and-updates.md).
 - On the computer, check the service is running: **Services** on Windows (*OpenDirectory Endpoint Agent*), `sudo launchctl list | grep opendirectory` on macOS, `systemctl status opendirectory-agent` on Linux.
 
 ### A setting says Non-compliant or Failed

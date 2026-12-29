@@ -1,5 +1,5 @@
 //! Internet Gateway: lets Endpoint Agents reach the Management Server from
-//! anywhere, not only the office network.
+//! anywhere, not only the local network.
 //!
 //! It's a second TLS listener (port 8444 by default) that you forward from
 //! your router or firewall. It is locked down three ways:
@@ -17,6 +17,11 @@
 //!
 //! Failed enrollments are rate limited per IP address. Agents keep the LAN
 //! address first and fall back to the gateway when it can't be reached.
+//!
+//! There are several ways to the gateway, and any number can be on at once:
+//! a forwarded port, Cloudflare Tunnel, and another tunnel or reverse proxy
+//! (both through [`crate::relay`]). A VPN is the fourth way in; it uses the
+//! main port inside the VPN, not the gateway.
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -61,9 +66,102 @@ pub struct GatewayConfig {
     /// How agents reach it from outside, e.g. `https://od.example.com:8444`.
     #[serde(default)]
     pub public_url: String,
+    #[serde(default)]
+    pub cloudflare: Cloudflare,
+    /// Another tunnel or a reverse proxy, e.g. `https://od-agents.example.com`.
+    #[serde(default)]
+    pub tunnel: Way,
+    /// This server's address inside a VPN, e.g. `https://100.64.0.5:8443`.
+    #[serde(default)]
+    pub vpn: Way,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+pub struct Way {
+    pub enabled: bool,
+    #[serde(default)]
+    pub url: String,
+}
+
+/// The tunnel made in the admin's Cloudflare account. No secret is kept.
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+pub struct Cloudflare {
+    pub enabled: bool,
+    #[serde(default)]
+    pub hostname: String,
+    #[serde(default)]
+    pub tunnel_id: String,
+}
+
+/// The ways in, in the order agents try them after the local network.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Port,
+    Cloudflare,
+    Tunnel,
+    Vpn,
+}
+
+impl Kind {
+    pub const ALL: [Kind; 4] = [Kind::Port, Kind::Cloudflare, Kind::Tunnel, Kind::Vpn];
+    pub fn id(self) -> &'static str {
+        match self {
+            Kind::Port => "port",
+            Kind::Cloudflare => "cloudflare",
+            Kind::Tunnel => "tunnel",
+            Kind::Vpn => "vpn",
+        }
+    }
+    fn label(self) -> &'static str {
+        match self {
+            Kind::Port => "Port forwarding",
+            Kind::Cloudflare => "Cloudflare Tunnel",
+            Kind::Tunnel => "Other tunnel or reverse proxy",
+            Kind::Vpn => "VPN",
+        }
+    }
+}
+
+/// How a request reached this server (a [`Kind`] id).
+#[derive(Debug, Clone)]
+pub struct Via(pub &'static str);
+
 impl GatewayConfig {
+    /// The relay for tunnels runs when one of them is on or being set up.
+    pub fn relay_on(&self) -> bool {
+        self.cloudflare.enabled || !self.cloudflare.tunnel_id.is_empty() || self.tunnel.enabled
+    }
+    pub fn is_on(&self, k: Kind) -> bool {
+        match k {
+            Kind::Port => self.enabled,
+            Kind::Cloudflare => self.cloudflare.enabled,
+            Kind::Tunnel => self.tunnel.enabled,
+            Kind::Vpn => self.vpn.enabled,
+        }
+    }
+    /// The public address, as people write it. Empty when not set.
+    pub fn url(&self, k: Kind) -> String {
+        match k {
+            Kind::Port => self.public_url.clone(),
+            Kind::Cloudflare if self.cloudflare.hostname.is_empty() => String::new(),
+            Kind::Cloudflare => format!("https://{}", self.cloudflare.hostname),
+            Kind::Tunnel => self.tunnel.url.clone(),
+            Kind::Vpn => self.vpn.url.clone(),
+        }
+    }
+    /// The address agents use.
+    pub fn agent_url(&self, k: Kind) -> String {
+        let url = self.url(k);
+        match k {
+            Kind::Cloudflare | Kind::Tunnel if !url.is_empty() => format!("{}{url}", od_client::tunnel::PREFIX),
+            _ => url,
+        }
+    }
+    pub fn save(&self, s: &AppState) -> Result<()> {
+        s.db.meta_set("internet_gateway", &serde_json::to_string(self)?)
+    }
+
     pub fn load(s: &AppState) -> GatewayConfig {
         let mut c: GatewayConfig =
             s.db.meta_get("internet_gateway").ok().flatten().and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default();
@@ -82,6 +180,10 @@ pub struct Runtime {
     /// The server's TLS certificate and key (PEM), shared with the main listener.
     pub tls: Mutex<Option<(String, String)>>,
     failures: Mutex<HashMap<std::net::IpAddr, (u32, Instant)>>,
+    relay_task: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    pub relay_status: Mutex<String>,
+    /// Connections the relay opened to the gateway: who is behind each one.
+    pub relayed: Mutex<HashMap<SocketAddr, (std::net::IpAddr, Kind)>>,
 }
 
 impl Runtime {
@@ -219,13 +321,23 @@ fn tls_config(s: &AppState, cert_pem: &str, key_pem: &str) -> Result<Arc<rustls:
 pub async fn apply(s: &AppState) {
     let cfg = GatewayConfig::load(s);
     let rt = s.gateway.clone();
+    let mut old_stopped = false;
     let old = rt.task.lock().unwrap_or_else(|e| e.into_inner()).take();
     if let Some(t) = old {
         t.abort();
+        old_stopped = true;
+    }
+    let old = rt.relay_task.lock().unwrap_or_else(|e| e.into_inner()).take();
+    if let Some(t) = old {
+        t.abort();
+        old_stopped = true;
+    }
+    if old_stopped {
         // Give the old listener a moment to release the port.
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
-    if !cfg.enabled {
+    *rt.relay_status.lock().unwrap_or_else(|e| e.into_inner()) = "Off".into();
+    if !cfg.enabled && !cfg.relay_on() {
         rt.set_status("Off");
         return;
     }
@@ -241,7 +353,12 @@ pub async fn apply(s: &AppState) {
             return;
         }
     };
-    let addr = SocketAddr::from(([0, 0, 0, 0], cfg.port));
+    let addr = if cfg.enabled {
+        SocketAddr::from(([0, 0, 0, 0], cfg.port))
+    } else {
+        // Only the relay on this machine needs it.
+        SocketAddr::from(([127, 0, 0, 1], cfg.port))
+    };
     let listener = match std::net::TcpListener::bind(addr).and_then(|l| l.set_nonblocking(true).map(|_| l)) {
         Ok(l) => l,
         Err(e) => {
@@ -251,7 +368,7 @@ pub async fn apply(s: &AppState) {
     };
     let app = router(s.clone()).into_make_service_with_connect_info::<SocketAddr>();
     let server = axum_server::from_tcp(listener).acceptor(MtlsAcceptor { inner: RustlsAcceptor::new(RustlsConfig::from_config(tls)) });
-    rt.set_status(format!("Listening on port {}", cfg.port));
+    rt.set_status(if cfg.enabled { format!("Listening on port {}", cfg.port) } else { "Off".into() });
     tracing::info!("Internet Gateway listening on {addr} (agents only, mutual TLS)");
     let rt2 = rt.clone();
     let port = cfg.port;
@@ -261,6 +378,14 @@ pub async fn apply(s: &AppState) {
             rt2.set_status(format!("Stopped on port {port}: {e}"));
         }
     }));
+    if cfg.relay_on() {
+        let (status, task) = match crate::relay::start(s, &cert, &key, cfg.port).await {
+            Ok(t) => (format!("Listening on port {}", crate::relay::port()), Some(t)),
+            Err(e) => (format!("{e:#}"), None),
+        };
+        *rt.relay_status.lock().unwrap_or_else(|e| e.into_inner()) = status;
+        *rt.relay_task.lock().unwrap_or_else(|e| e.into_inner()) = task;
+    }
 }
 
 /// Only the agent API, behind the device certificate check.
@@ -272,7 +397,16 @@ fn deny(status: StatusCode, msg: &str) -> Response {
     (status, Json(serde_json::json!({ "error": msg }))).into_response()
 }
 
-async fn guard(State(s): State<AppState>, req: Request, next: Next) -> Response {
+async fn guard(State(s): State<AppState>, mut req: Request, next: Next) -> Response {
+    // Connections from the relay come from this machine; look up who sent them.
+    if let Some(addr) = req.extensions().get::<axum::extract::ConnectInfo<SocketAddr>>().map(|c| c.0) {
+        let relayed = s.gateway.relayed.lock().unwrap_or_else(|e| e.into_inner()).get(&addr).copied();
+        let via = relayed.map(|(_, k)| k).unwrap_or(Kind::Port);
+        if let Some((ip, _)) = relayed {
+            req.extensions_mut().insert(axum::extract::ConnectInfo(SocketAddr::new(ip, 0)));
+        }
+        req.extensions_mut().insert(Via(via.id()));
+    }
     let path = req.uri().path().to_string();
     let Some(agent_path) = path.strip_prefix("/api/v1/agent/") else {
         return deny(StatusCode::NOT_FOUND, "The Internet Gateway only serves Endpoint Agents");
@@ -335,11 +469,48 @@ pub struct GatewayView {
     /// Endpoints that already have a device certificate.
     devices_with_certificates: i64,
     endpoints: i64,
+    relay_port: u16,
+    relay_status: String,
+    /// This server's own address in Tailscale, if it's connected.
+    vpn_detected: Option<String>,
+    in_container: bool,
+    /// Every way in, in the order agents try them.
+    ways: Vec<WayView>,
+}
+
+#[derive(Serialize)]
+struct WayView {
+    kind: Kind,
+    enabled: bool,
+    url: String,
+    /// What `--server` takes.
+    agent_url: String,
+}
+
+/// Tailscale gives each device an address in 100.64.0.0/10. Asking the system
+/// which address it would use to reach Tailscale's own finds ours; nothing is sent.
+fn vpn_address(s: &AppState) -> Option<String> {
+    let sock = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    sock.connect("100.100.100.100:53").ok()?;
+    let std::net::IpAddr::V4(ip) = sock.local_addr().ok()?.ip() else { return None };
+    let o = ip.octets();
+    let port = s.info.endpoint_url.rsplit(':').next()?;
+    (o[0] == 100 && (64..128).contains(&o[1])).then(|| format!("https://{ip}:{port}"))
 }
 
 pub async fn get(State(s): State<AppState>, _a: crate::auth::Admin) -> crate::error::ApiResult<Json<GatewayView>> {
+    let config = GatewayConfig::load(&s);
+    let ways = Kind::ALL
+        .into_iter()
+        .map(|k| WayView { kind: k, enabled: config.is_on(k), url: config.url(k), agent_url: config.agent_url(k) })
+        .collect();
     Ok(Json(GatewayView {
-        config: GatewayConfig::load(&s),
+        config,
+        ways,
+        relay_port: crate::relay::port(),
+        relay_status: s.gateway.relay_status.lock().unwrap_or_else(|e| e.into_inner()).clone(),
+        vpn_detected: vpn_address(&s),
+        in_container: std::path::Path::new("/.dockerenv").exists(),
         status: s.gateway.status(),
         tls_fingerprint: s.info.tls_fingerprint.clone(),
         devices_with_certificates: s.db.device_cert_endpoints()?,
@@ -350,23 +521,22 @@ pub async fn get(State(s): State<AppState>, _a: crate::auth::Admin) -> crate::er
 pub async fn set(
     State(s): State<AppState>,
     admin: crate::auth::Admin,
-    Json(mut c): Json<GatewayConfig>,
+    Json(inp): Json<PortInput>,
 ) -> crate::error::ApiResult<Json<GatewayView>> {
-    use crate::error::ApiError;
+    // Only port forwarding; the other ways keep their settings.
+    let mut c = GatewayConfig::load(&s);
+    (c.enabled, c.port, c.public_url) = (inp.enabled, inp.port, inp.public_url);
     if c.port == 0 {
         c.port = DEFAULT_PORT;
     }
+    if c.port == crate::relay::port() {
+        return Err(crate::error::ApiError::bad_request(format!("Port {} is used for tunnels; choose another port", c.port)));
+    }
     c.public_url = c.public_url.trim().trim_end_matches('/').to_string();
     if c.enabled {
-        if !c.public_url.starts_with("https://") {
-            return Err(ApiError::bad_request("The public address must start with https://, e.g. https://od.example.com:8444"));
-        }
-        let rest = &c.public_url["https://".len()..];
-        if rest.is_empty() || rest.contains(['/', ' ', '@', '?', '#']) {
-            return Err(ApiError::bad_request("The public address is just https://host:port, with no path"));
-        }
+        check_address(&c.public_url, "https://od.example.com:8444")?;
     }
-    s.db.meta_set("internet_gateway", &serde_json::to_string(&c).map_err(anyhow::Error::from)?)?;
+    c.save(&s)?;
     s.db.audit(
         admin.name(),
         if c.enabled { "gateway.enable" } else { "gateway.disable" },
@@ -375,6 +545,133 @@ pub async fn set(
     );
     apply(&s).await;
     get(State(s), admin).await
+}
+
+#[derive(Deserialize)]
+pub struct PortInput {
+    enabled: bool,
+    #[serde(default)]
+    port: u16,
+    #[serde(default)]
+    public_url: String,
+}
+
+/// Addresses end up in commands and enrollment files, so only host and port.
+fn check_address(url: &str, example: &str) -> crate::error::ApiResult<()> {
+    let bad = |m: String| Err(crate::error::ApiError::bad_request(m));
+    let Some(rest) = url.strip_prefix("https://") else { return bad(format!("The address must start with https://, e.g. {example}")) };
+    if rest.is_empty() || !rest.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '[' | ']')) {
+        return bad(format!("The address is just the host and port, with no path, e.g. {example}"));
+    }
+    Ok(())
+}
+
+/// Turn Cloudflare Tunnel, another tunnel or the VPN address on or off.
+pub async fn set_way(
+    State(s): State<AppState>,
+    admin: crate::auth::Admin,
+    axum::extract::Path(kind): axum::extract::Path<Kind>,
+    Json(mut w): Json<Way>,
+) -> crate::error::ApiResult<Json<GatewayView>> {
+    use crate::error::ApiError;
+    w.url = w.url.trim().trim_end_matches('/').to_string();
+    let mut c = GatewayConfig::load(&s);
+    match kind {
+        Kind::Port => return Err(ApiError::bad_request("Use PUT /internet-gateway for port forwarding")),
+        Kind::Cloudflare => {
+            if w.enabled && c.cloudflare.hostname.is_empty() {
+                return Err(ApiError::bad_request("Create the tunnel first"));
+            }
+            c.cloudflare.enabled = w.enabled;
+            if !w.enabled {
+                // The tunnel stays in the Cloudflare account; setting up again reuses it.
+                c.cloudflare.tunnel_id.clear();
+            }
+        }
+        Kind::Tunnel | Kind::Vpn => {
+            if w.enabled {
+                check_address(&w.url, if kind == Kind::Vpn { "https://100.64.0.5:8443" } else { "https://od-agents.example.com" })?;
+            }
+            if kind == Kind::Vpn {
+                c.vpn = w;
+            } else {
+                c.tunnel = w;
+            }
+        }
+    }
+    c.save(&s)?;
+    let on = c.is_on(kind);
+    s.db.audit(admin.name(), if on { "gateway.enable" } else { "gateway.disable" }, &c.url(kind), kind.label());
+    if kind != Kind::Vpn {
+        apply(&s).await;
+    }
+    get(State(s), admin).await
+}
+
+#[derive(Serialize)]
+pub struct Check {
+    name: &'static str,
+    /// `None`: not reached, because an earlier check failed.
+    ok: Option<bool>,
+    detail: String,
+}
+
+/// Connect to one of this server's own addresses the way an agent would.
+pub async fn test(
+    State(s): State<AppState>,
+    _a: crate::auth::Admin,
+    axum::extract::Path(kind): axum::extract::Path<Kind>,
+) -> crate::error::ApiResult<Json<Vec<Check>>> {
+    use crate::error::ApiError;
+    let c = GatewayConfig::load(&s);
+    let url = c.agent_url(kind);
+    if url.is_empty() {
+        return Err(ApiError::bad_request("Enter the address first"));
+    }
+    let client = od_client::Client::new(&od_client::ServerTarget { url, fingerprint: s.info.tls_fingerprint.clone() })
+        .map_err(|e| ApiError::bad_request(format!("{e:#}")))?;
+    let started = Instant::now();
+    // Unauthenticated on purpose: any answer proves the pinned connection works.
+    let probe = client.request(od_client::Method::GET, "/agent/wait", None);
+    let res = tokio::time::timeout(Duration::from_secs(25), probe).await;
+    let ms = started.elapsed().as_millis();
+    // Whether it answered, whether it's this server, and what went wrong.
+    let (reach, same, detail) = match res {
+        Err(_) => (false, None, "It didn't answer in time".to_string()),
+        Ok(Err(e)) if e.status.is_none() && e.message.contains("does not match the pinned") => {
+            (true, Some(false), "Another server answered. The address leads to a different computer.".into())
+        }
+        Ok(Err(e)) if e.status.is_none() => (false, None, e.message),
+        Ok(_) => (true, Some(true), String::new()),
+    };
+    let mut out = vec![
+        Check {
+            name: if kind == Kind::Vpn { "VPN address answers" } else { "Address answers" },
+            ok: Some(reach),
+            detail: if reach { format!("{ms} ms") } else { detail.clone() },
+        },
+        Check {
+            name: "It's this Management Server",
+            ok: same,
+            detail: match same {
+                Some(true) => "Its identity matches the fingerprint agents pin".into(),
+                Some(false) => detail.clone(),
+                None => String::new(),
+            },
+        },
+    ];
+    if kind != Kind::Vpn {
+        let mut check = Check { name: "Only Endpoint Agents get through", ok: None, detail: String::new() };
+        if same == Some(true) {
+            let admin_api = client.request(od_client::Method::GET, "/users", None).await;
+            let closed = admin_api.as_ref().err().and_then(|e| e.status) == Some(StatusCode::NOT_FOUND);
+            check.ok = Some(closed);
+            check.detail =
+                if closed { "The Admin Center isn't served here" } else { "The Admin Center API answers on this address" }.into();
+        }
+        out.push(check);
+    }
+    Ok(Json(out))
 }
 
 /// The agent asks for (or renews) its device certificate.
@@ -388,12 +685,28 @@ pub async fn agent_certificate(
     Ok(Json(od_core::protocol::CertEnrollResponse { cert_pem, ca_pem, not_after }))
 }
 
-/// Where agents can reach this server from the internet, if anywhere.
-pub fn public_endpoint(s: &AppState) -> Option<od_core::protocol::ServerEndpoint> {
+/// Where agents can reach this server from outside the local network, in the
+/// order to try. Older agents skip the tunnel addresses.
+pub fn public_endpoints(s: &AppState) -> Vec<od_core::protocol::ServerEndpoint> {
     let c = GatewayConfig::load(s);
-    (c.enabled && !c.public_url.is_empty() && s.info.tls_fingerprint.is_some()).then(|| od_core::protocol::ServerEndpoint {
-        url: c.public_url,
-        fingerprint: s.info.tls_fingerprint.clone(),
-        primary: false,
-    })
+    if s.info.tls_fingerprint.is_none() {
+        return vec![];
+    }
+    Kind::ALL
+        .into_iter()
+        .filter(|k| c.is_on(*k))
+        .map(|k| c.agent_url(k))
+        .filter(|u| !u.is_empty())
+        .map(|url| od_core::protocol::ServerEndpoint { url, fingerprint: s.info.tls_fingerprint.clone(), primary: false })
+        .collect()
+}
+
+/// How a request that didn't come through the gateway got here: over the VPN
+/// when it was sent to that address, else the local network.
+pub fn via_main_port(s: &AppState, host: Option<&str>) -> &'static str {
+    let vpn = GatewayConfig::load(s).vpn;
+    match host {
+        Some(h) if vpn.url.strip_prefix("https://") == Some(h) => Kind::Vpn.id(),
+        _ => "lan",
+    }
 }

@@ -52,7 +52,22 @@ class Api(private val store: Store, private val identity: () -> Pair<PrivateKey,
     }
 
     private fun send(t: Target, path: String, body: String): JSONObject {
-        val conn = URL("${t.url.trimEnd('/')}/api/v1$path").openConnection() as HttpURLConnection
+        if (!t.url.startsWith(Tunnel.PREFIX)) return send(t.url, t, path, body)
+        return Tunnel(t.url).use { tunnel ->
+            try {
+                send("https://127.0.0.1:${tunnel.port}", t, path, body)
+            } catch (e: ApiException) {
+                throw e
+            } catch (e: IOException) {
+                throw tunnel.error?.let { IOException("Can't reach the Management Server through ${t.url} ($it)") } ?: e
+            }
+        }
+    }
+
+    private fun send(base: String, t: Target, path: String, body: String): JSONObject {
+        val url = URL("${base.trimEnd('/')}/api/v1$path")
+        // The local end of a tunnel is on this phone, never behind a proxy.
+        val conn = (if (base == t.url) url.openConnection() else url.openConnection(java.net.Proxy.NO_PROXY)) as HttpURLConnection
         try {
             if (conn is HttpsURLConnection) {
                 conn.sslSocketFactory = Tls.context(t.fingerprint, identity()).socketFactory

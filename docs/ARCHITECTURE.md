@@ -84,7 +84,13 @@ With the Help desk chat setting on, the agent serves a chat page on `127.0.0.1:4
 
 ### Internet Gateway
 
-An optional second TLS listener (default port 8444) for agents outside the LAN. It serves only `/api/v1/agent/*`, never the admin API or web UI. Each agent creates a key and gets a device certificate from the built-in Device Identity CA (CN = endpoint ID, 1 year, renewed 30 days before expiry). The gateway asks for client certificates; apart from enrollment and a device's first certificate request, it refuses requests without a registered certificate, and the certificate must belong to the endpoint in the `Authorization` header. Retiring an endpoint deletes its certificates. Agents pin the server fingerprint as on the LAN, so no public CA or DNS name is needed. The gateway URL is sent to agents as the last entry in the failover list. Failed enrollments are rate limited per IP.
+An optional second TLS listener (default port 8444) for agents outside the LAN. It serves only `/api/v1/agent/*`, never the admin API or web UI. Each agent creates a key and gets a device certificate from the built-in Device Identity CA (CN = endpoint ID, 1 year, renewed 30 days before expiry). The gateway asks for client certificates; apart from enrollment and a device's first certificate request, it refuses requests without a registered certificate, and the certificate must belong to the endpoint in the `Authorization` header. Retiring an endpoint deletes its certificates. Agents pin the server fingerprint as on the LAN, so no public CA or DNS name is needed. Failed enrollments are rate limited per IP.
+
+There are four ways in from outside, and any number can be on (`GET /internet-gateway`, `ways`): a forwarded port, Cloudflare Tunnel, another tunnel or reverse proxy, and a VPN. Their addresses are sent to agents at the end of the failover list, in that order. A VPN uses the main port inside the VPN, not the gateway.
+
+Tunnels and proxies that end TLS would break pinning and mutual TLS, so for them there is a relay (`relay.rs`, port 8445 or `OD_TUNNEL_PORT`, only listening when needed). An agent given a `tunnel+https://host` address opens a WebSocket to `/agent-tunnel`, checked against the public CAs, and runs its normal pinned mutual TLS connection to the gateway inside it (`od-client/src/tunnel.rs`, `Tunnel.kt`). The relay only copies bytes to the gateway on loopback; besides that it serves the agent downloads. Commands that download through a tunnel carry a ticket derived from the enrollment token, which can't enroll. The client address a proxy reports is used for rate limits and display only. Agents before 0.26.0 don't know the `tunnel+` scheme and skip those addresses.
+
+`cloudflare.rs` creates the tunnel, its ingress rule and one DNS record with an API token that is used for that one request and never stored. It refuses a name that already has another record.
 
 ### Check-in loop
 

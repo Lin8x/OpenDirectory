@@ -128,7 +128,7 @@ Learn mode explains every term next to its Active Directory equivalent, a Networ
 
 <br>
 
-- **Endpoint Agent:** a headless, low-priority background service (Windows Service, launchd daemon or systemd unit) that checks in every 15 seconds over the LAN or the **Internet Gateway**, which uses device certificates. The **Android agent** checks in about every 15 minutes through the system job scheduler.
+- **Endpoint Agent:** a headless, low-priority background service (Windows Service, launchd daemon or systemd unit) that checks in every 15 seconds over the LAN, or from outside it through a forwarded port, Cloudflare Tunnel, another tunnel or a VPN. The **Internet Gateway** serves only agents and uses device certificates. The **Android agent** checks in about every 15 minutes through the system job scheduler.
 - **Patch Management:** pending OS updates on every endpoint, with scan and install for endpoints, groups or OUs.
 - **Remote support:** an interactive terminal on any endpoint, RDP, VNC or SSH through an encrypted tunnel, user notifications and a help desk chat. Endpoints never need inbound ports.
 - **Agent updates:** agents older than the server download the matching build from the Management Server, check its SHA-256, swap it in and roll back on their own if the new version can't check in. Choose the rollout ring in **Settings > Endpoint Agent updates**: all endpoints, pilot OUs only, or off. Older agents keep working with a newer server.

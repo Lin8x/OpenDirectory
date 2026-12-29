@@ -6,8 +6,9 @@ import { Link } from "react-router-dom";
 import { post } from "../lib/api";
 import { ago } from "../lib/format";
 import { useQuery } from "../lib/hooks";
+import type { GatewayView } from "../lib/internetAccess";
 import { matchReplica, RemoveReplica, REPLICA_PREVIEW, ReplicaRows, ReplicaSearch, sortReplicas, type Replica } from "./ReplicaList";
-import { Badge, Button, Callout, Card, CodeBlock, Confirm, Dialog, EmptyState, Explain, Field, Input, Loading, PageHeader, Textarea, useToast } from "../components/ui";
+import { Badge, Button, Callout, Card, CodeBlock, Confirm, Dialog, EmptyState, Explain, Field, Input, Loading, PageHeader, Select, Textarea, useToast } from "../components/ui";
 
 interface Peer { url: string; fingerprint: string | null }
 export interface ReplicationStatus {
@@ -120,7 +121,7 @@ export default function Replication() {
       <Dialog open={!!code} onClose={() => setCode(null)} title={`Join code for ${code?.name ?? ""}`} wide footer={<Button variant="primary" onClick={() => setCode(null)}>Done</Button>}>
         <p className="mb-3 text-sm text-ink-2">Install OpenDirectory on the new server, open its Admin Center, choose <b>Join an existing domain as a replica</b> and paste this code. It's shown once and works only for this replica.</p>
         <CodeBlock code={code?.code ?? ""} label="Join code" />
-        <div className="mt-3"><Callout tone="info">The replica must be able to reach this server at {s.this_server.url}.</Callout></div>
+        <div className="mt-3"><Callout tone="info">The replica must be able to reach this server at the address in the code.</Callout></div>
       </Dialog>
       <JoinDialog open={joining} replace onClose={() => setJoining(false)} onJoined={() => { setJoining(false); window.location.reload(); }} />
       <Confirm open={promote} onClose={() => setPromote(false)} danger title="Promote this replica to primary?" confirmLabel="Promote"
@@ -133,6 +134,9 @@ export default function Replication() {
 
 function AddDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (name: string, code: string) => void }) {
   const [name, setName] = useState("DC02");
+  const gateway = useQuery<GatewayView>("/internet-gateway");
+  const vpn = gateway.data?.ways.find((w) => w.kind === "vpn" && w.enabled)?.url;
+  const [overVpn, setOverVpn] = useState(false);
   const [busy, setBusy] = useState(false);
   const toast = useToast();
   return (
@@ -140,10 +144,13 @@ function AddDialog({ open, onClose, onCreated }: { open: boolean; onClose: () =>
       <Button variant="ghost" onClick={onClose}>Cancel</Button>
       <Button variant="primary" loading={busy} disabled={!name.trim()} onClick={async () => {
         setBusy(true);
-        try { const r = await post<{ join_code: string }>("/replication/replicas", { name }); onCreated(name, r.join_code); } catch (e) { toast("bad", (e as Error).message); } finally { setBusy(false); }
+        try { const r = await post<{ join_code: string }>("/replication/replicas", { name, vpn: overVpn && !!vpn }); onCreated(name, r.join_code); } catch (e) { toast("bad", (e as Error).message); } finally { setBusy(false); }
       }}>Create join code</Button>
     </>}>
       <Field label="Server name" hint="For your reference, for example DC02 or Branch-Office."><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
+      {vpn && <Field label="The new server reaches this one over" hint={overVpn ? vpn : "Choose VPN for a server at another site."}>
+        <Select value={overVpn ? "vpn" : "lan"} onChange={(e) => setOverVpn(e.target.value === "vpn")}><option value="lan">Local network</option><option value="vpn">VPN</option></Select>
+      </Field>}
     </Dialog>
   );
 }

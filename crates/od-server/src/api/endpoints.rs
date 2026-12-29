@@ -210,8 +210,22 @@ pub struct TokenInput {
     expires_in_hours: Option<i64>,
 }
 
-pub async fn list_tokens(State(s): State<AppState>, _admin: Admin) -> ApiResult<Json<Vec<EnrollmentToken>>> {
-    Ok(Json(s.db.list_tokens()?))
+pub async fn list_tokens(State(s): State<AppState>, _admin: Admin) -> ApiResult<Json<Vec<TokenView>>> {
+    Ok(Json(s.db.list_tokens()?.into_iter().map(TokenView::from).collect()))
+}
+
+#[derive(serde::Serialize)]
+pub struct TokenView {
+    #[serde(flatten)]
+    token: EnrollmentToken,
+    /// Downloads the agent, but can't enroll (for commands that go through a tunnel).
+    download_ticket: String,
+}
+
+impl From<EnrollmentToken> for TokenView {
+    fn from(token: EnrollmentToken) -> Self {
+        TokenView { download_ticket: super::agent_updates::download_ticket(&token.token), token }
+    }
 }
 
 pub async fn create_token(

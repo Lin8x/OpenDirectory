@@ -2,42 +2,72 @@
 
 [Guide home](README.md) · Previous: [Endpoints and agents](04-endpoints-and-agents.md) · Next: [The person at the computer](06-end-user-experience.md)
 
-Two things change once your computers are enrolled: laptops leave the office, and new versions of OpenDirectory come out. This chapter covers both.
+Two things change once your devices are enrolled: some of them leave the local network, and new versions of OpenDirectory come out. This chapter covers both.
 
 ---
 
-## The problem: laptops go home
+## The problem: devices leave the local network
 
-Out of the box, your Management Server is reachable on your **office network** (your LAN, short for *local area network*: everything connected to the same router). A laptop that goes home or to a café can't reach it, so it stops checking in. It keeps its last settings, but it won't get new ones, and you can't see it.
+Out of the box, your Management Server is reachable on your **local network** (LAN, short for *local area network*: everything connected to the same router). A laptop or phone somewhere else can't reach it, so it stops checking in. It keeps its last settings, but it won't get new ones, and you can't see it.
 
-The traditional fix is a **VPN** (virtual private network), which makes a remote laptop act as if it's in the office. VPNs work, but they're one more thing to set up, and they only help when the person remembers to connect.
+**Settings > Internet access for agents** fixes that. It has four ways to reach the server, each with its own page. Turn on one, or several: agents try the local network first, then each way that's on, from top to bottom.
+
+| Way in | Choose it when | What you need |
+| --- | --- | --- |
+| **Port forwarding** | You control the router and have a public IP address | A forwarding rule on the router |
+| **Cloudflare Tunnel** | You can't or don't want to open a port | A domain on Cloudflare (the free plan is enough) |
+| **Other tunnel or reverse proxy** | You already use Tailscale Funnel, ngrok, frp, Pangolin, Caddy or nginx | Its public `https://` address |
+| **VPN** | Your devices already use Tailscale, WireGuard or ZeroTier | The VPN on the server and on each device |
 
 ## The Internet Gateway
 
-The **Internet Gateway** is a second door into your Management Server that's safe to open to the internet. It serves **only Endpoint Agents**. The Admin Center, the sign-in page and everything else stay on the office network.
+The first three lead to the **Internet Gateway**, a second door into your Management Server that's safe to open to the internet. It serves **only Endpoint Agents**. The Admin Center, the sign-in page and everything else stay on the local network.
 
-![Settings showing the Endpoint Agent updates card and the Internet access for agents card](images/settings-agents.png)
-
-*Settings: **Endpoint Agent updates** on the left, **Internet access for agents** (the Internet Gateway) on the right.*
+![Internet access for agents, with the four ways to reach the server](images/internet-access.png)
 
 ### How it keeps strangers out
 
 Anyone on the internet can knock on an open door, so the gateway checks *both* sides of every connection. This is called **mutual TLS**:
 
-1. **The agent checks the server**, by its pinned fingerprint, exactly as on the office network (chapter 4).
-2. **The server checks the agent.** Each enrolled agent automatically gets a **device certificate**: a digital ID card issued by a small built-in certificate authority called the **Device Identity CA**. The gateway turns away any connection that doesn't present a valid device certificate, before it ever reaches the rest of the server.
+1. **The agent checks the server**, by its pinned fingerprint, exactly as on the local network (chapter 4).
+2. **The server checks the agent.** Each enrolled agent automatically gets a **device certificate**: a digital ID card issued by a small built-in certificate authority called the **Device Identity CA**. Apart from enrolling and getting that certificate, the gateway refuses any request without a valid one.
 
-You don't manage these certificates. Agents get theirs at their next check-in, and **retiring** an endpoint revokes it immediately. The Settings card shows how many endpoints have one, for example "8 of 8 endpoints have a device certificate".
+You don't manage these certificates. Agents get theirs at their next check-in, and **retiring** an endpoint revokes it immediately. The Internet access page shows how many endpoints have one.
 
-### Turning it on
+Services like Cloudflare and ngrok normally decrypt the traffic they carry. Here they can't: the agent makes its own encrypted connection to your server *inside* the tunnel, so the service sees only encrypted data.
 
-1. On your router or firewall, **forward TCP port 8444** to the computer running the Management Server. *Port forwarding* tells your router: "when something from the internet arrives on port 8444, send it to this computer." Your router's admin page has a section for it, often called *Port forwarding*, *Virtual server* or *NAT*.
-2. In **Settings > Internet access for agents**, enter the **public address**: the name or public IP address that reaches your router from outside, with the port, such as `https://od.example.com:8444`. If you don't have a domain name, search "what is my IP" from the office to find your public IP. (Many home connections change IP now and then; a free dynamic DNS service gives you a name that follows it.)
-3. Click **Turn on**. The status should change to **Listening**.
+### Port forwarding
 
-At their next check-in, every agent learns the public address. From then on, each agent tries the office network first and uses the gateway whenever the office can't be reached. Nobody has to do anything on the laptops.
+1. On your router or firewall, **forward TCP port 8444** to the computer running the Management Server. Your router's admin page has a section for it, often called *Port forwarding*, *Virtual server* or *NAT*.
+2. In **Settings > Internet access for agents > Port forwarding**, enter the **public address**: the name or public IP address that reaches your router from outside, with the port, such as `https://od.example.com:8444`. (Some internet connections change their IP address now and then; a dynamic DNS service gives you a name that follows it.)
+3. Click **Turn on and test**.
 
-New computers can also **enroll over the gateway**: the Enrollment page shows a choice between **Office network** and **Internet Gateway** once it's on.
+Some routers can't connect to their own public address from inside. If the test fails but the rule is right, try the address from another network, such as a phone on mobile data.
+
+### Cloudflare Tunnel
+
+1. In Cloudflare, open **My Profile > API Tokens**, choose **Create Custom Token** and add two permissions: `Account · Cloudflare Tunnel · Edit` and `Zone · DNS · Edit`. Limit them to your account and domain.
+2. On the **Cloudflare Tunnel** page, paste the token, choose a name such as `od-agents`, enter your domain and click **Create tunnel**. OpenDirectory creates the tunnel and one DNS record. It uses the token once and doesn't save it, so you can delete it in Cloudflare afterwards. If the name already has a DNS record for something else, nothing is changed.
+3. Install Cloudflare's connector, `cloudflared`, on the computer running the server and run the command the page shows. The command holds the tunnel's secret and is shown only once.
+4. Click **Turn on and test**.
+
+Turning it off here stops agents using it. To remove it completely, also delete the tunnel and its DNS record in Cloudflare, and uninstall `cloudflared`.
+
+### Other tunnel or reverse proxy
+
+Send it to **port 8445** on this server over HTTPS, without checking the server's self-signed certificate. It must allow WebSockets and have a valid public certificate of its own. The page has ready-made settings for Tailscale Funnel, ngrok and Caddy. Then enter the public address and click **Turn on and test**.
+
+### VPN
+
+If the server is connected to Tailscale, its address is filled in. For WireGuard or ZeroTier, enter the server's address in the VPN with port 8443. Each device needs the same VPN connected. Nothing is open to the internet.
+
+A VPN also lets *you* in: **Settings > Connect another Admin Center or the od CLI** and **Replication & Failover** offer the VPN address once it's on.
+
+### What happens next
+
+At their next check-in, agents learn every address that's on. Nobody has to do anything on the devices. Agents older than 0.26.0 skip the two tunnel options until they've updated.
+
+New devices can **enroll over the internet** too: on the **Enrollment** page, choose **Internet** next to **Connect over**. An endpoint's page shows how it last connected.
 
 ---
 
@@ -80,7 +110,7 @@ A good pattern: create a **Pilot** OU, put your own computer and one or two volu
 >
 > | OpenDirectory | Microsoft equivalent |
 > | --- | --- |
-> | Internet Gateway | Always On VPN, DirectAccess, or the Configuration Manager Cloud Management Gateway |
+> | Internet access for agents | Always On VPN, DirectAccess, or the Configuration Manager Cloud Management Gateway |
 > | Device Identity CA and device certificates | AD CS computer certificates used for client authentication |
 > | Agent self-update | Configuration Manager client upgrades |
 > | Rollout rings (pilot OUs) | Deployment rings / pilot collections; Windows Update for Business rings |

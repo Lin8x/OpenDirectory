@@ -307,6 +307,9 @@ pub async fn role(State(s): State<AppState>) -> Json<serde_json::Value> {
 #[derive(Deserialize)]
 pub struct AddInput {
     name: String,
+    /// Put this server's VPN address in the join code, for a replica at another site.
+    #[serde(default)]
+    vpn: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -323,6 +326,11 @@ pub async fn add(State(s): State<AppState>, admin: Admin, Json(inp): Json<AddInp
     if name.is_empty() || name.len() > 64 {
         return Err(ApiError::bad_request("Name the replica server, for example DC02"));
     }
+    let vpn = crate::gateway::GatewayConfig::load(&s).vpn;
+    if inp.vpn && !vpn.enabled {
+        return Err(ApiError::bad_request("Turn on the VPN address first, in Settings > Internet access for agents"));
+    }
+    let url = if inp.vpn { vpn.url } else { me(&s).url };
     let token = random_token(32);
     let id = Uuid::new_v4();
     let mut t = topology(&s);
@@ -338,7 +346,7 @@ pub async fn add(State(s): State<AppState>, admin: Admin, Json(inp): Json<AddInp
         version: String::new(),
     });
     save_topology(&s, &t)?;
-    let code = JoinCode { u: me(&s).url, f: me(&s).fingerprint, i: id, t: token };
+    let code = JoinCode { u: url, f: me(&s).fingerprint, i: id, t: token };
     let code = format!(
         "ODREPL-{}",
         base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(serde_json::to_vec(&code).map_err(anyhow::Error::from)?)

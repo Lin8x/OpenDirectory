@@ -14,9 +14,12 @@ services:
     ports:
       # Web console, Admin Center, od CLI and Endpoint Agents on the LAN.
       - "8443:8443"
-      # Internet Gateway for agents outside your network (agents only, mutual
-      # TLS). Turn it on in the console under Internet Gateway, then uncomment.
+      # Agents outside your network (agents only, never the web console). Set it
+      # up in the console under Settings > Internet access for agents, then
+      # uncomment 8444 for port forwarding, or 8445 for a tunnel or reverse
+      # proxy outside this stack. A VPN needs neither.
       # - "8444:8444"
+      # - "8445:8445"
     environment:
       # Host name or IP that endpoints and browsers use to reach this server.
       OD_PUBLIC_HOST: ${OD_PUBLIC_HOST:-}

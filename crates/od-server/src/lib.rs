@@ -8,6 +8,7 @@
 pub mod api;
 pub mod auth;
 pub mod backup;
+pub mod cloudflare;
 pub mod cron;
 pub mod crypto;
 pub mod db;
@@ -21,6 +22,7 @@ pub mod netsvc;
 pub mod ops;
 pub mod rbac;
 pub mod recovery;
+pub mod relay;
 pub mod service;
 pub mod tls;
 pub mod vuln;

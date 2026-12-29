@@ -7,7 +7,9 @@ import { useBranding, type Branding } from "../lib/branding";
 import { RefreshCw, Server, ArrowUpCircle, Globe, Info, KeyRound, Link2, MonitorUp, Palette, Power, RotateCcw, SlidersHorizontal, Stamp, ToggleRight } from "lucide-react";
 import { autostartEnabled, setAutostart } from "../lib/autostart";
 import { friendlyUpdateError, useUpdates } from "../lib/updates";
+import { useNavigate } from "react-router-dom";
 import { ago } from "../lib/format";
+import { WAYS, type GatewayView } from "../lib/internetAccess";
 import { desktop, isDesktop } from "../lib/api";
 import { useLearnMode, useSession } from "../lib/session";
 import { APP_ICONS, iconNote, iconUrl } from "../lib/appIcon";
@@ -21,10 +23,14 @@ export default function Settings() {
   const { me, connection, setConnection } = useSession();
   const { learn, setLearn, ui, setUi } = useLearnMode();
   const s = me?.server;
+  const gateway = useQuery<GatewayView>("/internet-gateway");
+  const vpn = gateway.data?.ways.find((w) => w.kind === "vpn" && w.enabled)?.url;
+  const [overVpn, setOverVpn] = useState(false);
+  const address = (overVpn && vpn) || (s?.endpoint_url ?? "");
   return (
     <>
       <PageHeader title="Server & connection" guide="05-gateway-and-updates" subtitle="Details other admins and endpoints need to reach this Management Server, and your Admin Center preferences." />
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Card icon={<Server />} color={SETTING_COLOR.server} title="Management Server">
           <dl className="space-y-3 text-sm">
             <Row k="Organization" v={me?.organization} />
@@ -37,10 +43,16 @@ export default function Settings() {
         </Card>
         <Card icon={<Link2 />} color={SETTING_COLOR.server} title="Connect another Admin Center or od CLI">
           <div className="space-y-3">
-            <CodeBlock label="Server address" code={s?.endpoint_url ?? ""} />
-            <CodeBlock label="Web console (open in any browser)" code={`${s?.endpoint_url ?? ""}/`} />
+            {vpn && <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-ink-3">Connect over</span>
+              <Button size="sm" variant={overVpn ? "ghost" : "primary"} aria-pressed={!overVpn} onClick={() => setOverVpn(false)}>Local network</Button>
+              <Button size="sm" variant={overVpn ? "primary" : "ghost"} aria-pressed={overVpn} onClick={() => setOverVpn(true)}>VPN</Button>
+            </div>}
+            <CodeBlock label="Server address" code={address} />
+            <CodeBlock label="Web console (open in any browser)" code={`${address}/`} />
             {s?.tls_fingerprint && <CodeBlock label="TLS fingerprint" code={s.tls_fingerprint} />}
-            <CodeBlock label="od CLI" code={`od login --server ${s?.endpoint_url} ${s?.tls_fingerprint ? `--fingerprint ${s.tls_fingerprint} ` : ""}--username ${me?.user.username}`} />
+            <CodeBlock label="od CLI" code={`od login --server ${address} ${s?.tls_fingerprint ? `--fingerprint ${s.tls_fingerprint} ` : ""}--username ${me?.user.username}`} />
+            <p className="text-sm text-ink-3">{overVpn ? "The other computer needs the same VPN connected." : "The other computer must be on the local network. From outside it, use a VPN; the Admin Center isn't served over the internet."}</p>
             <Explain term="fingerprint" />
           </div>
         </Card>
@@ -65,7 +77,7 @@ export default function Settings() {
         <EndpointNotificationsCard />
         <EndpointProtectionCard />
         <AgentUpdatesCard />
-        <InternetGatewayCard />
+        <InternetAccessCard />
         <StartupCard hosting={connection?.mode === "local"} />
       </div>
       <div className="mt-5"><ResetCard hosting={isDesktop && connection?.mode === "local"} /></div>
@@ -608,50 +620,20 @@ function AgentUpdatesCard() {
   );
 }
 
-interface GatewayView { enabled: boolean; port: number; public_url: string; status: string; tls_fingerprint: string | null; devices_with_certificates: number; endpoints: number }
-
-/** Internet Gateway: agents outside the office reach this server over mutual TLS. */
-function InternetGatewayCard() {
+/** The ways agents reach this server from outside; each has its own page. */
+function InternetAccessCard() {
   const g = useQuery<GatewayView>("/internet-gateway");
-  const toast = useToast();
-  const [draft, setDraft] = useState<{ port: number; public_url: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const v = g.data;
-  if (!v) return null;
-  const d = draft ?? { port: v.port, public_url: v.public_url };
-  const save = async (enabled: boolean) => {
-    setBusy(true);
-    try {
-      const r = await put<GatewayView>("/internet-gateway", { enabled, ...d });
-      g.setData?.(r); setDraft(null);
-      toast(r.status.startsWith("Listening") || !enabled ? "good" : "bad", enabled ? r.status : "Internet Gateway turned off");
-    } catch (e) { toast("bad", (e as Error).message); } finally { setBusy(false); }
-  };
+  const nav = useNavigate();
+  if (!g.data) return null;
+  const on = g.data.ways.filter((w) => w.enabled);
   return (
-    <Card icon={<Globe />} color={SETTING_COLOR.remoteAccess} title="Internet access for agents" subtitle="Let laptops and phones check in from home or on the road, not only on the office network.">
+    <Card icon={<Globe />} color={SETTING_COLOR.remoteAccess} title="Internet access for agents" subtitle="Let devices check in and enroll over the internet, not only on the local network.">
       <div className="space-y-3 text-sm">
         <div className="flex flex-wrap items-center gap-2">
-          <Badge tone={v.enabled && v.status.startsWith("Listening") ? "good" : v.enabled ? "bad" : "neutral"}>{v.enabled ? v.status : "Off"}</Badge>
-          <span className="text-ink-3">{v.devices_with_certificates} of {v.endpoints} endpoints have a device certificate</span>
+          <Badge tone={on.length ? "good" : "neutral"}>{on.length ? `${on.length} on` : "Off"}</Badge>
+          <span className="text-ink-3">{on.length ? on.map((w) => WAYS[w.kind].title).join(", ") : "Port forwarding, Cloudflare Tunnel, another tunnel or a VPN"}</span>
         </div>
-        <div className="grid gap-3 sm:grid-cols-[1fr_120px]">
-          <Field label="Public address" hint="The DNS name or public IP your router forwards to this server, with the port.">
-            <Input value={d.public_url} placeholder="https://od.example.com:8444" onChange={(e) => setDraft({ ...d, public_url: e.target.value })} />
-          </Field>
-          <Field label="Port"><Input type="number" value={d.port} onChange={(e) => setDraft({ ...d, port: Number(e.target.value) })} /></Field>
-        </div>
-        <ol className="list-decimal space-y-1 pl-5 text-ink-2">
-          <li>On your router or firewall, forward TCP port {d.port} to this server.</li>
-          <li>Enter the public address and turn it on.</li>
-          <li>Agents learn the address at their next check-in and use it whenever the office network can't be reached. New devices can also enroll with it.</li>
-        </ol>
-        <Explain>The gateway serves only Endpoint Agents, never the Admin Center or sign-in. Each agent gets a device certificate from a built-in Device Identity CA and must present it (mutual TLS), and the agent pins this server's certificate fingerprint, so no public certificate or VPN is needed. Retiring an endpoint revokes its certificate.</Explain>
-        <div className="flex gap-2">
-          {v.enabled ? <>
-            <Button variant="primary" loading={busy} disabled={!draft} onClick={() => save(true)}>Save</Button>
-            <Button loading={busy} onClick={() => save(false)}>Turn off</Button>
-          </> : <Button variant="primary" loading={busy} disabled={!d.public_url.trim()} onClick={() => save(true)}>Turn on</Button>}
-        </div>
+        <Button variant={on.length ? "secondary" : "primary"} onClick={() => nav("/internet-access")}>{on.length ? "Manage internet access" : "Set up internet access"}</Button>
       </div>
     </Card>
   );

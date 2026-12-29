@@ -165,6 +165,24 @@ pub struct EnrollDownload {
     token: String,
 }
 
+/// Lets a computer download the agent without showing the enrollment token
+/// to a tunnel or proxy that can read the request. It can't be used to enroll.
+pub fn download_ticket(token: &str) -> String {
+    format!("dl-{}", crate::crypto::sha256_hex(format!("opendirectory agent download:{token}").as_bytes()))
+}
+
+fn valid_ticket(s: &AppState, ticket: &str) -> anyhow::Result<bool> {
+    if !ticket.starts_with("dl-") {
+        return Ok(false);
+    }
+    for t in s.db.list_tokens()? {
+        if crate::crypto::ct_eq(&download_ticket(&t.token), ticket) {
+            return Ok(s.db.valid_token(&t.token)?.is_some());
+        }
+    }
+    Ok(false)
+}
+
 /// New computers download the agent here during enrollment. Needs a valid
 /// enrollment token (it isn't used up; enrolling does that). When this
 /// version's build isn't cached yet, the server fetches it once.
@@ -173,7 +191,7 @@ pub async fn enroll_download(
     Path(platform): Path<String>,
     Query(q): Query<EnrollDownload>,
 ) -> ApiResult<impl IntoResponse> {
-    if s.db.valid_token(q.token.trim())?.is_none() {
+    if s.db.valid_token(q.token.trim())?.is_none() && !valid_ticket(&s, q.token.trim())? {
         return Err(ApiError::forbidden("That enrollment token is invalid, expired or used up"));
     }
     if !PLATFORMS.contains(&platform.as_str()) {

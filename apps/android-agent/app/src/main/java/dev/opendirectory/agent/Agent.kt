@@ -16,7 +16,7 @@ class Agent(private val ctx: Context) {
 
     fun enroll(server: String, token: String, fingerprint: String) {
         val url = server.trim().trimEnd('/')
-        require(url.startsWith("https://")) { "The server address must start with https://" }
+        require(url.removePrefix(Tunnel.PREFIX).startsWith("https://")) { "The server address must start with https://" }
         val fp = Tls.normalize(fingerprint)
         require(fp.length == 64) { "Enter the TLS fingerprint shown next to the enrollment token" }
         val t = Target(url, fp)

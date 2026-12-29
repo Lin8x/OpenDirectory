@@ -4,6 +4,7 @@ import { ArrowLeft, Cpu, KeyRound, TerminalSquare, HardDrive, MemoryStick, Messa
 import { useQuery } from "../lib/hooks";
 import { del, get, patch, post } from "../lib/api";
 import type { Endpoint, Job, OrgUnit, RsopEntry, Shell } from "../lib/types";
+import { viaLabel } from "../lib/internetAccess";
 import { ago, bytes, osLabel, uptime } from "../lib/format";
 import { Badge, Button, Callout, Card, Confirm, CopyButton, ErrorNote, Explain, Field, Loading, OsIcon, Select, StatusDot, Tabs, Textarea, complianceLabel, complianceTone, useToast, GuideLink } from "../components/ui";
 import { OuSelect } from "./Users";
@@ -131,7 +132,7 @@ export default function EndpointDetail() {
                 {i.interfaces.map((n) => (
                   <div key={n.name}><div className="font-medium">{n.name}</div><div className="selectable font-mono text-xs text-ink-3">{n.mac}</div>{n.ips.map((ip) => <div key={ip} className="selectable font-mono text-xs">{ip}</div>)}</div>
                 ))}
-                <div className="border-t border-line pt-2 text-xs text-ink-3">Seen from <span className="font-mono">{e.public_ip}</span></div>
+                <div className="border-t border-line pt-2 text-xs text-ink-3">Seen from <span className="font-mono">{e.public_ip}</span>{e.connected_via && <> over {viaLabel(e.connected_via)}</>}</div>
               </div>
             </Card>
             <Placement e={e} ous={ous.data ?? []} onSaved={ep.reload} />

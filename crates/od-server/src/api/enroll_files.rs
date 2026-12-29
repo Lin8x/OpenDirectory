@@ -26,8 +26,8 @@ use crate::AppState;
 pub struct FileRequest {
     /// "windows", "macos", "linux" or "conf".
     platform: String,
-    /// Address the endpoint should use (the office address or the Internet
-    /// Gateway). Defaults to this server's endpoint address.
+    /// Address the endpoint should use (the local network one, or one of
+    /// the ways in from the internet). Defaults to this server's endpoint address.
     #[serde(default)]
     server: Option<String>,
 }
@@ -79,7 +79,9 @@ pub async fn create(
     let tok =
         s.db.valid_token(token.trim())?.ok_or_else(|| ApiError::bad_request("That enrollment token is invalid, expired or used up"))?;
     let server = req.server.filter(|v| !v.trim().is_empty()).unwrap_or_else(|| s.info.endpoint_url.clone());
-    if !(server.starts_with("https://") || server.starts_with("http://")) || server.contains(['\'', '"', '\n', '\r', ' ', '`', '$', '%']) {
+    if !["https://", "http://", "tunnel+https://"].iter().any(|p| server.starts_with(p))
+        || server.contains(['\'', '"', '\n', '\r', ' ', '`', '$', '%'])
+    {
         return Err(ApiError::bad_request("The server address must be a plain http(s) URL"));
     }
     let fp = s.info.tls_fingerprint.clone().unwrap_or_default();

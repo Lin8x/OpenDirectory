@@ -214,7 +214,7 @@ class MainActivity : Activity() {
         val last = if (s.lastCheckin > 0) DateFormat.getDateTimeInstance().format(Date(s.lastCheckin)) else "never"
         text("Last check-in: $last")
         if (s.lastError.isNotEmpty()) text("Last error: ${s.lastError}", 13f)
-        text(if (s.deviceCertPem.isNotEmpty()) "Device certificate: yes (works outside the office network)" else "Device certificate: not yet", 13f, muted = true)
+        text(if (s.deviceCertPem.isNotEmpty()) "Device certificate: yes (works outside the local network)" else "Device certificate: not yet", 13f, muted = true)
         val owner = Protection.isDeviceOwner(this)
         val adminOn = Protection.isAdminActive(this)
         text("Uninstall protection: " + when { owner -> "on (company phone)"; adminOn -> "on"; else -> "off" })

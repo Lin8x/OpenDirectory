@@ -42,7 +42,16 @@ Use the address other computers will use for `OD_PUBLIC_HOST`. To build the imag
 2. Accept the certificate warning the first time, or give the server your own certificate (see Settings below).
 3. Sign in. Domain Admins get the full console. Accounts you've delegated devices to (**Delegation of Control**) get a console with only those devices.
 
-From outside your network, use a VPN or a private network tool such as Tailscale or WireGuard, and open the same address. Forwarding port 8443 on your router works too, but turn on **two-factor sign-in** for every account first (**Settings > Two-factor sign-in**) and use a trusted certificate. Port 8444 (the Internet Gateway) only serves Endpoint Agents and never the web console.
+From outside your network, use a VPN or a private network tool such as Tailscale or WireGuard, and open the same address. Forwarding port 8443 on your router works too, but turn on **two-factor sign-in** for every account first (**Settings > Two-factor sign-in**) and use a trusted certificate. Ports 8444 and 8445 (internet access for agents) only serve Endpoint Agents and never the web console.
+
+## Endpoint Agents outside your network
+
+Turn it on in **Settings > Internet access for agents**, then:
+
+- **Port forwarding:** publish `8444:8444` and forward that port on your router.
+- **Cloudflare Tunnel:** add the `cloudflared` service the page gives you to your compose file. It reaches the server inside the compose network, so no port is published. The server's service must be called `opendirectory`, as in the included files.
+- **Other tunnel or reverse proxy:** publish `8445:8445`, or use `https://opendirectory:8445` from a container in the same compose network.
+- **VPN:** install it on the Docker host and enter the host's VPN address with port 8443.
 
 ## Remote desktop in the browser
 

@@ -16,7 +16,7 @@ Read these in order. Each one builds on the one before, and each takes about fiv
 2. [The directory: domains, OUs, users and groups](02-directory.md): how you describe your organization.
 3. [Group Policy: settings for many computers at once](03-group-policy.md): how you tell computers what to do.
 4. [Endpoints, agents and enrollment](04-endpoints-and-agents.md): how computers join and stay in touch.
-5. [Working from anywhere: the Internet Gateway and automatic updates](05-gateway-and-updates.md): laptops that leave the office, and keeping everything up to date.
+5. [Working from anywhere: the Internet Gateway and automatic updates](05-gateway-and-updates.md): devices outside the local network, and keeping everything up to date.
 6. [The person at the computer: notices, consent and the help desk](06-end-user-experience.md): what the people you manage see, and how they reach you.
 
 ## Part 2: Doing it

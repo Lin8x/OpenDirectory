@@ -42,6 +42,7 @@ pub async fn enroll(
         unenroll_reason: String::new(),
         last_tamper_at: None,
         protection: None,
+        connected_via: String::new(),
     };
     s.db.insert_endpoint(&e, &sha256_hex(secret.as_bytes()))?;
     super::ad_sync::on_enroll(&s, &e);
@@ -62,9 +63,13 @@ pub async fn checkin(
     State(s): State<AppState>,
     EndpointCaller(auth): EndpointCaller,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    via: Option<axum::Extension<crate::gateway::Via>>,
+    headers: axum::http::HeaderMap,
     Json(req): Json<CheckinRequest>,
 ) -> ApiResult<Json<CheckinResponse>> {
     s.db.record_checkin(auth.id, &req.agent_version, req.inventory.as_ref(), &req.compliance, &peer.ip().to_string())?;
+    let host = headers.get(axum::http::header::HOST).and_then(|h| h.to_str().ok());
+    s.db.set_connected_via(auth.id, via.map(|v| v.0 .0).unwrap_or_else(|| crate::gateway::via_main_port(&s, host)))?;
     if let Some(p) = &req.protection {
         s.db.set_protection_status(auth.id, p)?;
     }
@@ -161,12 +166,13 @@ pub async fn checkin(
         }
     }
     let (mut servers, epoch) = super::replication::servers_for_agents(&s);
-    // The Internet Gateway is the last resort, after every LAN address.
-    if let Some(g) = crate::gateway::public_endpoint(&s) {
+    // Addresses for outside the local network come after every LAN address.
+    let public = crate::gateway::public_endpoints(&s);
+    if !public.is_empty() {
         if servers.is_empty() {
             servers.push(ServerEndpoint { url: s.info.endpoint_url.clone(), fingerprint: s.info.tls_fingerprint.clone(), primary: true });
         }
-        servers.push(g);
+        servers.extend(public);
     }
     let mut accounts: Vec<ManagedAccount> = accounts.into_values().collect();
     accounts.sort_by(|a, b| a.username.cmp(&b.username));

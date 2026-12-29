@@ -2,10 +2,10 @@
   "name": "connections",
   "title": "Connections: Enrollment over the local network or the internet, more ways to provide Internet access for agents, and reaching the server from another Admin Center or replica",
   "artifact": "https://claude.ai/artifact/Dfs7NMCHegJkDye44TY1rq",
-  "status": "draft",
-  "approved_at": null,
-  "approved_version": null,
-  "approved_commit": null,
+  "status": "approved",
+  "approved_at": "2026-12-29",
+  "approved_version": "0.25.0",
+  "approved_commit": "095bf9e",
   "drafted_at": "2026-12-29",
   "drafted_version": "0.25.0",
   "files": [
@@ -15,6 +15,8 @@
   ],
   "sources": [
     "apps/admin-center/src/pages/Enrollment.tsx",
+    "apps/admin-center/src/pages/InternetAccess.tsx",
+    "apps/admin-center/src/lib/internetAccess.ts",
     "apps/admin-center/src/pages/Settings.tsx",
     "apps/admin-center/src/pages/Replication.tsx",
     "apps/admin-center/src/pages/Endpoints.tsx"
@@ -31,7 +33,7 @@
     "2026-12-29: Dan asked for a full page for each way in, then to build and release it.",
     "2026-12-29: Dan rejected the first draft. It replaced enrollment tokens with a separate linking flow and said 'home'. This draft keeps the existing screens and methods and only adds to them; additions carry a New tag.",
     "Wording is local network and internet, never home and away.",
-    "Say device, not computer, wherever Android is included. Dan asked for this on 2026-12-29. Enrollment.tsx still says computer; change it when this is built.",
+    "Say device, not computer, wherever Android is included. Dan asked for this on 2026-12-29.",
     "Several ways can be on at once and agents try them in order. Dan asked for this on 2026-12-29 instead of switching between them.",
     "An enrollment token is the approval for endpoints. There is no 6-digit check and no approval step.",
     "The Admin Center and sign-in stay off the internet. From outside, admins use a VPN.",

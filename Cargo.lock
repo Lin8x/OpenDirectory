@@ -3981,6 +3981,7 @@ name = "od-client"
 version = "0.25.0"
 dependencies = [
  "anyhow",
+ "futures-util",
  "hex",
  "reqwest 0.12.28",
  "rustls",
@@ -3989,6 +3990,7 @@ dependencies = [
  "sha2 0.10.9",
  "tokio",
  "tokio-tungstenite",
+ "webpki-roots 1.0.12",
 ]
 
 [[package]]

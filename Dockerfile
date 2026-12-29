@@ -37,7 +37,7 @@ ENV OD_DATA_DIR=/var/lib/opendirectory \
     OD_WEB_UI=/usr/share/opendirectory/web \
     OD_IN_CONTAINER=1
 VOLUME ["/var/lib/opendirectory"]
-EXPOSE 8443 8444
+EXPOSE 8443 8444 8445
 USER 10001:10001
 HEALTHCHECK --interval=30s --timeout=6s --start-period=30s --start-interval=2s --retries=3 \
   CMD ["/usr/local/bin/opendirectory-server", "healthcheck"]

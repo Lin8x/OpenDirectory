@@ -16,6 +16,7 @@ import OrgUnits from "./pages/OrgUnits";
 import Endpoints from "./pages/Endpoints";
 import EndpointDetail from "./pages/EndpointDetail";
 import Enrollment from "./pages/Enrollment";
+import { InternetAccess, InternetAccessWay } from "./pages/InternetAccess";
 import Policies from "./pages/Policies";
 import PolicyEditor from "./pages/PolicyEditor";
 import Scripts from "./pages/Scripts";
@@ -95,6 +96,8 @@ function Gate() {
             <Route path="/guide" element={<Guide />} />
             <Route path="/guide/:slug" element={<Guide />} />
             <Route path="/settings" element={<Settings />} />
+            <Route path="/internet-access" element={<InternetAccess />} />
+            <Route path="/internet-access/:kind" element={<InternetAccessWay />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Frame>

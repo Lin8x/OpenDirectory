@@ -307,6 +307,7 @@ const ADDED_COLUMNS: &[(&str, &str, &str)] = &[
     ("endpoints", "alert_state", "TEXT"),
     ("endpoints", "unenroll_code_hash", "TEXT"),
     ("endpoints", "unenroll_code_expires", "TEXT"),
+    ("endpoints", "connected_via", "TEXT NOT NULL DEFAULT ''"),
 ];
 
 fn migrate(conn: &Connection) -> Result<()> {
@@ -909,7 +910,7 @@ impl Db {
 
     // ---------- endpoints ----------
     const DEVICE_COLS: &'static str =
-        "id, hostname, os, ou_id, notes, agent_version, enrolled_at, last_seen_at, inventory, compliance, public_ip, unenrolled_at, unenroll_reason, last_tamper_at, protection";
+        "id, hostname, os, ou_id, notes, agent_version, enrolled_at, last_seen_at, inventory, compliance, public_ip, unenrolled_at, unenroll_reason, last_tamper_at, protection, connected_via";
 
     fn map_endpoint(r: &Row) -> rusqlite::Result<Endpoint> {
         let os: String = r.get(2)?;
@@ -935,6 +936,7 @@ impl Db {
             unenroll_reason: r.get(12)?,
             last_tamper_at: parse_ts(r.get(13)?),
             protection: r.get::<_, Option<String>>(14)?.and_then(|p| serde_json::from_str(&p).ok()),
+            connected_via: r.get(15)?,
         })
     }
     pub fn list_endpoints(&self) -> Result<Vec<Endpoint>> {
@@ -997,6 +999,11 @@ impl Db {
                 params![agent_version, now, serde_json::to_string(compliance)?, public_ip, id.to_string()],
             )?,
         };
+        Ok(())
+    }
+    pub fn set_connected_via(&self, id: Uuid, via: &str) -> Result<()> {
+        self.lock()
+            .execute("UPDATE endpoints SET connected_via = ?1 WHERE id = ?2 AND connected_via <> ?1", params![via, id.to_string()])?;
         Ok(())
     }
     pub fn request_inventory(&self, id: Uuid) -> Result<()> {

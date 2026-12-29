@@ -4,6 +4,8 @@
 //! SHA-256 fingerprint (shown in the Admin Center and in enrollment
 //! commands) instead of trusting a public CA. This works fully offline.
 
+pub mod tunnel;
+
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -70,7 +72,8 @@ impl ServerCertVerifier for PinnedVerifier {
 /// Connection details for a Management Server.
 #[derive(Debug, Clone, Serialize, serde::Deserialize, PartialEq)]
 pub struct ServerTarget {
-    /// e.g. `https://10.0.0.4:8443` or `http://127.0.0.1:8080`.
+    /// e.g. `https://10.0.0.4:8443`, `http://127.0.0.1:8080`, or
+    /// `tunnel+https://od-agents.example.com` (see [`tunnel`]).
     pub url: String,
     /// Required for `https://` URLs.
     pub fingerprint: Option<String>,
@@ -80,6 +83,9 @@ pub struct ServerTarget {
 struct Conn {
     http: reqwest::Client,
     base: String,
+    /// Where requests are sent: `base`, or the local end of its tunnel.
+    dial: String,
+    tunnel: Option<Arc<tunnel::Forwarder>>,
     tls: Option<Arc<rustls::ClientConfig>>,
     target: ServerTarget,
 }
@@ -160,7 +166,22 @@ impl Client {
             .timeout(Duration::from_secs(60))
             .connect_timeout(Duration::from_secs(10))
             .user_agent(concat!("OpenDirectory/", env!("CARGO_PKG_VERSION")));
-        if base.starts_with("https://") {
+        let tunnel = match base.strip_prefix(tunnel::PREFIX) {
+            Some(outer) if outer.starts_with("https://") || outer.starts_with("http://") => {
+                Some(Arc::new(tunnel::Forwarder::start(outer)?))
+            }
+            Some(_) => bail!("A tunnel address looks like tunnel+https://host"),
+            None => None,
+        };
+        let dial = match &tunnel {
+            // The pinned TLS session runs inside the tunnel.
+            Some(t) => {
+                builder = builder.no_proxy();
+                format!("https://127.0.0.1:{}", t.port)
+            }
+            None => base.clone(),
+        };
+        if dial.starts_with("https://") {
             let fp = target
                 .fingerprint
                 .as_deref()
@@ -187,11 +208,11 @@ impl Client {
             };
             let cfg = Arc::new(cfg);
             builder = builder.use_preconfigured_tls((*cfg).clone());
-            return Ok(Conn { http: builder.build()?, base, tls: Some(cfg), target: target.clone() });
+            return Ok(Conn { http: builder.build()?, base, dial, tunnel, tls: Some(cfg), target: target.clone() });
         } else if !base.starts_with("http://") {
             bail!("Server URL must start with https:// or http://");
         }
-        Ok(Conn { http: builder.build()?, base, tls: None, target: target.clone() })
+        Ok(Conn { http: builder.build()?, base, dial, tunnel, tls: None, target: target.clone() })
     }
 
     fn active_conn(&self) -> (usize, Conn) {
@@ -222,7 +243,7 @@ impl Client {
     pub async fn websocket(&self, path: &str) -> Result<WebSocket> {
         use tokio_tungstenite::tungstenite::client::IntoClientRequest;
         let (_, conn) = self.active_conn();
-        let url = format!("{}/api/v1{}", conn.base.replacen("https://", "wss://", 1).replacen("http://", "ws://", 1), path);
+        let url = format!("{}/api/v1{}", conn.dial.replacen("https://", "wss://", 1).replacen("http://", "ws://", 1), path);
         let mut req = url.into_client_request()?;
         if let Some(a) = &self.auth {
             req.headers_mut().insert("authorization", a.parse()?);
@@ -270,7 +291,7 @@ impl Client {
     }
 
     async fn send(&self, conn: &Conn, method: Method, path: &str, body: Option<&serde_json::Value>) -> Result<serde_json::Value, ApiError> {
-        let url = format!("{}/api/v1{}", conn.base, path);
+        let url = format!("{}/api/v1{}", conn.dial, path);
         let mut req = conn.http.request(method, &url);
         if let Some(a) = &self.auth {
             req = req.header("authorization", a);
@@ -278,7 +299,13 @@ impl Client {
         if let Some(b) = body {
             req = req.json(b);
         }
-        let resp = req.send().await.map_err(|e| ApiError { status: None, message: describe_reqwest(&e) })?;
+        let resp = req.send().await.map_err(|e| {
+            let message = match conn.tunnel.as_ref().and_then(|t| t.last_error()) {
+                Some(why) => format!("Can't reach the Management Server through {} ({why})", conn.base),
+                None => describe_reqwest(&e),
+            };
+            ApiError { status: None, message }
+        })?;
         let status = resp.status();
         let text = resp.text().await.unwrap_or_default();
         let json: serde_json::Value =
@@ -295,7 +322,7 @@ impl Client {
     /// Download a file from `/api/v1{path}` from the server in use.
     pub async fn get_bytes(&self, path: &str) -> Result<Vec<u8>> {
         let (_, conn) = self.active_conn();
-        let mut req = conn.http.get(format!("{}/api/v1{}", conn.base, path)).timeout(Duration::from_secs(600));
+        let mut req = conn.http.get(format!("{}/api/v1{}", conn.dial, path)).timeout(Duration::from_secs(600));
         if let Some(a) = &self.auth {
             req = req.header("authorization", a);
         }

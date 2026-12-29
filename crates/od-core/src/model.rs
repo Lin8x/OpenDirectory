@@ -204,6 +204,10 @@ pub struct Endpoint {
     /// How the agent is protected against removal, as last reported.
     #[serde(default)]
     pub protection: Option<crate::protection::ProtectionStatus>,
+    /// How the last check-in reached the server: `lan`, `vpn`, `port`,
+    /// `cloudflare` or `tunnel`. Empty before the first one.
+    #[serde(default)]
+    pub connected_via: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

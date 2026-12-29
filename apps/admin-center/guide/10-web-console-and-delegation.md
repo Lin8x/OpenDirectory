@@ -28,7 +28,7 @@ This works wherever the server runs:
 
 **The certificate warning.** The server makes its own certificate, so the first time you open the page your browser warns you. Check that the address is right and continue. To get rid of the warning for good, give the server a certificate your browsers trust (`--tls-cert` and `--tls-key`, or `OD_TLS_CERT` and `OD_TLS_KEY` in Docker).
 
-**From outside your network.** The safest way is a VPN, or a private network tool such as Tailscale or WireGuard. Then you open the same address as you would at home. You *can* forward port 8443 on your router, but if you do, turn on two-factor sign-in for everyone first (below) and use a real certificate. The **Internet Gateway** (port 8444, chapter 5) is a separate door that only serves Endpoint Agents. It never serves the web console, so opening it doesn't expose sign-in.
+**From outside your network.** The safest way is a VPN, or a private network tool such as Tailscale or WireGuard. Then you open the same address as on the local network. You *can* forward port 8443 on your router, but if you do, turn on two-factor sign-in for everyone first (below) and use a real certificate. The **Internet Gateway** (ports 8444 and 8445, chapter 5) is a separate door that only serves Endpoint Agents. It never serves the web console, so opening it doesn't expose sign-in.
 
 ## Two-factor sign-in
 

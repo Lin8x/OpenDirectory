@@ -69,16 +69,17 @@ The chapter column points to where the idea is explained in full.
 | **Pinning** | Remembering a server's fingerprint and refusing any server that doesn't match. | — (AD trusts the domain's Kerberos keys instead) | [4](04-endpoints-and-agents.md) |
 | **Certificate authority (CA)** | Something that issues certificates others trust. | AD Certificate Services (AD CS) | [5](05-gateway-and-updates.md) |
 | **SHA-256 checksum** | A fingerprint of a file, used to check a download wasn't damaged or tampered with. | File hash | [5](05-gateway-and-updates.md) |
-| **Port** | A numbered door on a computer for a particular kind of connection. The Management Server uses 8443; the Internet Gateway uses 8444. | Port | [5](05-gateway-and-updates.md) |
-| **LAN** | Your local network: everything connected to the same router or office network. | — | [5](05-gateway-and-updates.md) |
+| **Port** | A numbered door on a computer for a particular kind of connection. The Management Server uses 8443; the Internet Gateway uses 8444, and 8445 for tunnels. | Port | [5](05-gateway-and-updates.md) |
+| **LAN** | Your local network: everything connected to the same router. | — | [5](05-gateway-and-updates.md) |
 | **Port forwarding** | A router rule that sends incoming internet traffic on one port to one computer. | NAT rule / publishing rule | [5](05-gateway-and-updates.md) |
-| **VPN** | A virtual private network: makes a remote computer act as if it's in the office. | Always On VPN / DirectAccess | [5](05-gateway-and-updates.md) |
+| **VPN** | A virtual private network: makes a device elsewhere act as if it's on the local network. | Always On VPN / DirectAccess | [5](05-gateway-and-updates.md) |
 
 ## Working from anywhere and updates
 
 | Term | What it means | AD equivalent | Chapter |
 | --- | --- | --- | --- |
 | **Internet Gateway** | A second, agent-only entrance to the Management Server that's safe to expose to the internet, so laptops check in from anywhere. | Cloud Management Gateway / DirectAccess | [5](05-gateway-and-updates.md) |
+| **Tunnel** | A service such as Cloudflare Tunnel that carries connections from the internet to your server without an open port. | Microsoft Entra application proxy | [5](05-gateway-and-updates.md) |
 | **Mutual TLS (mTLS)** | Both sides of a connection prove their identity with certificates, not just the server. | Certificate-based client authentication | [5](05-gateway-and-updates.md) |
 | **Device certificate** | The certificate each agent presents to the Internet Gateway. Issued automatically, revoked when you retire the endpoint. | Computer certificate (AD CS auto-enrollment) | [5](05-gateway-and-updates.md) |
 | **Device Identity CA** | The small built-in certificate authority that issues device certificates. | Enterprise CA | [5](05-gateway-and-updates.md) |
