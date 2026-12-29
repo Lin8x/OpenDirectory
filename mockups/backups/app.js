@@ -1,5 +1,5 @@
 // Device backups mockup: Endpoints > Device Backups with Devices, Jobs and
-// Destinations, the existing server backup under Administration, the job editor, a device's backups, and restore.
+// Destinations, the existing server backup under Replication & Failover, the job editor, a device's backups, and restore.
 // Plain JS, made-up data, nothing connects anywhere.
 {
   const $ = (s, r = document) => r.querySelector(s);
@@ -79,7 +79,7 @@
   ];
   const DEFAULTS = { mode: "snapshot", missed: true, enc: true, queue: 20, bw: 0, metered: false, preset: "", verify: "weekly", retry: 3, stale: 3, notify: "all", paths: "C:\\Data\n/srv", excl: "*.tmp\nnode_modules\n~/Downloads", cmd: "pg_dumpall", guests: "all", gsel: [], unit: "hours", every: 4, cron: "0 2 * * 1-5", day: "Sunday", dom: 1 };
   const full = (j) => ({ ...DEFAULTS, ...j, what: { ...j.what }, dest: [...j.dest], devs: [...j.devs], ous: [...j.ous], keep: { ...j.keep }, gsel: [...(j.gsel || [])] });
-  const fresh = () => ({ route: "home", tab: "devices", dev: "pve", state: "normal", q: "", jobs: JOBS.map(full), dests: DESTS.map((d) => ({ ...d })), presets: {}, prot: { "pve-3": 1 } });
+  const fresh = () => ({ route: "home", tab: "devices", stab: "backup", dev: "pve", state: "normal", q: "", jobs: JOBS.map(full), dests: DESTS.map((d) => ({ ...d })), presets: {}, prot: { "pve-3": 1 } });
   const KEY = "od-backup-mockup-2";
   let S = fresh(), draft = null, isNew = false, restore = null, nd = null, ap = null;
   try { const v = JSON.parse(localStorage.getItem(KEY) || "null"); if (v?.jobs) S = { ...fresh(), ...v, route: "home" }; } catch { /* storage is optional */ }
@@ -169,7 +169,7 @@
     if (none() || !S.dests.length) return `<section class="card">${empty("hard-drive-upload", "No destinations yet", "Add the places backups can go. Jobs can send to several at once.", add)}</section>`;
     return card("hard-drive-upload", "Destinations", "Shared by every job. Passwords and keys are stored encrypted and never shown again.", S.dests.map((d) => { const bad = down() && d.type === "pbs"; return `<div class="row" style="padding:10px 16px;border-bottom:1px solid var(--line)">${ic(DEST[d.type].icon)}<div style="flex:1 1 200px"><b>${esc(d.name)}</b><div class="muted small">${DEST[d.type].t} · ${esc(d.at)}</div>${bad ? `<div class="bad small">Connection timed out on TCP 8007 since 00:58. Check that the server is on and that port 8007 is allowed.</div>` : ""}</div><span class="muted small">${d.used || ""}</span><span class="tag ${bad ? "b" : ""}">${bad ? "Unreachable" : "Connected"}</span><button class="btn" data-act="testdest" data-v="${d.id}">Test connection</button></div>`; }).join(""), add, true);
   }
-  const server = () => head("Backup &amp; Restore", "Back up this server's whole configuration, as today. Endpoints have their own page, Device Backups.", `<button class="btn" data-act="tab" data-v="devices">Open Device Backups</button>`) + card("server", "This Management Server", "The directory, Group Policy, scripts, keys and certificate in one encrypted file.", `<div class="row"><div style="flex:1"><b>Nightly backup</b><div class="muted small">Daily at 02:00 to Office NAS · last succeeded today, 02:00</div></div><span class="tag">Backed up</span></div><p class="muted" style="margin-top:12px">These are the server backups the app already has. They work as they do today and can use the same destinations.</p>`);
+  const server = () => head("Replication &amp; Failover", "Keep this Management Server running if it fails, and get it back if something goes wrong.", S.stab === "backup" ? `<button class="btn pri" data-act="other">${ic("plus")}New backup plan</button>` : `<button class="btn pri" data-act="other">${ic("plus")}Add replica server</button>`) + seg("stab", S.stab, [["replicas", "Replicas"], ["backup", "Backup &amp; Restore"]]) + (S.stab === "backup" ? card("archive-restore", "Server backups", "The directory, Group Policy, scripts, keys and certificate in one encrypted file.", `<div class="row"><div style="flex:1"><b>Nightly backup</b><div class="muted small">Daily at 02:00 to Office NAS · last succeeded today, 02:00</div></div><span class="tag">Backed up</span><button class="btn" data-act="other">Back up now</button><button class="btn" data-act="other">Browse and restore</button></div>`) + note("", "info", "A replica copies every change within seconds, mistakes included. A backup lets you go back to before one. Use both.") + `<p class="muted">Looking for endpoints? They're in <button class="btn ghost" data-act="tab" data-v="devices">Device Backups</button></p>` : card("copy-plus", "Replica servers (1)", "", `<div class="row"><div style="flex:1"><b>DC02</b><div class="muted small">https://192.168.1.21:8443</div></div><span class="muted">Copied 20 seconds ago</span></div>`));
 
   /* ---------- job editor ---------- */
   function editor() {
@@ -259,7 +259,7 @@
   }
 
   /* ---------- shell ---------- */
-  const NAV = [["", [["layout-dashboard", "Overview"]]], ["Directory", [["users", "Users"], ["users-round", "Security Groups"], ["folder-tree", "Organizational Units"]]], ["Endpoints", [["monitor", "Endpoints"], ["smartphone", "Mobile Devices"], ["circle-plus", "Enrollment"], ["terminal", "Script Library"], ["download", "Patch Management"], ["shield-alert", "Vulnerabilities"], ["database-backup", "Device Backups", "devices"], ["life-buoy", "Help Desk"]]], ["Policy", [["shield-check", "Group Policy"]]], ["Monitoring", [["scroll-text", "Audit Log"], ["copy-plus", "Replication & Failover"]]], ["Administration", [["archive-restore", "Backup & Restore", "server"], ["settings", "Settings"]]]];
+  const NAV = [["", [["layout-dashboard", "Overview"]]], ["Directory", [["users", "Users"], ["users-round", "Security Groups"], ["folder-tree", "Organizational Units"]]], ["Endpoints", [["monitor", "Endpoints"], ["smartphone", "Mobile Devices"], ["circle-plus", "Enrollment"], ["terminal", "Script Library"], ["download", "Patch Management"], ["shield-alert", "Vulnerabilities"], ["database-backup", "Device Backups", "devices"], ["life-buoy", "Help Desk"]]], ["Policy", [["shield-check", "Group Policy"]]], ["Monitoring", [["scroll-text", "Audit Log"], ["copy-plus", "Replication & Failover", "server"]]], ["Administration", [["settings", "Settings"]]]];
   const PAGES = { home, server, editor, device };
   function render(keep) {
     const m = $("#main"), top = m.scrollTop, f = document.activeElement?.id, trees = $$(".tree", m).map((x) => x.scrollTop);
@@ -275,7 +275,7 @@
   const toggle = (a, v) => a.includes(v) ? a.splice(a.indexOf(v), 1) : a.push(v);
   const ACT = {
     close, other: () => toast("This page isn't part of the mockup."),
-    server: () => go("server"), tab: (v) => { S.tab = v; go("home"); }, open: (v) => { S.dev = v; go("device"); },
+    server: () => go("server"), stab: (v) => { S.stab = v; render(); }, tab: (v) => { S.tab = v; go("home"); }, open: (v) => { S.dev = v; go("device"); },
     newjob: () => edit(blank(), true), newfor: (v) => { const j = blank([v]); j.preset = "all"; j.excl = ""; j.what = Object.fromEntries(PRESETS.all.what.map((k) => [k, 1])); edit(j, true); }, edit: (v) => edit(S.jobs.find((j) => j.id === v), false),
     addto: (v) => sheet(`Add ${dev(v).name} to a job`, S.jobs.map((j) => `<button class="pick" data-act="joinjob" data-v="${j.id}">${ic("database-backup")}<span><b>${esc(j.name)}</b><small>${when(j)}</small></span></button>`).join(""), `<button class="btn" data-act="close">Cancel</button>`),
     joinjob: (v) => { const j = full(S.jobs.find((x) => x.id === v)); if (j.scope === "ou") toggle(j.ous, dev(S.dev).ou); else if (!j.devs.includes(S.dev)) j.devs.push(S.dev); edit(j, false); },
