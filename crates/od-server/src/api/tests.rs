@@ -404,6 +404,28 @@ async fn domain_admin_role_and_group_stay_in_sync() {
 }
 
 #[tokio::test]
+async fn overview_names_each_account_with_repeated_failed_sign_ins() {
+    let app = app();
+    let auth = setup(&app).await;
+    for (who, n) in [("avery", 5), ("casey", 4)] {
+        for _ in 0..n {
+            let (st, _) = call(&app, Method::POST, "/auth/login", None, Some(json!({"username": who, "password": "wrong"}))).await;
+            assert_eq!(st, StatusCode::UNAUTHORIZED);
+        }
+    }
+    let (st, v) = call(&app, Method::GET, "/overview", Some(&auth), None).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let titles: Vec<&str> = v["health"]["alerts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|a| a["title"].as_str())
+        .filter(|t| t.contains("failed sign-ins"))
+        .collect();
+    assert_eq!(titles, ["5 failed sign-ins for avery"]);
+}
+
+#[tokio::test]
 async fn repeated_wrong_passwords_lock_the_account_temporarily() {
     let app = app();
     setup(&app).await;
