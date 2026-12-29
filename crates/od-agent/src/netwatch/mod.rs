@@ -2,6 +2,7 @@
 //! few seconds, compares them here, and reports only what stands out.
 //! Off unless an admin turned Security Alerts on.
 
+mod logons;
 mod table;
 mod watcher;
 
@@ -18,6 +19,7 @@ use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, RefreshKind, System, U
 use watcher::{Raw, Watcher};
 
 const LOOK_EVERY: Duration = Duration::from_secs(if cfg!(target_os = "macos") { 30 } else { 10 });
+const READ_LOG_EVERY: Duration = Duration::from_secs(60);
 const ASK_EVERY: Duration = Duration::from_secs(300);
 /// Programs that start listening this soon after the first look are taken as known.
 const LEARN_MINUTES: i64 = 15;
@@ -91,6 +93,7 @@ fn finding(r: Raw) -> NetworkFinding {
         sample: r.sample,
         interval_secs: r.interval_secs,
         at: Utc::now(),
+        ..Default::default()
     }
 }
 
@@ -165,6 +168,7 @@ pub fn spawn(client: od_client::Client) {
         let mut asked: Option<Instant> = None;
         let mut look: Option<Look> = None;
         let mut queue: VecDeque<NetworkFinding> = VecDeque::new();
+        let (mut sign_ins, mut read_log) = (logons::Logons::default(), None::<Instant>);
         loop {
             if !asked.is_some_and(|t| t.elapsed() < ASK_EVERY) {
                 asked = Some(Instant::now());
@@ -185,6 +189,7 @@ pub fn spawn(client: od_client::Client) {
             }
             if !cfg.enabled {
                 look = None;
+                (sign_ins, read_log) = Default::default();
                 queue.clear();
                 tokio::time::sleep(ASK_EVERY.saturating_sub(asked.map(|t| t.elapsed()).unwrap_or_default())).await;
                 continue;
@@ -205,6 +210,13 @@ pub fn spawn(client: od_client::Client) {
                     }
                 }
                 Err(e) => tracing::warn!("looking at connections: {e}"),
+            }
+            if !cfg.off.contains(od_core::netwatch::HOST_SIGN_IN) && !read_log.is_some_and(|t| t.elapsed() < READ_LOG_EVERY) {
+                read_log = Some(Instant::now());
+                match sign_ins.look().await {
+                    Ok(found) => queue.extend(found),
+                    Err(e) => tracing::debug!("reading sign-ins from the system log: {e:#}"),
+                }
             }
             while queue.len() > 100 {
                 queue.pop_front();

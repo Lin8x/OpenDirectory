@@ -92,7 +92,7 @@ const CANT_SEE = [
   "Traffic of devices without the Endpoint Agent, and connections made by apps on Android phones.",
   "Programs that were already listening when Security Alerts was turned on.",
   "Lookups by programs that use their own encrypted DNS.",
-  "Sign-ins to an endpoint itself, such as SSH, Remote Desktop or its own sign-in screen.",
+  "Failed sign-ins on an endpoint's own sign-in screen, and SSH sign-ins to a Mac.",
   "New devices on networks where another DHCP server gives out the addresses.",
 ];
 

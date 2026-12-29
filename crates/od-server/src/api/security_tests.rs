@@ -194,3 +194,18 @@ async fn many_random_names_under_one_domain_raise_an_alert() {
     let l = open(&app, &tok).await;
     assert_eq!((l.len(), &l[0]["count"], &l[0]["facts"][0][1]), (1, &json!(1), &json!("example.co.uk")), "{l:?}");
 }
+
+#[tokio::test]
+async fn sign_ins_to_an_endpoint_and_other_dhcp_servers() {
+    let (s, app, tok) = ready().await;
+    let (_, ep) = enroll(&app, Some(&tok), "linux", "WEB-01", None).await;
+    for (from, worked) in [("198.51.100.24", false), ("198.51.100.25", false), ("198.51.100.24", true)] {
+        let f = json!([{"detection": "endpoint_sign_in", "remote": from, "count": 12, "account": "deploy", "service": "SSH", "worked": worked, "at": chrono::Utc::now()}]);
+        call(&app, Method::POST, "/agent/network-findings", Some(&ep), Some(f)).await;
+    }
+    security::other_dhcp(&s, [10, 0, 20, 200].into(), "10.0.20.77", "10.0.20.200", "10.0.20.200");
+    let l = open(&app, &tok).await;
+    let got: Vec<_> = l.iter().map(|a| (a["severity"].as_str().unwrap(), a["count"].as_i64().unwrap())).collect();
+    assert_eq!(got, [("critical", 1), ("high", 1), ("medium", 2)], "{l:?}");
+    assert_eq!(l[0]["summary"], "198.51.100.24 failed 12 times, then signed in as deploy.");
+}

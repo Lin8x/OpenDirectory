@@ -75,11 +75,12 @@ pub const SIGN_IN_ACCOUNT: &str = "sign_in_account";
 pub const SIGN_IN_SPRAY: &str = "sign_in_spray";
 pub const NEW_DEVICE: &str = "new_device";
 pub const AGENT_TAMPER: &str = "agent_tamper";
+pub const SECOND_DHCP: &str = "second_dhcp";
 pub const DNS_LOOKUPS: &str = "dns_lookups";
 
 const ENDPOINT_AGENT: &str = "Endpoint Agent";
 
-pub const DETECTIONS: [Detection; 9] = [
+pub const DETECTIONS: [Detection; 11] = [
     Detection {
         id: netwatch::THREAT_LIST,
         category: "traffic",
@@ -160,6 +161,30 @@ pub const DETECTIONS: [Detection; 9] = [
         advice: &["Find the device that has this address.", "Require two-factor sign-in for every Domain Admin."],
         harmless: "An app or reverse proxy that signs people in for others shows as one address.",
         technique: Some(("T1110.003", "Password Spraying")),
+    },
+    Detection {
+        id: netwatch::HOST_SIGN_IN,
+        category: "sign_in",
+        name: "Repeated failed SSH and Remote Desktop sign-ins",
+        source: ENDPOINT_AGENT,
+        covers: "Linux and Windows",
+        advice: &[
+            "Ask whoever uses the account whether this was them.",
+            "If one worked and it wasn't them, change the password and end the account's sessions.",
+            "If the endpoint can be reached from the internet, allow only your own addresses or turn off password sign-in.",
+        ],
+        harmless: "Servers reachable from the internet see this all the time. Failures alone mean nobody got in.",
+        technique: Some(("T1110.001", "Password Guessing")),
+    },
+    Detection {
+        id: SECOND_DHCP,
+        category: "device",
+        name: "Second DHCP server on the network",
+        source: "DHCP server",
+        covers: "This server's own network, while it runs DHCP",
+        advice: &["Find the device by its address in your switch or access point.", "Unplug it, or turn off DHCP on it."],
+        harmless: "Often a home router plugged in with its LAN port, or a second server you set up on purpose.",
+        technique: Some(("T1557.003", "DHCP Spoofing")),
     },
     Detection {
         id: NEW_DEVICE,
@@ -460,6 +485,35 @@ pub fn device_leased(s: &AppState, l: &Lease) {
     );
 }
 
+/// Someone else answered as a DHCP server on this server's network.
+pub fn other_dhcp(s: &AppState, server: IpAddr, offers: &str, gateway: &str, dns: &str) {
+    raise(
+        s,
+        Found {
+            detection: SECOND_DHCP,
+            key: format!("dhcp:{server}"),
+            severity: Severity::High,
+            title: "Second DHCP server on the network".into(),
+            summary: format!("{server} is handing out addresses alongside your DHCP server."),
+            endpoint: s.db.endpoint_with_ip(&server.to_string()),
+            place: server.to_string(),
+            facts: pairs([
+                ("Address", server.to_string()),
+                ("Offered", offers.into()),
+                ("Gateway it gives", gateway.into()),
+                ("DNS it gives", dns.into()),
+            ]),
+            analysis: vec![],
+            event: format!("Offered {offers}"),
+        },
+    );
+}
+
+/// Is a second DHCP server looked for?
+pub fn wants_dhcp_check(s: &AppState) -> bool {
+    watching(s, SECOND_DHCP)
+}
+
 fn same_mac(a: &str, b: &str) -> bool {
     let hex = |m: &str| m.chars().filter(char::is_ascii_hexdigit).collect::<String>().to_lowercase();
     !hex(a).is_empty() && hex(a) == hex(b)
@@ -612,6 +666,47 @@ pub fn agent_config(s: &AppState, endpoint: Uuid, have: &str) -> Result<WatchCon
 pub fn network_found(s: &AppState, endpoint: Uuid, f: &NetworkFinding) {
     let Some(detection) = netwatch::AGENT_DETECTIONS.into_iter().find(|d| *d == f.detection) else { return };
     let clean = |v: &str, max: usize| v.chars().filter(|c| !c.is_control()).take(max).collect::<String>();
+    if detection == netwatch::HOST_SIGN_IN {
+        let (account, service) = (clean(&f.account, 64), if f.service == "SSH" { "SSH" } else { "Windows, over the network" });
+        let from = f.remote.map(|ip| ip.to_canonical().to_string()).unwrap_or_default();
+        let n = f.count;
+        let (severity, title, summary, event) = if f.worked {
+            (
+                Severity::Critical,
+                "Many failed sign-ins, then one that worked",
+                format!("{from} failed {n} times, then signed in as {account}."),
+                format!("Signed in as {account} from {from}"),
+            )
+        } else {
+            (
+                Severity::Medium,
+                "Repeated failed sign-ins",
+                format!("{n} failed in the last hour, most of them from {from}."),
+                format!("{n} failed in the last hour"),
+            )
+        };
+        let others: Vec<String> = f.sample.iter().take(10).map(|ip| ip.to_string()).collect();
+        return raise(
+            s,
+            Found {
+                detection,
+                // Failures from everywhere are one alert. One that worked is its own.
+                key: format!("{detection}:{endpoint}:{}", if f.worked { from.as_str() } else { "" }),
+                severity,
+                title: title.into(),
+                summary,
+                endpoint: Some(endpoint),
+                place: String::new(),
+                facts: pairs([
+                    (if f.worked { "Account" } else { "Tried most" }, account),
+                    ("From", from),
+                    ("Signing in to", service.into()),
+                ]),
+                analysis: pairs([("Failed", n.to_string()), ("Other addresses", others.join(", "))]),
+                event,
+            },
+        );
+    }
     let p = &f.program;
     let path = if p.path.is_empty() { "Unknown program".to_string() } else { clean(&p.path, 300) };
     let name = path.rsplit(['/', '\\']).next().unwrap_or(&path).to_string();

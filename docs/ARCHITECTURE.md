@@ -106,6 +106,8 @@ Off by default; a Domain Admin turns it on (`PUT /settings/security-alerts`). `c
 
 - **Sign-ins.** Five failures for one account within an hour, or one address failing on eight accounts. A sign-in that works after five failures makes the alert High. RADIUS clients ask for others, so they don't count as an address.
 - **New devices.** The first DHCP lease of a MAC address that no endpoint has. Devices with a lease when it's turned on are taken as known.
+- **Sign-ins to endpoints.** Agents read SSH sign-ins from the journal on Linux and events 4625 and 4624 from the Security log on Windows once a minute. Ten failures in an hour raise one alert for the endpoint. One that works after ten failures from the same address is Critical.
+- **Second DHCP server.** The built-in DHCP server asks its own network for an address every ten minutes, and anyone else who answers is reported.
 - **Agent tampering.** The reports described under tamper protection.
 - **DNS lookups.** 150 different long, random-looking names under one domain from one device in ten minutes, on networks that use the built-in DNS server.
 - **Connections.** Agents (`crates/od-agent/src/netwatch/`) ask `GET /agent/network-watch` every five minutes what to watch, look at the TCP connection table every 10 seconds (30 on macOS), and compare it themselves: addresses on the threat list, one program trying 30 local addresses on a port within five minutes, programs that newly accept connections, and, off by default, connections at even intervals. Only matches go to `POST /agent/network-findings`, with the program's path, command line, user, parent and SHA-256. The server decides the severity and wording.

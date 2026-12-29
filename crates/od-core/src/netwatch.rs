@@ -16,8 +16,10 @@ pub const SCAN: &str = "network_scan";
 pub const LISTENER: &str = "new_listener";
 /// A program contacts the same address at regular intervals.
 pub const BEACON: &str = "regular_contact";
+/// Repeated failed sign-ins to the endpoint itself, over SSH or Remote Desktop.
+pub const HOST_SIGN_IN: &str = "endpoint_sign_in";
 /// Everything agents watch for.
-pub const AGENT_DETECTIONS: [&str; 4] = [THREAT_LIST, SCAN, LISTENER, BEACON];
+pub const AGENT_DETECTIONS: [&str; 5] = [THREAT_LIST, SCAN, LISTENER, BEACON, HOST_SIGN_IN];
 
 /// Answer to `GET /agent/network-watch`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -62,6 +64,10 @@ pub struct NetworkFinding {
     /// Some of the addresses tried.
     pub sample: Vec<IpAddr>,
     pub interval_secs: u32,
+    /// For sign-ins: the account, what it signed in to, and whether one worked in the end.
+    pub account: String,
+    pub service: String,
+    pub worked: bool,
     pub at: DateTime<Utc>,
 }
 
