@@ -23,6 +23,8 @@ import Scripts from "./pages/Scripts";
 import Patches from "./pages/Patches";
 import Vulnerabilities from "./pages/Vulnerabilities";
 import Backups from "./pages/Backups";
+import BackupJobEditor from "./components/backups/JobEditor";
+import ServerBackupJob from "./components/backups/ServerBackup";
 import Mobile from "./pages/Mobile";
 import HelpDesk from "./pages/HelpDesk";
 import NetworkServices from "./pages/NetworkServices";
@@ -85,9 +87,12 @@ function Gate() {
             <Route path="/recycle-bin" element={<RecycleBin />} />
             <Route path="/password-policies" element={<PasswordPolicies />} />
             <Route path="/backups" element={<Backups />} />
+            <Route path="/backups/jobs/new" element={<BackupJobEditor />} />
+            <Route path="/backups/jobs/:id" element={<BackupJobEditor />} />
             <Route path="/network-services" element={<NetworkServices />} />
             <Route path="/domain-controller" element={<DomainController />} />
             <Route path="/replication" element={<Replication />} />
+            <Route path="/replication/backup/:id" element={<ServerBackupJob />} />
             <Route path="/replication/replicas" element={<ReplicaList />} />
             <Route path="/integrations" element={<Integrations />} />
             <Route path="/lab" element={<Lab />} />

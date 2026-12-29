@@ -297,7 +297,7 @@ impl crate::db::Db {
         let d: Option<String> = self.lock().query_row(q, [job.to_string(), repo.to_string()], |r| r.get(0)).optional()?;
         Ok(d.and_then(|d| serde_json::from_str(&d).ok()))
     }
-    fn save_backup_status(&self, s: &Status) -> Result<()> {
+    pub fn save_backup_status(&self, s: &Status) -> Result<()> {
         self.lock().execute(
             "INSERT OR REPLACE INTO backup_status(job_id, repo_id, data) VALUES (?, ?, ?)",
             params![s.last.job_id.to_string(), s.last.repo_id.to_string(), serde_json::to_string(s)?],

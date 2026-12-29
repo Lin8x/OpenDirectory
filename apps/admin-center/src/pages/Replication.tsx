@@ -1,14 +1,15 @@
 // Replication & Failover: replica servers that copy the primary and keep
 // serving agents, sign-in, DNS, RADIUS and LDAP if the primary goes down.
-import { AlertTriangle, ArrowUpCircle, CopyPlus, RefreshCw, Server, ArrowLeftRight } from "lucide-react";
+import { AlertTriangle, ArrowUpCircle, CopyPlus, Plus, RefreshCw, Server, ArrowLeftRight } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { ServerBackupTab } from "../components/backups/ServerBackup";
 import { post } from "../lib/api";
 import { ago } from "../lib/format";
 import { useQuery } from "../lib/hooks";
 import type { GatewayView } from "../lib/internetAccess";
 import { matchReplica, RemoveReplica, REPLICA_PREVIEW, ReplicaRows, ReplicaSearch, sortReplicas, type Replica } from "./ReplicaList";
-import { Badge, Button, Callout, Card, CodeBlock, Confirm, Dialog, EmptyState, Explain, Field, Input, Loading, PageHeader, Select, Textarea, useToast } from "../components/ui";
+import { Badge, Button, Callout, Card, CodeBlock, Confirm, Dialog, EmptyState, Explain, Field, Input, Loading, PageHeader, Select, Tabs, Textarea, useToast } from "../components/ui";
 
 interface Peer { url: string; fingerprint: string | null }
 export interface ReplicationStatus {
@@ -34,6 +35,9 @@ export default function Replication() {
   const [expanded, setExpanded] = useState(false);
   const [code, setCode] = useState<{ name: string; code: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab") === "backup" ? "backup" : "replicas";
+  const [newBackup, setNewBackup] = useState(false);
   const s = st.data;
   if (!s) return <><PageHeader title="Replication & Failover" /><Loading /></>;
   const act = async (fn: () => Promise<unknown>, ok: string) => {
@@ -43,8 +47,10 @@ export default function Replication() {
 
   return (
     <>
-      <PageHeader title="Replication & Failover" subtitle="Run replica servers that copy this domain and keep endpoints, sign-in, DNS, RADIUS and LDAP working if the primary goes down."
-        actions={s.role === "primary" ? <Button variant="primary" icon={<CopyPlus className="size-4" />} onClick={() => setAdding(true)}>Add replica server</Button> : undefined} />
+      <PageHeader title="Replication & Failover" subtitle="Keep this Management Server running if it fails, and get it back if something goes wrong."
+        actions={tab === "backup" ? <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setNewBackup(true)}>New backup job</Button> : s.role === "primary" ? <Button variant="primary" icon={<CopyPlus className="size-4" />} onClick={() => setAdding(true)}>Add replica server</Button> : undefined} />
+      <Tabs value={tab} onChange={(t) => setParams(t === "backup" ? { tab: t } : {}, { replace: true })} tabs={[{ id: "replicas", label: "Replicas" }, { id: "backup", label: "Server Backup" }]} />
+      {tab === "backup" ? <ServerBackupTab creating={newBackup} onCreating={setNewBackup} /> : <>
 
       {s.superseded && (
         <div className="mb-5"><Callout tone="warn" title="Another server was promoted to primary">Agents report a newer primary, so changes made here no longer reach them. Make this server a replica of the new primary: create a join code there, then use <b>Make this server a replica</b> below.</Callout></div>
@@ -117,6 +123,7 @@ export default function Replication() {
         </Card>
       </div>
 
+      </>}
       <AddDialog open={adding} onClose={() => setAdding(false)} onCreated={(name, c) => { setAdding(false); setCode({ name, code: c }); void st.reload(); }} />
       <Dialog open={!!code} onClose={() => setCode(null)} title={`Join code for ${code?.name ?? ""}`} wide footer={<Button variant="primary" onClick={() => setCode(null)}>Done</Button>}>
         <p className="mb-3 text-sm text-ink-2">Install OpenDirectory on the new server, open its Admin Center, choose <b>Join an existing domain as a replica</b> and paste this code. It's shown once and works only for this replica.</p>

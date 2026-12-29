@@ -189,7 +189,10 @@ fn spawn_housekeeping(state: AppState) {
             // Scheduled backups run on the primary only.
             if !s2.replication.is_replica() {
                 api::backups::run_due(&s2).await;
-                device_backups::maintain(&s2).await;
+                // The demo's endpoints and repositories aren't real.
+                if !demo::is_demo(&s2) {
+                    device_backups::maintain(&s2).await;
+                }
             }
         }
     });

@@ -18,6 +18,8 @@ export interface Inventory {
   uptime_secs: number; disks: Disk[]; interfaces: NetInterface[]; logged_in_users: string[];
   disk_encrypted: boolean | null; firewall_enabled: boolean | null;
   patches?: PatchReport | null;
+  /** A Proxmox VE host. */
+  proxmox_ve?: boolean;
 }
 export interface Patch { title: string; id: string; security: boolean; severity: string }
 export interface PatchReport { scanned_at: string | null; pending: Patch[]; reboot_required: boolean; source: string; error: string }

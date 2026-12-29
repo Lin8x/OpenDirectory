@@ -147,7 +147,7 @@ function LearnCard({ l }: { l: KbLink }) {
 
 const PAGE_NAMES: Record<string, string> = {
   "/users": "Users", "/network-services": "Network Services", "/domain-controller": "Domain Controller", "/gpos": "Group Policy",
-  "/lab": "Network Lab", "/patches": "Patch Management", "/vulnerabilities": "Vulnerabilities", "/endpoints": "Endpoints", "/mobile": "Mobile Devices", "/backups": "Backup & Restore",
+  "/lab": "Network Lab", "/patches": "Patch Management", "/vulnerabilities": "Vulnerabilities", "/endpoints": "Endpoints", "/mobile": "Mobile Devices", "/backups": "Backups", "/replication?tab=backup": "Server Backup",
 };
 
 type View = "standard" | "ours" | "microsoft";

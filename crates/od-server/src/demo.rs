@@ -49,7 +49,10 @@ pub const DOMAIN: &str = "corp.harborline.example";
 /// this computer's loopback address, so it isn't reachable from the network.
 pub const PASSWORD: &str = "Harborline-Demo-2026!";
 /// Agent version of the simulated endpoints (enough for every feature).
-const AGENT: &str = od_core::vuln::MIN_AGENT;
+const AGENT: &str = od_core::backup::MIN_AGENT;
+
+mod backups;
+pub use backups::browse;
 
 /// A sign-in the demo offers on its sign-in page.
 #[derive(Debug, Clone, serde::Serialize)]
@@ -226,6 +229,8 @@ const PEOPLE: &[Person] = &[
     p("Ines", "Costa", "Contract Auditor", "Contractors"),
     p("Omar", "Haddad", "Contract Network Engineer", "Contractors"),
 ];
+
+const PROXMOX: &str = "HQ-PVE-01";
 
 struct Machine {
     host: &'static str,
@@ -415,6 +420,18 @@ fn boxes() -> Vec<Machine> {
             "10.20.1.21",
             "PostgreSQL 16 primary.",
         ),
+        server(
+            PROXMOX,
+            OsFamily::Linux,
+            "Debian GNU/Linux",
+            "12 (bookworm)",
+            "6.8.12-4-pve",
+            32,
+            256,
+            4000,
+            "10.20.1.30",
+            "Proxmox VE 8.4 host for the office servers.",
+        ),
         Machine {
             offline_for: Some(60 * 3),
             ..server(
@@ -558,7 +575,7 @@ fn inventory(b: &Machine, r: &mut Rng) -> Inventory {
         _ => "enp0s31f6",
     };
     Inventory {
-        proxmox_ve: false,
+        proxmox_ve: b.host == PROXMOX,
         hostname: b.host.into(),
         os_name: b.os_name.into(),
         os_version: b.os_version.into(),
@@ -1062,6 +1079,7 @@ pub async fn seed(s: &AppState) -> Result<()> {
     }
 
     seed_vulnerabilities(s, &eps)?;
+    backups::seed(s, &api, &eps, &ou, &mut r).await?;
 
     // ---- Help desk tickets, one per person and conversation, in every status.
     let chat = |eid: Uuid, from_it: bool, author: &str, text: &str, mins: i64, read: bool| -> Result<()> {
@@ -1456,6 +1474,7 @@ pub fn spawn_simulator(s: AppState) {
                         let _ = simulate_scan(&s, *id, Some(&j.kind));
                     }
                 }
+                let _ = backups::simulate(&s, *id);
             }
             if tick % 20 == 0 {
                 let now = ts(Utc::now());
@@ -1480,6 +1499,10 @@ fn simulate_job(kind: &JobKind) -> (bool, String) {
         JobKind::ScanVulnerabilities => "Installed software reported.".into(),
         JobKind::FixVulnerabilities { .. } => "Fixes installed. No restart needed.".into(),
         JobKind::Manage { .. } => "Done.".into(),
+        JobKind::RestoreBackup { options, .. } if options.test => {
+            "Everything in the backup was read and is intact. A restore would put it back; nothing was changed.".into()
+        }
+        JobKind::RestoreBackup { .. } => "Restored.".into(),
         _ => "Done.".into(),
     };
     (true, format!("{out}{note}"))
@@ -1664,6 +1687,8 @@ mod tests {
         assert!(db.list_audit(500, None).unwrap().len() > 50);
         assert!(db.vuln_findings(None, false).unwrap().len() > 15);
         assert_eq!(db.vuln_findings(None, true).unwrap().len(), 3);
+        assert_eq!(db.backup_jobs().unwrap().len(), 5);
+        assert!(db.backup_runs(None).unwrap().len() > 60);
         // Every demo persona can sign in.
         for a in ACCOUNTS {
             let u = db.get_user_by_username(a.username).unwrap().unwrap_or_else(|| panic!("{} missing", a.username));

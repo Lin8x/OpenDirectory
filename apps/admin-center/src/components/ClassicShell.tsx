@@ -211,7 +211,7 @@ export default function ClassicShell({ children }: { children: ReactNode }) {
             <T n={{ kind: "page", to: "/network-services" }} depth={1} label="DNS, DHCP, CA and RADIUS" icon={<Globe className="size-3.5" />} />
             <T n={{ kind: "page", to: "/topology" }} depth={1} label="Topology Map" icon={<Globe className="size-3.5" />} />
             <T n={{ kind: "page", to: "/lab" }} depth={1} label="Network Lab" icon={<LayoutGrid className="size-3.5" />} />
-            <T n={{ kind: "page", to: "/backups" }} depth={1} label="Backup & Restore" icon={<DatabaseBackup className="size-3.5" />} />
+            <T n={{ kind: "page", to: "/backups" }} depth={1} label="Backups" icon={<DatabaseBackup className="size-3.5" />} />
             <T n={{ kind: "page", to: "/integrations" }} depth={1} label="Integrations" icon={<Plug className="size-3.5" />} />
             <T n={{ kind: "page", to: "/settings" }} depth={1} label="Settings" icon={<Settings className="size-3.5" />} />
           </>} />

@@ -466,6 +466,9 @@ pub async fn browse(
     if !b.parts.iter().any(|p| p.id == q.part) {
         return Err(ApiError::not_found("Backup"));
     }
+    if crate::demo::is_demo(&s) {
+        return Ok(Json(crate::demo::browse(&q.path)));
+    }
     let list = core::with_repo(&s, &r, move |repo| repo.browse(&q.part, &q.path)).await.map_err(bad)?;
     Ok(Json(list.into_iter().map(|e| serde_json::json!({ "name": e.name, "folder": e.folder, "size": e.size })).collect()))
 }
