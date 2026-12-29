@@ -38,6 +38,16 @@
       facts: [["Stopped by", "LT-CASEY-03\\casey"], ["Off for", "47 minutes"]], ev: [["Yesterday 14:02", "Service stopped"], ["Yesterday 14:49", "Service running again"]],
       ok: "Can happen during troubleshooting.", todo: ["Ask Casey what they were doing.", "Remove local admin rights if they aren't needed."], act: [] },
   ];
+  // Details for analysis. h = file hash, seen = the same thing on other endpoints, att = MITRE ATT&CK technique.
+  const MORE = {
+    1: { l: [["Started by", "WINWORD.EXE, which opened invoice-1187.docm"], ["Command line", "updater32.exe -s"], ["Started", "Today 10:41:58, first time on this endpoint"], ["Signature", "Not signed"], ["Name looked up first", "cdn-sync.example"], ["Data", "61 KB sent, 9 KB received"], ["Pattern", "Every 60 seconds, 9 times"]], h: "9f2c41d07be8a35516cf0e9d2b7741aa83d5e6f0c1927b3a4d58ee6071c2f9b4", seen: "No other endpoint has this file or contacted this address in the last 30 days.", att: ["T1071.001", "Web Protocols"] },
+    2: { l: [["Attempts", "212 failed, 1 worked"], ["Pace", "About 6 a minute"], ["After signing in", "Connected for 5 minutes, 48 KB sent"], ["Started in that session", "curl, bash"]], seen: "build-02 had 40 failed sign-ins from the same address today. None worked.", att: ["T1110.001", "Password Guessing"] },
+    3: { l: [["Started by", "bash, in a session of ci"], ["Command line", "python3 /tmp/s.py 10.20.10.0/24"], ["Started", "Today 09:47:02, first time on this endpoint"], ["Answered", "10.20.10.12, .20, .31, .45, .77, .90"]], h: "41b7c09e52fd1a8876e3b0c4d91f25aa60e87c3d4b1290fe75a6d83c0b9e1f72", seen: "No other endpoint has run this script.", att: ["T1046", "Network Service Discovery"] },
+    4: { l: [["Vendor", "Not registered (sample address)"], ["Took an offer from it", "KIOSK-LOBBY, for 21 minutes"]], seen: "2 endpoints got an offer from it.", att: ["T1557.003", "DHCP Spoofing"] },
+    5: { l: [["Lookups", "940 in 10 minutes, all different"], ["Record type", "TXT"], ["Average name length", "31 characters, normally 14"], ["Data in the names", "About 15 KB"]], seen: "No other endpoint looked up t.example.net.", att: ["T1071.004", "DNS"] },
+    6: { l: [["Attempts", "31, on 24 accounts"], ["Accounts that exist", "9 of 24"], ["Locked out", "None"]], seen: "The same address hasn't signed in to anything.", att: ["T1110.003", "Password Spraying"] },
+    8: { l: [["Stopped with", "Services console (services.msc)"], ["Missed", "No check-ins for 47 minutes, so other alerts may be missing for that time"]], seen: "No other endpoint had its agent stopped this month.", att: ["T1685", "Disable or Modify Tools"] },
+  };
   // The packets behind an alert: only what matched it. Rows: time, from, to, protocol, bytes, info, why it's suspicious ("" = part of the same connection).
   const EP1 = "10.20.10.31", BAD = "203.0.113.66", SSH = "198.51.100.24", WEB = "10.20.20.5", SCAN = "10.20.20.12", DHCP2 = "10.20.10.200", KIOSK = "10.20.10.77", DNS = "10.20.10.2";
   const PACKETS = {
@@ -63,7 +73,7 @@
     ["device", "New device on the network", "DHCP server", "Networks where this server runs DHCP", true], ["device", "Second DHCP server, or the gateway changing identity", "Endpoint Agent", "Networks with at least one endpoint", true],
     ["tamper", "Agent stopped, disabled or removed", "Endpoint Agent", "All 8 endpoints", true],
   ].map(([type, name, src, cover, on]) => ({ type, name, src, cover, on }));
-  const S = { page: "list", tab: "open", ep: null, q: "", sev: "", type: "", state: "normal", theme: "", dlg: null, notify: "High", lists: true, pk: "before", pkFull: "no", flagged: false,
+  const S = { page: "list", tab: "open", ep: null, q: "", sev: "", type: "", state: "normal", theme: "", dlg: null, notify: "High", lists: true, pk: "before", pkFull: "no", flagged: false, more: false,
     closed: [{ title: "Scanning the local network", where: "SRV-FILES", why: "Expected, won't alert again", by: "jsmith", at: "Monday 11:15" }, { title: "Connected to an address on a threat list", where: "DT-LAB-07", why: "Real, dealt with", by: "jsmith", at: "12 December 09:03" }] };
   const where = (a) => (a.ep ? EPS[a.ep][0] : a.where);
   const open = () => (S.state === "clear" ? [] : ALERTS.filter((a) => !a.done)).sort((a, b) => RANK[b.sev] - RANK[a.sev] || a.id - b.id);
@@ -123,6 +133,11 @@
   }
 
   /* ---- dialogs ---- */
+  const moreSection = (a) => {
+    const m = MORE[a.id]; if (!m) return "";
+    const near = open().filter((x) => x.ep && x.ep === a.ep && x.id !== a.id);
+    return `<details class="more" ${S.more ? "open" : ""}><summary>Details for analysis</summary><dl>${m.l.map(([k, v]) => `<dt>${k}</dt><dd class="${k === "Command line" ? "mono" : ""}">${esc(v)}</dd>`).join("")}${m.h ? `<dt>SHA-256</dt><dd class="mono">${m.h}<div><button class="btn ghost" data-act="vt">Look it up on VirusTotal</button></div></dd>` : ""}<dt>Elsewhere</dt><dd>${esc(m.seen)}</dd>${near.length ? `<dt>Also on ${where(a)}</dt><dd>${near.map((x) => esc(x.title)).join(", ")}</dd>` : ""}<dt>MITRE ATT&amp;CK</dt><dd><a href="https://attack.mitre.org/techniques/${m.att[0].replace(".", "/")}/" target="_blank" rel="noopener" data-out>${m.att[0]} ${m.att[1]}</a></dd></dl><button class="btn" data-act="copy">${ic("copy")}Copy all details</button></details>`;
+  };
   const pkSection = (a) => {
     const k = PACKETS[a.id]; if (!k) return a.type === "signin" ? `<p class="muted small">No packets for this one. It comes from the sign-in log.</p>` : "";
     return `<h3>Packets</h3>` + (S.pk === "no" ? `<p class="muted">Not saved. You can turn this on in Security Alerts settings.</p>` : `<div class="pkbox">${ic("activity")}<div><b>${k.n.toLocaleString("en-US")} suspicious packets saved</b><div class="muted small">${esc(k.only)}</div></div><button class="btn pri" data-packets="${a.id}">View packets</button></div>`);
@@ -133,7 +148,7 @@
     if (d.k === "alert") {
       t = a.title; sub = `${where(a)} · ${a.when}`;
       const steps = [a.act.includes("proc") ? `<button class="btn" data-act="proc">${ic("octagon-x")}End the program…</button>` : "", a.act.includes("cap") ? `<button class="btn" data-act="cap">${ic("activity")}Capture more packets…</button>` : "", a.ep ? `<button class="btn" data-ep="${a.ep}">${ic("monitor")}Open ${where(a)}</button>` : ""].join("");
-      b = `<div class="row">${sev(a.sev)}<span class="muted">${TYPES[a.type]}</span></div><p style="margin-top:10px">${esc(a.sum)}</p><dl>${a.facts.map(([k, v]) => `<dt>${k}</dt><dd class="${/Program|MAC|Example/.test(k) ? "mono" : ""}">${esc(v)}</dd>`).join("")}</dl>${pkSection(a)}<h3>Timeline</h3><div class="ev">${a.ev.map(([w, x]) => `<div><time>${w}</time><span>${esc(x)}</span></div>`).join("")}</div><h3>What to do</h3><ul class="tick">${a.todo.map((x) => `<li>${ic("chevron-right")}<span>${esc(x)}</span></li>`).join("")}</ul><h3>Could it be harmless?</h3><p>${esc(a.ok)}</p>${steps ? `<h3>Look closer</h3><div class="next">${steps}</div>` : ""}`;
+      b = `<div class="row">${sev(a.sev)}<span class="muted">${TYPES[a.type]}</span></div><p style="margin-top:10px">${esc(a.sum)}</p><dl>${a.facts.map(([k, v]) => `<dt>${k}</dt><dd class="${/Program|MAC|Example/.test(k) ? "mono" : ""}">${esc(v)}</dd>`).join("")}</dl>${pkSection(a)}<h3>Timeline</h3><div class="ev">${a.ev.map(([w, x]) => `<div><time>${w}</time><span>${esc(x)}</span></div>`).join("")}</div><h3>What to do</h3><ul class="tick">${a.todo.map((x) => `<li>${ic("chevron-right")}<span>${esc(x)}</span></li>`).join("")}</ul><h3>Could it be harmless?</h3><p>${esc(a.ok)}</p>${moreSection(a)}${steps ? `<h3>Look closer</h3><div class="next">${steps}</div>` : ""}`;
       f = `<button class="btn" data-act="close">Done</button><button class="btn pri" data-act="toclose">Close alert…</button>`;
     } else if (d.k === "close") {
       t = "Close alert"; sub = `${a.title} · ${where(a)}`;
@@ -164,6 +179,8 @@
   }
   document.addEventListener("click", (ev) => {
     const g = (s) => ev.target.closest(s); let x;
+    if (g("[data-out]")) return;
+    if (g("summary")) { S.more = !g("details").open; return; }
     if (g("a")) ev.preventDefault();
     if ((x = g("[data-nav]"))) { if (x.dataset.nav === "list") { S.page = "list"; S.dlg = null; } else if (x.dataset.nav === "eps") { S.page = "ep"; S.ep = S.ep || "lt-avery"; S.dlg = null; } else return toast("This page isn't part of this mockup."); }
     else if ((x = g("[data-ep]"))) { S.page = "ep"; S.ep = x.dataset.ep; S.dlg = null; }
@@ -184,6 +201,8 @@
       else if (a === "clearf") S.q = S.sev = S.type = "";
       else if (a === "proc") return toast("Asks first, then ends the program, as in Manage › Processes.");
       else if (a === "cap") return toast("Opens New packet capture with this endpoint and address filled in.");
+      else if (a === "vt") return toast("Opens VirusTotal with this hash. The file itself isn't sent.");
+      else if (a === "copy") return toast("Copies everything about this alert as text, for a ticket or a colleague.");
       else if (a === "dl") return toast("Downloads the packets as a .pcapng file for Wireshark.");
       else if (a === "other") return toast("This isn't part of this mockup.");
       else return;
