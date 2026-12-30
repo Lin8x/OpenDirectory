@@ -112,7 +112,7 @@ async fn start_server(app: &App, data_dir: PathBuf, listen: String, mode: &str) 
         }
     })?;
     let local = server.local_url().ok_or("local listener missing")?;
-    let client = Client::new(&ServerTarget { url: local.clone(), fingerprint: None }).map_err(|e| e.to_string())?;
+    let client = Client::new(&ServerTarget { url: local.clone(), fingerprint: None }).map_err(|e| e.to_string())?.with_machine_proof();
     inner.state = ConnectionState {
         mode: Some(mode.into()),
         url: Some(local),
@@ -128,7 +128,7 @@ async fn start_server(app: &App, data_dir: PathBuf, listen: String, mode: &str) 
 
 async fn connect(app: &App, url: &str, fingerprint: Option<String>) -> Result<ConnectionState, String> {
     let target = ServerTarget { url: url.trim_end_matches('/').to_string(), fingerprint: fingerprint.filter(|f| !f.trim().is_empty()) };
-    let client = Client::new(&target).map_err(|e| e.to_string())?;
+    let client = Client::new(&target).map_err(|e| e.to_string())?.with_machine_proof();
     let mut inner = app.inner.lock().await;
     if let Some(old) = inner.server.take() {
         old.shutdown();
@@ -547,7 +547,7 @@ async fn api_request(
         None => client,
     };
     let m = od_client::Method::from_bytes(method.as_bytes()).map_err(|e| e.to_string())?;
-    match client.with_machine_proof().request(m, &path, body.as_ref()).await {
+    match client.request(m, &path, body.as_ref()).await {
         Ok(v) => Ok(RawResponse { status: 200, body: v }),
         Err(e) => match e.status {
             Some(s) => Ok(RawResponse { status: s.as_u16(), body: serde_json::json!({ "error": e.message, "code": e.code }) }),

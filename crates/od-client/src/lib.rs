@@ -365,7 +365,9 @@ impl Client {
         let mut req = conn.http.request(method.clone(), format!("{api}{path}"));
         if self.prove_machine {
             let auth = self.auth.as_deref().unwrap_or_default();
-            if let Some(h) = conn.prover.header(&conn.http, &api, method.as_str(), path, auth).await {
+            // Sign the path as it's sent: the URL parser escapes some characters.
+            let sent = sent_path(&format!("{api}{path}"));
+            if let Some(h) = conn.prover.header(&conn.http, &api, method.as_str(), &sent, auth).await {
                 req = req.header(od_core::access::MACHINE_HEADER, h);
             }
         }
@@ -445,6 +447,16 @@ impl std::fmt::Display for ApiError {
     }
 }
 impl std::error::Error for ApiError {}
+
+/// The path and query of an API URL as they go over the wire, without `/api/v1`.
+fn sent_path(url: &str) -> String {
+    let Ok(u) = reqwest::Url::parse(url) else { return String::new() };
+    let path = u.path().strip_prefix("/api/v1").unwrap_or(u.path());
+    match u.query() {
+        Some(q) => format!("{path}?{q}"),
+        None => path.to_string(),
+    }
+}
 
 fn describe_reqwest(e: &reqwest::Error) -> String {
     let mut msg = e.to_string();
