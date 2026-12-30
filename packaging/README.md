@@ -45,7 +45,7 @@ itself and the rest of the release still publishes.
 2. **APT and DNF/Zypper repositories.** Nothing to set up. After each stable
    release, `package-repos.yml` attaches the signed repository metadata to the
    release with the tag `repodata`; the packages are served from their own
-   release. To rebuild it: `gh workflow run package-repos.yml -f tag=v0.27.0`.
+   release. If that job fails, rerun it from the release's workflow run.
    Don't delete the `repodata` release: installed systems get updates from it.
    - The metadata is signed with the OpenDirectory release key (the same
      key that signs `SHA256SUMS`, see [docs/verify.md](../docs/verify.md)).

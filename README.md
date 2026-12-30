@@ -266,14 +266,14 @@ brew install --cask lin8x/tap/opendirectory
 <a href="https://github.com/Lin8x/OpenDirectory/releases/latest/download/OpenDirectory-AdminCenter-linux-x86_64.flatpak"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/flatpak.svg"><img src="docs/buttons/light/flatpak.svg" width="248" height="64" alt="Download the .flatpak bundle"></picture></a>
 <a href="https://github.com/Lin8x/OpenDirectory/releases/latest/download/OpenDirectory-AdminCenter-linux-amd64.snap"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/snap.svg"><img src="docs/buttons/light/snap.svg" width="248" height="64" alt="Download the .snap package"></picture></a>
 <a href="#linux-one-command"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/terminal.svg"><img src="docs/buttons/light/terminal.svg" width="248" height="64" alt="Install on Linux with one command"></picture></a>
+<a href="#linux-repositories"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/apt.svg"><img src="docs/buttons/light/apt.svg" width="248" height="64" alt="Install from the APT repository"></picture></a>
+<a href="#linux-repositories"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/dnf.svg"><img src="docs/buttons/light/dnf.svg" width="248" height="64" alt="Install from the DNF and Zypper repository"></picture></a>
 </p>
 
 <p align="center">
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/flathub.svg"><img src="docs/buttons/light/flathub.svg" width="248" height="64" alt="Coming soon to Flathub"></picture>
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/snapstore.svg"><img src="docs/buttons/light/snapstore.svg" width="248" height="64" alt="Coming soon to the Snap Store"></picture>
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/aur.svg"><img src="docs/buttons/light/aur.svg" width="248" height="64" alt="Coming soon to the AUR"></picture>
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/apt.svg"><img src="docs/buttons/light/apt.svg" width="248" height="64" alt="Coming soon: APT repository"></picture>
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/dnf.svg"><img src="docs/buttons/light/dnf.svg" width="248" height="64" alt="Coming soon: DNF repository"></picture>
 </p>
 
 <a id="linux-one-command"></a>Or install with one command. It picks the right package for your distribution:
@@ -286,34 +286,48 @@ curl -fsSL https://github.com/Lin8x/OpenDirectory/releases/latest/download/insta
 
 **Update:** Settings → About and updates → **Update now** (it asks for your password for .deb and .rpm, and runs `flatpak update` or your AUR helper when those installed it). **Uninstall:** your package manager, or `curl -fsSL https://github.com/Lin8x/OpenDirectory/releases/latest/download/install.sh | sh -s -- --uninstall`.
 
+<a id="linux-repositories"></a>
 <details>
-<summary><b>Install with a package manager</b> (coming soon)</summary>
+<summary><b>Install with apt, dnf or zypper</b></summary>
 
 <br>
 
-These go live as each repository is published.
+System updates then keep the Admin Center current. The repositories also have `opendirectory-server` and `opendirectory-agent`, and are signed with the [release key](docs/verify.md).
 
 **Debian, Ubuntu, Linux Mint, Pop!_OS (APT)**
 
 ```bash
-curl -fsSL https://lin8x.github.io/OpenDirectory/opendirectory.gpg | sudo tee /usr/share/keyrings/opendirectory.gpg >/dev/null
-echo "deb [signed-by=/usr/share/keyrings/opendirectory.gpg] https://lin8x.github.io/OpenDirectory/apt ./" | sudo tee /etc/apt/sources.list.d/opendirectory.list
+curl -fsSL https://github.com/Lin8x/OpenDirectory/releases/download/repodata/opendirectory.gpg | sudo tee /usr/share/keyrings/opendirectory.gpg >/dev/null
+echo "deb [signed-by=/usr/share/keyrings/opendirectory.gpg] https://github.com/Lin8x/OpenDirectory/releases/download repodata/" | sudo tee /etc/apt/sources.list.d/opendirectory.list
 sudo apt update && sudo apt install open-directory-admin-center
 ```
 
-**Fedora, RHEL, Rocky Linux, AlmaLinux (DNF)**
+**Fedora, RHEL 10, Rocky Linux 10, AlmaLinux 10 (DNF)**
 
 ```bash
-sudo curl -fsSL -o /etc/yum.repos.d/opendirectory.repo https://lin8x.github.io/OpenDirectory/opendirectory.repo
+sudo curl -fsSL -o /etc/yum.repos.d/opendirectory.repo https://github.com/Lin8x/OpenDirectory/releases/download/repodata/opendirectory.repo
 sudo dnf install open-directory-admin-center
 ```
+
+On Rocky Linux 10 and AlmaLinux 10, first run `sudo dnf install epel-release dnf-plugins-core && sudo dnf config-manager --set-enabled crb`. On RHEL 10, turn on [EPEL](https://docs.fedoraproject.org/en-US/epel/getting-started/) and CodeReady Builder. Version 9 has no WebKitGTK 4.1, which the Admin Center needs, so use the Flatpak there. The server and agent packages install on both.
 
 **openSUSE (Zypper)**
 
 ```bash
-sudo zypper addrepo --refresh https://lin8x.github.io/OpenDirectory/opendirectory.repo
+sudo zypper addrepo --refresh https://github.com/Lin8x/OpenDirectory/releases/download/repodata/opendirectory.repo
 sudo zypper install open-directory-admin-center
 ```
+
+If dnf or zypper asks you to trust a key, its fingerprint must be `4B51 2DE1 32A9 FA7A BE6B CD91 43CC 60D1 FA77 EB79`.
+
+</details>
+
+<details>
+<summary><b>AUR, Flathub, Snap Store and Nix</b> (coming soon)</summary>
+
+<br>
+
+These go live as each one is published.
 
 **Arch, Manjaro, EndeavourOS (AUR)**
 
