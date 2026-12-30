@@ -34,11 +34,11 @@ Every endpoint needs Endpoint Agent 0.26.0 or later.
 | Shared storage, contacts and call log | Android | Only after the phone's user allows it in the app |
 | Custom command | Windows, macOS, Linux, Proxmox VE | Whatever the command prints is the backup |
 
-### Drives and folders
+### Drives
 
-An **Entire computer** backup covers every built-in drive and partition. To change that for one endpoint, choose **Customize** next to it under **Drives and folders** in the job. You see each drive with its size and use, and can tick the ones to back up and add folders on any drive the endpoint can reach. The other endpoints keep the job's choices.
+Where backups are stored is set on the **backup repository**: **Add repository** and **Edit** list the drives, partitions and mounted shares of the Management Server, and you choose the folder. What is backed up is set once for the whole job, in its **Backup scope**.
 
-If a drive you picked isn't connected when the backup runs, the rest is backed up and the run is marked **Failed**, so somebody notices. Drives besides the system drive need Endpoint Agent 0.27.0 or later.
+An **Entire computer** backup covers every built-in drive and partition. For more than the system drive, the endpoint needs Endpoint Agent 0.27.0 or later. To back up only some places, choose **Files and folders** and enter their paths, for example `D:\Projects`.
 
 ### How it works
 

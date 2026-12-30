@@ -8,11 +8,11 @@ import {
   CONTENT, CONTENTS, DRIVES_AGENT, KEEP_RULES, MIN_AGENT, PRESETS, ageText, autoName, chosen, contentsFor, keepText, keptAges, list, platformLabel, platformOf, plural, scheduleText,
   type BackupJob, type BackupOverview, type Content, type GuestChoice, type JobInput, type Keep, type Platform, type Preset, type Repository, type Schedule,
 } from "../../lib/backups";
-import type { Endpoint, OrgUnit } from "../../lib/types";
+import type { Disk, Endpoint, OrgUnit } from "../../lib/types";
 import { ouPath } from "../../pages/Users";
 import { Button, Callout, Card, Confirm, ErrorNote, Field, Input, Loading, OsIcon, PageHeader, Select, Textarea, cx, useToast } from "../ui";
 import { Locations } from "./Locations";
-import { RepositoryDialog, STORAGE } from "./Repositories";
+import { RepositoryDialog, RepositoryPlace } from "./Repositories";
 import { Choice, NEW_SCHEDULE, Option, ScheduleFields } from "./shared";
 
 const PRESET_ICON: Record<Preset, React.ReactNode> = { everything: <Layers />, peoples_files: <Users />, apps_and_databases: <Database />, virtual_machines: <Boxes />, disaster_recovery: <LifeBuoy /> };
@@ -57,7 +57,8 @@ function Editor({ job, start, others, repos, reloadRepos, endpoints, ous, overvi
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [removing, setRemoving] = useState(false);
-  const [adding, setAdding] = useState(false);
+  const [repo, setRepo] = useState<Repository | "new" | null>(null);
+  const drives = useQuery<Disk[]>("/device-backups/drives").data ?? [];
   const set = (v: Partial<JobInput>) => { setJ((x) => ({ ...x, ...v })); setError(""); };
   const setWhat = (v: Partial<JobInput["what"]>) => set({ what: { ...j.what, ...v } });
 
@@ -73,6 +74,7 @@ function Editor({ job, start, others, repos, reloadRepos, endpoints, ous, overvi
   const picked = chosen(j.what);
   const custom = Object.keys(j.what.locations ?? {}).length > 0;
   const uncovered = members.filter((e) => (picked.length || custom) && !contentsFor(j.what, e).length);
+  const ownChoices = members.filter((e) => start.what.locations?.[e.id]);
   const outdated = members.filter((e) => job?.devices.find((d) => d.id === e.id)?.agent_too_old);
   const suggested = j.scope.type === "all" ? "All endpoints"
     : autoName(j.scope.type === "endpoints" ? j.scope.ids.map((i) => endpoints.find((e) => e.id === i)?.hostname ?? "").filter(Boolean) : j.scope.ids.map((i) => ous.find((o) => o.id === i)?.name ?? "").filter(Boolean));
@@ -134,12 +136,15 @@ function Editor({ job, start, others, repos, reloadRepos, endpoints, ous, overvi
             {uncovered.length > 0 && <div className="mt-3"><Callout tone="warn">Nothing chosen here applies to {list(uncovered.slice(0, 5).map((e) => e.hostname).concat(uncovered.length > 5 ? [plural(uncovered.length - 5, "other")] : []))}, so {uncovered.length > 1 ? "they stay" : "it stays"} without a backup.</Callout></div>}
           </Card>
 
-          <Card icon={<HardDrive />} title="Drives and folders" subtitle="Choose different ones for an endpoint, or leave it as the job has it">
-            <Locations what={j.what} jobPaths={lines(text.paths)} members={members} onChange={(locations) => setWhat({ locations })} />
-          </Card>
+          {/* Only for jobs that already have such choices, so they can be seen and cleared. */}
+          {ownChoices.length > 0 && <Card icon={<HardDrive />} title="Endpoints with their own drives" subtitle="These don't follow the backup scope above">
+            <Locations what={j.what} jobPaths={lines(text.paths)} members={ownChoices} onChange={(locations) => setWhat({ locations })} />
+          </Card>}
 
-          <Card icon={<HardDriveUpload />} title="Backup repositories" subtitle="Select more than one for an off-site copy (3-2-1 rule)" actions={<Button size="sm" icon={<Plus className="size-3.5" />} onClick={() => setAdding(true)}>Add repository</Button>}>
-            {repos.length ? <div className="space-y-1.5">{repos.map((r) => <Option key={r.id} checked={j.destinations.includes(r.id)} onChange={() => set({ destinations: flip(j.destinations, r.id) })} title={r.name} about={STORAGE[r.destination.type]?.label ?? r.kind} />)}</div>
+          <Card icon={<HardDriveUpload />} title="Backup repositories" subtitle="The drive, share or cloud storage that backups go to. Select more than one for an off-site copy (3-2-1 rule)." actions={<Button size="sm" icon={<Plus className="size-3.5" />} onClick={() => setRepo("new")}>Add repository</Button>}>
+            {repos.length ? <div className="space-y-1.5">{repos.map((r) => <Option key={r.id} checked={j.destinations.includes(r.id)} onChange={() => set({ destinations: flip(j.destinations, r.id) })} title={r.name} about={<RepositoryPlace repository={r} drives={drives} />}>
+              <Button size="sm" onClick={() => setRepo(r)}>{r.destination.type === "local" ? "Change drive or folder" : "Edit repository"}</Button>
+            </Option>)}</div>
               : <p className="text-sm text-ink-3">No backup repositories yet. Add the storage that backups go to.</p>}
           </Card>
 
@@ -172,7 +177,7 @@ function Editor({ job, start, others, repos, reloadRepos, endpoints, ous, overvi
         </div>
       </div>
 
-      {adding && <RepositoryDialog repository={null} onClose={() => setAdding(false)} onSaved={(r) => { setAdding(false); reloadRepos(); set({ destinations: [...j.destinations, r.id] }); }} />}
+      {repo && <RepositoryDialog repository={repo === "new" ? null : repo} onClose={() => setRepo(null)} onSaved={(r) => { setRepo(null); reloadRepos(); if (!j.destinations.includes(r.id)) set({ destinations: [...j.destinations, r.id] }); }} />}
       <Confirm open={removing} onClose={() => setRemoving(false)} danger title={`Delete ${job?.name ?? ""}?`} confirmLabel="Delete job" body="Its scheduled backups stop. Restore points already made are kept, and you can delete them on each endpoint's Backups tab."
         onConfirm={async () => { try { await del(`/device-backups/jobs/${job!.id}`); toast("good", "Backup job deleted"); nav("/backups?tab=jobs"); } catch (e) { toast("bad", (e as Error).message); } }} />
     </>

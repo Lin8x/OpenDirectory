@@ -44,6 +44,17 @@ export function storagePlace(d: Storage): string {
 
 const space = (d: Disk) => (d.total_bytes ? `${bytes(d.free_bytes)} free of ${bytes(d.total_bytes)}` : "");
 
+/** What a repository is and where: its drive and free space for a folder. */
+export function RepositoryPlace({ repository: r, drives }: { repository: Repository; drives: Disk[] }) {
+  const drive = r.destination.type === "local" ? driveOf(String(r.destination.path ?? ""), drives) : undefined;
+  return (
+    <span className="selectable block break-all text-xs text-ink-3">
+      {STORAGE[r.destination.type]?.label ?? r.kind} · {storagePlace(r.destination)}
+      {drive && <span className="mt-0.5 block">Drive <span className="font-mono">{drive.mount}</span>{space(drive) && ` · ${space(drive)}`}</span>}
+    </span>
+  );
+}
+
 /** The Management Server's drives. Picking one puts a folder on it. */
 function DrivePicker({ path, onChange }: { path: string; onChange: (p: string) => void }) {
   const { data, error } = useQuery<Disk[]>("/device-backups/drives");
@@ -155,14 +166,12 @@ export function RepositoriesTab({ query }: { query: { data: Repository[] | null;
           <div className="divide-y divide-line/70">
             {query.data.map((r) => {
               const t = tested[r.id], def = STORAGE[r.destination.type];
-              const drive = r.destination.type === "local" ? driveOf(String(r.destination.path ?? ""), drives) : undefined;
               return (
                 <div key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 text-sm">
                   <span className="text-ink-3 [&_svg]:size-4">{def?.icon}</span>
                   <div className="min-w-[200px] flex-1">
                     <div className="font-medium">{r.name}</div>
-                    <div className="selectable break-all text-xs text-ink-3">{def?.label ?? r.kind} · {storagePlace(r.destination)}</div>
-                    {drive && <div className="mt-0.5 text-xs text-ink-3">Drive <span className="font-mono">{drive.mount}</span>{space(drive) && ` · ${space(drive)}`}</div>}
+                    <RepositoryPlace repository={r} drives={drives} />
                     {r.warnings.map((w) => <div key={w} className="mt-0.5 text-xs text-warn">{w}</div>)}
                     {t && t !== "busy" && <div className={cx("mt-0.5 text-xs", t.ok ? "text-good" : "text-bad")}>{t.message}</div>}
                   </div>
