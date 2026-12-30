@@ -320,7 +320,7 @@ fn save_config(c: &Config) -> Result<()> {
 
 fn client() -> Result<Client> {
     let c = load_config()?;
-    Ok(Client::new(&c.server)?.with_session(&c.token))
+    Ok(Client::new(&c.server)?.with_machine_proof().with_session(&c.token))
 }
 
 /// Print rows as an aligned table.
@@ -518,7 +518,7 @@ async fn run(cli: Cli) -> Result<()> {
         }
         Cmd::Login { server, fingerprint, username } => {
             let target = ServerTarget { url: server.trim_end_matches('/').into(), fingerprint };
-            let c = Client::new(&target)?;
+            let c = Client::new(&target)?.with_machine_proof();
             let password = prompt_password(&format!("Password for {username}: "))?;
             let resp: Value = c.post("/auth/login", &json!({ "username": username, "password": password })).await?;
             let token = resp["token"].as_str().context("no token in response")?.to_string();

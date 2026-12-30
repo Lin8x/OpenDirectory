@@ -4,6 +4,7 @@
 //! Everything in here is plain data plus pure functions so the server, the
 //! agent and the CLI agree on exactly the same shapes.
 
+pub mod access;
 pub mod backup;
 pub mod baselines;
 pub mod cron;

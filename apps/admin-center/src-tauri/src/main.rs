@@ -547,10 +547,10 @@ async fn api_request(
         None => client,
     };
     let m = od_client::Method::from_bytes(method.as_bytes()).map_err(|e| e.to_string())?;
-    match client.request(m, &path, body.as_ref()).await {
+    match client.with_machine_proof().request(m, &path, body.as_ref()).await {
         Ok(v) => Ok(RawResponse { status: 200, body: v }),
         Err(e) => match e.status {
-            Some(s) => Ok(RawResponse { status: s.as_u16(), body: serde_json::json!({ "error": e.message }) }),
+            Some(s) => Ok(RawResponse { status: s.as_u16(), body: serde_json::json!({ "error": e.message, "code": e.code }) }),
             None => Err(e.message),
         },
     }

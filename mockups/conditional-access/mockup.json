@@ -2,7 +2,10 @@
   "name": "conditional-access",
   "title": "Conditional Access: limit accounts by the endpoint, server or replica they are used from, plus the MFA requirement and staged agent updates",
   "artifact": "https://claude.ai/artifact/K1w8Cdpp6rsvi91qEeHbvp",
-  "status": "draft",
+  "status": "approved",
+  "approved_at": "2026-12-30",
+  "approved_version": "0.26.0",
+  "approved_commit": "6a0bfd8",
   "drafted_at": "2026-12-29",
   "drafted_version": "0.25.0",
   "files": [
@@ -23,6 +26,7 @@
     "Settings: agent updates as fast as possible, in stages, pilot OUs only or off"
   ],
   "notes": [
+    "Dan approved it on 2026-12-30 (\"looks good\").",
     "Dan asked on 2026-12-29 to limit accounts per replica, server and endpoint, by risk.",
     "Proposed, not confirmed: five fixed access levels, the lowest limit wins, a single-account limit replaces the machine's level, browsers count as unidentified devices.",
     "A limit on a replica doesn't protect the copy of the directory and keys that the replica holds."

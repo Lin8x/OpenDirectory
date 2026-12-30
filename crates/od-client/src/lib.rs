@@ -4,6 +4,7 @@
 //! SHA-256 fingerprint (shown in the Admin Center and in enrollment
 //! commands) instead of trusting a public CA. This works fully offline.
 
+pub mod machine;
 pub mod tunnel;
 
 use std::sync::Arc;
@@ -88,6 +89,7 @@ struct Conn {
     tunnel: Option<Arc<tunnel::Forwarder>>,
     tls: Option<Arc<rustls::ClientConfig>>,
     target: ServerTarget,
+    prover: Arc<machine::Prover>,
 }
 
 /// A client certificate and key (PEM) presented to servers that ask for
@@ -109,6 +111,7 @@ pub struct Client {
     switched_at: Arc<std::sync::Mutex<Option<std::time::Instant>>>,
     auth: Option<String>,
     identity: Arc<std::sync::RwLock<Option<Identity>>>,
+    prove_machine: bool,
 }
 
 /// A WebSocket to the Management Server (remote shell and tunnels).
@@ -124,6 +127,7 @@ impl Client {
             switched_at: Default::default(),
             auth: None,
             identity: Default::default(),
+            prove_machine: false,
         })
     }
 
@@ -224,11 +228,19 @@ impl Client {
             };
             let cfg = Arc::new(cfg);
             builder = builder.use_preconfigured_tls((*cfg).clone());
-            return Ok(Conn { http: builder.build()?, base, dial, tunnel, tls: Some(cfg), target: target.clone() });
+            return Ok(Conn {
+                http: builder.build()?,
+                base,
+                dial,
+                tunnel,
+                tls: Some(cfg),
+                target: target.clone(),
+                prover: Default::default(),
+            });
         } else if !base.starts_with("http://") {
             bail!("Server URL must start with https:// or http://");
         }
-        Ok(Conn { http: builder.build()?, base, dial, tunnel, tls: None, target: target.clone() })
+        Ok(Conn { http: builder.build()?, base, dial, tunnel, tls: None, target: target.clone(), prover: Default::default() })
     }
 
     fn active_conn(&self) -> (usize, Conn) {
@@ -240,6 +252,13 @@ impl Client {
     /// Authenticate as an administrator with a session token.
     pub fn with_session(mut self, token: &str) -> Self {
         self.auth = Some(format!("Bearer {token}"));
+        self
+    }
+
+    /// Show the server which machine this is, with the help of the Endpoint
+    /// Agent on it (see [`machine`]). For administrators' clients.
+    pub fn with_machine_proof(mut self) -> Self {
+        self.prove_machine = true;
         self
     }
 
@@ -319,12 +338,37 @@ impl Client {
             }
         }
         let tried = errors.join("; ");
-        Err(ApiError { status: None, message: format!("Can't reach the Management Server at any address. {tried}") })
+        Err(ApiError { status: None, message: format!("Can't reach the Management Server at any address. {tried}"), code: None })
     }
 
     async fn send(&self, conn: &Conn, method: Method, path: &str, body: Body<'_>) -> Result<bytes::Bytes, ApiError> {
-        let url = format!("{}/api/v1{}", conn.dial, path);
-        let mut req = conn.http.request(method, &url);
+        let (resp, stale) = self.send_once(conn, method.clone(), path, body.clone()).await?;
+        // The server restarted and forgot this machine: prove it again.
+        let resp =
+            if stale && matches!(resp.status().as_u16(), 401 | 403) { self.send_once(conn, method, path, body).await?.0 } else { resp };
+        let status = resp.status();
+        if status.is_success() {
+            // Half a file must not pass for a whole one.
+            resp.bytes().await.map_err(|e| ApiError { status: None, message: describe_reqwest(&e), code: None })
+        } else {
+            let json: serde_json::Value = serde_json::from_str(&resp.text().await.unwrap_or_default()).unwrap_or_default();
+            let message =
+                json.get("error").and_then(|v| v.as_str()).map(str::to_string).unwrap_or_else(|| format!("Server returned {status}"));
+            let code = json.get("code").and_then(|v| v.as_str()).map(str::to_string);
+            Err(ApiError { status: Some(status), message, code })
+        }
+    }
+
+    /// One attempt, and whether the server didn't know this machine's key.
+    async fn send_once(&self, conn: &Conn, method: Method, path: &str, body: Body<'_>) -> Result<(reqwest::Response, bool), ApiError> {
+        let api = format!("{}/api/v1", conn.dial);
+        let mut req = conn.http.request(method.clone(), format!("{api}{path}"));
+        if self.prove_machine {
+            let auth = self.auth.as_deref().unwrap_or_default();
+            if let Some(h) = conn.prover.header(&conn.http, &api, method.as_str(), path, auth).await {
+                req = req.header(od_core::access::MACHINE_HEADER, h);
+            }
+        }
         if let Some(a) = &self.auth {
             req = req.header("authorization", a);
         }
@@ -339,18 +383,13 @@ impl Client {
                 Some(why) => format!("Can't reach the Management Server through {} ({why})", conn.base),
                 None => describe_reqwest(&e),
             };
-            ApiError { status: None, message }
+            ApiError { status: None, message, code: None }
         })?;
-        let status = resp.status();
-        if status.is_success() {
-            // Half a file must not pass for a whole one.
-            resp.bytes().await.map_err(|e| ApiError { status: None, message: describe_reqwest(&e) })
-        } else {
-            let json: serde_json::Value = serde_json::from_str(&resp.text().await.unwrap_or_default()).unwrap_or_default();
-            let message =
-                json.get("error").and_then(|v| v.as_str()).map(str::to_string).unwrap_or_else(|| format!("Server returned {status}"));
-            Err(ApiError { status: Some(status), message })
+        let stale = resp.headers().contains_key(od_core::access::MACHINE_UNKNOWN_HEADER);
+        if stale {
+            conn.prover.forget();
         }
+        Ok((resp, stale))
     }
 
     /// Download a file from `/api/v1{path}` from the server in use.
@@ -396,6 +435,8 @@ enum Body<'a> {
 pub struct ApiError {
     pub status: Option<StatusCode>,
     pub message: String,
+    /// Machine-readable reason, e.g. `mfa_required`.
+    pub code: Option<String>,
 }
 
 impl std::fmt::Display for ApiError {

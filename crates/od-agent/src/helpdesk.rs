@@ -131,20 +131,20 @@ async fn serve(l: TcpListener, shared: Arc<Mutex<Shared>>, client: od_client::Cl
     }
 }
 
-struct Req {
-    method: String,
-    path: String,
-    headers: Vec<(String, String)>,
-    body: Vec<u8>,
+pub(crate) struct Req {
+    pub method: String,
+    pub path: String,
+    pub headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
 }
 
 impl Req {
-    fn header(&self, name: &str) -> Option<&str> {
+    pub fn header(&self, name: &str) -> Option<&str> {
         self.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
     }
 }
 
-async fn read_req(sock: &mut tokio::net::TcpStream) -> Option<Req> {
+pub(crate) async fn read_req(sock: &mut tokio::net::TcpStream) -> Option<Req> {
     let mut buf = Vec::with_capacity(2048);
     let mut chunk = [0u8; 2048];
     let head_end = loop {
@@ -182,7 +182,7 @@ async fn read_req(sock: &mut tokio::net::TcpStream) -> Option<Req> {
     Some(Req { method, path, headers, body })
 }
 
-async fn respond(sock: &mut tokio::net::TcpStream, status: &str, ctype: &str, body: &[u8]) {
+pub(crate) async fn respond(sock: &mut tokio::net::TcpStream, status: &str, ctype: &str, body: &[u8]) {
     let head = format!(
         "HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nContent-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'\r\nConnection: close\r\n\r\n",
         body.len()

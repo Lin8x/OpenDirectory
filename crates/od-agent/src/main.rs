@@ -11,6 +11,7 @@ mod identity;
 mod inventory;
 mod jobs;
 mod laps;
+mod machine_proof;
 mod manage;
 mod notify;
 mod patches;
