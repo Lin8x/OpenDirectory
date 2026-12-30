@@ -184,6 +184,7 @@ pub fn router(state: AppState) -> Router {
         .route("/backups/plans/{id}/files", get(backups::files))
         .route("/backups/plans/{id}/restore", post(backups::restore_from_plan))
         .route("/device-backups", get(device_backups::overview))
+        .route("/device-backups/drives", get(device_backups::drives))
         .route("/device-backups/destinations", get(device_backups::destinations).post(device_backups::create_destination))
         .route("/device-backups/destinations/{id}", put(device_backups::update_destination).delete(device_backups::delete_destination))
         .route("/device-backups/destinations/{id}/test", post(device_backups::test_destination))

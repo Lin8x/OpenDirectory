@@ -29,6 +29,12 @@ export interface RunReport { run_id: Uuid; job_id: Uuid; repo_id: Uuid; state: "
 export interface RunStatus { last: RunReport; at: string; last_success_at: string | null; failures: number; waiting_since: string | null; late: boolean }
 export interface BackupOverview { repos: EndpointRepo[]; runs: RestorePoint[]; statuses: RunStatus[] }
 
+/** The drive a folder is on: the one with the longest matching mount point. */
+export function driveOf<D extends { mount: string }>(path: string, drives: D[]): D | undefined {
+  const win = /^([a-z]:|\\\\)/i.test(path), norm = (p: string) => { const x = (win ? p.replace(/\//g, "\\").toLowerCase() : p); return /[\\/]$/.test(x) ? x : x + (win ? "\\" : "/"); };
+  return drives.filter((d) => norm(path).startsWith(norm(d.mount))).sort((a, b) => b.mount.length - a.mount.length)[0];
+}
+
 /** The first Endpoint Agent that can run backup jobs. */
 export const MIN_AGENT = "0.26.0";
 /** The first one that can back up drives besides the system drive. */
@@ -73,7 +79,7 @@ export const chosen = (s: Selection): Content[] => {
 export const contentsOn = (s: Selection, p: Platform) => chosen(s).filter((c) => CONTENT[c].on.includes(p));
 
 export const isSystemDrive = (mount: string) => mount === "/" || mount.toLowerCase() === "c:\\";
-const isNetwork = (d: Disk) => /^(nfs|smb|cifs|afpfs|webdav|fuse\.sshfs|9p|ceph|glusterfs)/i.test(d.file_system);
+export const isNetwork = (d: Disk) => /^(nfs|smb|cifs|afpfs|webdav|fuse\.sshfs|9p|ceph|glusterfs)/i.test(d.file_system);
 /** The drives a job covers on an endpoint without choices of its own. Matches `Selection::for_device` in od-core. */
 export const drivesOn = (s: Selection, e: Endpoint) =>
   contentsOn(s, platformOf(e)).includes("whole_computer") ? e.inventory.disks.filter((d) => isSystemDrive(d.mount) || (!d.removable && !isNetwork(d) && !d.mount.startsWith("/System/Volumes/"))).map((d) => d.mount) : [];

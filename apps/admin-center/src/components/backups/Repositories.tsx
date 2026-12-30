@@ -1,9 +1,11 @@
 // Backup repositories: the storage that backups go to, shared by endpoint
 // backup jobs and Management Server backup jobs.
 import { useState } from "react";
-import { Cloud, FolderSync, Globe, HardDrive, HardDriveUpload, Pencil, Plus, Terminal, Trash2, Upload } from "lucide-react";
+import { Cloud, FolderSync, Globe, HardDrive, HardDriveUpload, Pencil, Plus, Terminal, Trash2, Upload, Usb } from "lucide-react";
 import { del, post, put } from "../../lib/api";
-import { plural, type Repository, type Storage, type StorageType } from "../../lib/backups";
+import { useQuery } from "../../lib/hooks";
+import type { Disk } from "../../lib/types";
+import { driveOf, isNetwork, isSystemDrive, plural, type Repository, type Storage, type StorageType } from "../../lib/backups";
 import { bytes } from "../../lib/format";
 import { Badge, Button, Callout, Card, Confirm, Dialog, EmptyState, ErrorNote, Field, Input, Loading, Switch, Textarea, cx, useToast } from "../ui";
 
@@ -11,8 +13,8 @@ import { Badge, Button, Callout, Card, Confirm, Dialog, EmptyState, ErrorNote, F
 type F = [string, string, "text" | "secret" | "number" | "bool" | "textarea", string?, string?];
 interface Def { label: string; about: string; icon: React.ReactNode; fields: F[]; defaults: Record<string, string | number | boolean>; help?: string; note?: string }
 export const STORAGE: Record<StorageType, Def> = {
-  local: { label: "Folder, disk or network share", about: "On this Management Server, or a share it can reach", icon: <HardDrive />, fields: [["path", "Folder", "text", "/mnt/backup/opendirectory", "The full path. It's created if it doesn't exist."]], defaults: { path: "" },
-    note: "The folder decides which disk or partition is used. For a second disk, a USB disk or an SMB or NFS share, mount it on the Management Server first and enter a folder inside it. On Windows, a drive letter (E:\\Backups) or a network path (\\\\nas-01\\backups) works directly." },
+  local: { label: "Folder, disk or network share", about: "On this Management Server, or a share it can reach", icon: <HardDrive />, fields: [["path", "Folder on that drive", "text", "/mnt/backup/opendirectory", "The full path. It's created if it doesn't exist."]], defaults: { path: "" },
+    note: "A second disk, a USB disk or an SMB or NFS share is listed once it's mounted on the Management Server. On Windows, you can also enter a network path (\\\\nas-01\\backups)." },
   s3: { label: "S3-compatible storage", about: "AWS, Backblaze B2, R2, Wasabi, MinIO", icon: <Cloud />, fields: [["endpoint", "Endpoint", "text", "https://s3.us-east-1.amazonaws.com"], ["region", "Region", "text", "us-east-1"], ["bucket", "Bucket", "text"], ["prefix", "Folder prefix", "text", "opendirectory"], ["access_key", "Access key ID", "text"], ["secret_key", "Secret access key", "secret"], ["path_style", "Path-style URLs (MinIO, most self-hosted)", "bool"]], defaults: { endpoint: "", region: "us-east-1", bucket: "", prefix: "opendirectory", access_key: "", secret_key: "", path_style: false } },
   sftp: { label: "SFTP", about: "Any SSH server", icon: <Terminal />, fields: [["host", "Host", "text", "backup.example.com"], ["port", "Port", "number"], ["username", "User name", "text"], ["password", "Password", "secret", "Or use a private key"], ["private_key", "Private key (OpenSSH)", "textarea", "-----BEGIN OPENSSH PRIVATE KEY-----"], ["path", "Folder", "text", "backups/opendirectory"], ["host_key", "Pinned host key", "text", "Learned on first connect"]], defaults: { host: "", port: 22, username: "", password: "", private_key: "", path: "", host_key: "" } },
   webdav: { label: "WebDAV", about: "Nextcloud, ownCloud, Synology and others", icon: <FolderSync />, fields: [["url", "Folder URL", "text", "https://cloud.example.com/remote.php/dav/files/me/Backups"], ["username", "User name", "text"], ["password", "Password or app password", "secret"]], defaults: { url: "", username: "", password: "" } },
@@ -36,12 +38,42 @@ export function storagePlace(d: Storage): string {
   }
 }
 
+const space = (d: Disk) => (d.total_bytes ? `${bytes(d.free_bytes)} free of ${bytes(d.total_bytes)}` : "");
+
+/** The Management Server's drives. Picking one puts a folder on it. */
+function DrivePicker({ path, onChange }: { path: string; onChange: (p: string) => void }) {
+  const { data, error } = useQuery<Disk[]>("/device-backups/drives");
+  if (error) return <p className="text-xs text-ink-3">The drives couldn't be listed. Enter the folder below.</p>;
+  if (!data?.length) return null;
+  const on = path ? driveOf(path, data) : undefined;
+  const pick = (m: string) => { const sep = m.includes("\\") ? "\\" : "/"; onChange((m.endsWith(sep) ? m : m + sep) + "opendirectory-backups"); };
+  return (
+    <fieldset>
+      <legend className="mb-1.5 text-[13px] font-medium">Drive or share on the Management Server</legend>
+      <div className="max-h-64 space-y-1.5 overflow-y-auto">
+        {data.map((d) => {
+          const net = isNetwork(d), Icon = net ? FolderSync : d.removable ? Usb : HardDrive;
+          return (
+            <label key={d.mount} className={cx("flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2", on === d ? "border-accent/60 bg-accent/5" : "border-line hover:border-accent/60")}>
+              <input type="radio" name="drive" className="mt-0.5 size-4 accent-accent" checked={on === d} onChange={() => pick(d.mount)} />
+              <span className="min-w-0"><span className="flex items-center gap-1.5"><Icon className="size-3.5 shrink-0 text-ink-3" /><span className="break-all font-mono text-xs">{d.mount}</span></span>
+                <span className="block text-xs text-ink-3">{[space(d), d.file_system, net ? "Network share" : isSystemDrive(d.mount) ? "System drive" : d.removable ? "Removable" : ""].filter(Boolean).join(" · ")}</span></span>
+            </label>
+          );
+        })}
+      </div>
+      {on && isSystemDrive(on.mount) && <p className="mt-1.5 text-xs text-warn">This is the Management Server's own system drive. If it fails, these backups are lost with it.</p>}
+    </fieldset>
+  );
+}
+
 export function StorageFields({ value, onChange }: { value: Storage; onChange: (d: Storage) => void }) {
   const def = STORAGE[value.type];
   const set = (k: string, v: string | number | boolean) => onChange({ ...value, [k]: v });
   return (
     <>
       {def.help && <Callout title="Before you start">{def.help}</Callout>}
+      {value.type === "local" && <DrivePicker path={String(value.path ?? "")} onChange={(p) => set("path", p)} />}
       <div className="grid gap-3 sm:grid-cols-2 narrow:grid-cols-1">
         {def.fields.map(([k, label, kind, ph, hint]) => {
           const v = value[k] ?? "";
@@ -86,6 +118,7 @@ export function RepositoryDialog({ repository, onClose, onSaved }: { repository:
         <>
           <Field label="Name"><Input value={name} placeholder={STORAGE[d.type].label} onChange={(e) => setName(e.target.value)} /></Field>
           <StorageFields value={d} onChange={(v) => { setD(v); setError(""); }} />
+          {repository && repository.devices > 0 && storagePlace(d) !== storagePlace(repository.destination) && <Callout tone="warn" title="Backups already stored aren't moved">{bytes(repository.stored_bytes)} from {plural(repository.devices, "endpoint")} stays in {storagePlace(repository.destination)}. Copy it to the new place before you save, or those backups can't be restored and new ones fail. To start fresh instead, add another repository.</Callout>}
           {error && <Callout tone="warn" title="It doesn't work yet">{error}</Callout>}
           <p className="text-xs text-ink-3">Passwords and keys are stored encrypted on the server and never shown again.</p>
         </>
@@ -98,6 +131,7 @@ export function RepositoriesTab({ query }: { query: { data: Repository[] | null;
   const toast = useToast();
   const [edit, setEdit] = useState<Repository | "new" | null>(null);
   const [remove, setRemove] = useState<Repository | null>(null);
+  const drives = useQuery<Disk[]>("/device-backups/drives").data ?? [];
   const [tested, setTested] = useState<Record<string, { ok: boolean; message: string } | "busy">>({});
   const test = async (r: Repository) => {
     setTested((t) => ({ ...t, [r.id]: "busy" }));
@@ -117,12 +151,14 @@ export function RepositoriesTab({ query }: { query: { data: Repository[] | null;
           <div className="divide-y divide-line/70">
             {query.data.map((r) => {
               const t = tested[r.id], def = STORAGE[r.destination.type];
+              const drive = r.destination.type === "local" ? driveOf(String(r.destination.path ?? ""), drives) : undefined;
               return (
                 <div key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 text-sm">
                   <span className="text-ink-3 [&_svg]:size-4">{def?.icon}</span>
                   <div className="min-w-[200px] flex-1">
                     <div className="font-medium">{r.name}</div>
                     <div className="selectable break-all text-xs text-ink-3">{def?.label ?? r.kind} · {storagePlace(r.destination)}</div>
+                    {drive && <div className="mt-0.5 text-xs text-ink-3">Drive <span className="font-mono">{drive.mount}</span>{space(drive) && ` · ${space(drive)}`}</div>}
                     {r.warnings.map((w) => <div key={w} className="mt-0.5 text-xs text-warn">{w}</div>)}
                     {t && t !== "busy" && <div className={cx("mt-0.5 text-xs", t.ok ? "text-good" : "text-bad")}>{t.message}</div>}
                   </div>
