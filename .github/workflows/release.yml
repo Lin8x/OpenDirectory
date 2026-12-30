@@ -552,7 +552,7 @@ jobs:
       - name: SHA256SUMS
         working-directory: assets
         run: |
-          rm -f SHA256SUMS SHA256SUMS.asc store-manifests.tar.gz
+          rm -f SHA256SUMS SHA256SUMS.asc SHA256SUMS.sig store-manifests.tar.gz
           sha256sum -- * > ../SHA256SUMS
           cat ../SHA256SUMS
       - name: Sign SHA256SUMS with the release key
