@@ -249,6 +249,8 @@ mod windows_tests {
             // SDDL: SY is SYSTEM, BA is Administrators; no other trustee may appear.
             let out = std::process::Command::new("powershell")
                 .args(["-NoProfile", "-Command", &format!("(Get-Acl -LiteralPath '{}').Sddl", p.display())])
+                // PowerShell 7 sets this for its children, and Windows PowerShell can't use it.
+                .env_remove("PSModulePath")
                 .output()
                 .unwrap();
             let sddl = String::from_utf8_lossy(&out.stdout).trim().to_string();

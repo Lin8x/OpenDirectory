@@ -493,12 +493,13 @@ pub fn status() -> String {
 #[cfg(windows)]
 pub mod win {
     use std::ffi::OsString;
+    use std::sync::{Arc, OnceLock};
     use std::time::Duration;
 
     use anyhow::Result;
     use tokio::sync::watch;
     use windows_service::service::{ServiceControl, ServiceControlAccept, ServiceExitCode, ServiceState, ServiceStatus, ServiceType};
-    use windows_service::service_control_handler::{self, ServiceControlHandlerResult};
+    use windows_service::service_control_handler::{self, ServiceControlHandlerResult, ServiceStatusHandle};
     use windows_service::{define_windows_service, service_dispatcher};
 
     use super::SERVICE_NAME;
@@ -518,13 +519,35 @@ pub mod win {
 
     fn run_service() -> Result<()> {
         let (tx, rx) = watch::channel(false);
+        let set = |state: ServiceState, accept: ServiceControlAccept, wait: Duration| ServiceStatus {
+            service_type: ServiceType::OWN_PROCESS,
+            current_state: state,
+            controls_accepted: accept,
+            exit_code: ServiceExitCode::Win32(0),
+            checkpoint: 0,
+            wait_hint: wait,
+            process_id: None,
+        };
+        // Finishing what it's doing can take a while. Without "stopping",
+        // Windows and PowerShell report after 2 seconds that it didn't stop.
+        let handle: Arc<OnceLock<ServiceStatusHandle>> = Arc::default();
+        let stopping = {
+            let handle = handle.clone();
+            move || {
+                if let Some(h) = handle.get() {
+                    let _ = h.set_service_status(set(ServiceState::StopPending, ServiceControlAccept::empty(), Duration::from_secs(60)));
+                }
+            }
+        };
         let handler = move |event| match event {
             ServiceControl::Shutdown => {
                 super::set_shutting_down();
+                stopping();
                 let _ = tx.send(true);
                 ServiceControlHandlerResult::NoError
             }
             ServiceControl::Stop => {
+                stopping();
                 let _ = tx.send(true);
                 ServiceControlHandlerResult::NoError
             }
@@ -532,16 +555,12 @@ pub mod win {
             _ => ServiceControlHandlerResult::NotImplemented,
         };
         let status = service_control_handler::register(SERVICE_NAME, handler)?;
-        let set = |state: ServiceState, accept: ServiceControlAccept| ServiceStatus {
-            service_type: ServiceType::OWN_PROCESS,
-            current_state: state,
-            controls_accepted: accept,
-            exit_code: ServiceExitCode::Win32(0),
-            checkpoint: 0,
-            wait_hint: Duration::default(),
-            process_id: None,
-        };
-        status.set_service_status(set(ServiceState::Running, ServiceControlAccept::STOP | ServiceControlAccept::SHUTDOWN))?;
+        let _ = handle.set(status);
+        status.set_service_status(set(
+            ServiceState::Running,
+            ServiceControlAccept::STOP | ServiceControlAccept::SHUTDOWN,
+            Duration::ZERO,
+        ))?;
         crate::service::apply_priority(crate::service::Priority::load());
         let rt = crate::runtime()?;
         let restart = rt.block_on(crate::agent::run(rx)).unwrap_or_else(|e| {
@@ -552,7 +571,7 @@ pub mod win {
             // Exit without reporting "stopped" so the recovery actions restart us.
             std::process::exit(1);
         }
-        status.set_service_status(set(ServiceState::Stopped, ServiceControlAccept::empty()))?;
+        status.set_service_status(set(ServiceState::Stopped, ServiceControlAccept::empty(), Duration::ZERO))?;
         Ok(())
     }
 }
