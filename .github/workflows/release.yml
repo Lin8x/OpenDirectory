@@ -518,17 +518,14 @@ jobs:
           echo "Signed $image@$digest"
 
   publish:
-    name: Checksums, store manifests, Homebrew and package repositories
+    name: Checksums, store manifests and Homebrew
     needs: [plan, linux-packages, agent-msi, agent-pkg, snap, flatpak, android, ios]
     if: ${{ always() && needs.plan.outputs.package == 'true' && needs.linux-packages.result == 'success' }}
     runs-on: ubuntu-22.04
-    outputs:
-      repos: ${{ steps.repos.outputs.built }}
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       TAG: ${{ needs.plan.outputs.tag }}
       HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-      REPO_SIGNING_KEY: ${{ secrets.REPO_SIGNING_KEY }}
     steps:
       - uses: actions/checkout@v4
       - name: Download every release asset
@@ -626,24 +623,6 @@ jobs:
           git add Casks
           git diff --cached --quiet || git commit -m "OpenDirectory Admin Center ${TAG#v}"
           git push
-      - name: Build the APT and DNF repositories
-        id: repos
-        if: env.REPO_SIGNING_KEY != '' && needs.plan.outputs.prerelease != 'true'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y apt-utils createrepo-c
-          mkdir -p pkgs
-          cp assets/OpenDirectory-AdminCenter-linux-amd64.deb assets/OpenDirectory-AdminCenter-linux-x86_64.rpm \
-            assets/opendirectory-*-linux-amd64.deb assets/opendirectory-*-linux-x86_64.rpm pkgs/
-          packaging/repo/build-repos.sh pkgs site
-          cp packaging/install/install.sh packaging/install/install.ps1 site/
-          printf '<!doctype html><meta charset="utf-8"><title>OpenDirectory packages</title><meta http-equiv="refresh" content="0; url=https://github.com/%s#installation"><a href="https://github.com/%s#installation">OpenDirectory downloads</a>\n' \
-            "${{ github.repository }}" "${{ github.repository }}" > site/index.html
-          echo "built=true" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-pages-artifact@v3
-        if: steps.repos.outputs.built == 'true'
-        with:
-          path: site
 
   windows-stores:
     name: winget and Chocolatey
@@ -681,17 +660,14 @@ jobs:
           $v = $env:TAG.TrimStart('v')
           ./wingetcreate.exe submit --token $env:WINGET_TOKEN "m/winget/manifests/l/Lin8x/OpenDirectory/$v"
 
-  pages:
-    name: Deploy the package repositories to GitHub Pages
-    needs: publish
-    if: ${{ always() && needs.publish.outputs.repos == 'true' }}
-    runs-on: ubuntu-latest
+  package-repos:
+    name: Package repositories
+    needs: [plan, publish]
+    if: ${{ always() && needs.publish.result == 'success' && needs.plan.outputs.prerelease != 'true' }}
     permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    steps:
-      - uses: actions/deploy-pages@v4
-        id: deploy
+      contents: write
+    uses: ./.github/workflows/package-repos.yml
+    with:
+      tag: ${{ needs.plan.outputs.tag }}
+    secrets:
+      REPO_SIGNING_KEY: ${{ secrets.REPO_SIGNING_KEY }}

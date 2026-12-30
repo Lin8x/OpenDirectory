@@ -28,7 +28,7 @@ format=
 dry_run=0
 use_repo=1
 uninstall=0
-repo_url=${OD_REPO_URL:-https://lin8x.github.io/OpenDirectory}
+repo_url=${OD_REPO_URL:-https://github.com/$repo/releases/download}
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'install.sh: %s\n' "$*" >&2; exit 1; }
@@ -198,26 +198,34 @@ else
   say "No SHA256SUMS for this release; skipping checksum verification."
 fi
 
-# Add the signed APT/DNF/Zypper repository for future updates, if it's online.
+# Add the signed APT/DNF/Zypper repository for future updates. The download above
+# is all an install needs, so any problem here only means going without it.
 add_repo() {
   [ "$use_repo" = 1 ] || return 0
-  curl -fsI "$repo_url/opendirectory.asc" >/dev/null 2>&1 || {
-    say "The OpenDirectory package repository isn't reachable; installing without it."
-    return 0
-  }
+  rproto="--proto =https"
+  [ -n "${OD_REPO_URL:-}" ] && rproto=
+  case "$1" in
+    deb) files="opendirectory.gpg InRelease" ;;
+    rpm) files="opendirectory.asc opendirectory.repo repomd.xml" ;;
+  esac
+  for f in $files; do
+    # shellcheck disable=SC2086
+    curl -fsSL $rproto --retry 2 -o "$tmp/$f" "$repo_url/repodata/$f" 2>/dev/null || {
+      say "The OpenDirectory package repository isn't reachable; installing without it."
+      return 0
+    }
+  done
   case "$1" in
     deb)
-      curl -fsSL "$repo_url/opendirectory.gpg" -o "$tmp/opendirectory.gpg"
+      printf 'deb [signed-by=/usr/share/keyrings/opendirectory.gpg] %s repodata/\n' "$repo_url" >"$tmp/opendirectory.list"
       as_root install -m 0644 "$tmp/opendirectory.gpg" /usr/share/keyrings/opendirectory.gpg
-      printf 'deb [signed-by=/usr/share/keyrings/opendirectory.gpg] %s/apt ./\n' "$repo_url" >"$tmp/opendirectory.list"
       as_root install -m 0644 "$tmp/opendirectory.list" /etc/apt/sources.list.d/opendirectory.list ;;
     rpm)
+      as_root rpm --import "$tmp/opendirectory.asc"
       if have zypper && ! have dnf; then
-        as_root zypper --non-interactive addrepo --refresh "$repo_url/opendirectory.repo" ||
+        as_root zypper --non-interactive addrepo --refresh "$tmp/opendirectory.repo" ||
           say "(the repository may already be added)"
-        as_root rpm --import "$repo_url/opendirectory.asc"
       else
-        curl -fsSL "$repo_url/opendirectory.repo" -o "$tmp/opendirectory.repo"
         as_root install -m 0644 "$tmp/opendirectory.repo" /etc/yum.repos.d/opendirectory.repo
       fi ;;
   esac

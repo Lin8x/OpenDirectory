@@ -1,0 +1,73 @@
+name: Package repositories
+
+# Builds the signed APT and DNF/Zypper repository metadata for a release and
+# attaches it to the `repodata` release, which the README and install.sh point
+# at. The packages themselves stay on their own release. release.yml calls this
+# for every stable release; run it by hand to rebuild the metadata.
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+    secrets:
+      REPO_SIGNING_KEY:
+        required: false
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release to serve, such as v0.27.0"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: package-repos
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: APT and DNF repositories
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      REPO_SIGNING_KEY: ${{ secrets.REPO_SIGNING_KEY }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the repository metadata
+        id: build
+        run: |
+          if [ -z "$REPO_SIGNING_KEY" ]; then
+            echo "::notice::REPO_SIGNING_KEY is not set, so the package repositories weren't updated."
+            exit 0
+          fi
+          sudo apt-get update
+          sudo apt-get install -y apt-utils createrepo-c
+          gh release download "$TAG" --dir pkgs \
+            -p 'OpenDirectory-AdminCenter-linux-amd64.deb' -p 'OpenDirectory-AdminCenter-linux-x86_64.rpm' \
+            -p 'opendirectory-*-linux-amd64.deb' -p 'opendirectory-*-linux-x86_64.rpm'
+          REPO_BASE_URL="https://github.com/$GH_REPO/releases/download" packaging/repo/build-repos.sh "$TAG" pkgs repo
+          echo "built=true" >> "$GITHUB_OUTPUT"
+      - name: Attach to the repodata release
+        if: steps.build.outputs.built == 'true'
+        run: |
+          gh release view repodata >/dev/null 2>&1 ||
+            gh release create repodata --prerelease --latest=false --target "$GITHUB_SHA" \
+              --title "Linux package repositories (metadata)" \
+              --notes "Signed metadata for the APT, DNF and Zypper repositories. Not a release: see the README for how to add them, or download from the versioned releases."
+          old=$(gh release view repodata --json assets -q '.assets[].name')
+          cd repo
+          # The signed indexes go last, so they never name a file that isn't there yet.
+          index="Release Release.gpg InRelease repomd.xml.asc repomd.xml"
+          mkdir ../index
+          # shellcheck disable=SC2086
+          mv $index ../index/
+          gh release upload repodata --clobber ./*
+          gh release upload repodata --clobber ../index/*
+          for f in $old; do
+            [ -e "$f" ] || [ -e "../index/$f" ] || gh release delete-asset repodata "$f" --yes
+          done
