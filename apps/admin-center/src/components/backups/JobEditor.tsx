@@ -1,16 +1,17 @@
 // A backup job: which endpoints, what, where to, when, and what is kept.
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { Archive, Boxes, CalendarClock, ChevronRight, Database, Files, Folder, HardDriveUpload, Info, Layers, LifeBuoy, ListChecks, Monitor, Plus, Search, Users } from "lucide-react";
+import { Archive, Boxes, CalendarClock, ChevronRight, Database, Files, Folder, HardDrive, HardDriveUpload, Info, Layers, LifeBuoy, ListChecks, Monitor, Plus, Search, Users } from "lucide-react";
 import { del, post, put } from "../../lib/api";
 import { useQuery } from "../../lib/hooks";
 import {
-  CONTENT, CONTENTS, KEEP_RULES, MIN_AGENT, PRESETS, ageText, autoName, chosen, contentsOn, keepText, keptAges, list, platformLabel, platformOf, plural, scheduleText,
+  CONTENT, CONTENTS, DRIVES_AGENT, KEEP_RULES, MIN_AGENT, PRESETS, ageText, autoName, chosen, contentsFor, keepText, keptAges, list, platformLabel, platformOf, plural, scheduleText,
   type BackupJob, type BackupOverview, type Content, type GuestChoice, type JobInput, type Keep, type Platform, type Preset, type Repository, type Schedule,
 } from "../../lib/backups";
 import type { Endpoint, OrgUnit } from "../../lib/types";
 import { ouPath } from "../../pages/Users";
 import { Button, Callout, Card, Confirm, ErrorNote, Field, Input, Loading, OsIcon, PageHeader, Select, Textarea, cx, useToast } from "../ui";
+import { Locations } from "./Locations";
 import { RepositoryDialog, STORAGE } from "./Repositories";
 import { Choice, NEW_SCHEDULE, Option, ScheduleFields } from "./shared";
 
@@ -70,7 +71,8 @@ function Editor({ job, start, others, repos, reloadRepos, endpoints, ous, overvi
   const members = endpoints.filter(within);
   const platforms = [...new Set(members.map(platformOf))];
   const picked = chosen(j.what);
-  const uncovered = members.filter((e) => picked.length && !contentsOn(j.what, platformOf(e)).length);
+  const custom = Object.keys(j.what.locations ?? {}).length > 0;
+  const uncovered = members.filter((e) => (picked.length || custom) && !contentsFor(j.what, e).length);
   const outdated = members.filter((e) => job?.devices.find((d) => d.id === e.id)?.agent_too_old);
   const suggested = j.scope.type === "all" ? "All endpoints"
     : autoName(j.scope.type === "endpoints" ? j.scope.ids.map((i) => endpoints.find((e) => e.id === i)?.hostname ?? "").filter(Boolean) : j.scope.ids.map((i) => ous.find((o) => o.id === i)?.name ?? "").filter(Boolean));
@@ -80,14 +82,15 @@ function Editor({ job, start, others, repos, reloadRepos, endpoints, ous, overvi
   const usesGuests = picked.includes("guests") && platforms.includes("proxmox_ve");
 
   const problem = j.scope.type !== "all" && !j.scope.ids.length ? "Select at least one endpoint or organizational unit"
-    : !picked.length ? "Choose what to back up"
-    : j.what.contents.includes("files") && !lines(text.paths).length ? "Add at least one file or folder"
+    : !picked.length && !custom ? "Choose what to back up"
+    : j.what.contents.includes("files") && !lines(text.paths).length && !custom ? "Add at least one file or folder"
     : j.what.contents.includes("command") && !j.what.command.trim() ? "Enter the command to run"
     : usesGuests && j.what.guests.pick !== "all" && (!guests.length || !guestsOk) ? "Enter guest IDs as numbers, for example 100, 105"
     : !j.destinations.length ? "Select a backup repository"
     : nameTaken ? "Another backup job has that name" : "";
 
-  const body = (): JobInput => ({ ...j, name: j.name.trim(), what: { ...j.what, paths: lines(text.paths), exclude: lines(text.exclude), guests: { ...j.what.guests, ids: guestsOk ? guests.map(Number) : [] } } });
+  const locations = Object.fromEntries(Object.entries(j.what.locations ?? {}).filter(([id]) => members.some((e) => e.id === id)));
+  const body = (): JobInput => ({ ...j, name: j.name.trim(), what: { ...j.what, locations, paths: lines(text.paths), exclude: lines(text.exclude), guests: { ...j.what.guests, ids: guestsOk ? guests.map(Number) : [] } } });
   const save = async (patch: Partial<JobInput> = {}, message?: string) => {
     setBusy(true); setError("");
     try {
@@ -131,6 +134,10 @@ function Editor({ job, start, others, repos, reloadRepos, endpoints, ous, overvi
             {uncovered.length > 0 && <div className="mt-3"><Callout tone="warn">Nothing chosen here applies to {list(uncovered.slice(0, 5).map((e) => e.hostname).concat(uncovered.length > 5 ? [plural(uncovered.length - 5, "other")] : []))}, so {uncovered.length > 1 ? "they stay" : "it stays"} without a backup.</Callout></div>}
           </Card>
 
+          <Card icon={<HardDrive />} title="Drives and folders" subtitle="Choose different ones for an endpoint, or leave it as the job has it">
+            <Locations what={j.what} jobPaths={lines(text.paths)} members={members} onChange={(locations) => setWhat({ locations })} />
+          </Card>
+
           <Card icon={<HardDriveUpload />} title="Backup repositories" subtitle="Select more than one for an off-site copy (3-2-1 rule)" actions={<Button size="sm" icon={<Plus className="size-3.5" />} onClick={() => setAdding(true)}>Add repository</Button>}>
             {repos.length ? <div className="space-y-1.5">{repos.map((r) => <Option key={r.id} checked={j.destinations.includes(r.id)} onChange={() => set({ destinations: flip(j.destinations, r.id) })} title={r.name} about={STORAGE[r.destination.type]?.label ?? r.kind} />)}</div>
               : <p className="text-sm text-ink-3">No backup repositories yet. Add the storage that backups go to.</p>}
@@ -147,12 +154,12 @@ function Editor({ job, start, others, repos, reloadRepos, endpoints, ous, overvi
         <div className="space-y-5">
           <Card icon={<ListChecks />} title="Summary">
             {members.length ? <ul className="space-y-1.5 text-[13px]">
-              {members.slice(0, 8).map((e) => { const c = contentsOn(j.what, platformOf(e)); return <li key={e.id}><b className="font-medium">{e.hostname}</b>: {c.length ? <span className="text-ink-2">{c.map((x) => CONTENT[x].label).join(", ")}</span> : <span className="text-warn">nothing selected</span>}</li>; })}
+              {members.slice(0, 8).map((e) => { const c = contentsFor(j.what, e); return <li key={e.id}><b className="font-medium">{e.hostname}</b>: {c.length ? <span className="text-ink-2">{c.map((x) => CONTENT[x].label).join(", ")}</span> : <span className="text-warn">nothing selected</span>}</li>; })}
               {members.length > 8 && <li className="text-ink-3">and {plural(members.length - 8, "more endpoint")}</li>}
             </ul> : <p className="text-[13px] text-ink-3">No endpoints selected yet.</p>}
             {problem && <p className="mt-3 border-t border-line/70 pt-3 text-xs text-ink-3">Still needed: {problem.charAt(0).toLowerCase() + problem.slice(1)}.</p>}
           </Card>
-          {outdated.length > 0 && <Callout tone="warn" title={`Update ${plural(outdated.length, "endpoint")}`}>{list(outdated.slice(0, 5).map((e) => e.hostname))} {outdated.length > 1 ? "need" : "needs"} Endpoint Agent {MIN_AGENT} or later. Agents update by themselves unless that's turned off, and backups start afterwards.</Callout>}
+          {outdated.length > 0 && <Callout tone="warn" title={`Update ${plural(outdated.length, "endpoint")}`}>{list(outdated.slice(0, 5).map((e) => e.hostname))} {outdated.length > 1 ? "need" : "needs"} Endpoint Agent {outdated.some((e) => job?.devices.find((d) => d.id === e.id)?.drives?.length) ? DRIVES_AGENT : MIN_AGENT} or later. Agents update by themselves unless that's turned off, and backups start afterwards.</Callout>}
           <Limits platforms={platforms} picked={picked} guests={j.what.guests} />
           <Card icon={<Info />} title="How it works">
             <ul className="list-disc space-y-1.5 pl-4 text-[13px] leading-relaxed text-ink-2">

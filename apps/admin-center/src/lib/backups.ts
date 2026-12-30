@@ -1,6 +1,6 @@
 // Endpoint backups: the shapes the server sends, and the names, rules and
 // summaries that several screens share.
-import type { Endpoint, OsFamily, Uuid } from "./types";
+import type { Disk, Endpoint, OsFamily, Uuid } from "./types";
 
 export type Platform = OsFamily | "proxmox_ve";
 export type Content = "users" | "files" | "whole_computer" | "databases" | "containers" | "guests" | "proxmox_host" | "phone_files" | "contacts" | "command";
@@ -11,10 +11,12 @@ export interface Schedule { frequency: Frequency; time: string; weekday: number;
 export type KeepRule = "last" | "hourly" | "daily" | "weekly" | "monthly" | "yearly";
 export type Keep = Record<KeepRule, number>;
 export interface GuestChoice { pick: "all" | "only" | "except"; ids: number[]; mode: "snapshot" | "suspend" | "stop" }
-export interface Selection { preset?: Preset | null; contents: Content[]; paths: string[]; exclude: string[]; command: string; guests: GuestChoice }
+export interface Selection { preset?: Preset | null; contents: Content[]; paths: string[]; exclude: string[]; command: string; guests: GuestChoice; locations?: Record<Uuid, EndpointLocations> }
+/** One endpoint's own drives and folders, instead of the job's. */
+export interface EndpointLocations { drives: string[]; paths: string[] }
 export type Scope = { type: "endpoints"; ids: Uuid[] } | { type: "org_units"; ids: Uuid[] } | { type: "all" };
 export interface JobInput { name: string; enabled: boolean; scope: Scope; what: Selection; destinations: Uuid[]; schedule: Schedule; keep: Keep }
-export interface BackupJob extends JobInput { id: Uuid; auto_name: boolean; devices: { id: Uuid; hostname: string; contents: Content[]; agent_too_old: boolean }[] }
+export interface BackupJob extends JobInput { id: Uuid; auto_name: boolean; devices: { id: Uuid; hostname: string; contents: Content[]; drives?: string[]; agent_too_old: boolean }[] }
 
 export type StorageType = "local" | "sftp" | "ftp" | "webdav" | "s3" | "http" | "google_drive" | "onedrive" | "dropbox";
 export type Storage = { type: StorageType } & Record<string, string | number | boolean>;
@@ -29,6 +31,8 @@ export interface BackupOverview { repos: EndpointRepo[]; runs: RestorePoint[]; s
 
 /** The first Endpoint Agent that can run backup jobs. */
 export const MIN_AGENT = "0.26.0";
+/** The first one that can back up drives besides the system drive. */
+export const DRIVES_AGENT = "0.27.0";
 
 export const plural = (n: number, w: string) => `${n.toLocaleString()} ${w}${n === 1 ? "" : "s"}`;
 export const list = (a: string[]) => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`);
@@ -41,7 +45,7 @@ const PCS: Platform[] = ["windows", "macos", "linux"];
 export const CONTENT: Record<Content, { label: string; about: string; on: Platform[] }> = {
   users: { label: "User profiles", about: "Each person's account, whole home folder and app settings, and a list of the apps installed.", on: PCS },
   files: { label: "Files and folders", about: "Any paths you list, on local or attached disks.", on: [...PCS, "proxmox_ve"] },
-  whole_computer: { label: "Entire computer", about: "Every file on the built-in disks. To recover, install the system, enroll it and restore the files.", on: PCS },
+  whole_computer: { label: "Entire computer", about: "Every file on every built-in drive and partition. To recover, install the system, enroll it and restore the files.", on: PCS },
   databases: { label: "Databases", about: "PostgreSQL, MySQL, MariaDB, MongoDB and Redis, dumped consistently while they run. Not on Windows yet.", on: PCS },
   containers: { label: "Docker containers", about: "Volumes, bind mounts and the settings to recreate each container.", on: PCS },
   guests: { label: "Virtual machines and containers", about: "Every guest on a Proxmox VE host, or the ones you pick.", on: ["proxmox_ve"] },
@@ -67,6 +71,19 @@ export const chosen = (s: Selection): Content[] => {
   return CONTENTS.filter((c) => all.has(c));
 };
 export const contentsOn = (s: Selection, p: Platform) => chosen(s).filter((c) => CONTENT[c].on.includes(p));
+
+export const isSystemDrive = (mount: string) => mount === "/" || mount.toLowerCase() === "c:\\";
+const isNetwork = (d: Disk) => /^(nfs|smb|cifs|afpfs|webdav|fuse\.sshfs|9p|ceph|glusterfs)/i.test(d.file_system);
+/** The drives a job covers on an endpoint without choices of its own. Matches `Selection::for_device` in od-core. */
+export const drivesOn = (s: Selection, e: Endpoint) =>
+  contentsOn(s, platformOf(e)).includes("whole_computer") ? e.inventory.disks.filter((d) => isSystemDrive(d.mount) || (!d.removable && !isNetwork(d) && !d.mount.startsWith("/System/Volumes/"))).map((d) => d.mount) : [];
+/** Everything an endpoint gets, its own choices included. */
+export function contentsFor(s: Selection, e: Endpoint): Content[] {
+  const all = contentsOn(s, platformOf(e)), own = s.locations?.[e.id];
+  if (!own || e.os === "android") return all;
+  const rest = all.filter((c) => c !== "whole_computer" && c !== "files");
+  return [...(own.drives.some(isSystemDrive) ? ["whole_computer" as const] : []), ...(own.paths.length || own.drives.some((m) => !isSystemDrive(m)) ? ["files" as const] : []), ...rest];
+}
 export const selectionText = (s: Selection) =>
   [...(s.preset ? [PRESETS[s.preset].label] : []), ...s.contents.map((c) => CONTENT[c].label)].join(", ");
 

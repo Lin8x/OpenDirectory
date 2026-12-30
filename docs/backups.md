@@ -26,13 +26,19 @@ Every endpoint needs Endpoint Agent 0.26.0 or later.
 | --- | --- | --- |
 | User profiles | Windows, macOS, Linux | The accounts, whole home folders with app settings, and a list of installed apps. Caches and temporary files are left out. |
 | Files and folders | Windows, macOS, Linux, Proxmox VE | Any paths, with exclusions |
-| Entire computer | Windows, macOS, Linux | Every file on the built-in disks. It isn't a disk image: to recover, install the system, enroll it and restore the files. |
+| Entire computer | Windows, macOS, Linux | Every file on every built-in drive and partition; removable disks and network shares only if you pick them. It isn't a disk image: to recover, install the system, enroll it and restore the files. |
 | Databases | Linux, macOS | PostgreSQL, MySQL, MariaDB, MongoDB and Redis, dumped while they run |
 | Docker containers | Windows, macOS, Linux | Volumes, bind mounts and each container's settings. Docker Desktop keeps volumes inside its own virtual machine, so there the job names them and fails; use bind mounts or a command |
 | Virtual machines and containers | Proxmox VE | All guests, only some, or all except some, with `vzdump` in snapshot, suspend or stop mode |
 | Proxmox VE host configuration | Proxmox VE | Cluster, storage, network and guest settings |
 | Shared storage, contacts and call log | Android | Only after the phone's user allows it in the app |
 | Custom command | Windows, macOS, Linux, Proxmox VE | Whatever the command prints is the backup |
+
+### Drives and folders
+
+An **Entire computer** backup covers every built-in drive and partition. To change that for one endpoint, choose **Customize** next to it under **Drives and folders** in the job. You see each drive with its size and use, and can tick the ones to back up and add folders on any drive the endpoint can reach. The other endpoints keep the job's choices.
+
+If a drive you picked isn't connected when the backup runs, the rest is backed up and the run is marked **Failed**, so somebody notices. Drives besides the system drive need Endpoint Agent 0.27.0 or later.
 
 ### How it works
 

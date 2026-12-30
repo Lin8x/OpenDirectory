@@ -2,14 +2,14 @@
 //! when it runs and which backups are kept. (The Management Server's own
 //! configuration backup is separate; see `od_server::backup`.)
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use chrono::{DateTime, Datelike, Local, TimeZone, Timelike, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::schedule::Schedule;
-use crate::OsFamily;
+use crate::{Disk, OsFamily};
 
 /// What a device is, as far as backups go. A Proxmox VE host runs the Linux
 /// agent, but its guests are what matters.
@@ -161,9 +161,113 @@ pub struct Selection {
     pub command: String,
     #[serde(default)]
     pub guests: Guests,
+    /// Endpoints whose drives and folders were picked for them alone.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub locations: BTreeMap<Uuid, Locations>,
+}
+
+/// The drives and folders of one endpoint, instead of the job's own.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Locations {
+    /// Where each drive or partition is mounted: `D:\\` or `/srv`.
+    #[serde(default)]
+    pub drives: BTreeSet<String>,
+    #[serde(default)]
+    pub paths: Vec<String>,
+}
+
+/// What a job comes down to on one device.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct DeviceScope {
+    pub contents: BTreeSet<Content>,
+    pub paths: Vec<String>,
+    pub drives: Drives,
+}
+
+/// The drives a device backs up on top of [`Content::WholeComputer`], which
+/// only covers the system drive and what is mounted inside it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Drives {
+    pub mounts: Vec<String>,
+    /// Drives to leave out, wherever they are mounted.
+    #[serde(default)]
+    pub skip: Vec<String>,
+    /// Someone picked these, so one that isn't there is a failure.
+    #[serde(default)]
+    pub picked: bool,
+}
+
+/// Folders of a system that a whole computer leaves out, though disks can be
+/// mounted in them.
+pub const LINUX_MOUNTS: [&str; 2] = ["/mnt", "/media"];
+
+/// Is `path` the folder `dir` or something in it?
+pub fn within(path: &str, dir: &str) -> bool {
+    let dir = dir.trim_end_matches(['/', '\\']);
+    path.strip_prefix(dir).is_some_and(|r| r.is_empty() || r.starts_with(['/', '\\']))
+}
+
+fn system_drive(d: &Disk) -> bool {
+    d.mount == "/" || d.mount.eq_ignore_ascii_case("C:\\")
+}
+
+fn network(d: &Disk) -> bool {
+    let fs = d.file_system.to_ascii_lowercase();
+    fs.starts_with("nfs") || fs.starts_with("smb") || ["cifs", "afpfs", "webdav", "fuse.sshfs", "9p", "ceph", "glusterfs"].contains(&&*fs)
 }
 
 impl Selection {
+    /// What one device copies. Unless someone picked its drives, a whole
+    /// computer is every disk that is built in.
+    pub fn for_device(&self, id: Uuid, p: Platform, disks: &[Disk]) -> DeviceScope {
+        let mut contents = self.for_platform(p);
+        if p == Platform::Android {
+            return DeviceScope { contents, ..Default::default() };
+        }
+        // macOS shows its system disk twice.
+        let disks: Vec<&Disk> = disks.iter().filter(|d| !d.mount.starts_with("/System/Volumes/")).collect();
+        let (picked, own) = (self.locations.get(&id), |d: &&&Disk| !system_drive(d));
+        let mut paths = self.paths.clone();
+        let mut skip = vec![];
+        let wanted: Vec<String> = match picked {
+            Some(l) => {
+                paths = l.paths.clone();
+                let sys = |m: &String| m == "/" || m.eq_ignore_ascii_case("C:\\");
+                if l.drives.iter().any(sys) {
+                    contents.insert(Content::WholeComputer);
+                } else {
+                    contents.remove(&Content::WholeComputer);
+                }
+                skip = disks.iter().filter(own).map(|d| d.mount.clone()).filter(|m| !l.drives.contains(m)).collect();
+                l.drives.iter().filter(|m| !sys(m)).cloned().collect()
+            }
+            None if contents.contains(&Content::WholeComputer) => {
+                disks.iter().filter(own).filter(|d| !d.removable && !network(d)).map(|d| d.mount.clone()).collect()
+            }
+            None => vec![],
+        };
+        if picked.is_some() {
+            if paths.is_empty() {
+                contents.remove(&Content::Files);
+            } else {
+                contents.insert(Content::Files);
+            }
+        }
+        // Disks mounted inside the system drive come with it.
+        let whole = contents.contains(&Content::WholeComputer);
+        let covered = |m: &str| {
+            whole
+                && matches!(p, Platform::Linux | Platform::ProxmoxVe)
+                && !LINUX_MOUNTS.iter().chain(&["/run", "/tmp"]).any(|d| within(m, d))
+                && !skip.iter().any(|s| within(m, s))
+        };
+        let mounts: Vec<String> = wanted.into_iter().filter(|m| !covered(m)).collect();
+        if picked.is_some() && !mounts.is_empty() {
+            contents.insert(Content::Files);
+        }
+        DeviceScope { contents, paths, drives: Drives { mounts, skip, picked: picked.is_some() } }
+    }
+
     /// What this job copies from one kind of device. Empty means the device
     /// would have no backup, which the job editor warns about.
     pub fn for_platform(&self, p: Platform) -> BTreeSet<Content> {
@@ -229,6 +333,8 @@ pub struct DeviceJob {
     pub contents: BTreeSet<Content>,
     #[serde(default)]
     pub paths: Vec<String>,
+    #[serde(default)]
+    pub drives: Drives,
     #[serde(default)]
     pub exclude: Vec<String>,
     #[serde(default)]
@@ -321,6 +427,8 @@ pub enum Existing {
 
 /// The first Endpoint Agent that can run backup jobs.
 pub const MIN_AGENT: &str = "0.26.0";
+/// The first agent that can back up drives besides the system drive.
+pub const DRIVES_AGENT: &str = "0.27.0";
 
 /// How many backups to keep, with the rules of Proxmox VE and Proxmox Backup
 /// Server: the options apply in this order, each keeps the newest backup of
@@ -428,6 +536,41 @@ mod tests {
         let s = Selection { contents: [Content::Files].into(), ..s };
         assert!(s.for_platform(Platform::ProxmoxVe).contains(&Content::Files));
         assert!(!s.for_platform(Platform::Android).contains(&Content::Files));
+    }
+
+    #[test]
+    fn drives_of_a_device() {
+        let disk = |m: &str, fs: &str, removable| Disk { mount: m.into(), file_system: fs.into(), removable, ..Default::default() };
+        let (a, b) = (Uuid::from_u128(1), Uuid::from_u128(2));
+        let mut s =
+            Selection { contents: [Content::WholeComputer, Content::Files].into(), paths: vec!["/data".into()], ..Default::default() };
+        let win = [disk("C:\\", "NTFS", false), disk("D:\\", "NTFS", false), disk("E:\\", "exFAT", true)];
+        let nix = [
+            disk("/", "ext4", false),
+            disk("/home", "xfs", false),
+            disk("/mnt/data", "ext4", false),
+            disk("/mnt/nas", "nfs4", false),
+            disk("/srv", "xfs", false),
+            disk("/srv/db", "xfs", false),
+        ];
+        // Not picked: every built-in disk. What's inside "/" comes with it.
+        let x = s.for_device(a, Platform::Windows, &win);
+        assert_eq!((x.drives.mounts, x.drives.picked), (vec!["D:\\".to_string()], false));
+        assert_eq!(s.for_device(a, Platform::Linux, &nix).drives.mounts, ["/mnt/data"]);
+        // Picked for one endpoint, the rest stay as they were.
+        let l = Locations { drives: ["/".into(), "/srv/db".into(), "/mnt/nas".into()].into(), paths: vec![] };
+        s.locations.insert(b, l);
+        let x = s.for_device(b, Platform::Linux, &nix);
+        assert!(x.contents.contains(&Content::WholeComputer) && x.paths.is_empty() && x.drives.picked);
+        assert_eq!(x.drives.skip, ["/home", "/mnt/data", "/srv"]);
+        assert_eq!(x.drives.mounts, ["/mnt/nas", "/srv/db"]);
+        assert_eq!(s.for_device(a, Platform::Linux, &nix).paths, ["/data"]);
+        // Without the system drive, and with a disk that is gone.
+        s.locations.insert(b, Locations { drives: ["F:\\".into()].into(), paths: vec!["C:\\Apps".into()] });
+        let x = s.for_device(b, Platform::Windows, &win);
+        assert_eq!((x.contents, x.drives.mounts), ([Content::Files].into(), vec!["F:\\".to_string()]));
+        assert_eq!(x.paths, ["C:\\Apps"]);
+        assert!(within("/srv/db", "/srv") && !within("/srv2", "/srv") && within("D:\\x", "D:\\"));
     }
 
     #[test]

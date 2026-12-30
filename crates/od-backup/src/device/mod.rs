@@ -579,6 +579,7 @@ mod tests {
             name: "j".into(),
             contents: Default::default(),
             paths: vec![],
+            drives: Default::default(),
             exclude: vec![],
             command: String::new(),
             guests: Default::default(),

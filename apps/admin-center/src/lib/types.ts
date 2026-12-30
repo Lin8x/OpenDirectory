@@ -10,7 +10,7 @@ export interface User {
   password_set_at: string | null; last_login_at: string | null; created_at: string; group_ids: Uuid[];
 }
 export interface Group { id: Uuid; name: string; description: string; ou_id: Uuid | null; member_ids: Uuid[]; endpoint_ids: Uuid[]; created_at: string }
-export interface Disk { mount: string; total_bytes: number; free_bytes: number; file_system: string }
+export interface Disk { mount: string; total_bytes: number; free_bytes: number; file_system: string; removable?: boolean }
 export interface NetInterface { name: string; mac: string; ips: string[] }
 export interface Inventory {
   hostname: string; os_name: string; os_version: string; os_edition: string; kernel_version: string; arch: string;
