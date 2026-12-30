@@ -1669,7 +1669,9 @@ async fn totp_two_factor_sign_in_and_policy() {
     };
     let (st, _) = call(&app, Method::POST, "/auth/mfa/enable", auth, Some(json!({"code":"000000"}))).await;
     assert_eq!(st, StatusCode::BAD_REQUEST);
-    let (st, v) = call(&app, Method::POST, "/auth/mfa/enable", auth, Some(json!({"code": code(-1)}))).await;
+    // Kept, because `code` moves on with the clock.
+    let enrolled = code(-1);
+    let (st, v) = call(&app, Method::POST, "/auth/mfa/enable", auth, Some(json!({"code": enrolled}))).await;
     assert_eq!(st, StatusCode::OK, "{v}");
 
     // Password alone isn't enough now.
@@ -1678,7 +1680,7 @@ async fn totp_two_factor_sign_in_and_policy() {
     assert_eq!(v["code"], "mfa_required");
     // The code used for enrollment can't be replayed.
     let (st, _) =
-        call(&app, Method::POST, "/auth/login", None, Some(json!({"username":"dan","password":"s3cure-pass!","otp": code(-1)}))).await;
+        call(&app, Method::POST, "/auth/login", None, Some(json!({"username":"dan","password":"s3cure-pass!","otp": enrolled}))).await;
     assert_eq!(st, StatusCode::UNAUTHORIZED);
     let (st, v) =
         call(&app, Method::POST, "/auth/login", None, Some(json!({"username":"dan","password":"s3cure-pass!","otp": code(0)}))).await;
