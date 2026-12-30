@@ -20,7 +20,7 @@
 
 ## Done (v0.4)
 
-- Backup & Restore: one encrypted `.odbackup` file; scheduled plans with retention to a folder or SMB/NFS share, SFTP, FTPS/FTP, WebDAV, S3-compatible storage, any HTTPS endpoint, Google Drive, OneDrive and Dropbox; verified restores.
+- Backup & Restore: one encrypted `.odbackup` file; scheduled plans with retention to a folder or SMB/NFS share, SFTP, FTPS/FTP, WebDAV, S3-compatible storage, Proxmox Backup Server, any HTTPS endpoint, Google Drive, OneDrive and Dropbox; verified restores.
 - Branding: logo, accent color, product name and support contact.
 - Coexist with or migrate from an existing Active Directory domain, at setup or later (migration captures passwords at sign-in, shows progress, and has a cutover): syncs the OU tree, users, security groups and computer accounts (pre-staged until an agent enrolls), maps an AD group to Domain Admins, checks sign-ins against the DC (LDAP bind) and caches the password, disables users deleted in AD, and a live domain browser, and a directory-only replica that reads users, groups and OUs from an OpenDirectory primary over LDAP. Not yet: nested group expansion, username renames, and testing against a real Windows Server DC (tested against OpenDirectory's own AD-schema LDAP service).
 - Integrations: import users and groups from Entra ID; webhooks, Slack and Teams alerts; guides and reachability tests for SMB, DNS, DHCP, WSUS, RDS, print and AD CS.

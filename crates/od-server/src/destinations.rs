@@ -1,6 +1,6 @@
 //! Where backups go: a local or mounted folder (including SMB/NFS shares),
 //! SFTP, FTP/FTPS, WebDAV, S3-compatible storage, a custom HTTPS endpoint,
-//! Google Drive, OneDrive and Dropbox. Each supports upload, list and delete,
+//! Google Drive, OneDrive, Dropbox and Proxmox Backup Server. Each supports upload, list and delete,
 //! which is all scheduling and retention need.
 
 use std::path::PathBuf;
@@ -108,6 +108,21 @@ pub enum Destination {
         #[serde(default = "backups_slash")]
         folder: String,
     },
+    /// Proxmox Backup Server, with an API token.
+    Pbs {
+        /// `host` or `host:port`; the port is 8007 unless given.
+        server: String,
+        datastore: String,
+        #[serde(default)]
+        namespace: String,
+        /// `user@pbs!token`
+        token_id: String,
+        #[serde(default)]
+        token_secret: String,
+        /// SHA-256 of the certificate, learned on first use.
+        #[serde(default)]
+        fingerprint: String,
+    },
 }
 
 fn port_22() -> u16 {
@@ -154,6 +169,7 @@ impl Destination {
             Destination::GoogleDrive { .. } => "Google Drive",
             Destination::Onedrive { .. } => "OneDrive",
             Destination::Dropbox { .. } => "Dropbox",
+            Destination::Pbs { .. } => "Proxmox Backup Server",
         }
     }
 
@@ -169,6 +185,7 @@ impl Destination {
             Destination::GoogleDrive { client_secret, refresh_token, .. } => vec![client_secret, refresh_token],
             Destination::Onedrive { client_secret, refresh_token, .. } => vec![client_secret, refresh_token],
             Destination::Dropbox { app_secret, refresh_token, .. } => vec![app_secret, refresh_token],
+            Destination::Pbs { token_secret, .. } => vec![token_secret],
         }
     }
 
@@ -240,6 +257,14 @@ impl Destination {
                 need(app_key, "App key")?;
                 need(refresh_token, "Refresh token")?;
             }
+            Destination::Pbs { server, datastore, token_id, token_secret, .. } => {
+                need(server, "Server")?;
+                need(datastore, "Datastore")?;
+                if !token_id.contains('@') || !token_id.contains('!') {
+                    bail!("Enter the API token ID as Proxmox shows it, for example od@pbs!backup");
+                }
+                need(token_secret, "Token secret")?;
+            }
         }
         Ok(())
     }
@@ -262,6 +287,10 @@ impl Destination {
 
     pub async fn upload(&mut self, name: &str, data: &[u8]) -> Result<()> {
         match self {
+            Destination::Pbs { .. } => {
+                crate::pbs::learn(self).await?;
+                crate::pbs::upload(self, name, data).await
+            }
             Destination::Local { path } => {
                 let dir = PathBuf::from(path.as_str());
                 std::fs::create_dir_all(&dir).with_context(|| format!("create {}", dir.display()))?;
@@ -350,6 +379,7 @@ impl Destination {
 
     pub async fn list(&mut self) -> Result<Vec<RemoteFile>> {
         let mut files = match self {
+            Destination::Pbs { .. } => crate::pbs::list(self).await?,
             Destination::Local { path } => {
                 let mut v = vec![];
                 if let Ok(rd) = std::fs::read_dir(path.as_str()) {
@@ -481,6 +511,7 @@ impl Destination {
 
     async fn delete_raw(&mut self, name: &str) -> Result<()> {
         match self {
+            Destination::Pbs { .. } => crate::pbs::delete(self, name).await,
             Destination::Local { path } => Ok(std::fs::remove_file(PathBuf::from(path.as_str()).join(name))?),
             Destination::Sftp { .. } => sftp::delete(self, name).await,
             Destination::Ftp { .. } => ftp::run(self, ftp::Op::Delete(name)).await.map(|_| ()),
@@ -558,6 +589,7 @@ impl Destination {
 
     async fn download_raw(&mut self, name: &str) -> Result<Vec<u8>> {
         match self {
+            Destination::Pbs { .. } => crate::pbs::download(self, name).await,
             Destination::Local { path } => Ok(std::fs::read(PathBuf::from(path.as_str()).join(name))?),
             Destination::Sftp { .. } => sftp::download(self, name).await,
             Destination::Ftp { .. } => {
@@ -638,7 +670,8 @@ impl Destination {
             Destination::Webdav { url, .. } | Destination::Http { url, .. } => join(url),
             Destination::S3 { prefix, .. } => join(prefix),
             Destination::Onedrive { folder, .. } | Destination::Dropbox { folder, .. } => join(folder),
-            Destination::GoogleDrive { .. } => {}
+            // Backups there have a group for each device instead of folders.
+            Destination::GoogleDrive { .. } | Destination::Pbs { .. } => {}
         }
         d
     }
@@ -689,6 +722,9 @@ impl Destination {
         // Learns the SFTP host key before copies of this are made.
         if matches!(self, Destination::Sftp { .. }) {
             self.list().await?;
+        }
+        if matches!(self, Destination::Pbs { .. }) {
+            crate::pbs::learn(self).await?;
         }
         let (dir, name) = ("opendirectory-connection-test/a", format!("{}", uuid::Uuid::new_v4().simple()));
         let probe = b"OpenDirectory connection test. Safe to delete.";
@@ -756,7 +792,7 @@ async fn ok_bytes(r: reqwest::Response) -> Result<Vec<u8>> {
 }
 
 /// Percent-encode one path segment.
-fn enc(s: &str) -> String {
+pub(crate) fn enc(s: &str) -> String {
     let mut o = String::new();
     for b in s.bytes() {
         if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {

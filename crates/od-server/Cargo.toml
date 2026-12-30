@@ -18,6 +18,10 @@ sysinfo = { version = "0.33", default-features = false, features = ["disk"] }
 od-core.workspace = true
 od-backup.workspace = true
 bytes = "1"
+crc32fast = "1"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "http1", "http2"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -72,4 +76,3 @@ windows-sys = { version = "0.52", features = ["Win32_UI_Shell"] }
 md-5 = "0.10"
 ldap3_proto = "0.9"
 tower = { version = "0.5", features = ["util"] }
-http-body-util = "0.1"

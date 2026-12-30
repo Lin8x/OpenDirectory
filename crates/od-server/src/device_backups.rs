@@ -45,6 +45,7 @@ pub struct Runtime {
     use_: Mutex<HashMap<Uuid, InUse>>,
     /// Files just read. Engines read a big file in small pieces.
     recent: Mutex<VecDeque<RecentFile>>,
+    pbs: crate::pbs::Sessions,
 }
 
 enum InUse {
@@ -472,6 +473,71 @@ async fn dest_of(s: &AppState, r: &RepoRow) -> Result<Destination> {
     Ok(destination(s, r.destination_id)?.context("this backup's destination was removed")?.destination)
 }
 
+fn is_pbs(d: &Destination) -> bool {
+    matches!(d, Destination::Pbs { .. })
+}
+
+fn key(kind: Kind, name: &str) -> String {
+    format!("{}/{name}", kind.as_str())
+}
+
+/// Make the list of a repository's files match what the storage really holds.
+/// Returns how many are missing there.
+fn adopt(s: &AppState, r: &RepoRow, stored: crate::pbs::Stored) -> Result<usize> {
+    let mut have = HashSet::new();
+    for k in Kind::ALL {
+        have.extend(s.db.backup_files(r.id, k)?.into_iter().map(|f| key(k, &f.0)));
+    }
+    if stored.is_empty() && !s.db.backup_runs(Some(r.id))?.is_empty() {
+        bail!("the backups of {} are no longer on the Proxmox Backup Server", r.hostname);
+    }
+    let there: HashSet<&str> = stored.iter().map(|f| f.0.as_str()).collect();
+    let missing: Vec<&String> = have.iter().filter(|k| !there.contains(k.as_str())).collect();
+    let mut c = s.db.lock();
+    let tx = c.transaction()?;
+    let id = r.id.to_string();
+    for (k, n) in missing.iter().filter_map(|k| k.split_once('/')) {
+        tx.execute("DELETE FROM backup_blobs WHERE repo_id = ? AND kind = ? AND name = ?", [&id, k, n])?;
+    }
+    for (f, size) in stored.iter().filter(|f| !have.contains(&f.0)) {
+        let (k, n) = f.split_once('/').context("the snapshot holds unknown files")?;
+        tx.execute(
+            "INSERT INTO backup_blobs(repo_id, kind, name, size, at) VALUES (?, ?, ?, ?, ?)",
+            params![id, k, n, *size as i64, Utc::now().to_rfc3339()],
+        )?;
+    }
+    tx.commit()?;
+    Ok(missing.len())
+}
+
+/// Runs `f` on a repository that is kept on a Proxmox Backup Server.
+macro_rules! on_pbs {
+    ($s:expr, $r:expr, $d:expr, |$p:ident| $f:expr) => {{
+        let adopt = |stored| adopt($s, $r, stored);
+        let $p = crate::pbs::Repository { sessions: &$s.backups.pbs, id: $r.id, destination: $d, group: &$r.folder, adopt: &adopt };
+        $f
+    }};
+}
+
+/// Make sure everything a run sent is really stored. Proxmox only keeps a
+/// backup once it's finished; other storage has it right away.
+pub async fn commit(s: &AppState, r: &RepoRow) -> Result<()> {
+    let d = dest_of(s, r).await?;
+    if is_pbs(&d) {
+        on_pbs!(s, r, &d, |p| p.commit().await)?;
+    }
+    Ok(())
+}
+
+/// A new run doesn't suffer from what went wrong in the last one.
+pub async fn begin(s: &AppState, r: &RepoRow) -> Result<()> {
+    let d = dest_of(s, r).await?;
+    if is_pbs(&d) {
+        on_pbs!(s, r, &d, |p| p.begin().await)?;
+    }
+    Ok(())
+}
+
 /// Store a file. Existing files are never replaced.
 pub async fn put(s: &AppState, r: &RepoRow, kind: Kind, name: &str, data: Bytes) -> Result<()> {
     check_name(kind, name)?;
@@ -494,6 +560,7 @@ pub async fn put(s: &AppState, r: &RepoRow, kind: Kind, name: &str, data: Bytes)
             let n = name.to_string();
             tokio::task::spawn_blocking(move || dir.write(kind, &n, data)).await??;
         }
+        None if is_pbs(&d) => on_pbs!(s, r, &d, |p| p.put(&key(kind, name), data).await)?,
         None => d.put_object(&dir_of(r, kind, name), name, &data).await?,
     }
     s.db.lock().execute(
@@ -522,7 +589,11 @@ pub async fn get(s: &AppState, r: &RepoRow, kind: Kind, name: &str, range: Optio
         })
         .await?;
     }
-    let b: Bytes = d.get_object(&dir_of(r, kind, name), name).await?.into();
+    let b: Bytes = if is_pbs(&d) {
+        on_pbs!(s, r, &d, |p| p.get(&key(kind, name)).await)?
+    } else {
+        d.get_object(&dir_of(r, kind, name), name).await?.into()
+    };
     if range.is_some() {
         s.backups.remember(r.id, kind, name, &b);
     }
@@ -537,6 +608,7 @@ async fn remove(s: &AppState, r: &RepoRow, kind: Kind, name: &str) -> Result<()>
             let n = name.to_string();
             tokio::task::spawn_blocking(move || dir.delete(kind, &n)).await??;
         }
+        None if is_pbs(&d) => on_pbs!(s, r, &d, |p| p.delete(&key(kind, name)).await)?,
         None => d.delete_object(&dir_of(r, kind, name), name).await?,
     }
     s.db.lock()
@@ -575,8 +647,17 @@ impl BlobStore for ServerStore {
 /// Run something slow on an open repository, off the async threads.
 pub async fn with_repo<T: Send + 'static>(s: &AppState, r: &RepoRow, f: impl FnOnce(Repo) -> Result<T> + Send + 'static) -> Result<T> {
     let pw = password(s, r)?;
+    if s.backups.maintained(r.id) {
+        begin(s, r).await?;
+    }
     let store = Arc::new(ServerStore { s: s.clone(), r: r.clone(), rt: tokio::runtime::Handle::current() });
-    tokio::task::spawn_blocking(move || f(Repo::open(store, &pw, None)?)).await?
+    let res = tokio::task::spawn_blocking(move || f(Repo::open(store, &pw, None)?)).await?;
+    if s.backups.maintained(r.id) {
+        // Any part of a cleanup leaves the repository whole.
+        let saved = commit(s, r).await;
+        return res.and_then(|x| saved.map(|_| x));
+    }
+    res
 }
 
 // ------------------------------------------------------------------ results
@@ -745,6 +826,10 @@ pub async fn maintain(s: &AppState) {
 pub async fn maintain_repo(s: &AppState, r: &RepoRow) {
     if s.backups.busy(r.id) {
         return;
+    }
+    // What a device sent before it disappeared, so it needn't send it again.
+    if let Err(e) = commit(s, r).await {
+        tracing::debug!("saving the backups of {}: {e:#}", r.hostname);
     }
     if let Err(e) = tidy(s, r).await {
         tracing::warn!("maintenance of the backups of {}: {e:#}", r.hostname);

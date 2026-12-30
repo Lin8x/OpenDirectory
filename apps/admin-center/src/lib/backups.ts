@@ -18,7 +18,7 @@ export type Scope = { type: "endpoints"; ids: Uuid[] } | { type: "org_units"; id
 export interface JobInput { name: string; enabled: boolean; scope: Scope; what: Selection; destinations: Uuid[]; schedule: Schedule; keep: Keep }
 export interface BackupJob extends JobInput { id: Uuid; auto_name: boolean; devices: { id: Uuid; hostname: string; contents: Content[]; drives?: string[]; agent_too_old: boolean }[] }
 
-export type StorageType = "local" | "sftp" | "ftp" | "webdav" | "s3" | "http" | "google_drive" | "onedrive" | "dropbox";
+export type StorageType = "local" | "sftp" | "ftp" | "webdav" | "s3" | "http" | "google_drive" | "onedrive" | "dropbox" | "pbs";
 export type Storage = { type: StorageType } & Record<string, string | number | boolean>;
 export interface Repository { id: Uuid; name: string; kind: string; destination: Storage; warnings: string[]; devices: number; stored_bytes: number }
 
