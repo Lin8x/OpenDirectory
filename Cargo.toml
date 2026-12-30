@@ -5,7 +5,7 @@ members = ["crates/od-core", "crates/od-backup", "crates/od-client", "crates/od-
 default-members = ["crates/od-core", "crates/od-backup", "crates/od-client", "crates/od-server", "crates/od-agent", "crates/od-cli", "xtask"]
 
 [workspace.package]
-version = "0.25.0"
+version = "0.26.0"
 edition = "2021"
 rust-version = "1.95"
 repository = "https://github.com/Lin8x/OpenDirectory"
