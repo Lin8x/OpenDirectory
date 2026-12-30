@@ -44,7 +44,7 @@ If a drive you picked isn't connected when the backup runs, the rest is backed u
 
 - **Encryption:** the endpoint encrypts everything before it leaves. The format is restic's repository format, with one repository for each endpoint and storage place.
 - **Only what changed is sent.** Each restore point still holds everything.
-- **The path:** endpoints send backups through the Management Server, which stores them in the repository. A repository path such as `/mnt/backup` is a path on the Management Server, not on the endpoint. For a specific disk or partition, mount it and enter its folder; for a network share, mount it or, on a Windows server, enter `\\server\share`.
+- **The path:** endpoints send backups through the Management Server, which stores them in the repository. A repository path such as `/mnt/backup` is a path on the Management Server, not on the endpoint. **Add repository** and **Edit** list its drives, partitions and mounted shares with their free space; pick one, then adjust the folder. Changing the folder later doesn't move the backups already there, so copy them first. For a disk that isn't listed, mount it on the Management Server; for a network share, mount it or, on a Windows server, enter `\\server\share`.
 - **No connection:** if the repository or the server can't be reached, the encrypted backup waits on the endpoint and is sent later. It stops before the endpoint's disk is full.
 - **Missed backups:** an endpoint that was off runs the backup once it's on again.
 - **Retention:** keep last, hourly, daily, weekly, monthly and yearly, with the rules of Proxmox VE. Old restore points are removed only after a new backup finishes. A protected restore point always stays.

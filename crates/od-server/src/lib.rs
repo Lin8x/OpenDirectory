@@ -15,6 +15,7 @@ pub mod demo;
 pub mod destinations;
 pub mod device_backups;
 pub mod docker;
+pub mod drives;
 pub mod error;
 pub mod gateway;
 pub mod iam;

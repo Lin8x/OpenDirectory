@@ -73,6 +73,12 @@ pub async fn destinations(State(s): State<AppState>, _a: Admin) -> ApiResult<Jso
     Ok(Json(core::destinations(&s)?.iter().map(|d| destination_view(&s, d, &repos)).collect::<ApiResult<_>>()?))
 }
 
+/// The drives of this server that a repository can be on.
+pub async fn drives(_a: Admin) -> ApiResult<Json<Vec<od_core::Disk>>> {
+    let list = tokio::task::spawn_blocking(crate::drives::list);
+    Ok(Json(tokio::time::timeout(std::time::Duration::from_secs(10), list).await.ok().and_then(Result::ok).unwrap_or_default()))
+}
+
 #[derive(Deserialize)]
 pub struct DestinationInput {
     name: String,
