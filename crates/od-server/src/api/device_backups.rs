@@ -173,7 +173,9 @@ struct JobDevice {
     hostname: String,
     /// Empty: nothing in this job fits the device, so it isn't backed up.
     contents: Vec<Content>,
-    /// The agent is too old to run backups.
+    /// Drives on top of the entire computer.
+    drives: Vec<String>,
+    /// The agent is too old to run this job.
     agent_too_old: bool,
 }
 
@@ -181,15 +183,24 @@ fn too_old(e: &Endpoint) -> bool {
     !od_core::policy::version_at_least(&e.agent_version, MIN_AGENT)
 }
 
+/// Older agents would leave the drives out without a word.
+fn needs_update(e: &Endpoint, drives: &Drives) -> bool {
+    too_old(e) || (*drives != Drives::default() && !od_core::policy::version_at_least(&e.agent_version, DRIVES_AGENT))
+}
+
 fn job_view(job: Job, eps: &[Endpoint], ous: &OuParents) -> JobView {
     let devices = eps
         .iter()
         .filter(|e| core::covers(&job.scope, e, ous))
-        .map(|e| JobDevice {
-            id: e.id,
-            hostname: e.hostname.clone(),
-            contents: job.what.for_platform(core::platform(e)).into_iter().collect(),
-            agent_too_old: too_old(e),
+        .map(|e| {
+            let scope = job.what.for_device(e.id, core::platform(e), &e.inventory.disks);
+            JobDevice {
+                id: e.id,
+                hostname: e.hostname.clone(),
+                contents: scope.contents.into_iter().collect(),
+                agent_too_old: needs_update(e, &scope.drives),
+                drives: scope.drives.mounts,
+            }
         })
         .collect();
     JobView { job, devices }
@@ -254,10 +265,14 @@ fn to_job(s: &AppState, id: Uuid, inp: JobInput) -> ApiResult<Job> {
     let mut what = inp.what;
     let clean = |v: Vec<String>| v.into_iter().map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect::<Vec<_>>();
     (what.paths, what.exclude) = (clean(what.paths), clean(what.exclude));
-    if what.preset.is_none() && what.contents.is_empty() {
+    for l in what.locations.values_mut() {
+        l.paths = clean(std::mem::take(&mut l.paths));
+        l.drives = clean(std::mem::take(&mut l.drives).into_iter().collect()).into_iter().collect();
+    }
+    if what.preset.is_none() && what.contents.is_empty() && what.locations.is_empty() {
         return Err(ApiError::bad_request("Choose what to back up"));
     }
-    if what.contents.contains(&Content::Files) && what.paths.is_empty() {
+    if what.contents.contains(&Content::Files) && what.paths.is_empty() && what.locations.is_empty() {
         return Err(ApiError::bad_request("Add at least one file or folder to back up"));
     }
     if what.contents.contains(&Content::Command) && what.command.trim().is_empty() {

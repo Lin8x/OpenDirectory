@@ -565,9 +565,16 @@ fn inventory(b: &Machine, r: &mut Rng) -> Inventory {
         total_bytes: b.disk_gb * gb,
         free_bytes: b.disk_gb * gb * free_pct / 100,
         file_system: fs.into(),
+        removable: false,
     }];
     if b.host == "HQ-FS-01" {
-        disks.push(Disk { mount: "D:\\".into(), total_bytes: 8000 * gb, free_bytes: 2900 * gb, file_system: "ReFS".into() });
+        disks.push(Disk {
+            mount: "D:\\".into(),
+            total_bytes: 8000 * gb,
+            free_bytes: 2900 * gb,
+            file_system: "ReFS".into(),
+            removable: false,
+        });
     }
     let mac = format!("3c:52:82:{:02x}:{:02x}:{:02x}", r.range(0, 255), r.range(0, 255), r.range(0, 255));
     let nic = match b.os {

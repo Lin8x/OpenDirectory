@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Result};
 use od_backup::device::{self, From, Item, Person};
-use od_core::backup::{Content, DeviceJob, GuestMode, Guests};
+use od_core::backup::{within, Content, DeviceJob, Drives, GuestMode, Guests};
 use serde::Deserialize;
 
 use crate::state::data_dir;
@@ -48,11 +48,12 @@ fn command(content: Content, name: &str, argv: &[&str], file_name: &str) -> Item
 /// Everything a job covers here. `problems` are parts that can't be backed
 /// up; the rest still is, but the run counts as failed.
 pub async fn items(job: &DeviceJob, problems: &mut Vec<String>) -> Vec<Item> {
-    let mut out = vec![];
+    let mut out = drives(&job.drives, &job.exclude, &mounted(), problems);
     for c in &job.contents {
         let found = match c {
             Content::Users => users(&job.exclude).await,
-            Content::WholeComputer => whole(&job.exclude).await,
+            Content::WholeComputer => whole(&[&job.exclude[..], &patterns(&job.drives.skip)].concat()).await,
+            Content::Files if job.paths.is_empty() => Ok(vec![]),
             Content::Files => Ok(vec![paths(*c, job.paths.iter().map(PathBuf::from).collect(), job.exclude.clone())]),
             Content::Command => Ok(vec![shell(&job.command)]),
             Content::Databases => databases().await,
@@ -68,6 +69,35 @@ pub async fn items(job: &DeviceJob, problems: &mut Vec<String>) -> Vec<Item> {
             Ok(v) => out.extend(v),
             Err(e) => problems.push(format!("{e:#}")),
         }
+    }
+    out
+}
+
+/// Where disks are mounted right now.
+fn mounted() -> Vec<String> {
+    sysinfo::Disks::new_with_refreshed_list().list().iter().map(|d| d.mount_point().to_string_lossy().into_owned()).collect()
+}
+
+fn patterns(mounts: &[String]) -> Vec<String> {
+    mounts.iter().map(|m| m.replace('\\', "/")).collect()
+}
+
+/// Whole drives besides the system drive. One that isn't mounted is an empty
+/// folder, which must not pass for a good backup.
+fn drives(d: &Drives, exclude: &[String], mounted: &[String], problems: &mut Vec<String>) -> Vec<Item> {
+    let mut out = vec![];
+    for m in &d.mounts {
+        if !mounted.contains(m) {
+            if d.picked {
+                problems.push(format!("the drive {m} isn't connected to this computer"));
+            }
+            continue;
+        }
+        let inside: Vec<String> = d.skip.iter().filter(|s| *s != m && within(s, m)).cloned().collect();
+        let mut ex = [exclude, &patterns(&inside)].concat();
+        ex.extend(device::own_folders(&data_dir()).map(|p| p.to_string_lossy().replace('\\', "/")));
+        ex.extend(["System Volume Information", "$Recycle.Bin", "lost+found", ".Spotlight-V100", ".fseventsd"].map(String::from));
+        out.push(Item { name: m.clone(), ..paths(Content::Files, vec![m.into()], ex) });
     }
     out
 }
@@ -374,6 +404,22 @@ mod tests {
         assert_eq!(on_host("/run/desktop/mnt/host/c/apps/web"), r"C:\apps\web");
         assert_eq!(on_host("/host_mnt/Users/avery/web"), "/Users/avery/web");
         assert_eq!(on_host("/srv/app"), "/srv/app");
+    }
+
+    #[test]
+    fn picked_drives_must_be_there() {
+        let names = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let mut d = Drives { mounts: names(&["/srv", "/mnt/usb"]), skip: names(&["/srv/db", "/home"]), picked: true };
+        let mut problems = vec![];
+        let v = drives(&d, &names(&["*.tmp"]), &names(&["/", "/srv"]), &mut problems);
+        assert_eq!((v.len(), v[0].name.as_str()), (1, "/srv"));
+        let From::Paths { exclude, .. } = &v[0].from else { panic!() };
+        assert!(exclude.contains(&"/srv/db".into()) && exclude.contains(&"*.tmp".into()) && !exclude.contains(&"/home".into()));
+        assert!(problems.len() == 1 && problems[0].contains("/mnt/usb"));
+        // A built-in disk that is gone was replaced, not forgotten.
+        d.picked = false;
+        drives(&d, &[], &names(&["/srv"]), &mut problems);
+        assert_eq!(problems.len(), 1);
     }
 
     #[test]

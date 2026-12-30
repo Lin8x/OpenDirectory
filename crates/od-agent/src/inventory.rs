@@ -40,7 +40,13 @@ pub async fn collect() -> Inventory {
         if !seen.insert((d.name().to_owned(), d.total_space())) {
             continue;
         }
-        inv.disks.push(Disk { mount, total_bytes: d.total_space(), free_bytes: d.available_space(), file_system: fs });
+        inv.disks.push(Disk {
+            mount,
+            total_bytes: d.total_space(),
+            free_bytes: d.available_space(),
+            file_system: fs,
+            removable: d.is_removable(),
+        });
     }
 
     let nets = Networks::new_with_refreshed_list();

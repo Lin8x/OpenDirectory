@@ -413,8 +413,8 @@ pub fn jobs_for(s: &AppState, e: &Endpoint, parents: &OuParents) -> Result<Vec<D
         if !j.enabled || !covers(&j.scope, e, parents) {
             continue;
         }
-        let contents = j.what.for_platform(platform(e));
-        if contents.is_empty() {
+        let scope = j.what.for_device(e.id, platform(e), &e.inventory.disks);
+        if scope.contents.is_empty() {
             continue;
         }
         let mut repos = vec![];
@@ -426,8 +426,9 @@ pub fn jobs_for(s: &AppState, e: &Endpoint, parents: &OuParents) -> Result<Vec<D
         out.push(DeviceJob {
             id: j.id,
             name: j.name,
-            contents,
-            paths: j.what.paths,
+            contents: scope.contents,
+            paths: scope.paths,
+            drives: scope.drives,
             exclude: j.what.exclude,
             command: j.what.command,
             guests: j.what.guests,

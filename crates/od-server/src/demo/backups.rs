@@ -269,7 +269,7 @@ pub fn simulate(s: &AppState, endpoint: Uuid) -> Result<()> {
     let Some(e) = s.db.get_endpoint(endpoint)? else { return Ok(()) };
     let mut r = Rng(Utc::now().timestamp() as u64);
     for j in s.db.backup_jobs()?.into_iter().filter(|j| due.contains(&j.id.to_string())) {
-        let contents = j.what.for_platform(crate::device_backups::platform(&e));
+        let contents = j.what.for_device(e.id, crate::device_backups::platform(&e), &e.inventory.disks).contents;
         for dest in &j.destinations {
             let (repo, now) = (repo_for(s, &e, *dest)?, Utc::now());
             let run_id = add_run(s, repo.id, &j, now, &parts(&e.hostname, &contents, now, 0, &mut r))?;

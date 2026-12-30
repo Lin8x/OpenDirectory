@@ -96,6 +96,9 @@ pub struct Disk {
     pub total_bytes: u64,
     pub free_bytes: u64,
     pub file_system: String,
+    /// A USB stick or another disk that people take with them.
+    #[serde(default)]
+    pub removable: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
