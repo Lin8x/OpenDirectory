@@ -4283,7 +4283,7 @@ dependencies = [
 
 [[package]]
 name = "od-admin-center"
-version = "0.27.0"
+version = "0.27.1"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -4319,7 +4319,7 @@ dependencies = [
 
 [[package]]
 name = "od-agent"
-version = "0.27.0"
+version = "0.27.1"
 dependencies = [
  "anyhow",
  "bytes",
@@ -4351,7 +4351,7 @@ dependencies = [
 
 [[package]]
 name = "od-android"
-version = "0.27.0"
+version = "0.27.1"
 dependencies = [
  "anyhow",
  "bytes",
@@ -4365,7 +4365,7 @@ dependencies = [
 
 [[package]]
 name = "od-backup"
-version = "0.27.0"
+version = "0.27.1"
 dependencies = [
  "anyhow",
  "bytes",
@@ -4384,7 +4384,7 @@ dependencies = [
 
 [[package]]
 name = "od-cli"
-version = "0.27.0"
+version = "0.27.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -4400,7 +4400,7 @@ dependencies = [
 
 [[package]]
 name = "od-client"
-version = "0.27.0"
+version = "0.27.1"
 dependencies = [
  "anyhow",
  "bytes",
@@ -4420,7 +4420,7 @@ dependencies = [
 
 [[package]]
 name = "od-core"
-version = "0.27.0"
+version = "0.27.1"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -4434,7 +4434,7 @@ dependencies = [
 
 [[package]]
 name = "od-server"
-version = "0.27.0"
+version = "0.27.1"
 dependencies = [
  "anyhow",
  "argon2 0.5.3",
@@ -8845,7 +8845,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.27.0"
+version = "0.27.1"
 dependencies = [
  "anyhow",
  "serde_json",
