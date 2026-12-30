@@ -78,7 +78,7 @@ impl HelpDesk {
                 if n > KEEP {
                     sh.messages.drain(..n - KEEP);
                 }
-                let _ = std::fs::write(history_path(), serde_json::to_vec(&sh.messages).unwrap_or_default());
+                let _ = od_core::private_fs::write(&history_path(), &serde_json::to_vec(&sh.messages).unwrap_or_default());
                 fresh.into_iter().filter(|m| m.from_it).collect()
             };
             if contact.is_some() && !first_sync {
@@ -228,7 +228,7 @@ async fn handle(sock: &mut tokio::net::TcpStream, shared: &Mutex<Shared>, client
                         let mut sh = lock(shared);
                         if sh.messages.last().map(|l| l.id < m.id).unwrap_or(true) {
                             sh.messages.push(m.clone());
-                            let _ = std::fs::write(history_path(), serde_json::to_vec(&sh.messages).unwrap_or_default());
+                            let _ = od_core::private_fs::write(&history_path(), &serde_json::to_vec(&sh.messages).unwrap_or_default());
                         }
                     }
                     respond(sock, "200 OK", "application/json", serde_json::to_string(&m).unwrap_or_default().as_bytes()).await

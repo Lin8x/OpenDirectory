@@ -1606,6 +1606,25 @@ async fn delegated_operator_sees_only_their_scope() {
     )
     .await;
     assert_eq!(st, StatusCode::NOT_FOUND);
+    // An account in scope that has Admin Center access of its own is off
+    // limits, or alex could sign in as it. A Domain Admin still can.
+    let kid_pw = format!("/users/{}/password", kid["id"].as_str().unwrap());
+    let (st, kd) = call(
+        &app,
+        Method::POST,
+        "/delegations",
+        auth,
+        Some(json!({"name":"Office","trustee_kind":"user","trustee_id": kid["id"],
+        "scope":[{"kind":"ou","id": office["id"]}],"permissions":["run_scripts"]})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{kd}");
+    let (st, _) = call(&app, Method::POST, &kid_pw, op, Some(json!({"password":"taken-over-pass-1"}))).await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    let (st, _) = login_as(&app, "kid", "taken-over-pass-1").await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+    let (st, _) = call(&app, Method::POST, &kid_pw, auth, Some(json!({"password":"another-pass-2"}))).await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
     let (_, groups) = call(&app, Method::GET, "/groups", op, None).await;
     assert_eq!(groups.as_array().unwrap().len(), 0);
 
@@ -1663,6 +1682,17 @@ async fn totp_two_factor_sign_in_and_policy() {
         call(&app, Method::POST, "/auth/login", None, Some(json!({"username":"dan","password":"s3cure-pass!","otp": code(0)}))).await;
     assert_eq!(st, StatusCode::OK, "{v}");
 
+    // A signed-in session alone can't replace the authenticator.
+    for body in [None, Some(json!({"password":"s3cure-pass!","code":"000000"})), Some(json!({"password":"nope","code": code(1)}))] {
+        let (st, _) = call(&app, Method::POST, "/auth/mfa/setup", auth, body).await;
+        assert_eq!(st, StatusCode::BAD_REQUEST);
+    }
+    let (st, _) = call(&app, Method::POST, "/auth/mfa/enable", auth, Some(json!({"code": code(1)}))).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "nothing pending");
+    // With the password and a current code it can.
+    let (st, v) = call(&app, Method::POST, "/auth/mfa/setup", auth, Some(json!({"password":"s3cure-pass!","code": code(1)}))).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+
     // Require MFA for delegated operators: they're held at enrollment.
     let (st, _) = call(&app, Method::PUT, "/mfa-policy", auth, Some(json!({"require":"delegated"}))).await;
     assert_eq!(st, StatusCode::OK);
@@ -1684,6 +1714,26 @@ async fn totp_two_factor_sign_in_and_policy() {
     assert_eq!(v["code"], "mfa_enrollment_required");
     let (_, me) = call(&app, Method::GET, "/auth/me", Some(&st_tok), None).await;
     assert_eq!(me["mfa_enrollment_required"], true);
+}
+
+#[tokio::test]
+async fn must_change_password_is_enforced_at_sign_in() {
+    let app = app();
+    let tok = setup(&app).await;
+    let auth = Some(tok.as_str());
+    let (_, me) = call(&app, Method::GET, "/auth/me", auth, None).await;
+    let path = format!("/users/{}/password", me["user"]["id"].as_str().unwrap());
+    let (st, _) = call(&app, Method::POST, &path, auth, Some(json!({"password":"temporary-pass-1","must_change_password":true}))).await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
+
+    let (st, v) = login_as(&app, "dan", "temporary-pass-1").await;
+    assert_eq!(st, StatusCode::FORBIDDEN, "{v}");
+    // Even the only Domain Admin can get back in on their own.
+    let change = json!({"username":"dan","current_password":"temporary-pass-1","new_password":"my-own-password-1"});
+    let (st, v) = call(&app, Method::POST, "/auth/change-password", None, Some(change)).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let (st, v) = login_as(&app, "dan", "my-own-password-1").await;
+    assert_eq!(st, StatusCode::OK, "{v}");
 }
 
 fn decode_b32(s: &str) -> Vec<u8> {

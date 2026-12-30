@@ -10,7 +10,7 @@ use clap::{Parser, Subcommand};
 #[command(name = "opendirectory-server", version)]
 struct Args {
     /// Where the directory database, keys and certificates are stored.
-    #[arg(long, env = "OD_DATA_DIR", default_value = default_data_dir(), global = true)]
+    #[arg(long, env = "OD_DATA_DIR", default_value = od_server::default_data_dir(), global = true)]
     data_dir: PathBuf,
     /// Address Endpoint Agents and remote admins connect to.
     #[arg(long, env = "OD_LISTEN", default_value = "0.0.0.0:8443", global = true)]
@@ -104,16 +104,6 @@ enum AdminCmd {
         #[arg(long)]
         enable: bool,
     },
-}
-
-fn default_data_dir() -> &'static str {
-    if cfg!(target_os = "windows") {
-        "C:\\ProgramData\\OpenDirectory\\server"
-    } else if cfg!(target_os = "macos") {
-        "/Library/Application Support/OpenDirectory/server"
-    } else {
-        "/var/lib/opendirectory"
-    }
 }
 
 fn main() -> anyhow::Result<()> {

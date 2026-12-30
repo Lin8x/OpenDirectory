@@ -15,12 +15,7 @@ fn item(state: ComplianceState, message: impl Into<String>) -> ComplianceItem {
 
 pub(crate) fn write_private(path: &std::path::Path, data: &[u8]) -> anyhow::Result<()> {
     let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, data)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
-    }
+    od_core::private_fs::write(&tmp, data)?;
     std::fs::rename(&tmp, path)?;
     Ok(())
 }

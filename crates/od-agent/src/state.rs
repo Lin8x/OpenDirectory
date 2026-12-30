@@ -8,9 +8,23 @@ use od_client::ServerTarget;
 use serde::{Deserialize, Serialize};
 
 pub fn data_dir() -> PathBuf {
-    if let Ok(d) = std::env::var("OD_AGENT_DIR") {
-        return PathBuf::from(d);
+    std::env::var("OD_AGENT_DIR").map(PathBuf::from).unwrap_or_else(|_| default_data_dir())
+}
+
+/// Create the data folder and keep other local users out of it: it holds the
+/// endpoint's credentials and the scripts the agent runs. On Unix the folder
+/// can still be passed through, so services can read the machine certificate
+/// by its path; the private files in it are owner-only.
+pub fn secure_data_dir() {
+    let dir = data_dir();
+    match od_core::private_fs::lock_dir(&dir, &default_data_dir(), &["agent.json"], 0o711) {
+        Ok(true) => {}
+        Ok(false) => tracing::warn!("{} holds other files too, so its permissions were left as they are", dir.display()),
+        Err(e) => tracing::warn!("couldn't restrict access to {}: {e}", dir.display()),
     }
+}
+
+fn default_data_dir() -> PathBuf {
     if cfg!(target_os = "windows") {
         PathBuf::from(std::env::var("ProgramData").unwrap_or_else(|_| "C:\\ProgramData".into())).join("OpenDirectory").join("agent")
     } else if cfg!(target_os = "macos") {
@@ -84,7 +98,8 @@ impl AgentState {
 
     pub fn load() -> Result<Option<AgentState>> {
         let p = Self::path();
-        if !p.exists() {
+        // Without permission to look, say so rather than "not enrolled".
+        if !p.try_exists().with_context(|| format!("open {} (run this as an administrator)", p.display()))? {
             return Ok(None);
         }
         let raw = std::fs::read_to_string(&p).with_context(|| format!("read {}", p.display()))?;
@@ -95,12 +110,7 @@ impl AgentState {
         let p = Self::path();
         std::fs::create_dir_all(p.parent().unwrap())?;
         let tmp = p.with_extension("json.tmp");
-        std::fs::write(&tmp, serde_json::to_vec_pretty(self)?)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
-        }
+        od_core::private_fs::write(&tmp, &serde_json::to_vec_pretty(self)?)?;
         std::fs::rename(&tmp, &p)?;
         Ok(())
     }

@@ -65,6 +65,21 @@ impl Operator {
             Err(ApiError::not_found("Endpoint"))
         }
     }
+    /// Refuse unless this operator may reset the user's password. Accounts
+    /// that can use the Admin Center themselves are for Domain Admins only:
+    /// whoever sets such a password could sign in with that account's access
+    /// (like AdminSDHolder protecting privileged accounts in AD).
+    pub fn need_password_reset(&self, state: &AppState, u: &User) -> Result<(), ApiError> {
+        self.need_user(u, crate::rbac::Permission::ResetPasswords)?;
+        if !self.access.domain_admin && !crate::rbac::Access::resolve(state, u)?.is_empty() {
+            return Err(ApiError::forbidden(if u.id == self.user.id {
+                "Change your own password with \"Change password\" on the sign-in screen"
+            } else {
+                "This account has Admin Center access, so only a Domain Admin can reset its password"
+            }));
+        }
+        Ok(())
+    }
     pub fn need_user(&self, u: &User, p: crate::rbac::Permission) -> Result<(), ApiError> {
         if self.access.user(u, p) {
             Ok(())

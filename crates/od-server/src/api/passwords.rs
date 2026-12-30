@@ -259,7 +259,7 @@ pub async fn delete_pso(State(s): State<AppState>, admin: Admin, Path(id): Path<
 /// the password generator can meet the rules that apply.
 pub async fn user_resultant(State(s): State<AppState>, op: Operator, Path(id): Path<Uuid>) -> ApiResult<Json<Resultant>> {
     let u = s.db.get_user(id)?.ok_or_else(|| ApiError::not_found("User"))?;
-    op.need_user(&u, crate::rbac::Permission::ResetPasswords)?;
+    op.need_password_reset(&s, &u)?;
     Ok(Json(resultant(&s, Some(id))))
 }
 

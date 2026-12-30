@@ -17,7 +17,6 @@ use super::{required, validate_password, validate_username};
 use crate::auth::{Admin, Operator};
 use crate::crypto::{hash_password, random_token, sha256_hex, verify_password};
 use crate::error::{ApiError, ApiResult};
-use crate::rbac::Permission;
 use crate::AppState;
 
 const SESSION_HOURS: i64 = 12;
@@ -463,6 +462,14 @@ pub async fn login(State(s): State<AppState>, Json(req): Json<LoginRequest>) -> 
         return Err(ApiError::new(
             StatusCode::FORBIDDEN,
             "Your password has expired. Choose a new one with \"Change password\" on the sign-in screen.",
+        ));
+    }
+    // Synced accounts change their password at the domain controller instead.
+    if user.must_change_password && super::ad_sync::password_owner(&s, user.id).is_none() {
+        s.db.audit(&user.username, "auth.failed", "", "Password change required");
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "You must change your password before signing in. Choose a new one with \"Change password\" on the sign-in screen.",
         ));
     }
     let mfa = super::mfa::enabled(&s, user.id);
@@ -1296,7 +1303,7 @@ pub async fn reset_password(
 ) -> ApiResult<StatusCode> {
     super::ad_sync::guard(&s, id)?;
     let mut u = s.db.get_user(id)?.ok_or_else(|| ApiError::not_found("User"))?;
-    admin.need_user(&u, Permission::ResetPasswords)?;
+    admin.need_password_reset(&s, &u)?;
     super::passwords::check(&s, Some(id), &inp.password)?;
     super::passwords::set(&s, id, &inp.password)?;
     u.must_change_password = inp.must_change_password;
