@@ -13,7 +13,8 @@
 #   opendirectory-agent-linux-x86_64.rpm          Fedora, RHEL, Rocky, Alma, openSUSE
 #   opendirectory-agent-linux-x86_64.pkg.tar.zst  Arch, Manjaro, EndeavourOS
 #
-# Packages install the binary to /usr/bin. The agent package enrolls
+# Packages install the binary to /usr/bin. The CLI is odctl there, because od is
+# part of coreutils. The agent package enrolls
 # unattended when /etc/opendirectory/enroll.conf exists (see
 # agent-postinstall.sh); otherwise `enroll --install` creates the service, as on
 # every other OS. The server package leaves `install-service` to the admin.
@@ -41,7 +42,7 @@ printf '#!/bin/sh\nexit 0\n' >"$noop"
 components=(
   "opendirectory-agent|opendirectory-agent|opendirectory-agent-linux-x64|OpenDirectory Endpoint Agent: applies Group Policy and reports inventory to the Management Server|"
   "opendirectory-server|opendirectory-server|opendirectory-server-linux-x64|OpenDirectory Management Server: directory, Group Policy and endpoint management|sudo opendirectory-server install-service"
-  "opendirectory-cli|od|od-linux-x64|od, the OpenDirectory command-line client for the Management Server|od --help"
+  "opendirectory-cli|odctl|od-linux-x64|OpenDirectory command-line client for the Management Server (odctl)|odctl --help"
 )
 
 for c in "${components[@]}"; do

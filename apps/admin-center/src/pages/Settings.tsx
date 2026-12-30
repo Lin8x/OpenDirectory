@@ -51,7 +51,7 @@ export default function Settings() {
             <CodeBlock label="Server address" code={address} />
             <CodeBlock label="Web console (open in any browser)" code={`${address}/`} />
             {s?.tls_fingerprint && <CodeBlock label="TLS fingerprint" code={s.tls_fingerprint} />}
-            <CodeBlock label="od CLI" code={`od login --server ${address} ${s?.tls_fingerprint ? `--fingerprint ${s.tls_fingerprint} ` : ""}--username ${me?.user.username}`} />
+            <CodeBlock label="od CLI (odctl in the Linux packages)" code={`od login --server ${address} ${s?.tls_fingerprint ? `--fingerprint ${s.tls_fingerprint} ` : ""}--username ${me?.user.username}`} />
             <p className="text-sm text-ink-3">{overVpn ? "The other computer needs the same VPN connected." : "The other computer must be on the local network. From outside it, use a VPN; the Admin Center isn't served over the internet."}</p>
             <Explain term="fingerprint" />
           </div>

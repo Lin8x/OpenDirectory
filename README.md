@@ -292,7 +292,7 @@ curl -fsSL https://github.com/Lin8x/OpenDirectory/releases/latest/download/insta
 
 <br>
 
-System updates then keep the Admin Center current. The repositories also have `opendirectory-server` and `opendirectory-agent`, and are signed with the [release key](docs/verify.md).
+System updates then keep the Admin Center current. The repositories also have `opendirectory-server`, `opendirectory-agent` and `opendirectory-cli` (the `odctl` command), and are signed with the [release key](docs/verify.md).
 
 **Debian, Ubuntu, Linux Mint, Pop!_OS (APT)**
 
@@ -408,7 +408,7 @@ You don't download the Endpoint Agent by hand: **Admin Center > Enrollment** sho
 | macOS | `OpenDirectory-Agent-macos-universal.pkg` | Stage `/Library/Application Support/OpenDirectory/enroll.conf` with `SERVER=`, `TOKEN=` and `FINGERPRINT=` lines, then install the package with your MDM |
 | Linux | `opendirectory-agent-linux-amd64.deb`, `-x86_64.rpm`, `-x86_64.pkg.tar.zst` | Stage `/etc/opendirectory/enroll.conf` the same way, then install the package (Ansible, Puppet, Salt, kickstart) |
 
-The **Management Server** and the **od CLI** are built into the Admin Center. For a dedicated server, use the [Docker image](docs/DOCKER.md), the `opendirectory-server` and `opendirectory-cli` Linux packages, or the raw binaries on the [Releases page](https://github.com/Lin8x/OpenDirectory/releases/latest). Packaging details are in [packaging/README.md](packaging/README.md).
+The **Management Server** and the **od CLI** are built into the Admin Center. For a dedicated server, use the [Docker image](docs/DOCKER.md), the `opendirectory-server` and `opendirectory-cli` Linux packages (there the command is `odctl`, because Linux already has an `od`), or the raw binaries on the [Releases page](https://github.com/Lin8x/OpenDirectory/releases/latest). Packaging details are in [packaging/README.md](packaging/README.md).
 
 </details>
 
@@ -434,6 +434,8 @@ sudo opendirectory-server install-service     # systemd, launchd or a Windows Se
 od init --server https://<host>:8443 --fingerprint <sha256>   # interactive wizard, or pass --baseline, --organization, ... flags
 od status
 ```
+
+With the `opendirectory-cli` Linux package, type `odctl` instead of `od`.
 
 `od init --help` lists every flag, so setup can be fully scripted (`OD_PASSWORD` supplies the password). `od init --dry-run` prints the plan without creating anything. For Docker, see [Docker and web mode](#docker).
 
@@ -571,7 +573,7 @@ flowchart LR
 | Android agent | `apps/android-agent` | 48 KB Android app with inventory, security status, the managed-device notice and help desk chat. |
 | Android app | `apps/android-mobile` | Read-only Admin Center for phones and tablets (about 50 KB). |
 | iOS / iPadOS app | `apps/ios` | Read-only Admin Center in SwiftUI. |
-| CLI | `od` | Everything the Admin Center does, scriptable, with `od explain <term>` for newcomers. |
+| CLI | `od` (`odctl` in the Linux packages) | Everything the Admin Center does, scriptable, with `od explain <term>` for newcomers. |
 
 Agents always connect out to the Management Server and pin its certificate fingerprint, so endpoints never need inbound ports. Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the details.
 

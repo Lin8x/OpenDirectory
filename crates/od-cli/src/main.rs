@@ -6,12 +6,27 @@ mod glossary;
 use std::path::PathBuf;
 
 use anyhow::{anyhow, bail, Context, Result};
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use od_client::{Client, ServerTarget};
 use od_core::policy::Policy;
 use od_core::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+
+/// The command's name: `odctl` in the Linux packages, because coreutils already
+/// has an `od` there, and `od` everywhere else.
+fn me() -> &'static str {
+    let path = std::env::args_os().next().unwrap_or_default();
+    name_for(std::path::Path::new(&path))
+}
+
+fn name_for(program: &std::path::Path) -> &'static str {
+    if program.file_stem().is_some_and(|n| n == "odctl") {
+        "odctl"
+    } else {
+        "od"
+    }
+}
 
 #[derive(Parser)]
 #[command(name = "od", version, about = "OpenDirectory command-line interface")]
@@ -116,7 +131,7 @@ enum Cmd {
         #[arg(long)]
         filter: Option<String>,
     },
-    /// Explain a directory term in plain language (e.g. `od explain gpo`).
+    /// Explain a directory term in plain language (e.g. `explain gpo`).
     Explain { term: Option<String> },
 }
 
@@ -302,7 +317,8 @@ fn config_path() -> PathBuf {
 
 fn load_config() -> Result<Config> {
     let p = config_path();
-    let raw = std::fs::read_to_string(&p).map_err(|_| anyhow!("Not signed in. Run `od login --server <url> --username <name>` first."))?;
+    let raw =
+        std::fs::read_to_string(&p).map_err(|_| anyhow!("Not signed in. Run `{} login --server <url> --username <name>` first.", me()))?;
     Ok(serde_json::from_str(&raw)?)
 }
 
@@ -388,7 +404,8 @@ fn print_json(v: &impl Serialize) -> Result<()> {
 
 #[tokio::main]
 async fn main() {
-    let cli = Cli::parse();
+    let matches = Cli::command().name(me()).get_matches();
+    let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
     if let Err(e) = run(cli).await {
         eprintln!("error: {e:#}");
         std::process::exit(1);
@@ -416,7 +433,11 @@ async fn run(cli: Cli) -> Result<()> {
             let c = Client::new(&target)?;
             let st: Value = c.get("/setup").await?;
             if st["needs_setup"] == false && !dry_run {
-                bail!("This Management Server already has a domain ({}). Use `od login` instead.", st["domain"].as_str().unwrap_or("?"));
+                bail!(
+                    "This Management Server already has a domain ({}). Use `{} login` instead.",
+                    st["domain"].as_str().unwrap_or("?"),
+                    me()
+                );
             }
             let organization = match organization {
                 Some(o) => o,
@@ -510,7 +531,7 @@ async fn run(cli: Cli) -> Result<()> {
             let name = resp["user"]["username"].as_str().unwrap_or(&admin).to_string();
             save_config(&Config { server: target, token, username: name.clone() })?;
             println!("\nDomain {domain} created. Signed in as {name}.");
-            println!("Next: `od enroll` prints the command to enroll a computer.");
+            println!("Next: `{} enroll` prints the command to enroll a computer.", me());
         }
         Cmd::Script(cmd) => {
             let c = client()?;
@@ -680,7 +701,7 @@ async fn run(cli: Cli) -> Result<()> {
             }
             Some(t) => match glossary::lookup(&t) {
                 Some((k, v)) => println!("{k}\n  {v}"),
-                None => bail!("No entry for \"{t}\". Run `od explain` to list every term."),
+                None => bail!("No entry for \"{t}\". Run `{} explain` to list every term.", me()),
             },
         },
     }
@@ -946,7 +967,7 @@ fn ask(label: &str, default: Option<&str>) -> Result<String> {
         std::io::stdout().flush()?;
         let mut line = String::new();
         if std::io::stdin().read_line(&mut line)? == 0 {
-            bail!("No input (use flags to run non-interactively; see `od init --help`)");
+            bail!("No input (use flags to run non-interactively; see `{} init --help`)", me());
         }
         let v = line.trim();
         if !v.is_empty() {
@@ -1054,7 +1075,7 @@ async fn run_script_cmd(c: &Client, cmd: ScriptCmd, json_out: bool) -> Result<()
                 println!("Would run on: {}", hosts("targets"));
             } else {
                 println!("Queued on: {}", hosts("targets"));
-                println!("See results with `od endpoint show <hostname>` or in the Admin Center's Script Library.");
+                println!("See results with `{} endpoint show <hostname>` or in the Admin Center's Script Library.", me());
             }
             if r["skipped"].as_array().map(|a| !a.is_empty()).unwrap_or(false) {
                 println!("Skipped (wrong OS): {}", hosts("skipped"));
@@ -1111,7 +1132,7 @@ async fn vuln(cmd: VulnCmd, json_out: bool) -> Result<()> {
                 return print_json(&s);
             }
             if s["scanning"] != true {
-                println!("Scanning is off. Turn it on with `od vuln scanning on`.");
+                println!("Scanning is off. Turn it on with `{} vuln scanning on`.", me());
             }
             let n = &s["cves"];
             println!(
@@ -1232,4 +1253,18 @@ async fn vuln(cmd: VulnCmd, json_out: bool) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::name_for;
+    use std::path::Path;
+
+    #[test]
+    fn the_linux_packages_call_it_odctl() {
+        assert_eq!(name_for(Path::new("/usr/bin/odctl")), "odctl");
+        assert_eq!(name_for(Path::new("od")), "od");
+        assert_eq!(name_for(Path::new("./od-linux-x64")), "od");
+        assert_eq!(name_for(Path::new("")), "od");
+    }
 }

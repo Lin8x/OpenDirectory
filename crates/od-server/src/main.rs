@@ -172,7 +172,8 @@ fn main() -> anyhow::Result<()> {
             od_server::service::install(&svc_args())?;
             println!("{} installed and started. It starts automatically at boot.", od_server::service::DISPLAY_NAME);
             println!("Data directory: {}", args.data_dir.display());
-            println!("Next: run `od init --server https://<this-host>:{}` to create your domain, or open the Admin Center and connect to this server.", args.listen.port());
+            let cli = if cfg!(target_os = "linux") { "odctl" } else { "od" };
+            println!("Next: run `{cli} init --server https://<this-host>:{}` to create your domain, or open the Admin Center and connect to this server.", args.listen.port());
             Ok(())
         }
         Cmd::UninstallService => {

@@ -17,7 +17,7 @@ OpenDirectory does the day-to-day job of Windows Server with Active Directory an
 | **Admin Center** | The management console (like Active Directory Users and Computers plus the Group Policy Management Console) | An admin's desktop |
 | **Management Server** | The domain controller: it holds the directory database and computes policy | Inside the Admin Center, or on its own server |
 | **Endpoint Agent** | The client-side service that applies policy and reports back | Every managed computer |
-| **`od` CLI** | PowerShell's AD module: everything the console does, from a terminal | Anywhere |
+| **`od` CLI** | PowerShell's AD module: everything the console does, from a terminal. The Linux packages call it `odctl` | Anywhere |
 
 ---
 
