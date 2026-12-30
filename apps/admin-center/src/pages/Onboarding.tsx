@@ -11,6 +11,7 @@ import { BrandMark, useBranding } from "../lib/branding";
 import { Button, Callout, Field, Input, Select, Switch, cx, Tile } from "../components/ui";
 import { DEMO_AUTOLOGIN_KEY, DemoSignIn, useDemo } from "../components/Demo";
 import { VersionStatus } from "../lib/updates";
+import { BlockedMachine } from "../components/Access";
 
 export function Frame({ children, wide, wider }: { children: ReactNode; wide?: boolean; wider?: boolean }) {
   return (
@@ -430,6 +431,9 @@ export function LoginPage() {
   const [otp, setOtp] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [blocked, setBlocked] = useState(false);
+  // Signed in at the identity provider, but a code is still needed here.
+  const [ticket, setTicket] = useState<string | null>(null);
   const demo = useDemo();
   // Opened from "Explore a demo directory": sign in as the sample Domain Admin.
   useEffect(() => {
@@ -450,15 +454,19 @@ export function LoginPage() {
     history.replaceState(null, "", location.pathname);
     const t = q.get("token");
     if (t) void signIn(t).catch((e: Error) => setErr(e.message));
+    else if (q.get("mfa")) { setTicket(q.get("mfa")); setOtp(""); }
     else if (q.get("error")) setErr(q.get("error"));
   }, [signIn]);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true); setErr(null);
     try {
-      const r = await post<{ token: string }>("/auth/login", { username: u, password: p, ...(otp !== null ? { otp } : {}) });
+      const r = ticket
+        ? await post<{ token: string }>("/auth/oidc/mfa", { ticket, otp })
+        : await post<{ token: string }>("/auth/login", { username: u, password: p, ...(otp !== null ? { otp } : {}) });
       await signIn(r.token);
     } catch (e) {
+      if (e instanceof ApiError && e.code === "machine_blocked") { setBlocked(true); setBusy(false); return; }
       // Accounts with two-factor sign-in get a second step.
       if (e instanceof ApiError && e.code === "mfa_required") {
         if (otp === null) { setOtp(""); setBusy(false); return; }
@@ -467,6 +475,20 @@ export function LoginPage() {
       setErr((e as Error).message); setBusy(false);
     }
   };
+  if (blocked) return <Frame><BlockedMachine onBack={() => { setBlocked(false); setP(""); setOtp(null); setTicket(null); }} /></Frame>;
+  if (ticket) return (
+    <Frame>
+      <form onSubmit={submit} className="space-y-4 rounded-2xl border border-line bg-panel p-7 shadow-xl">
+        <div><h1 className="text-xl font-semibold">Two-factor sign-in</h1><p className="mt-1 text-sm text-ink-2">Your organization also asks for a code after single sign-on.</p></div>
+        <Field label="Authenticator code" hint="The 6-digit code from your authenticator app.">
+          <Input value={otp ?? ""} onChange={(e) => setOtp(e.target.value.replace(/[^0-9]/g, "").slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" autoFocus placeholder="123456" />
+        </Field>
+        {err && <Callout tone="warn">{err}</Callout>}
+        <Button variant="primary" className="w-full" loading={busy} type="submit" disabled={otp?.length !== 6}>{t("signIn.verify")}</Button>
+        <p className="text-center text-xs"><button type="button" className="text-accent hover:underline" onClick={() => { setTicket(null); setOtp(null); setErr(null); }}>Back to sign in</button></p>
+      </form>
+    </Frame>
+  );
   return (
     <Frame>
       <form onSubmit={submit} className="rounded-2xl border border-line bg-panel p-7 shadow-xl">

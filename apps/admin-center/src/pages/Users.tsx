@@ -80,7 +80,7 @@ export default function Users() {
     <>
       <PageHeader title="Users" term="user"
         subtitle="People who can sign in to your managed endpoints. Domain Admins can also sign in to this Admin Center."
-        actions={<Button variant="primary" icon={<UserPlus className="size-4" />} onClick={() => setCreating(true)}>New user</Button>} />
+        actions={<Button variant="primary" needs="full" icon={<UserPlus className="size-4" />} onClick={() => setCreating(true)}>New user</Button>} />
       <Card padded={false}>
         <ListToolbar view={view} placeholder="Search name, username, email, department" noun={["user", "users"]} />
         {users.loading && !users.data ? <Loading /> : users.error ? <div className="p-4"><ErrorNote message={users.error} onRetry={users.reload} /></div> : (

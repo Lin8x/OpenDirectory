@@ -37,7 +37,7 @@ export default function PasswordPolicies() {
   return (
     <>
       <PageHeader title="Password Policies" guide="02-directory#users-one-account-per-person" term="pso" subtitle="Rules for directory passwords: the Default Domain Password Policy, plus stricter or looser policies for specific security groups."
-        actions={<Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setEdit("new")}>New password policy</Button>} />
+        actions={<Button variant="primary" needs="full" icon={<Plus className="size-4" />} onClick={() => setEdit("new")}>New password policy</Button>} />
       <div className="grid gap-5 lg:grid-cols-2">
         <Card icon={<KeyRound />} title="Default Domain Password Policy" subtitle="Applies to everyone not covered by a fine-grained policy">
           {d && <div className="space-y-4"><RulesForm r={d} set={setD} />

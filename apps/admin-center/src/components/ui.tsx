@@ -9,15 +9,18 @@ import { createPortal } from "react-dom";
 import { useShape } from "../lib/windowShape";
 import { GLOSSARY } from "../lib/glossary";
 import { guidePath, shortTitle } from "../lib/guide";
-import { useLearnMode } from "../lib/session";
+import { useAllows, useLearnMode } from "../lib/session";
+import { levelInfo, type Level } from "../lib/access";
 import { isHeadCell, SortHeader, type HeadCell, type SortDir } from "./DataView";
 
 export function cx(...c: (string | false | null | undefined)[]) { return c.filter(Boolean).join(" "); }
 
 // ------------------------------------------------------------ buttons & inputs
 type Variant = "primary" | "secondary" | "ghost" | "danger";
-export function Button({ variant = "secondary", size = "md", loading, icon, children, className, disabled, ...rest }:
-  ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: "sm" | "md"; loading?: boolean; icon?: ReactNode }) {
+export function Button({ variant = "secondary", size = "md", loading, icon, children, className, disabled, needs, title, ...rest }:
+  ButtonHTMLAttributes<HTMLButtonElement> & { /** Grey it out on machines that Conditional Access limits to less than this. */ needs?: Level; variant?: Variant; size?: "sm" | "md"; loading?: boolean; icon?: ReactNode }) {
+  const allows = useAllows();
+  const no = !!needs && !allows(needs);
   const v = {
     primary: "bg-accent text-accent-ink shadow-[0_0.5px_1px_rgb(0_0_0/0.15),inset_0_0.5px_0_rgb(255_255_255/0.2)] hover:brightness-110 active:brightness-95",
     secondary: "bezel bg-panel text-ink hover:bg-panel-2 active:bg-fill dark:bg-[#3a3a3d] dark:hover:bg-[#444448]",
@@ -25,8 +28,9 @@ export function Button({ variant = "secondary", size = "md", loading, icon, chil
     danger: "bg-bad text-white shadow-[0_0.5px_1px_rgb(0_0_0/0.15)] hover:brightness-110 active:brightness-95",
   }[variant];
   return (
-    <button {...rest} disabled={disabled || loading}
-      className={cx("od-btn inline-flex items-center justify-center gap-1.5 rounded-md font-medium transition-[filter,background-color,box-shadow] duration-100 disabled:opacity-45 disabled:pointer-events-none whitespace-nowrap",
+    <button {...rest} disabled={disabled || loading || no} title={no ? `Needs a machine with ${levelInfo(needs).label.toLowerCase()}` : title}
+      className={cx("od-btn inline-flex items-center justify-center gap-1.5 rounded-md font-medium transition-[filter,background-color,box-shadow] duration-100 disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap",
+        !no && "disabled:pointer-events-none",
         size === "sm" ? "h-[26px] px-2.5 text-[12.5px]" : "h-[30px] px-3.5 text-[13px]", v, className)}>
       {loading ? <Loader2 className="size-4 animate-spin" /> : icon}
       {children}

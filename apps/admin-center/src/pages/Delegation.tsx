@@ -64,7 +64,7 @@ export default function DelegationPage() {
   return (
     <div className="space-y-5">
       <PageHeader title="Delegation of Control" subtitle="Let people who aren't Domain Admins manage only the devices and accounts you choose. They see nothing else."
-        actions={<Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setEdit("new")}>Delegate control</Button>} />
+        actions={<Button variant="primary" needs="full" icon={<Plus className="size-4" />} onClick={() => setEdit("new")}>Delegate control</Button>} />
       <Callout>Each delegation is saved as an access policy attached to its user or group, so you can also see, test and fine-tune it in <Link className="text-accent" to="/iam">Access Policies</Link>, which adds deny rules, conditions, roles and tags.</Callout>
       <Callout>Delegated operators sign in to this console (in the desktop app or the web console) with their own account. Endpoints, users and groups outside their scope are hidden from them everywhere. Require two-factor sign-in for them in <b>Settings</b>.</Callout>
       {(list.data ?? []).length === 0 ? (

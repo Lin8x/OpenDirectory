@@ -1,8 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { knownIcon, type AppIcon } from "./appIcon";
-import { desktop, get, getToken, isDesktop, post, setMfaEnrollmentHandler, setToken, setUnauthorizedHandler, type ConnectionState } from "./api";
+import { desktop, get, getToken, isDesktop, post, setLimitedHandler, setMfaEnrollmentHandler, setToken, setUnauthorizedHandler, type ConnectionState } from "./api";
 import type { ServerInfo, User } from "./types";
 import { useLocalStorage } from "./hooks";
+import { rank, type AccessDecision, type Level } from "./access";
 
 export type Phase = "loading" | "connect" | "unreachable" | "setup" | "login" | "mfa" | "ready";
 
@@ -23,12 +24,22 @@ export interface Me {
   assumed_role?: { id: string; name: string; expires_at: string } | null;
   mfa_enabled: boolean;
   mfa_enrollment_required: boolean;
+  /** When this account can't continue without MFA, while it still has time to set it up. */
+  mfa_setup_by?: string | null;
+  /** What Conditional Access leaves of the account's access on this machine, when that is less than everything. */
+  limit?: AccessDecision | null;
 }
 
 /** Whether the signed-in account holds a permission anywhere in its scope. */
 export function useCan() {
   const { me } = useSession();
   return (p: Permission) => !!me && (me.domain_admin || me.permissions.includes(p));
+}
+/** Whether this machine's limit allows a level. Without a limit, everything is allowed. */
+export function useAllows() {
+  // Buttons outside a session, such as in the update window, have no limit.
+  const limit = useContext(Ctx)?.me?.limit;
+  return (l: Level) => !limit || rank(limit.level) >= rank(l);
 }
 export interface DemoInfo { password: string; accounts: { username: string; display_name: string; description: string }[] }
 interface SetupInfo { needs_setup: boolean; organization: string | null; domain: string | null; server: ServerInfo; demo?: DemoInfo }
@@ -40,6 +51,8 @@ interface SessionCtx {
   connection: ConnectionState | null;
   error: string | null;
   refresh: () => Promise<void>;
+  /** Update the account's details without leaving the page. */
+  refreshMe: () => Promise<void>;
   signIn: (token: string) => Promise<void>;
   signOut: () => Promise<void>;
   setConnection: (c: ConnectionState) => void;
@@ -83,11 +96,27 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const refreshMe = useCallback(async () => {
+    if (!getToken()) return;
+    try {
+      const m = await get<Me>("/auth/me");
+      setMe(m);
+      if (m.mfa_enrollment_required) setPhase("mfa");
+    } catch { /* the next request says what's wrong */ }
+  }, []);
+  // Limits can change while someone is signed in.
   useEffect(() => {
+    if (phase !== "ready") return;
+    const t = setInterval(() => void refreshMe(), 60_000);
+    return () => clearInterval(t);
+  }, [phase, refreshMe]);
+
+  useEffect(() => {
+    setLimitedHandler(() => void refreshMe());
     setUnauthorizedHandler(() => { setToken(null); setMe(null); setPhase("login"); });
     setMfaEnrollmentHandler(() => setPhase("mfa"));
     void refresh();
-  }, [refresh]);
+  }, [refresh, refreshMe]);
 
   const signIn = useCallback(async (t: string) => { setToken(t); await refresh(); }, [refresh]);
   const signOut = useCallback(async () => {
@@ -96,7 +125,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
   const setConnection = useCallback((c: ConnectionState) => { setConn(c); setToken(null); void refresh(); }, [refresh]);
 
-  return <Ctx.Provider value={{ phase, me, setup, connection, error, refresh, signIn, signOut, setConnection }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ phase, me, setup, connection, error, refresh, refreshMe, signIn, signOut, setConnection }}>{children}</Ctx.Provider>;
 }
 
 // Learn mode and theme preferences.

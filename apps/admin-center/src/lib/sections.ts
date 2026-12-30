@@ -7,7 +7,7 @@ export const SECTION_COLOR: Record<string, string> = data.sections;
 export const SETTING_COLOR: Record<keyof typeof data.settings, string> = data.settings;
 
 const PAGES: Record<string, string> = {
-  users: "Directory", groups: "Directory", ous: "Directory", delegation: "Directory", iam: "Directory", "password-policies": "Directory", "recycle-bin": "Directory",
+  users: "Directory", groups: "Directory", ous: "Directory", delegation: "Directory", iam: "Directory", "conditional-access": "Directory", "password-policies": "Directory", "recycle-bin": "Directory",
   endpoints: "Endpoints", mobile: "Endpoints", enroll: "Endpoints", scripts: "Endpoints", patches: "Endpoints", vulnerabilities: "Endpoints", backups: "Endpoints", helpdesk: "Endpoints",
   gpos: "Policy",
   "security-alerts": "Monitoring", topology: "Monitoring", audit: "Monitoring", replication: "Monitoring",

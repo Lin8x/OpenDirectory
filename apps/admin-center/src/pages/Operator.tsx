@@ -23,6 +23,7 @@ import { EndpointVulnerabilities, useEndpointVulnerabilities } from "../componen
 import { MfaCard } from "../components/Mfa";
 import { LapsCard } from "./EndpointDetail";
 import HelpDesk from "./HelpDesk";
+import { SessionBanners } from "../components/Access";
 import { DemoBanner } from "../components/Demo";
 import { useWindowShape } from "../lib/windowShape";
 import { SECTION_COLOR, sectionColor } from "../lib/sections";
@@ -122,6 +123,7 @@ function OperatorShell({ children }: { children: ReactNode }) {
           </div>
         )}
         <div className="very-short:hidden"><DemoBanner compact={nav !== "sidebar"} /></div>
+        <SessionBanners settings="/account" />
         <div className="mx-auto max-w-[1280px] px-9 py-8 very-wide:max-w-[1560px] medium:px-6 medium:py-6 narrow:px-4 narrow:py-4 short:px-5 short:py-3 very-short:py-2" style={{ "--sec": operatorColor(pathname) } as CSSProperties}>{children}</div>
       </main>
       {nav === "bottom" && (
@@ -231,15 +233,15 @@ function OperatorDevice() {
         </div>
         {can("endpoint_actions") && (
           <div className="flex gap-2">
-            <Button icon={<RefreshCw className="size-4" />} onClick={() => job("refresh_inventory", "Inventory refresh requested")}>Refresh inventory</Button>
-            {e.os !== "android" && <Button icon={<RotateCw className="size-4" />} onClick={() => job("restart_agent", "Agent restart requested")}>Restart agent</Button>}
+            <Button needs="endpoint_admin" icon={<RefreshCw className="size-4" />} onClick={() => job("refresh_inventory", "Inventory refresh requested")}>Refresh inventory</Button>
+            {e.os !== "android" && <Button needs="endpoint_admin" icon={<RotateCw className="size-4" />} onClick={() => job("restart_agent", "Agent restart requested")}>Restart agent</Button>}
           </div>
         )}
       </div>
       {e.os !== "android" && (can("remote_desktop") || can("background_session") || can("remote_shell")) && (
         <div className="flex flex-wrap items-center gap-2">
           {(can("remote_desktop") || can("background_session")) && <RemoteDesktopMenu endpoint={e} attended={can("remote_desktop")} background={can("background_session")} />}
-          {can("remote_shell") && <Button icon={<TerminalSquare className="size-4" />} onClick={() => sessions?.connect(e, "shell")}>Remote shell</Button>}
+          {can("remote_shell") && <Button needs="endpoint_admin" icon={<TerminalSquare className="size-4" />} onClick={() => sessions?.connect(e, "shell")}>Remote shell</Button>}
           <OpenSessionsHint endpoint={e} />
         </div>
       )}
@@ -282,7 +284,7 @@ function OperatorUsers() {
                   <div className="truncate text-xs text-ink-3">{u.username}{u.email ? ` · ${u.email}` : ""}</div>
                 </div>
                 {!u.enabled && <Badge tone="warn">Disabled</Badge>}
-                {can("reset_passwords") && <Button size="sm" icon={<KeyRound className="size-3.5" />} onClick={() => { setReset(u); setPw(""); setMust(true); }}>Reset password</Button>}
+                {can("reset_passwords") && <Button size="sm" needs="endpoint_admin" icon={<KeyRound className="size-3.5" />} onClick={() => { setReset(u); setPw(""); setMust(true); }}>Reset password</Button>}
               </div>
             ))}
           </div>

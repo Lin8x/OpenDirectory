@@ -35,7 +35,7 @@ export default function Policies() {
   return (
     <>
       <PageHeader title="Group Policy" guide="03-group-policy" term="gpo" subtitle="Group Policy Objects that configure Windows, macOS and Linux endpoints from one place."
-        actions={<Button variant="primary" icon={<Plus className="size-4" />} onClick={() => nav("/gpos/new")}>New GPO</Button>} />
+        actions={<Button variant="primary" needs="full" icon={<Plus className="size-4" />} onClick={() => nav("/gpos/new")}>New GPO</Button>} />
       <Card padded={false}>
         <ListToolbar view={view} placeholder="Search GPOs and settings" noun={["GPO", "GPOs"]} />
         {ps.loading && !ps.data ? <Loading /> : (

@@ -20,7 +20,7 @@ export default function Scripts() {
     <>
       <PageHeader title="Script Library" guide="09-everyday-tasks#run-something-on-many-computers" term="script_library"
         subtitle="Save scripts once, then run them on demand against endpoints, security groups or OUs, or attach them to a GPO as startup, sign-in or scheduled scripts."
-        actions={<Button variant="primary" icon={<Plus className="size-4" />} onClick={() => nav("/scripts/new")}>New script</Button>} />
+        actions={<Button variant="primary" needs="full" icon={<Plus className="size-4" />} onClick={() => nav("/scripts/new")}>New script</Button>} />
       <div className="mb-4">
         <Tabs value={tab} onChange={(t) => setParams({ tab: t })} tabs={[
           { id: "library", label: <span className="flex items-center gap-1.5"><BookCopy className="size-3.5" />My scripts</span> },

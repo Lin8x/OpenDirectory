@@ -24,6 +24,9 @@ export function setToken(t: string | null) {
 export function getToken() { return token; }
 export function setUnauthorizedHandler(fn: () => void) { onUnauthorized = fn; }
 let onMfaEnrollment: (() => void) | null = null;
+let onLimited: (() => void) | null = null;
+/** Called when Conditional Access refused something on this machine. */
+export function setLimitedHandler(fn: () => void) { onLimited = fn; }
 export function setMfaEnrollmentHandler(fn: () => void) { onMfaEnrollment = fn; }
 
 interface RawResponse { status: number; body: unknown }
@@ -55,6 +58,7 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
   const code = (res.body && typeof res.body === "object" && "code" in res.body) ? String((res.body as { code: unknown }).code) : undefined;
   if (res.status === 401 && token) onUnauthorized?.();
   if (code === "mfa_enrollment_required") onMfaEnrollment?.();
+  if (code === "machine_limited") onLimited?.();
   throw new ApiError(res.status, msg, code);
 }
 

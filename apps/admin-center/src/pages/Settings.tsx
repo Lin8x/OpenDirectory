@@ -4,7 +4,7 @@ import { post, put, saveBinary, setToken } from "../lib/api";
 import { useQuery } from "../lib/hooks";
 import type { OrgUnit } from "../lib/types";
 import { useBranding, type Branding } from "../lib/branding";
-import { RefreshCw, Server, ArrowUpCircle, Globe, Info, KeyRound, Link2, MonitorUp, Palette, Power, RotateCcw, SlidersHorizontal, Stamp, ToggleRight } from "lucide-react";
+import { CheckCircle2, Circle, CircleDot, RefreshCw, Server, ArrowUpCircle, Globe, Info, KeyRound, Link2, MonitorUp, Palette, Power, RotateCcw, SlidersHorizontal, Stamp, ToggleRight } from "lucide-react";
 import { autostartEnabled, setAutostart } from "../lib/autostart";
 import { friendlyUpdateError, useUpdates } from "../lib/updates";
 import { useNavigate } from "react-router-dom";
@@ -550,47 +550,115 @@ function Row({ k, v }: { k: string; v: React.ReactNode }) {
 }
 
 interface AgentUpdateStatus {
-  policy: { mode: "off" | "pilot" | "all"; pilot_ou_ids: string[] };
+  policy: UpdatePolicy;
   version: string;
   builds: { platform: string; cached: boolean; size?: number }[];
   versions: [string, number][];
   outdated: number;
   manual: number;
+  rollout: Rollout | null;
+}
+interface UpdatePolicy { mode: "off" | "pilot" | "staged" | "all"; pilot_ou_ids: string[]; wait_hours: number; stop_on_failure: boolean }
+interface Rollout {
+  version: string;
+  stage: number;
+  since: string;
+  paused: { at: string; reason: string } | null;
+  next_at: string | null;
+  stages: { total: number; updated: number; failed: number }[];
+  failures: { id: string; hostname: string; reason: string }[];
+}
+const ROLLOUT: { id: UpdatePolicy["mode"]; label: string; body: string }[] = [
+  { id: "all", label: "As fast as possible", body: "Every endpoint updates at its next check-in." },
+  { id: "staged", label: "In stages", body: "A few endpoints first, then more, then everyone." },
+  { id: "pilot", label: "Pilot OUs only", body: "Everyone else waits until you change this." },
+  { id: "off", label: "Off", body: "You update agents yourself." },
+];
+
+/** How far the new agent is, while it rolls out in stages. */
+function RolloutProgress({ r, pilots, reload }: { r: Rollout; pilots: string; reload: () => void }) {
+  const toast = useToast();
+  const nav = useNavigate();
+  const [ask, setAsk] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const sum = (k: "total" | "updated" | "failed") => r.stages.reduce((n, s) => n + s[k], 0);
+  const act = async (action: "pause" | "resume" | "everyone", done: string) => {
+    setBusy(true);
+    try { await post("/agent-updates/rollout", { action }); toast("good", done); setAsk(false); reload(); } catch (e) { toast("bad", (e as Error).message); } finally { setBusy(false); }
+  };
+  const [total, updated, failed] = [sum("total"), sum("updated"), sum("failed")];
+  const done = updated === total;
+  const LABEL = [pilots ? `Pilot OUs: ${pilots}` : "Pilot OUs", "25% of endpoints", "Everyone else"];
+  return (
+    <div className="mt-4 space-y-3 rounded-[10px] border border-line p-3.5 text-[13px]">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="min-w-0 flex-1 basis-56"><b className="font-semibold">{done ? `Agent ${r.version} is on every endpoint` : r.paused ? `Agent ${r.version} is paused` : `Agent ${r.version} is rolling out`}</b>
+          <div className="text-xs text-ink-3">{updated} of {total} endpoints updated, {failed ? `${failed} failed` : "none failed"}</div></div>
+        {!done && (r.paused ? <Button size="sm" needs="full" disabled={busy} onClick={() => void act("resume", "The rollout continues")}>Resume</Button> : <Button size="sm" needs="full" disabled={busy} onClick={() => void act("pause", "Paused. Endpoints that are updating now still finish.")}>Pause</Button>)}
+        {!done && (r.stage < 2 || r.paused) && <Button size="sm" needs="full" disabled={busy} onClick={() => setAsk(true)}>Update everyone now</Button>}
+      </div>
+      {r.paused && <Callout tone="warn">{r.paused.reason}</Callout>}
+      <ul className="space-y-2">
+        {r.stages.map((s, i) => {
+          const ready = i <= r.stage, full = ready && s.updated === s.total;
+          return (
+            <li key={i} className="grid grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-2">
+              {full ? <CheckCircle2 className="size-4 text-good" /> : ready ? <CircleDot className="size-4 text-accent" /> : <Circle className="size-4 text-ink-3" />}
+              <span className="truncate font-medium">{LABEL[i]}</span>
+              <span className="text-ink-3">{ready ? (s.total ? `${s.updated} of ${s.total} updated` : "No endpoints") : i === r.stage + 1 && r.next_at && !r.paused ? `Starts ${new Date(r.next_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })} at the earliest` : `${s.total} waiting`}</span>
+            </li>
+          );
+        })}
+      </ul>
+      {r.failures.length > 0 && <div><b className="font-semibold">Didn&apos;t update</b><ul className="mt-1 space-y-1">{r.failures.slice(0, 10).map((f) => <li key={f.id}><button className="text-accent hover:underline" onClick={() => nav(`/endpoints/${f.id}`)}>{f.hostname}</button> <span className="text-ink-3">{f.reason}</span></li>)}</ul>{r.failures.length > 10 && <p className="text-ink-3">and {r.failures.length - 10} more</p>}</div>}
+      <Dialog open={ask} onClose={() => setAsk(false)} title={`Update every endpoint to ${r.version} now?`} footer={<><Button onClick={() => setAsk(false)}>Cancel</Button><Button variant="primary" loading={busy} onClick={() => void act("everyone", "Every endpoint updates at its next check-in")}>Update everyone</Button></>}>
+        <p className="text-[13px] text-ink-2">This skips the remaining stages. {total - updated} endpoint{total - updated === 1 ? "" : "s"} will update at the next check-in.</p>
+      </Dialog>
+    </div>
+  );
 }
 
 /** Endpoint Agent updates: rollout ring and build status. */
 function AgentUpdatesCard() {
-  const st = useQuery<AgentUpdateStatus>("/agent-updates");
+  const st = useQuery<AgentUpdateStatus>("/agent-updates", { poll: 30000 });
   const ous = useQuery<OrgUnit[]>("/ous");
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const s = st.data;
+  const [pilot, setPilot] = useState(false);
   if (!s) return null;
-  const save = async (p: AgentUpdateStatus["policy"]) => {
-    try { await put("/agent-updates", p); toast("good", "Agent update ring saved"); void st.reload(); } catch (e) { toast("bad", (e as Error).message); }
+  const mode = pilot ? "pilot" : s.policy.mode;
+  const save = async (p: UpdatePolicy) => {
+    try { await put("/agent-updates", p); toast("good", "Agent update rollout saved"); void st.reload(); } catch (e) { toast("bad", (e as Error).message); }
   };
   return (
     <Card icon={<ArrowUpCircle />} color={SETTING_COLOR.updates} title="Endpoint Agent updates" subtitle={`Agents older than ${s.version} update themselves from this server, then restart. A failed update rolls back on its own.`}>
-      <div className="grid gap-4 md:grid-cols-2">
-        <Field label="Rollout ring">
-          <Select value={s.policy.mode} onChange={(e) => {
-            const mode = e.target.value as AgentUpdateStatus["policy"]["mode"];
-            if (mode === "pilot" && s.policy.pilot_ou_ids.length === 0) { st.setData?.({ ...s, policy: { ...s.policy, mode } }); return; }
-            void save({ ...s.policy, mode });
-          }}>
-            <option value="all">All endpoints (automatic)</option>
-            <option value="pilot">Pilot OUs only</option>
-            <option value="off">Off (update agents yourself)</option>
-          </Select>
-        </Field>
-        {s.policy.mode === "pilot" && (
-          <Field label="Pilot OUs" hint="Endpoints in these OUs (and their child OUs) update first. Switch to All endpoints when you're happy.">
+      <div className={mode === "pilot" || mode === "staged" ? "grid gap-4 md:grid-cols-2" : ""}>
+        <fieldset className="space-y-1">
+          <legend className="mb-1 text-[13px] font-semibold">Rollout</legend>
+          {ROLLOUT.map((o) => (
+            <label key={o.id} className="flex gap-2.5 rounded-lg px-2 py-1.5 text-[13px] hover:bg-fill/60">
+              <input type="radio" name="agent-rollout" className="mt-0.5" checked={mode === o.id} onChange={() => {
+                // Pilot OUs only starts once an OU is ticked.
+                if (o.id === "pilot" && s.policy.pilot_ou_ids.length === 0) { setPilot(true); return; }
+                setPilot(false);
+                void save({ ...s.policy, mode: o.id });
+              }} />
+              <span>{o.label}<small className="block text-xs text-ink-3">{o.body}</small></span>
+            </label>
+          ))}
+        </fieldset>
+        <div className="space-y-4">
+        {(mode === "pilot" || mode === "staged") && (
+          <Field label="Pilot OUs" hint={mode === "staged" ? "Endpoints in these OUs (and their child OUs) update first. Without any, the first stage is empty and updates start with 25% of endpoints." : "Only endpoints in these OUs (and their child OUs) update."}>
             <div className="max-h-40 space-y-1 overflow-y-auto rounded-lg border border-line p-2">
               {(ous.data ?? []).map((o) => (
                 <label key={o.id} className="flex items-center gap-2 text-sm">
                   <input type="checkbox" checked={s.policy.pilot_ou_ids.includes(o.id)} onChange={(e) => {
                     const ids = e.target.checked ? [...s.policy.pilot_ou_ids, o.id] : s.policy.pilot_ou_ids.filter((x) => x !== o.id);
-                    if (ids.length) void save({ mode: "pilot", pilot_ou_ids: ids }); else st.setData?.({ ...s, policy: { mode: "pilot", pilot_ou_ids: [] } });
+                    if (!ids.length && mode === "pilot") { toast("bad", "Pilot OUs only needs at least one OU"); return; }
+                    setPilot(false);
+                    void save({ ...s.policy, mode, pilot_ou_ids: ids });
                   }} />{o.name}
                 </label>
               ))}
@@ -598,7 +666,20 @@ function AgentUpdatesCard() {
             </div>
           </Field>
         )}
+        {mode === "staged" && (
+          <>
+            <Field label="Wait between stages">
+              <Select value={s.policy.wait_hours} onChange={(e) => void save({ ...s.policy, wait_hours: Number(e.target.value) })}>
+                <option value={4}>4 hours</option><option value={24}>1 day</option><option value={72}>3 days</option><option value={168}>1 week</option>
+                {![4, 24, 72, 168].includes(s.policy.wait_hours) && <option value={s.policy.wait_hours}>{s.policy.wait_hours} hours</option>}
+              </Select>
+            </Field>
+            <Switch checked={s.policy.stop_on_failure} onChange={(v) => void save({ ...s.policy, stop_on_failure: v })} label={<span className="text-left text-[13px]">Stop if updates fail<small className="block text-xs text-ink-3">Pauses when more than 5% of a stage rolls back or stops checking in. It&apos;s in the Audit Log, and in webhook alerts if you use them.</small></span>} />
+          </>
+        )}
+        </div>
       </div>
+      {s.rollout && <RolloutProgress r={s.rollout} pilots={(ous.data ?? []).filter((o) => s.policy.pilot_ou_ids.includes(o.id)).map((o) => o.name).join(", ")} reload={() => void st.reload()} />}
       <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
         <span className="text-ink-3">Agent builds for {s.version}:</span>
         {s.builds.map((b) => <Badge key={b.platform} tone={b.cached ? "good" : "neutral"}>{b.platform}{b.cached ? "" : " (not downloaded)"}</Badge>)}

@@ -195,6 +195,10 @@ pub struct Machine {
     pub why: Vec<String>,
 }
 
+fn count(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
 /// How risky an endpoint is, from what its agent reports.
 pub fn assess(e: &Endpoint, exploited: usize, critical: usize) -> (Risk, Vec<String>) {
     let mut risk = Risk::Low;
@@ -207,10 +211,13 @@ pub fn assess(e: &Endpoint, exploited: usize, critical: usize) -> (Risk, Vec<Str
         add(Risk::High, format!("The Endpoint Agent was tampered with or stopped in the last {TAMPER_DAYS} days"));
     }
     if exploited > 0 {
-        add(Risk::High, format!("{exploited} vulnerabilities on it are being exploited"));
+        add(
+            Risk::High,
+            count(exploited, "vulnerability on it is known to be exploited", "vulnerabilities on it are known to be exploited"),
+        );
     }
     if critical > 0 {
-        add(Risk::Medium, format!("{critical} critical vulnerabilities"));
+        add(Risk::Medium, count(critical, "critical vulnerability", "critical vulnerabilities"));
     }
     if e.inventory.disk_encrypted == Some(false) {
         add(Risk::Medium, "The disk isn't encrypted".into());
@@ -220,7 +227,7 @@ pub fn assess(e: &Endpoint, exploited: usize, critical: usize) -> (Risk, Vec<Str
     }
     let updates = e.inventory.patches.as_ref().map(|p| p.pending.iter().filter(|p| p.security).count()).unwrap_or(0);
     if updates > 0 {
-        add(Risk::Medium, format!("{updates} security updates are waiting"));
+        add(Risk::Medium, count(updates, "security update is waiting", "security updates are waiting"));
     }
     let failing = e
         .compliance
@@ -228,7 +235,7 @@ pub fn assess(e: &Endpoint, exploited: usize, critical: usize) -> (Risk, Vec<Str
         .filter(|c| matches!(c.state, od_core::ComplianceState::NonCompliant | od_core::ComplianceState::Failed))
         .count();
     if failing > 0 {
-        add(Risk::Medium, format!("{failing} policy settings aren't applied"));
+        add(Risk::Medium, count(failing, "policy setting isn't applied", "policy settings aren't applied"));
     }
     if e.last_seen_at.is_none_or(|t| Utc::now() - t > chrono::Duration::days(TAMPER_DAYS)) {
         add(Risk::Medium, format!("It hasn't checked in for {TAMPER_DAYS} days"));
@@ -429,6 +436,9 @@ struct Proven {
     expires: Instant,
 }
 
+/// When an endpoint's vulnerabilities were counted: exploited, critical.
+type Findings = (Instant, (usize, usize));
+
 /// Machines that proved who they are to this server. Kept in memory: after a
 /// restart, clients prove it again.
 pub struct Runtime {
@@ -436,7 +446,7 @@ pub struct Runtime {
     proven: Mutex<HashMap<String, Proven>>,
     /// Refusals recorded lately, so a page that keeps asking isn't logged each time.
     noted: Mutex<HashMap<String, Instant>>,
-    findings: Mutex<HashMap<Uuid, (Instant, (usize, usize))>>,
+    findings: Mutex<HashMap<Uuid, Findings>>,
 }
 
 impl Default for Runtime {
@@ -618,6 +628,9 @@ impl Session {
     pub fn need(&self, s: &AppState, level: Level, what: &str) -> ApiResult<()> {
         if self.level >= level {
             return Ok(());
+        }
+        if self.level == Level::Blocked {
+            return self.refuse(s, what, format!("{} can't be used for the Admin Center.", self.machine));
         }
         self.refuse(
             s,
@@ -832,7 +845,11 @@ fn session(s: &AppState, req: &Request, caller: Caller) -> ApiResult<Option<Sess
     let sess = Session { caller, level: d.level, mode: cfg.mode, username: user.username, token_hash, machine: d.machine.name };
     let path = req.uri().path();
     // Signing out always works, and `me` explains what's going on.
-    if path.ends_with("/auth/logout") || path.ends_with("/auth/me") {
+    // So does what anyone may see without a session, such as the sign-in page.
+    let public = ["/auth/logout", "/auth/me", "/auth/login", "/auth/oidc", "/setup", "/health", "/branding"];
+    let api = path.strip_prefix("/api/v1").unwrap_or(path);
+    let read = req.method() == Method::GET || api.starts_with("/auth/");
+    if read && public.contains(&api) || api.starts_with("/auth/oidc/") || api.starts_with("/auth/machine/") {
         return Ok(Some(sess));
     }
     let n = needed(req.method(), path, caller);

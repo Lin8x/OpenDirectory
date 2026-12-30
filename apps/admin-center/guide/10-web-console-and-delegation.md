@@ -2,11 +2,12 @@
 
 [Guide home](README.md) · Previous: [Everyday tasks](09-everyday-tasks.md) · Next: [Glossary](glossary.md)
 
-This chapter covers three things that go together:
+This chapter covers four things that go together:
 
 1. **The web console**: the Admin Center in any web browser, on any computer, without installing anything.
 2. **Delegation of Control**: accounts that can manage only the devices you give them, and nothing else.
-3. **Remote desktop in the browser**: see and use a computer's screen from a browser tab. That includes a low-latency mode fast enough for games and apps like Photoshop.
+3. **Conditional Access**: limits on what an account can do, depending on the computer it is used from.
+4. **Remote desktop in the browser**: see and use a computer's screen from a browser tab. That includes a low-latency mode fast enough for games and apps like Photoshop.
 
 ---
 
@@ -35,8 +36,63 @@ This works wherever the server runs:
 Two-factor sign-in (also called MFA, for *multi-factor authentication*) asks for a six-digit code from an app on your phone, as well as your password. Someone who steals your password still can't sign in.
 
 - **Turn it on for yourself:** **Settings > Two-factor sign-in > Set up an authenticator app**. Scan the QR code with Microsoft Authenticator, Google Authenticator, 1Password, Bitwarden, Aegis or any other code app, then type the code it shows.
-- **Require it:** in the same card, Domain Admins choose who must use it: **Delegated operators** or **Every account**. Anyone who hasn't set it up is asked to do so at their next sign-in, before they can do anything else.
+- **Require it:** in the same card, Domain Admins choose who must use it: **Every account**, **Delegated operators** or **Nobody**. **Time to set it up** gives people a few days with a reminder. After that, anyone who hasn't set it up has to do so before they can do anything else. The card lists the accounts that still have to.
+- **Single sign-on:** by default, people who sign in through your identity provider aren't asked for a second code, because the provider can ask for its own. Turn on **Also ask after single sign-on** to ask for the OpenDirectory code as well.
 - **Lost phone:** a Domain Admin opens the user and clicks **Reset two-factor**. If it's your own account and you can't sign in at all, run `opendirectory-server admin reset-mfa <user>` on the server itself.
+
+## Conditional Access
+
+Delegation decides what an *account* may do. **Conditional Access** decides how much of that it may do *from a given machine*. If someone takes over the laptop you manage from, they get what that laptop allows, not everything your account can do. You find it under **Directory > Conditional Access**.
+
+### Access levels
+
+Every endpoint, server and replica has one of five levels:
+
+| Level | What accounts can do from there |
+| --- | --- |
+| **Blocked** | Can't sign in to the Admin Center. |
+| **View only** | Look at endpoints, users and reports. Change nothing. |
+| **Help desk** | Also Help Desk chat, and remote help that the user agrees to. |
+| **Endpoint admin** | Also manage one endpoint at a time, and reset standard users' passwords. |
+| **Full access** | Everything the account is allowed to do. |
+
+Limits only take away: a machine with full access never gives an account more than it already has. **The lowest limit wins**, counting the machine you sit at, the server or replica you connect to, and the machine's risk. In a limited session, a banner says so, and buttons that need more are greyed out with the reason.
+
+You can also give a **single account its own limit** on a machine. It's used instead of the machine's level, for example so that only your account has full access from your own workstation.
+
+A limited machine can't manage a machine that allows more than it does, because controlling that one would give away its access.
+
+### Which machine is it?
+
+A computer proves which one it is with its Endpoint Agent's device certificate. That works in the **Admin Center app** and the **`od` command**. A **web browser**, a **phone** or a computer without the agent can't prove it, and counts as an **Unidentified device**. New endpoints also start at that level until you choose one.
+
+Don't limit a machine more than *Unidentified devices*: someone on it could simply open a browser instead.
+
+### Risk
+
+Each endpoint has a risk, worked out from what its agent reports:
+
+- **High:** the agent was tampered with or stopped in the last 7 days, or a vulnerability on it is known to be exploited.
+- **Medium:** a critical vulnerability, a disk that isn't encrypted, a firewall that is off, security updates waiting, policy settings that aren't applied, or no check-in for 7 days.
+- **Low:** none of these.
+
+Under **Risk and rules** you choose the most that a machine at high or medium risk allows. By default high risk allows view only, and medium risk changes nothing. Access returns by itself once the problem is fixed. You can also set a machine's risk by hand.
+
+### Turn it on safely
+
+1. Install the Endpoint Agent on the computer you manage from, and open the Admin Center app on it.
+2. Choose **Report only**. Nothing is refused yet. **Sign-ins** shows what each sign-in would have been limited to.
+3. Under **Machines**, give your own computer **Full access**, and choose levels for the others and for **Unidentified devices**. **Check access** shows what an account could do from a machine before you change anything.
+4. Choose **On**. It only turns on if you keep full access where you are.
+5. Check that everything works, then click **Keep** within 10 minutes. If you don't, it goes back to report only by itself.
+
+**Locked out?** The Admin Center app that hosts the primary server can always turn it off. On a standalone server, run this on the server itself:
+
+```bash
+sudo opendirectory-server conditional-access off
+```
+
+**What it doesn't do.** A limit on a replica restricts what people can do *through* it. It doesn't protect the copy of the directory and its keys stored *on* the replica, so protect a replica like your primary server.
 
 ## Delegation of Control
 

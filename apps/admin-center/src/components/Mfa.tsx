@@ -6,7 +6,7 @@ import qrcode from "qrcode-generator";
 import { ShieldCheck, Smartphone } from "lucide-react";
 import { get, post, put } from "../lib/api";
 import { useSession } from "../lib/session";
-import { Badge, Button, Callout, Card, CopyButton, Dialog, Field, Input, Select, useToast } from "./ui";
+import { Badge, Button, Callout, Card, CopyButton, Dialog, Field, Input, Select, Switch, useToast } from "./ui";
 import { SETTING_COLOR } from "../lib/sections";
 
 function Qr({ text }: { text: string }) {
@@ -62,6 +62,66 @@ export function MfaRequired() {
   );
 }
 
+interface MfaPolicy {
+  require: "optional" | "delegated" | "all";
+  after_sso: boolean;
+  setup_days: number;
+  /** Accounts with Admin Center access, and those among them without MFA. */
+  accounts: number;
+  without: { name: string; domain_admin: boolean }[];
+}
+const WHO: { id: MfaPolicy["require"]; label: string; body: string }[] = [
+  { id: "all", label: "Every account", body: "Domain Admins included. Recommended." },
+  { id: "delegated", label: "Delegated operators", body: "Domain Admins choose for themselves." },
+  { id: "optional", label: "Nobody", body: "Optional for everyone. A stolen password is then enough to sign in." },
+];
+const names = (l: { name: string }[]) => (l.length > 4 ? `${l.slice(0, 4).map((x) => x.name).join(", ")} and ${l.length - 4} more` : l.map((x) => x.name).join(", "));
+
+/** Who must use MFA in this domain, for Domain Admins. */
+function MfaRules({ policy: p, onChange }: { policy: MfaPolicy; onChange: (p: MfaPolicy) => void }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const { refreshMe } = useSession();
+  const save = async (n: Partial<MfaPolicy>) => {
+    const { require, after_sso, setup_days } = { ...p, ...n };
+    setBusy(true);
+    try { onChange(await put<MfaPolicy>("/mfa-policy", { require, after_sso, setup_days })); toast("good", "Sign-in rules saved"); void refreshMe(); }
+    catch (e) { toast("bad", (e as Error).message); }
+    finally { setBusy(false); }
+  };
+  const todo = p.require === "delegated" ? p.without.filter((x) => !x.domain_admin) : p.without;
+  const n = todo.length;
+  return (
+    <div className="space-y-4 border-t border-line/70 pt-4">
+      <fieldset disabled={busy} className="space-y-1">
+        <legend className="mb-1 text-[13px] font-semibold">Who must use it</legend>
+        {WHO.map((w) => (
+          <label key={w.id} className="flex gap-2.5 rounded-lg px-2 py-1.5 text-[13px] hover:bg-fill/60">
+            <input type="radio" name="mfa-require" className="mt-0.5" checked={p.require === w.id} onChange={() => void save({ require: w.id, ...(p.require === "optional" && !p.setup_days ? { setup_days: 7 } : {}) })} />
+            <span>{w.label}<small className="block text-xs text-ink-3">{w.body}</small></span>
+          </label>
+        ))}
+      </fieldset>
+      {p.require === "optional" ? (
+        n > 0 && <Callout tone="warn">{n} of {p.accounts} accounts {n === 1 ? "doesn't" : "don't"} use it: {names(todo)}.</Callout>
+      ) : (
+        <>
+          <Switch checked={p.after_sso} disabled={busy} onChange={(v) => void save({ after_sso: v })} label={<span className="text-left text-[13px]">Also ask after single sign-on<small className="block text-xs text-ink-3">Off trusts your identity provider to have asked already.</small></span>} />
+          <Field label="Time to set it up">
+            <Select value={p.setup_days} disabled={busy} className="max-w-64" onChange={(e) => void save({ setup_days: Number(e.target.value) })}>
+              <option value={0}>At the next sign-in</option><option value={7}>7 days</option><option value={14}>14 days</option>
+              {![0, 7, 14].includes(p.setup_days) && <option value={p.setup_days}>{p.setup_days} days</option>}
+            </Select>
+          </Field>
+          {n > 0 ? <Callout>{n} account{n === 1 ? " still has" : "s still have"} to set it up: {names(todo)}. {p.setup_days ? `They see a reminder for ${p.setup_days} days, then can't continue without it.` : "They're asked right away and can't continue without it."}</Callout>
+            : <p className="text-[13px] text-good">Every account that must use it has set it up.</p>}
+        </>
+      )}
+      <p className="text-xs text-ink-3">Lost phone? Use Reset two-factor on the user&apos;s page.</p>
+    </div>
+  );
+}
+
 /** Settings card: your own two-factor sign-in, and the domain policy for Domain Admins. */
 export function MfaCard() {
   const { me, refresh } = useSession();
@@ -71,8 +131,8 @@ export function MfaCard() {
   const [pw, setPw] = useState("");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
-  const [policy, setPolicy] = useState<string | null>(null);
-  useEffect(() => { if (me?.domain_admin) get<{ require: string }>("/mfa-policy").then((p) => setPolicy(p.require)).catch(() => {}); }, [me?.domain_admin]);
+  const [policy, setPolicy] = useState<MfaPolicy | null>(null);
+  useEffect(() => { if (me?.domain_admin) get<MfaPolicy>("/mfa-policy").then(setPolicy).catch(() => {}); }, [me?.domain_admin, me?.mfa_enabled]);
   if (!me) return null;
   return (
     <Card icon={<Smartphone />} color={SETTING_COLOR.security} title="Two-factor sign-in"
@@ -82,18 +142,7 @@ export function MfaCard() {
         {me.mfa_enabled
           ? <Button onClick={() => setOff(true)}>Turn off</Button>
           : <Button variant="primary" onClick={() => setEnroll(true)}>Set up an authenticator app</Button>}
-        {me.domain_admin && policy !== null && (
-          <Field label="Require two-factor sign-in for" hint="Accounts without it are asked to set it up at their next sign-in. Lost phone? Use Reset two-factor on the user's page.">
-            <Select value={policy} onChange={async (e) => {
-              const v = e.target.value; setPolicy(v);
-              try { await put("/mfa-policy", { require: v }); toast("good", "Sign-in policy saved"); } catch (err) { toast("bad", (err as Error).message); }
-            }}>
-              <option value="optional">Nobody (optional for everyone)</option>
-              <option value="delegated">Delegated operators</option>
-              <option value="all">Every account, Domain Admins included</option>
-            </Select>
-          </Field>
-        )}
+        {me.domain_admin && policy && <MfaRules policy={policy} onChange={setPolicy} />}
       </div>
       <Dialog open={enroll} onClose={() => setEnroll(false)} title="Set up two-factor sign-in">
         {enroll && <MfaEnroll onDone={() => { setEnroll(false); toast("good", "Two-factor sign-in is on"); void refresh(); }} />}

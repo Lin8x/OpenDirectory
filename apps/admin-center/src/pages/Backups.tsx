@@ -36,8 +36,8 @@ export default function Backups() {
   const add = () => nav("/backups/jobs/new");
   const header = (ready: boolean) => (
     <PageHeader title="Backups" subtitle="Back up any endpoint or virtual machine, on any schedule, to any repository." actions={ready && <>
-      {!!overview.data?.runs.length && <Button icon={<MonitorDown className="size-4" />} onClick={() => setRestore(true)}>Restore to another endpoint</Button>}
-      <Button variant="primary" icon={<Plus className="size-4" />} onClick={add}>New backup job</Button></>} />
+      {!!overview.data?.runs.length && <Button needs="full" icon={<MonitorDown className="size-4" />} onClick={() => setRestore(true)}>Restore to another endpoint</Button>}
+      <Button variant="primary" needs="full" icon={<Plus className="size-4" />} onClick={add}>New backup job</Button></>} />
   );
   if (failed) return <>{header(false)}<ErrorNote message={`Couldn't load backups: ${failed.error}`} onRetry={reload} /></>;
   if (!overview.data || !jobs.data || !repos.data || !endpoints.data || !ous.data) return <>{header(false)}<Loading /></>;

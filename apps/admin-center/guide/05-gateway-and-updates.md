@@ -107,15 +107,18 @@ Older agents keep working with a newer server in the meantime. A setting that ne
 
 ### Rollout rings: update a few first
 
-Updating every computer at once is risky if a new version has a problem. Professionals use **rollout rings**: a small group gets the update first, and everyone else gets it once that group looks fine. Under **Settings > Endpoint Agent updates**, choose the **Rollout ring**:
+Updating every computer at once is risky if a new version has a problem. Professionals use **rollout rings**: a small group gets the update first, and everyone else gets it once that group looks fine. Under **Settings > Endpoint Agent updates**, choose the **Rollout**:
 
-| Rollout ring | What happens |
+| Rollout | What happens |
 | --- | --- |
-| **All endpoints (automatic)** | Every agent updates as soon as the server is newer. This is the default. |
-| **Pilot OUs only** | Only endpoints in the OUs you tick (and their child OUs) update. Switch to *All endpoints* when you're happy. |
-| **Off (update agents yourself)** | No agent updates itself. |
+| **As fast as possible** | Every agent updates at its next check-in once the server is newer. This is the default. |
+| **In stages** | Endpoints in the pilot OUs first, then about 25% of all endpoints, then everyone. |
+| **Pilot OUs only** | Only endpoints in the OUs you tick (and their child OUs) update. Everyone else waits until you change this. |
+| **Off** | No agent updates itself. You update agents yourself. |
 
-A good pattern: create a **Pilot** OU, put your own computer and one or two volunteers' in it, and use *Pilot OUs only* for a day or two after each update. The Enterprise baseline creates a Pilot OU for you.
+**In stages** moves on by itself. You choose how long to **wait between stages** (4 hours to 1 week), and the next stage only starts once at least one endpoint shows that the new version works. An endpoint counts as failed when it isn't on the new version 30 minutes after it downloaded it. With **Stop if updates fail** on, the rollout pauses when more than 5% of the endpoints so far failed, and the reason is in the Audit Log. The same card shows the progress and which endpoints didn't update, with **Pause**, **Resume** and **Update everyone now**.
+
+A good pattern: create a **Pilot** OU, put your own computer and one or two volunteers' in it, tick it, and choose *In stages*. The Enterprise baseline creates a Pilot OU for you.
 
 ---
 
@@ -126,4 +129,4 @@ A good pattern: create a **Pilot** OU, put your own computer and one or two volu
 > | Internet access for agents | Always On VPN, DirectAccess, or the Configuration Manager Cloud Management Gateway |
 > | Device Identity CA and device certificates | AD CS computer certificates used for client authentication |
 > | Agent self-update | Configuration Manager client upgrades |
-> | Rollout rings (pilot OUs) | Deployment rings / pilot collections; Windows Update for Business rings |
+> | Rollout rings (pilot OUs and stages) | Deployment rings / pilot collections; Windows Update for Business rings |

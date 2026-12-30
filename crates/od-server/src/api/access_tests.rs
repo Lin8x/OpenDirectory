@@ -375,6 +375,9 @@ async fn blocked_machines_cant_sign_in() {
     assert_eq!((st, &v["code"]), (StatusCode::UNAUTHORIZED, &Value::Null), "only the right password learns why");
     assert_eq!(laptop.call(&app, Method::GET, "/users", &tok, None).await.0, StatusCode::FORBIDDEN);
     assert_eq!(laptop.call(&app, Method::GET, "/auth/me", &tok, None).await.0, StatusCode::OK);
+    // The sign-in page still loads with the old session.
+    assert_eq!(laptop.call(&app, Method::GET, "/setup", &tok, None).await.0, StatusCode::OK);
+    assert_eq!(laptop.call(&app, Method::GET, "/branding", &tok, None).await.0, StatusCode::OK);
     // One account keeps its own limit there.
     let (_, me) = paw.call(&app, Method::GET, "/auth/me", &tok, None).await;
     let dan = me["user"]["id"].as_str().unwrap();

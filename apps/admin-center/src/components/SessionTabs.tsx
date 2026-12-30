@@ -8,7 +8,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState, type Rea
 import { Link, useLocation } from "react-router-dom";
 import { ChevronDown, Eye, EyeOff, Layers, LayoutDashboard, MonitorPlay, Plug, Plus, Terminal, X } from "lucide-react";
 import { get } from "../lib/api";
-import { useCan } from "../lib/session";
+import { useAllows, useCan } from "../lib/session";
 import type { Endpoint } from "../lib/types";
 import {
   KIND_LABEL, SESSION_LIMIT, SessionsContext, type ConnectOptions, type RemoteSession, type SessionKind, type SessionsCtx,
@@ -222,6 +222,7 @@ function useContextStrict(): SessionsCtx {
  * session opens in a new tab. */
 export function RemoteDesktopMenu({ endpoint: e, attended = true, background = true }: { endpoint: Endpoint; attended?: boolean; background?: boolean }) {
   const ctx = useContextStrict();
+  const allows = useAllows();
   const [open, setOpen] = useState(false);
   const [own, setOwn] = useState(false);
   const ref = useRef<HTMLSpanElement>(null);
@@ -232,7 +233,8 @@ export function RemoteDesktopMenu({ endpoint: e, attended = true, background = t
     return () => window.removeEventListener("mousedown", h);
   }, [open]);
   if (e.os === "android") return null;
-  const bg = backgroundSupport(e);
+  const support = backgroundSupport(e);
+  const bg = allows("endpoint_admin") ? support : { ok: false, note: "Needs a machine with endpoint admin access." };
   const item = (kind: Exclude<SessionKind, "shell">, title: string, sub: string, ok: boolean) => (
     <button key={kind} role="menuitem" disabled={!ok} onClick={() => { setOpen(false); ctx.connect(e, kind); }}
       className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-fill disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent">
@@ -241,8 +243,8 @@ export function RemoteDesktopMenu({ endpoint: e, attended = true, background = t
   );
   return (
     <span ref={ref} className="relative inline-flex">
-      <button onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open}
-        className="inline-flex h-[30px] items-center gap-1.5 rounded-lg bg-accent px-3 text-[13px] font-medium text-accent-ink shadow-sm transition hover:brightness-110">
+      <button onClick={() => setOpen((o) => !o)} disabled={!allows("help_desk")} title={allows("help_desk") ? undefined : "Needs a machine with help desk access"} aria-haspopup="menu" aria-expanded={open}
+        className="inline-flex h-[30px] items-center gap-1.5 rounded-lg bg-accent px-3 text-[13px] font-medium text-accent-ink shadow-sm transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45">
         <MonitorPlay className="size-4" />Remote desktop<ChevronDown className="size-3.5" />
       </button>
       {open && (

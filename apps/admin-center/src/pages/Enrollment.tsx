@@ -160,7 +160,7 @@ export default function Enrollment() {
       <PageHeader title="Enrollment" guide="04-endpoints-and-agents#enrollment-how-a-computer-joins" term="enrollment" subtitle="Bring a device under management in three steps: create a token, install the Endpoint Agent on the device, and watch it check in. Works for Windows, macOS, Linux and Android." />
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div className="space-y-5">
-          <Card icon={<KeyRound />} title="1. Enrollment token" actions={<Button size="sm" variant="primary" icon={<Plus className="size-3.5" />} onClick={() => setCreating(true)}>New token</Button>}>
+          <Card icon={<KeyRound />} title="1. Enrollment token" actions={<Button size="sm" variant="primary" needs="full" icon={<Plus className="size-3.5" />} onClick={() => setCreating(true)}>New token</Button>}>
             {active.length === 0 ? (
               <div className="flex items-center justify-between gap-4">
                 <p className="text-sm text-ink-2">You need an enrollment token. It lets devices join and can place them in an OU automatically.</p>

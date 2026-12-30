@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
-  ChevronDown, ChevronRight, ChevronUp, DatabaseBackup, FileText, Folder, FolderOpen, Globe, KeyRound, LayoutGrid, Monitor, Plug, RefreshCw,
+  ChevronDown, ChevronRight, ChevronUp, DatabaseBackup, FileText, Folder, FolderOpen, Globe, KeyRound, MonitorCheck, LayoutGrid, Monitor, Plug, RefreshCw,
   ScrollText, Settings, ShieldAlert, Siren, ShieldCheck, Terminal, User as UserIcon, UserX, UsersRound,
 } from "lucide-react";
 import { useQuery, useScrollReset } from "../lib/hooks";
@@ -19,6 +19,7 @@ import { BrandMark } from "../lib/branding";
 import { PasswordGenerator } from "./PasswordGenerator";
 import { AddPicker } from "./AddPicker";
 import { meetsPolicy, type GenPolicy } from "../lib/password";
+import { SessionBanners } from "./Access";
 import { DemoBanner } from "./Demo";
 import { VersionStatus } from "../lib/updates";
 import { useShape } from "../lib/windowShape";
@@ -162,6 +163,7 @@ export default function ClassicShell({ children }: { children: ReactNode }) {
         <span className="font-medium">{me?.organization ?? "OpenDirectory"} Admin Center</span>
       </div>
       <DemoBanner compact />
+      <SessionBanners />
       <div className="relative flex h-6 shrink-0 items-center border-b border-[#d9d9d9] bg-[#f8f8f8] px-1 dark:border-white/10 dark:bg-[#252525]">
         {Object.keys(MENUS).map((m) => (
           <div key={m} className="relative">
@@ -205,6 +207,7 @@ export default function ClassicShell({ children }: { children: ReactNode }) {
             <T n={{ kind: "page", to: "/vulnerabilities" }} depth={1} label="Vulnerabilities" icon={<ShieldAlert className="size-3.5" />} />
             <T n={{ kind: "page", to: "/scripts" }} depth={1} label="Script Library" icon={<Terminal className="size-3.5" />} />
             <T n={{ kind: "page", to: "/audit" }} depth={1} label="Event Viewer (Audit Log)" icon={<ScrollText className="size-3.5" />} />
+            <T n={{ kind: "page", to: "/conditional-access" }} depth={1} label="Conditional Access" icon={<MonitorCheck className="size-3.5" />} />
             <T n={{ kind: "page", to: "/password-policies" }} depth={1} label="Password Policies" icon={<KeyRound className="size-3.5" />} />
             <T n={{ kind: "page", to: "/recycle-bin" }} depth={1} label="Recycle Bin" icon={<FileText className="size-3.5" />} />
             <T n={{ kind: "page", to: "/replication" }} depth={1} label="Replication & Failover" icon={<Globe className="size-3.5" />} />

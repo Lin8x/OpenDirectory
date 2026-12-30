@@ -140,7 +140,7 @@ fn page(s: &AppState, admin: &Admin, from: Caller) -> ApiResult<Page> {
     }
     let found = access::findings(s, None);
     let mut eps = s.db.list_endpoints()?;
-    eps.sort_by(|a, b| a.hostname.to_lowercase().cmp(&b.hostname.to_lowercase()));
+    eps.sort_by_key(|e| e.hostname.to_lowercase());
     for e in eps {
         // The Admin Center for phones can't prove which phone it's on.
         if e.unenrolled_at.is_some() || e.os == od_core::OsFamily::Android {

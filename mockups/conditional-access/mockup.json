@@ -14,6 +14,8 @@
     "app.js"
   ],
   "sources": [
+    "apps/admin-center/src/pages/ConditionalAccess.tsx",
+    "apps/admin-center/src/components/Access.tsx",
     "apps/admin-center/src/pages/Settings.tsx",
     "apps/admin-center/src/components/Mfa.tsx"
   ],

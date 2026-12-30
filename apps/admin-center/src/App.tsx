@@ -9,6 +9,8 @@ import { MfaRequired } from "./components/Mfa";
 import OperatorConsole from "./pages/Operator";
 import Delegation from "./pages/Delegation";
 import AccessPolicies from "./pages/AccessPolicies";
+import ConditionalAccess from "./pages/ConditionalAccess";
+import { BlockedMachine } from "./components/Access";
 import Overview from "./pages/Overview";
 import Users from "./pages/Users";
 import Groups from "./pages/Groups";
@@ -49,7 +51,7 @@ import { DirectoryLinksProvider } from "./lib/directory";
 import { FeatureOff, FeaturesProvider, useFeatures } from "./lib/features";
 
 function Gate() {
-  const { phase, me } = useSession();
+  const { phase, me, signOut } = useSession();
   const { ui } = useLearnMode();
   const Frame = ui === "classic" ? ClassicShell : Shell;
   switch (phase) {
@@ -60,6 +62,7 @@ function Gate() {
     case "login": return <LoginPage />;
     case "mfa": return <CenterFrame><MfaRequired /></CenterFrame>;
     case "ready":
+      if (me?.limit?.level === "blocked") return <CenterFrame><BlockedMachine name={me.limit.machine.key === "unidentified" ? undefined : me.limit.machine.name} onBack={() => void signOut()} /></CenterFrame>;
       // Delegated operators get a console with only what they were given.
       if (me && !me.domain_admin) return <FeaturesProvider><RemoteSessions><OperatorConsole /></RemoteSessions></FeaturesProvider>;
       return (
@@ -74,6 +77,7 @@ function Gate() {
             <Route path="/ous" element={<OrgUnits />} />
             <Route path="/delegation" element={<Delegation />} />
             <Route path="/iam" element={<AccessPolicies />} />
+            <Route path="/conditional-access" element={<ConditionalAccess />} />
             <Route path="/endpoints" element={<Endpoints />} />
             <Route path="/mobile" element={<Mobile />} />
             <Route path="/helpdesk" element={<HelpDeskRoute />} />

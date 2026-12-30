@@ -64,12 +64,12 @@ export default function EndpointDetail() {
         <div className="flex flex-wrap gap-2">
           <OpenSessionsHint endpoint={e} />
           <RemoteDesktopMenu endpoint={e} />
-          {e.os !== "android" && <Button icon={<TerminalSquare className="size-4" />} onClick={() => sessions?.connect(e, "shell")}>Remote shell</Button>}
-          <Button icon={<RefreshCw className="size-4" />} onClick={() => action("refresh_inventory", "Inventory refresh requested")}>Refresh inventory</Button>
-          <Button icon={<MessageSquare className="size-4" />} onClick={() => setNotify({ title: "Message from IT", message: "" })}>Message user</Button>
-          {e.os !== "android" && <Button icon={<RotateCw className="size-4" />} onClick={() => action("restart_agent", "Agent restart requested")}>Restart agent</Button>}
-          {admin && !e.unenrolled_at && <Button variant="ghost" icon={<KeyRound className="size-4" />} onClick={() => setCodeOpen(true)}>Unenroll code</Button>}
-          <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => setConfirm(true)}>Retire</Button>
+          {e.os !== "android" && <Button needs="endpoint_admin" icon={<TerminalSquare className="size-4" />} onClick={() => sessions?.connect(e, "shell")}>Remote shell</Button>}
+          <Button needs="endpoint_admin" icon={<RefreshCw className="size-4" />} onClick={() => action("refresh_inventory", "Inventory refresh requested")}>Refresh inventory</Button>
+          <Button needs="endpoint_admin" icon={<MessageSquare className="size-4" />} onClick={() => setNotify({ title: "Message from IT", message: "" })}>Message user</Button>
+          {e.os !== "android" && <Button needs="endpoint_admin" icon={<RotateCw className="size-4" />} onClick={() => action("restart_agent", "Agent restart requested")}>Restart agent</Button>}
+          {admin && !e.unenrolled_at && <Button variant="ghost" needs="full" icon={<KeyRound className="size-4" />} onClick={() => setCodeOpen(true)}>Unenroll code</Button>}
+          <Button variant="ghost" needs="full" icon={<Trash2 className="size-4" />} onClick={() => setConfirm(true)}>Retire</Button>
         </div>
       </div>
 
@@ -178,7 +178,7 @@ function Placement({ e, ous, onSaved }: { e: Endpoint; ous: OrgUnit[]; onSaved: 
       <div className="space-y-3">
         <Field label="Organizational unit" term="ou" hint="GPOs linked to this OU apply here."><OuSelect ous={ous} value={ou} onChange={setOu} /></Field>
         <Field label="Notes"><Textarea rows={2} value={notes} onChange={(ev) => setNotes(ev.target.value)} placeholder="Asset tag, location, owner…" /></Field>
-        <div className="flex justify-end"><Button size="sm" variant="primary" disabled={!dirty} onClick={async () => {
+        <div className="flex justify-end"><Button size="sm" variant="primary" needs="full" disabled={!dirty} onClick={async () => {
           try { await patch(`/endpoints/${e.id}`, { ou_id: ou, notes }); toast("good", "Saved"); onSaved(); } catch (err) { toast("bad", (err as Error).message); }
         }}>Save</Button></div>
       </div>
@@ -273,7 +273,7 @@ function ScriptsTab({ e }: { e: Endpoint }) {
           <Textarea rows={9} className="font-mono text-[12.5px]" value={script} onChange={(ev) => setScript(ev.target.value)} placeholder={e.os === "windows" ? "Get-Service | Where-Object Status -eq 'Running'" : "uptime"} spellCheck={false} />
           <div className="flex items-center justify-between">
             <span className="text-xs text-ink-3">{e.online ? "Endpoint is online; expect results in seconds." : "Endpoint is offline; the script runs when it reconnects."}</span>
-            <Button variant="primary" icon={<Play className="size-4" />} loading={busy} disabled={!script.trim()} onClick={run}>Run</Button>
+            <Button variant="primary" needs="endpoint_admin" icon={<Play className="size-4" />} loading={busy} disabled={!script.trim()} onClick={run}>Run</Button>
           </div>
         </div>
       </Card>
@@ -302,8 +302,8 @@ export function LapsCard({ id }: { id: string }) {
         </>
       ) : err ? <span className="text-xs text-ink-3">{err}</span> : <span className="text-xs text-ink-3">Hidden. Viewing it is recorded in the audit log.</span>}
       <div className="ml-auto flex gap-2">
-        {!v && <Button size="sm" onClick={async () => { try { setV(await get(`/endpoints/${id}/laps`)); setErr(null); } catch (e) { setErr((e as Error).message); } }}>Show password</Button>}
-        <Button size="sm" variant="ghost" onClick={async () => { try { const r = await post<{ message: string }>(`/endpoints/${id}/laps/rotate`); toast("good", r.message); } catch (e) { toast("bad", (e as Error).message); } }}>Rotate now</Button>
+        {!v && <Button size="sm" needs="full" onClick={async () => { try { setV(await get(`/endpoints/${id}/laps`)); setErr(null); } catch (e) { setErr((e as Error).message); } }}>Show password</Button>}
+        <Button size="sm" variant="ghost" needs="full" onClick={async () => { try { const r = await post<{ message: string }>(`/endpoints/${id}/laps/rotate`); toast("good", r.message); } catch (e) { toast("bad", (e as Error).message); } }}>Rotate now</Button>
       </div>
     </div>
   );
