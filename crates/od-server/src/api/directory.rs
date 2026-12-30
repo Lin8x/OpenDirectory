@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use crate::access::Caller;
 use crate::db::DOMAIN_USERS;
 use axum::extract::{ConnectInfo, Path, Query, State};
 use axum::http::StatusCode;
@@ -194,7 +195,7 @@ pub async fn setup(State(s): State<AppState>, Json(req): Json<SetupRequest>) -> 
         });
     }
 
-    let session = new_session(&s, user.id)?;
+    let session = new_session(&s, user.id, Caller::Unidentified, false)?;
     Ok((StatusCode::CREATED, Json(session)))
 }
 
@@ -334,10 +335,17 @@ pub async fn preview_baseline(Json(req): Json<BaselinePreview>) -> Json<od_core:
     Json(od_core::baselines::plan(req.baseline, &req.modifiers))
 }
 
-fn new_session(s: &AppState, user_id: Uuid) -> ApiResult<SessionResponse> {
+/// `mfa`: whether an authenticator code was given.
+fn new_session(s: &AppState, user_id: Uuid, caller: Caller, mfa: bool) -> ApiResult<SessionResponse> {
     let token = random_token(32);
+    let hash = sha256_hex(token.as_bytes());
     let expires_at = Utc::now() + Duration::hours(SESSION_HOURS);
-    s.db.insert_session(&sha256_hex(token.as_bytes()), user_id, expires_at)?;
+    let user = s.db.get_user(user_id)?.ok_or_else(|| ApiError::not_found("User"))?;
+    crate::access::signed_in(s, &user, caller, &hash)?;
+    s.db.insert_session(&hash, user_id, expires_at)?;
+    if mfa {
+        s.db.set_session_mfa(&hash)?;
+    }
     s.db.touch_login(user_id)?;
     let user = s.db.get_user(user_id)?.ok_or_else(|| ApiError::not_found("User"))?;
     Ok(SessionResponse { token, user, expires_at })
@@ -345,7 +353,7 @@ fn new_session(s: &AppState, user_id: Uuid) -> ApiResult<SessionResponse> {
 
 /// Signs in an account verified some other way (single sign-on), with the
 /// same account checks as a password sign-in.
-pub(crate) fn session_for(s: &AppState, user: &User, how: &str) -> ApiResult<SessionResponse> {
+pub(crate) fn session_for(s: &AppState, user: &User, how: &str, caller: Caller, mfa: bool) -> ApiResult<SessionResponse> {
     if !user.enabled {
         s.db.audit(&user.username, "auth.failed", "", "Account disabled (single sign-on)");
         return Err(ApiError::forbidden("This account is disabled"));
@@ -354,8 +362,9 @@ pub(crate) fn session_for(s: &AppState, user: &User, how: &str) -> ApiResult<Ses
         s.db.audit(&user.username, "auth.failed", "", "No Admin Center access (single sign-on)");
         return Err(ApiError::forbidden("This account has no Admin Center access."));
     }
+    let session = new_session(s, user.id, caller, mfa)?;
     s.db.audit(&user.username, "auth.login", "", how);
-    new_session(s, user.id)
+    Ok(session)
 }
 
 // ---------------------------------------------------------------- auth
@@ -411,8 +420,10 @@ pub(crate) fn record_failed_login(s: &AppState, name: &str, service: &str, from:
 pub async fn login(
     State(s): State<AppState>,
     ConnectInfo(peer): ConnectInfo<std::net::SocketAddr>,
+    caller: Option<axum::Extension<Caller>>,
     Json(req): Json<LoginRequest>,
 ) -> ApiResult<Json<SessionResponse>> {
+    let caller = caller.map(|c| c.0).unwrap_or_default();
     let fail = || ApiError::new(StatusCode::UNAUTHORIZED, "Incorrect username or password");
     let name = req.username.trim().to_lowercase();
     // Accept DOMAIN\user and user@domain forms, like Windows does.
@@ -498,9 +509,10 @@ pub async fn login(
         }
     }
     s.login_failures.lock().unwrap_or_else(|e| e.into_inner()).remove(&name);
+    let session = new_session(&s, user.id, caller, mfa)?;
     s.db.audit(&user.username, "auth.login", "", if mfa { "With MFA" } else { "" });
     crate::security::sign_in_worked(&s, &name, "Admin Center", Some(peer.ip()));
-    Ok(Json(new_session(&s, user.id)?))
+    Ok(Json(session))
 }
 
 pub async fn logout(State(s): State<AppState>, admin: Operator) -> ApiResult<StatusCode> {
@@ -547,6 +559,8 @@ pub async fn me(State(s): State<AppState>, admin: Operator) -> ApiResult<Json<Va
         "assumed_role": assumed,
         "mfa_enabled": super::mfa::enabled(&s, admin.user.id),
         "mfa_enrollment_required": super::mfa::must_enroll(&s, admin.user.id, admin.access.domain_admin),
+        "mfa_setup_by": super::mfa::setup_deadline(&s, admin.user.id, admin.access.domain_admin),
+        "limit": crate::access::shown_limit(&s, &admin),
         "organization": s.db.meta_get("organization")?,
         "domain": s.db.meta_get("domain")?,
         "server": *s.info,
@@ -1313,6 +1327,9 @@ pub async fn reset_password(
     super::ad_sync::guard(&s, id)?;
     let mut u = s.db.get_user(id)?.ok_or_else(|| ApiError::not_found("User"))?;
     admin.need_password_reset(&s, &u)?;
+    if let Some(l) = admin.limits.as_ref().filter(|_| crate::access::has_console_access(&s, &u)) {
+        l.need(&s, crate::access::Level::Full, "Reset the password of an account with Admin Center access")?;
+    }
     super::passwords::check(&s, Some(id), &inp.password)?;
     super::passwords::set(&s, id, &inp.password)?;
     u.must_change_password = inp.must_change_password;

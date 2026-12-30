@@ -269,6 +269,9 @@ pub async fn run(
     if targets.is_empty() {
         return Err(ApiError::bad_request("None of the chosen targets run an OS this script supports"));
     }
+    if let Some(l) = &admin.limits {
+        l.targets(&s, &targets, "Run a script")?;
+    }
     let batch = Uuid::new_v4();
     let now = Utc::now();
     let mut jobs = Vec::new();

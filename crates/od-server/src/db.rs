@@ -64,6 +64,14 @@ CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   created_at TEXT NOT NULL, expires_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS access_signins (
+  token_hash TEXT PRIMARY KEY, at INTEGER NOT NULL, user_id TEXT NOT NULL, username TEXT NOT NULL,
+  machine TEXT NOT NULL, machine_name TEXT NOT NULL, through TEXT NOT NULL, level TEXT NOT NULL,
+  blocked TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS agent_update_attempts (
+  endpoint_id TEXT PRIMARY KEY REFERENCES endpoints(id) ON DELETE CASCADE, version TEXT NOT NULL, at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS group_endpoints (
   group_id TEXT NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
   endpoint_id TEXT NOT NULL REFERENCES endpoints(id) ON DELETE CASCADE,
@@ -355,6 +363,8 @@ fn assign_tickets(conn: &Connection, idle_minutes: i64) -> Result<()> {
 const ADDED_COLUMNS: &[(&str, &str, &str)] = &[
     ("jobs", "script_id", "TEXT"),
     ("jobs", "batch_id", "TEXT"),
+    // Whether an authenticator code was given for this session.
+    ("sessions", "mfa", "INTEGER NOT NULL DEFAULT 0"),
     ("users", "mfa_secret", "BLOB"),
     ("users", "mfa_pending", "BLOB"),
     ("helpdesk_messages", "ticket_id", "INTEGER"),
@@ -1808,6 +1818,13 @@ impl Db {
             params![token_hash, user.to_string(), ts(Utc::now()), ts(expires)],
         )?;
         Ok(())
+    }
+    pub fn set_session_mfa(&self, token_hash: &str) -> Result<()> {
+        self.lock().execute("UPDATE sessions SET mfa = 1 WHERE token_hash = ?", [token_hash])?;
+        Ok(())
+    }
+    pub fn session_mfa(&self, token_hash: &str) -> Result<bool> {
+        Ok(self.lock().query_row("SELECT mfa FROM sessions WHERE token_hash = ?", [token_hash], |r| r.get(0)).optional()?.unwrap_or(false))
     }
     pub fn session_user(&self, token_hash: &str) -> Result<Option<Uuid>> {
         let row: Option<(String, String)> = self

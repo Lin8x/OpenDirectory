@@ -54,6 +54,10 @@ enum Cmd {
     /// host itself (needs root or Administrator; not available over the network).
     #[command(subcommand)]
     Admin(AdminCmd),
+    /// Turn off Conditional Access when it locks everyone out, run on the
+    /// primary Management Server itself (needs root or Administrator).
+    #[command(subcommand)]
+    ConditionalAccess(ConditionalAccessCmd),
     /// Factory reset: erase the directory, GPOs, enrolled endpoints, keys and
     /// certificates so the next start runs the setup wizard. Stop the
     /// Management Server first. Needs root or Administrator.
@@ -77,6 +81,12 @@ enum Cmd {
     /// Started by the Windows Service Control Manager.
     #[command(hide = true)]
     WindowsService,
+}
+
+#[derive(Subcommand)]
+enum ConditionalAccessCmd {
+    /// Turn it off. The levels chosen for machines are kept.
+    Off,
 }
 
 #[derive(Subcommand)]
@@ -174,6 +184,7 @@ fn main() -> anyhow::Result<()> {
             println!("{}", od_server::service::status());
             Ok(())
         }
+        Cmd::ConditionalAccess(ConditionalAccessCmd::Off) => od_server::recovery::conditional_access_off(&args.data_dir),
         Cmd::Admin(AdminCmd::List) => od_server::recovery::list_admins(&args.data_dir),
         Cmd::Admin(AdminCmd::ResetMfa { user }) => od_server::recovery::reset_mfa(&args.data_dir, user),
         Cmd::Admin(AdminCmd::ResetPassword { user, generate, password_stdin, enable }) => {

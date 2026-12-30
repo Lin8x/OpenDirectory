@@ -39,6 +39,8 @@ struct Session {
     exec: Option<od_core::manage::ContainerExec>,
     /// A background (hidden) desktop session, for the audit log.
     background: bool,
+    /// Who opened it from which machine, to end it when that's no longer allowed.
+    hold: crate::access::Hold,
     delivered: bool,
     to_admin: Option<Tx>,
     to_agent: Option<Tx>,
@@ -60,6 +62,10 @@ impl Hub {
     /// Tell an endpoint's agent to check in now (a job or shell is waiting).
     pub fn wake(&self, endpoint: Uuid) {
         self.waker(endpoint).notify_one();
+    }
+    /// The access each open session relies on.
+    pub fn holds(&self) -> Vec<(Uuid, crate::access::Hold)> {
+        self.sessions.lock().unwrap_or_else(|e| e.into_inner()).iter().map(|(id, s)| (*id, s.hold)).collect()
     }
     /// End a session and close both sides.
     pub fn end(&self, id: Uuid) {
@@ -180,6 +186,9 @@ pub(crate) fn start_session(
             }
         }
     }
+    // Help desk access covers only tools that show the user's own screen.
+    let screen = !background && matches!(tunnel_port, Some(5900 | od_core::protocol::STREAM_PORT));
+    let hold = crate::access::Hold::open(s, admin, e, screen)?;
     let ticket = random_token(24);
     let session_id = Uuid::new_v4();
     s.hub.sessions.lock().unwrap_or_else(|e| e.into_inner()).insert(
@@ -196,6 +205,7 @@ pub(crate) fn start_session(
             stream,
             exec: None,
             background,
+            hold,
             delivered: false,
             to_admin: None,
             to_agent: None,
@@ -240,6 +250,7 @@ pub(crate) fn start_exec(
             return Err(ApiError::forbidden("Remote shell is turned off for this endpoint by the Remote tools GPO setting"));
         }
     }
+    let hold = crate::access::Hold::open(s, admin, e, false)?;
     let ticket = random_token(24);
     let session_id = Uuid::new_v4();
     s.hub.sessions.lock().unwrap_or_else(|e| e.into_inner()).insert(
@@ -256,6 +267,7 @@ pub(crate) fn start_exec(
             stream: None,
             exec: Some(exec),
             background: false,
+            hold,
             delivered: false,
             to_admin: None,
             to_agent: None,

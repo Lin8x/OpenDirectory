@@ -387,6 +387,9 @@ fn chosen(s: &AppState, op: &Operator, t: &RunTargets) -> ApiResult<Vec<Endpoint
     } else if eps.iter().any(|e| !op.access.endpoint(e, Permission::EndpointActions)) {
         return Err(ApiError::forbidden("Some of the chosen targets are outside your delegation"));
     }
+    if let Some(l) = &op.limits {
+        l.targets(s, &eps, "Fix or scan for vulnerabilities")?;
+    }
     Ok(eps)
 }
 

@@ -35,6 +35,7 @@ fn state() -> AppState {
         gateway: Default::default(),
         vuln: Default::default(),
         backups: Default::default(),
+        access: Default::default(),
     }
 }
 
@@ -769,6 +770,7 @@ async fn webhook_integration_receives_signed_events() {
         gateway: Default::default(),
         vuln: Default::default(),
         backups: Default::default(),
+        access: Default::default(),
     };
     super::integrations::spawn_dispatcher(state.clone());
     let app = super::router(state).layer(MockConnectInfo(SocketAddr::from(([10, 0, 0, 5], 5555))));
@@ -1848,3 +1850,6 @@ mod vulnerability_tests;
 
 #[path = "security_tests.rs"]
 mod security_tests;
+
+#[path = "access_tests.rs"]
+mod access_tests;

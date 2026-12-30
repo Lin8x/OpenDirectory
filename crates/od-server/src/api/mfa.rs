@@ -12,6 +12,7 @@ use std::sync::Mutex;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::Json;
+use chrono::{DateTime, Utc};
 use hmac::{Hmac, Mac};
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
@@ -43,6 +44,16 @@ pub enum MfaRequirement {
 pub struct MfaPolicy {
     #[serde(default)]
     pub require: MfaRequirement,
+    /// Also ask for a code after single sign-on, instead of trusting the
+    /// identity provider to have asked.
+    #[serde(default)]
+    pub after_sso: bool,
+    /// Days that accounts have to set it up. 0: at their next sign-in.
+    #[serde(default)]
+    pub setup_days: u16,
+    /// When the requirement started, set by the server.
+    #[serde(default)]
+    pub since: Option<DateTime<Utc>>,
 }
 
 pub fn policy(s: &AppState) -> MfaPolicy {
@@ -55,12 +66,27 @@ pub fn enabled(s: &AppState, user: Uuid) -> bool {
 
 /// Whether this account must enroll before using the console.
 pub fn must_enroll(s: &AppState, user: Uuid, domain_admin: bool) -> bool {
-    let required = match policy(s).require {
+    setup_deadline(s, user, domain_admin).is_some_and(|t| t <= Utc::now())
+}
+
+fn required(p: &MfaPolicy, domain_admin: bool) -> bool {
+    match p.require {
         MfaRequirement::Optional => false,
         MfaRequirement::Delegated => !domain_admin,
         MfaRequirement::All => true,
-    };
-    required && !enabled(s, user)
+    }
+}
+
+/// When an account that still has to set up MFA can't continue without it.
+/// `None`: it doesn't have to, or already did.
+pub fn setup_deadline(s: &AppState, user: Uuid, domain_admin: bool) -> Option<DateTime<Utc>> {
+    let p = policy(s);
+    if !required(&p, domain_admin) || enabled(s, user) {
+        return None;
+    }
+    // New accounts get the same time as everyone did when it started.
+    let created = s.db.get_user(user).ok().flatten().map(|u| u.created_at).unwrap_or_default();
+    Some(p.since.unwrap_or_default().max(created) + chrono::Duration::days(p.setup_days.into()))
 }
 
 // ---------------------------------------------------------------- TOTP
@@ -157,7 +183,7 @@ async fn reauthenticate(s: &AppState, op: &Operator, inp: &ReauthInput) -> ApiRe
         }
     };
     if !password_ok || !verify(s, op.user.id, &inp.code)? {
-        super::directory::record_failed_login(s, op.name(), "Wrong password or code while changing MFA");
+        super::directory::record_failed_login(s, op.name(), "Admin Center", None, "Wrong password or code while changing MFA");
         return Err(ApiError::bad_request("The password or code is incorrect"));
     }
     Ok(())
@@ -202,6 +228,7 @@ pub async fn enable(State(s): State<AppState>, op: Operator, Json(inp): Json<Cod
     };
     s.db.set_mfa_secret(op.user.id, Some(&pending))?;
     LAST_STEP.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(op.user.id, step);
+    s.db.set_session_mfa(&op.token_hash)?;
     s.db.audit(op.name(), "mfa.enable", op.name(), "Authenticator app registered");
     Ok(Json(json!({ "ok": true })))
 }
@@ -224,11 +251,7 @@ pub async fn disable(State(s): State<AppState>, op: Operator, Json(inp): Json<Re
 }
 
 fn must_enroll_if_removed(s: &AppState, op: &Operator) -> bool {
-    match policy(s).require {
-        MfaRequirement::Optional => false,
-        MfaRequirement::Delegated => !op.access.domain_admin,
-        MfaRequirement::All => true,
-    }
+    required(&policy(s), op.access.domain_admin)
 }
 
 /// A Domain Admin resets someone's MFA (lost phone). They enroll again at
@@ -243,19 +266,65 @@ pub async fn reset_for_user(State(s): State<AppState>, admin: Admin, Path(id): P
     Ok(StatusCode::NO_CONTENT)
 }
 
-pub async fn get_policy(State(s): State<AppState>, _admin: Admin) -> ApiResult<Json<MfaPolicy>> {
-    Ok(Json(policy(&s)))
+pub async fn get_policy(State(s): State<AppState>, _admin: Admin) -> ApiResult<Json<PolicyView>> {
+    Ok(Json(view(&s)?))
 }
 
-pub async fn set_policy(State(s): State<AppState>, admin: Admin, Json(p): Json<MfaPolicy>) -> ApiResult<Json<MfaPolicy>> {
+#[derive(Serialize)]
+pub struct PolicyView {
+    #[serde(flatten)]
+    policy: MfaPolicy,
+    /// Accounts with Admin Center access.
+    accounts: usize,
+    /// Those that don't use MFA yet.
+    without: Vec<Without>,
+}
+
+#[derive(Serialize)]
+pub struct Without {
+    name: String,
+    domain_admin: bool,
+}
+
+fn view(s: &AppState) -> ApiResult<PolicyView> {
+    let all = crate::access::console_accounts(s)?;
+    let without = all
+        .iter()
+        .filter(|(u, _)| !enabled(s, u.id))
+        .map(|(u, _)| Without {
+            name: if u.display_name.is_empty() { u.username.clone() } else { u.display_name.clone() },
+            domain_admin: u.role == od_core::Role::Admin,
+        })
+        .collect();
+    Ok(PolicyView { policy: policy(s), accounts: all.len(), without })
+}
+
+pub async fn set_policy(State(s): State<AppState>, admin: Admin, Json(mut p): Json<MfaPolicy>) -> ApiResult<Json<PolicyView>> {
+    if p.setup_days > 90 {
+        return Err(ApiError::bad_request("Give accounts at most 90 days to set up MFA"));
+    }
+    // The time to set it up starts when the requirement does. Requiring it
+    // of more accounts starts it again.
+    let old = policy(&s);
+    let wider = p.require == MfaRequirement::All && old.require == MfaRequirement::Delegated;
+    p.since = match p.require {
+        MfaRequirement::Optional => None,
+        _ if old.require == MfaRequirement::Optional || wider => Some(Utc::now()),
+        _ => old.since,
+    };
     s.db.meta_set("mfa_policy", &serde_json::to_string(&p).map_err(anyhow::Error::from)?)?;
     let label = match p.require {
         MfaRequirement::Optional => "Optional",
         MfaRequirement::Delegated => "Required for delegated operators",
         MfaRequirement::All => "Required for every account",
     };
-    s.db.audit(admin.name(), "mfa.policy", "", label);
-    Ok(Json(p))
+    let more = if p.require == MfaRequirement::Optional {
+        String::new()
+    } else {
+        format!(", {} days to set it up{}", p.setup_days, if p.after_sso { ", also after single sign-on" } else { "" })
+    };
+    s.db.audit(admin.name(), "mfa.policy", "", &format!("{label}{more}"));
+    Ok(Json(view(&s)?))
 }
 
 #[cfg(test)]

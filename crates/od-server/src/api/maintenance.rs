@@ -20,12 +20,13 @@ use crate::AppState;
 
 /// Settings kept in the `meta` table that a settings reset clears, with
 /// what each one is, for the confirmation screen.
-pub const SETTINGS_KEYS: [(&str, &str); 12] = [
+pub const SETTINGS_KEYS: [(&str, &str); 13] = [
     ("password_policy", "Default Domain Password Policy"),
     ("branding", "Branding"),
     ("audit_retention_days", "Audit log retention"),
     ("recycle_bin_days", "Recycle Bin retention"),
     ("naming_convention", "Computer naming convention"),
+    (crate::access::META_KEY, "Conditional Access"),
     ("agent_updates", "Endpoint Agent update rollout"),
     ("vulnerability_settings", "Vulnerability scanning and automatic fixes"),
     ("security_alerts", "Security Alerts settings"),

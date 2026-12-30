@@ -30,7 +30,7 @@ pub const SYNC_EVERY: Duration = Duration::from_secs(60);
 /// A replica counts as online if it synced within this window.
 const ONLINE_SECS: i64 = 180;
 /// Tables a replica keeps from its own copy (Admin Center sign-ins made on it).
-const KEEP_TABLES: &[&str] = &["sessions"];
+const KEEP_TABLES: &[&str] = &["sessions", "access_signins"];
 
 fn b64() -> base64::engine::GeneralPurpose {
     base64::engine::general_purpose::STANDARD
@@ -524,7 +524,9 @@ pub async fn read_only_guard(State(s): State<AppState>, req: Request, next: Next
         // Inside the nested router the /api/v1 prefix may already be stripped.
         let p = req.uri().path().trim_start_matches("/api/v1");
         let allowed =
-            ["/auth/login", "/auth/logout", "/replication/", "/agent/checkin", "/internet-gateway"].iter().any(|a| p.starts_with(a));
+            ["/auth/login", "/auth/logout", "/auth/machine/", "/auth/oidc/", "/replication/", "/agent/checkin", "/internet-gateway"]
+                .iter()
+                .any(|a| p.starts_with(a));
         if !allowed {
             let primary = s.replication.get().primary.map(|p| p.url).unwrap_or_default();
             return (

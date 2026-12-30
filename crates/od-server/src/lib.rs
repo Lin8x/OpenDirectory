@@ -5,6 +5,7 @@
 //! Admin Center, the `od` CLI and Endpoint Agents. It runs standalone
 //! (`opendirectory-server`) or embedded inside the Admin Center app.
 
+pub mod access;
 pub mod api;
 pub mod auth;
 pub mod backup;
@@ -59,6 +60,8 @@ pub struct AppState {
     pub vuln: Arc<vuln::Runtime>,
     /// Which device backup repositories are in use right now.
     pub backups: Arc<device_backups::Runtime>,
+    /// Conditional Access: which machines have proved who they are.
+    pub access: Arc<access::Runtime>,
 }
 
 /// Facts about this server shown in the Admin Center and enrollment commands.
@@ -177,6 +180,7 @@ pub fn build_state(data_dir: &std::path::Path, info: ServerInfo) -> Result<AppSt
         gateway: Default::default(),
         vuln: Arc::new(vuln::Runtime::load(data_dir)),
         backups: Default::default(),
+        access: Default::default(),
     })
 }
 
@@ -184,12 +188,21 @@ pub fn build_state(data_dir: &std::path::Path, info: ServerInfo) -> Result<AppSt
 /// audit log retention chosen at onboarding.
 fn spawn_housekeeping(state: AppState) {
     security::spawn_upkeep(state.clone());
+    let s3 = state.clone();
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(access::RECHECK).await;
+            access::recheck(&s3);
+        }
+    });
     let s2 = state.clone();
     tokio::spawn(async move {
         loop {
             tokio::time::sleep(std::time::Duration::from_secs(60)).await;
             // Scheduled backups run on the primary only.
             if !s2.replication.is_replica() {
+                api::agent_updates::tick(&s2);
+                access::expire_unconfirmed(&s2);
                 api::backups::run_due(&s2).await;
                 // The demo's endpoints and repositories aren't real.
                 if !demo::is_demo(&s2) {
@@ -404,7 +417,8 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer> {
     if let Some(addr) = config.local_listen {
         let l = TcpListener::bind(addr).await.with_context(|| format!("bind {addr}"))?;
         local_addr = Some(l.local_addr()?);
-        let svc = app.into_make_service_with_connect_info::<SocketAddr>();
+        // Only the app hosting this server uses this listener.
+        let svc = app.layer(axum::Extension(access::LocalConsole)).into_make_service_with_connect_info::<SocketAddr>();
         tasks.push(tokio::spawn(async move {
             if let Err(e) = axum::serve(l, svc).await {
                 tracing::error!("local listener stopped: {e}");

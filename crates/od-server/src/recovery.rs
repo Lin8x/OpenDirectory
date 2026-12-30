@@ -378,6 +378,22 @@ pub fn reset_mfa(data_dir: &Path, username: &str) -> Result<()> {
     Ok(())
 }
 
+/// Turn off Conditional Access on the server itself, when nobody can sign in
+/// with enough access to do it in the Admin Center.
+pub fn conditional_access_off(data_dir: &Path) -> Result<()> {
+    let (db, _) = open(data_dir)?;
+    if crate::api::replication::Runtime::load(data_dir).is_replica() {
+        bail!("This server is a replica and copies its directory from the primary. Run this on the primary Management Server.");
+    }
+    if !crate::access::turn_off_in(&db)? {
+        println!("Conditional Access is already off.");
+        return Ok(());
+    }
+    db.audit(&operator(), "conditional_access.off.break_glass", "", "Turned off on the Management Server console");
+    println!("Conditional Access is off. Every account has its own access again, from every machine. The levels you chose are kept.");
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -255,6 +255,65 @@ pub struct Callback {
     error_description: Option<String>,
 }
 
+/// Sign-ins that still need an authenticator code: ticket hash to account.
+struct Waiting {
+    user: uuid::Uuid,
+    at: Instant,
+    tries: u8,
+}
+
+fn waiting() -> &'static Mutex<HashMap<String, Waiting>> {
+    static W: OnceLock<Mutex<HashMap<String, Waiting>>> = OnceLock::new();
+    W.get_or_init(Default::default)
+}
+
+const CODE_TIME: Duration = Duration::from_secs(300);
+
+/// Hold a sign-in until its authenticator code arrives. Returns the ticket.
+pub(crate) fn wait_for_code(user: uuid::Uuid) -> String {
+    let ticket = crate::crypto::random_token(32);
+    let w = Waiting { user, at: Instant::now(), tries: 0 };
+    waiting().lock().unwrap_or_else(|e| e.into_inner()).insert(crate::crypto::sha256_hex(ticket.as_bytes()), w);
+    ticket
+}
+
+#[derive(Deserialize)]
+pub struct CodeInput {
+    ticket: String,
+    otp: String,
+}
+
+/// The authenticator code after single sign-on, when the domain asks for it.
+pub async fn mfa(
+    State(s): State<AppState>,
+    caller: Option<axum::Extension<crate::access::Caller>>,
+    Json(inp): Json<CodeInput>,
+) -> ApiResult<Json<super::directory::SessionResponse>> {
+    let expired = || ApiError::new(StatusCode::UNAUTHORIZED, "This sign-in expired. Sign in again.");
+    let key = crate::crypto::sha256_hex(inp.ticket.as_bytes());
+    let id = {
+        let mut w = waiting().lock().unwrap_or_else(|e| e.into_inner());
+        w.retain(|_, x| x.at.elapsed() < CODE_TIME && x.tries < 5);
+        let x = w.get_mut(&key).ok_or_else(expired)?;
+        x.tries += 1;
+        x.user
+    };
+    let user = s.db.get_user(id)?.ok_or_else(expired)?;
+    let name = user.username.to_lowercase();
+    if super::directory::locked_out(&s, &name).is_some() {
+        return Err(ApiError::new(StatusCode::TOO_MANY_REQUESTS, "Too many failed attempts. Try again later."));
+    }
+    if !super::mfa::verify(&s, id, &inp.otp)? {
+        super::directory::record_failed_login(&s, &name, "Admin Center", None, "Wrong MFA code after single sign-on");
+        return Err(ApiError::new(StatusCode::UNAUTHORIZED, "That code isn't right, or was already used. Try the next one.")
+            .with_code("mfa_required"));
+    }
+    waiting().lock().unwrap_or_else(|e| e.into_inner()).remove(&key);
+    s.login_failures.lock().unwrap_or_else(|e| e.into_inner()).remove(&name);
+    let caller = caller.map(|c| c.0).unwrap_or_default();
+    Ok(Json(super::directory::session_for(&s, &user, "With single sign-on and MFA", caller, true)?))
+}
+
 pub async fn callback(State(s): State<AppState>, Query(q): Query<Callback>) -> Response {
     if let Some(e) = q.error {
         return fail(&q.error_description.unwrap_or(e));
@@ -266,7 +325,11 @@ pub async fn callback(State(s): State<AppState>, Query(q): Query<Callback>) -> R
     match finish(&s, &code, &p).await {
         Ok(username) => {
             let Ok(Some(user)) = s.db.get_user_by_username(&username) else { return fail("No account") };
-            match super::directory::session_for(&s, &user, "With single sign-on") {
+            if super::mfa::policy(&s).after_sso && super::mfa::enabled(&s, user.id) {
+                return back_to_console(&format!("mfa={}", urlencode(&wait_for_code(user.id))));
+            }
+            // Browsers can't prove which machine they're on.
+            match super::directory::session_for(&s, &user, "With single sign-on", crate::access::Caller::Unidentified, false) {
                 Ok(session) => back_to_console(&format!("token={}", urlencode(&session.token))),
                 Err(e) => fail(&e.message),
             }

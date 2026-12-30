@@ -42,6 +42,10 @@ const PROOF_VALID: Duration = Duration::from_secs(15 * 60);
 /// How far a request's time may be off.
 const REQUEST_SKEW_SECS: i64 = 120;
 const CHALLENGE_SECS: i64 = 120;
+/// How often open remote sessions are checked again.
+pub const RECHECK: Duration = Duration::from_secs(15);
+/// How long to confirm after turning it on.
+pub const CONFIRM_MINUTES: i64 = 10;
 /// A tampering report counts against a machine this long.
 const TAMPER_DAYS: i64 = 7;
 
@@ -124,7 +128,7 @@ impl Config {
     pub fn level(&self, key: &str) -> Level {
         self.machines.get(key).and_then(|r| r.level).unwrap_or_else(|| self.default_level(key))
     }
-    fn risk_cap(&self, r: Risk) -> Level {
+    pub fn risk_cap(&self, r: Risk) -> Level {
         match r {
             Risk::High => self.high_risk,
             Risk::Medium => self.medium_risk,
@@ -249,6 +253,20 @@ pub fn findings(s: &AppState, id: Option<Uuid>) -> HashMap<Uuid, (usize, usize)>
     out
 }
 
+/// The same for one endpoint, remembered briefly because it's needed for
+/// every request.
+fn recent_findings(s: &AppState, id: Uuid) -> (usize, usize) {
+    let lock = || s.access.findings.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((at, n)) = lock().get(&id) {
+        if at.elapsed() < RECHECK {
+            return *n;
+        }
+    }
+    let n = findings(s, Some(id)).get(&id).copied().unwrap_or_default();
+    lock().insert(id, (Instant::now(), n));
+    n
+}
+
 /// Look up a machine by its key. `None` when there's no such machine (any more).
 pub fn machine(s: &AppState, cfg: &Config, key: &str) -> Option<Machine> {
     let by_hand = cfg.machines.get(key).and_then(|r| r.risk);
@@ -273,7 +291,7 @@ pub fn machine(s: &AppState, cfg: &Config, key: &str) -> Option<Machine> {
             let (risk, why) = match by_hand {
                 Some(r) => (r, vec!["Set by hand".into()]),
                 None => {
-                    let (x, c) = findings(s, Some(e.id)).get(&e.id).copied().unwrap_or_default();
+                    let (x, c) = recent_findings(s, e.id);
                     assess(&e, x, c)
                 }
             };
@@ -378,7 +396,8 @@ pub fn permission_level(p: Permission) -> Level {
 /// Every account that can use the Admin Center, with the level its own
 /// access comes to.
 pub fn console_accounts(s: &AppState) -> anyhow::Result<Vec<(User, Level)>> {
-    let (groups, roles, policies, atts) = (s.db.list_groups()?, crate::iam::roles(s), crate::iam::all_policies(s), crate::iam::attachments(s));
+    let (groups, roles, policies, atts) =
+        (s.db.list_groups()?, crate::iam::roles(s), crate::iam::all_policies(s), crate::iam::attachments(s));
     let mut out = vec![];
     for u in s.db.list_users()? {
         if !u.enabled {
@@ -417,13 +436,14 @@ pub struct Runtime {
     proven: Mutex<HashMap<String, Proven>>,
     /// Refusals recorded lately, so a page that keeps asking isn't logged each time.
     noted: Mutex<HashMap<String, Instant>>,
+    findings: Mutex<HashMap<Uuid, (Instant, (usize, usize))>>,
 }
 
 impl Default for Runtime {
     fn default() -> Self {
         let mut secret = [0u8; 32];
         rand::RngCore::fill_bytes(&mut rand::thread_rng(), &mut secret);
-        Runtime { secret, proven: Default::default(), noted: Default::default() }
+        Runtime { secret, proven: Default::default(), noted: Default::default(), findings: Default::default() }
     }
 }
 
@@ -534,6 +554,8 @@ pub fn needed(method: &Method, path: &str, caller: Caller) -> Need {
             ["endpoints", id, "laps"] => on(Full, "Read a LAPS password", id),
             ["enrollment-tokens", ..] => need(Full, "See enrollment tokens"),
             ["ca", "certificates", ..] => need(Full, "Download a certificate"),
+            ["endpoints", id, "manage", "containers", _, "logs"] => on(EndpointAdmin, "Read container logs", id),
+            ["security-alerts", _, "packets", ..] => need(EndpointAdmin, "See captured packets"),
             ["backups", "plans", _, "files"] | ["device-backups", "repos", ..] => need(Full, "Look inside a backup"),
             _ => need(View, "Sign in"),
         };
@@ -569,6 +591,8 @@ pub fn needed(method: &Method, path: &str, caller: Caller) -> Need {
         ["scripts", ..] => need(Full, "Change a script"),
         ["iam", ..] | ["delegations", ..] => need(Full, "Change who has access"),
         ["mfa-policy"] | ["password-policy"] | ["password-policies", ..] => need(Full, "Change the sign-in rules"),
+        // Whoever sits at the primary can always turn it off.
+        ["conditional-access", "off"] if caller == Caller::Console => need(View, "Turn off Conditional Access"),
         ["conditional-access", ..] => need(Full, "Change Conditional Access"),
         ["enrollment-tokens", ..] => need(Full, "Change enrollment tokens"),
         ["backups", ..] | ["device-backups", ..] => need(Full, "Change or restore backups"),
@@ -583,29 +607,23 @@ pub struct Session {
     pub caller: Caller,
     pub level: Level,
     pub mode: Mode,
-    user: Uuid,
     username: String,
     token_hash: String,
     machine: String,
 }
 
 impl Session {
-    /// The level to act on: full unless limits are really on.
-    pub fn enforced(&self) -> Level {
-        if self.mode == Mode::On {
-            self.level
-        } else {
-            Level::Full
-        }
-    }
-
     /// Refuse when the session's level is too low; in report-only mode, only
     /// record it.
     pub fn need(&self, s: &AppState, level: Level, what: &str) -> ApiResult<()> {
         if self.level >= level {
             return Ok(());
         }
-        self.refuse(s, what, format!("{what} needs a machine with {}. {} allows {} for you.", lower(level), self.machine, lower(self.level)))
+        self.refuse(
+            s,
+            what,
+            format!("{what} needs a machine with {}. {} allows {} for you.", lower(level), self.machine, lower(self.level)),
+        )
     }
 
     fn refuse(&self, s: &AppState, what: &str, message: String) -> ApiResult<()> {
@@ -629,7 +647,12 @@ impl Session {
         }
         let _ = s.db.access_blocked(&self.token_hash, what);
         if refused {
-            s.db.audit(&self.username, "access.limited", &self.machine, &format!("{what}: refused, the machine allows {}", lower(self.level)));
+            s.db.audit(
+                &self.username,
+                "access.limited",
+                &self.machine,
+                &format!("{what}: refused, the machine allows {}", lower(self.level)),
+            );
         }
     }
 
@@ -644,7 +667,12 @@ impl Session {
         if theirs <= self.level {
             return Ok(());
         }
-        let msg = format!("{} allows more than {} does, so it can't be managed from here. Use a machine with {}.", e.hostname, self.machine, lower(theirs));
+        let msg = format!(
+            "{} allows more than {} does, so it can't be managed from here. Use a machine with {}.",
+            e.hostname,
+            self.machine,
+            lower(theirs)
+        );
         self.refuse(s, what, msg)
     }
 
@@ -670,26 +698,98 @@ impl Session {
             return self.need(s, Level::EndpointAdmin, "Open a remote session");
         }
         let asks = crate::api::policies::endpoint_settings(s, e)?.iter().any(|st| {
-            matches!(st, od_core::policy::Setting::RemoteSessionConsent { mode, .. }
+            // Without a signed-in user there's nobody to agree.
+            matches!(st, od_core::policy::Setting::RemoteSessionConsent { mode, unattended_access: false }
                 if od_core::policy::SessionConsent::parse(mode) == od_core::policy::SessionConsent::Ask)
         });
         if asks {
             return Ok(());
         }
         let msg = format!(
-            "{} doesn't ask its user before a remote session, so {} can't start one. Turn on \"Remote session consent\" (ask) in a GPO, or use a machine with {}.",
+            "{} doesn't ask its user before a remote session, so {} can't start one. Set Remote session consent to ask, without unattended access, in a GPO, or use a machine with {}.",
             e.hostname,
             self.machine,
             lower(Level::EndpointAdmin)
         );
         self.refuse(s, "Start remote help", msg)
     }
+}
 
-    /// Whether this session would still be allowed `level` now.
-    pub fn still(&self, s: &AppState, level: Level) -> bool {
-        let cfg = load(s);
-        cfg.mode != Mode::On || decide_for(s, &cfg, self.user, self.caller).level >= level
+/// The access an open remote session relies on.
+#[derive(Clone, Copy, Debug)]
+pub struct Hold {
+    user: Uuid,
+    caller: Caller,
+    level: Level,
+}
+
+impl Hold {
+    /// Check that a remote session may start. `screen`: it only shows the
+    /// screen that the endpoint's user sees.
+    pub fn open(s: &AppState, op: &crate::auth::Operator, e: &Endpoint, screen: bool) -> ApiResult<Hold> {
+        let mut level = Level::EndpointAdmin;
+        if let Some(l) = &op.limits {
+            l.remote_session(s, e, screen)?;
+            if screen && l.level < level {
+                level = Level::HelpDesk;
+            }
+        }
+        Ok(Hold { user: op.user.id, caller: op.caller, level })
     }
+}
+
+/// End remote sessions whose machine no longer allows them, for example
+/// because its risk went up.
+pub fn recheck(s: &AppState) {
+    let holds = s.hub.holds();
+    if holds.is_empty() {
+        return;
+    }
+    let cfg = load(s);
+    if cfg.mode != Mode::On {
+        return;
+    }
+    for (id, h) in holds {
+        let d = decide_for(s, &cfg, h.user, h.caller);
+        if d.level < h.level {
+            s.hub.end(id);
+            let name = s.db.get_user(h.user).ok().flatten().map(|u| u.username).unwrap_or_default();
+            s.db.audit(&name, "access.limited", &d.machine.name, "Remote session ended: the machine no longer allows it");
+        }
+    }
+}
+
+/// Turned on but not confirmed in time: say so in the settings and the
+/// Audit Log. [`load`] already treats it as report only.
+pub fn expire_unconfirmed(s: &AppState) {
+    let stored = s.db.meta_get(META_KEY).ok().flatten().and_then(|j| serde_json::from_str::<Config>(&j).ok());
+    if stored.is_some_and(|c| c.mode == Mode::On) && load(s).mode == Mode::Report && save(s, &load(s)).is_ok() {
+        s.db.audit("OpenDirectory", "conditional_access.reverted", "", "Nobody confirmed the limits in time; back to report only");
+    }
+}
+
+/// Turn it off in the database. False when it was off already.
+pub fn turn_off_in(db: &crate::db::Db) -> anyhow::Result<bool> {
+    let Some(mut c) = db.meta_get(META_KEY)?.and_then(|j| serde_json::from_str::<Config>(&j).ok()) else { return Ok(false) };
+    if c.mode == Mode::Off {
+        return Ok(false);
+    }
+    c.mode = Mode::Off;
+    c.confirm_by = None;
+    db.meta_set(META_KEY, &serde_json::to_string(&c)?)?;
+    Ok(true)
+}
+
+/// The limit on a session, for the Admin Center to explain. `None`: nothing
+/// is limited.
+pub fn shown_limit(s: &AppState, op: &crate::auth::Operator) -> Option<Decision> {
+    let l = op.limits.as_ref().filter(|l| l.mode == Mode::On && l.level < Level::Full)?;
+    Some(decide_for(s, &load(s), op.user.id, l.caller))
+}
+
+/// Whether an account can sign in to the Admin Center at all.
+pub fn has_console_access(s: &AppState, u: &User) -> bool {
+    u.role == od_core::Role::Admin || crate::rbac::Access::resolve(s, u).map(|a| !a.is_empty()).unwrap_or(true)
 }
 
 fn lower(l: Level) -> String {
@@ -729,8 +829,7 @@ fn session(s: &AppState, req: &Request, caller: Caller) -> ApiResult<Option<Sess
     // Without a valid session, the handler says so itself.
     let Some(user) = s.db.session_user(&token_hash)?.map(|id| s.db.get_user(id)).transpose()?.flatten() else { return Ok(None) };
     let d = decide_for(s, &cfg, user.id, caller);
-    let sess =
-        Session { caller, level: d.level, mode: cfg.mode, user: user.id, username: user.username, token_hash, machine: d.machine.name };
+    let sess = Session { caller, level: d.level, mode: cfg.mode, username: user.username, token_hash, machine: d.machine.name };
     let path = req.uri().path();
     // Signing out always works, and `me` explains what's going on.
     if path.ends_with("/auth/logout") || path.ends_with("/auth/me") {
@@ -816,7 +915,7 @@ impl crate::db::Db {
     pub fn access_signins(&self, days: i64) -> anyhow::Result<Vec<Signin>> {
         let c = self.lock();
         let mut st = c.prepare(
-            "SELECT at, user_id, username, machine, machine_name, through, level, blocked FROM access_signins WHERE at > ? ORDER BY at DESC LIMIT 2000",
+            "SELECT at, user_id, username, machine, machine_name, through, level, blocked FROM access_signins WHERE at > ? ORDER BY at DESC, rowid DESC LIMIT 2000",
         )?;
         let rows = st.query_map([(Utc::now() - chrono::Duration::days(days)).timestamp()], |r| {
             Ok(Signin {

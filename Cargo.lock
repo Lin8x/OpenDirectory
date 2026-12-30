@@ -4485,6 +4485,7 @@ dependencies = [
  "webpki-roots 1.0.12",
  "windows-service",
  "windows-sys 0.52.0",
+ "x509-parser 0.16.0",
 ]
 
 [[package]]

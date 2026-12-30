@@ -16,6 +16,8 @@ use crate::AppState;
 pub struct Admin {
     pub user: User,
     pub token_hash: String,
+    /// What Conditional Access allows here (`None`: it's off).
+    pub limits: Option<crate::access::Session>,
 }
 
 impl Admin {
@@ -37,7 +39,8 @@ impl FromRequestParts<AppState> for Admin {
             return Err(ApiError::forbidden("This account can't use the Admin Center"));
         }
         mfa_gate(parts, state, &user, true)?;
-        Ok(Admin { user, token_hash })
+        let limits = parts.extensions.get().cloned();
+        Ok(Admin { user, token_hash, limits })
     }
 }
 
@@ -48,6 +51,10 @@ pub struct Operator {
     pub user: User,
     pub token_hash: String,
     pub access: crate::rbac::Access,
+    /// The machine this request comes from.
+    pub caller: crate::access::Caller,
+    /// What Conditional Access allows here (`None`: it's off).
+    pub limits: Option<crate::access::Session>,
 }
 
 impl Operator {
@@ -111,7 +118,9 @@ impl FromRequestParts<AppState> for Operator {
             return Err(ApiError::new(axum::http::StatusCode::UNAUTHORIZED, "Your delegated access has ended"));
         }
         mfa_gate(parts, state, &user, access.domain_admin)?;
-        Ok(Operator { user, token_hash, access })
+        let limits = parts.extensions.get().cloned();
+        let caller = parts.extensions.get().copied().unwrap_or_default();
+        Ok(Operator { user, token_hash, access, caller, limits })
     }
 }
 

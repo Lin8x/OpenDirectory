@@ -118,6 +118,7 @@ fn limited(path: &str) -> bool {
         || p.starts_with("/auth/change-password")
         || p.starts_with("/auth/reset")
         || p.starts_with("/auth/oidc")
+        || p.starts_with("/auth/machine/")
         || p.starts_with("/agent/enroll")
 }
 

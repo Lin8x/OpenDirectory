@@ -59,6 +59,7 @@ russh-sftp = "4"
 suppaftp = { version = "13", default-features = false, features = ["tokio", "tokio-rustls-ring"] }
 rpassword = "7"
 ring = "0.17"
+x509-parser = "0.16"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

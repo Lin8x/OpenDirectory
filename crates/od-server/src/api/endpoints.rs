@@ -322,6 +322,9 @@ pub async fn patch_run(State(s): State<AppState>, admin: Admin, Json(inp): Json<
         return Err(ApiError::bad_request("Choose at least one endpoint, group or OU"));
     }
     let eps = super::scripts::resolve_targets(&s, &inp.targets)?;
+    if let Some(l) = &admin.limits {
+        l.targets(&s, &eps, "Install updates")?;
+    }
     let kind =
         if inp.install { JobKind::InstallUpdates { security_only: inp.security_only, reboot: inp.reboot } } else { JobKind::ScanUpdates };
     let batch = Uuid::new_v4();

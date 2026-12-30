@@ -196,7 +196,7 @@ pub async fn checkin(
         shells: if replica { vec![] } else { s.hub.take_requests(auth.id) },
         servers,
         epoch,
-        update: super::agent_updates::offer(&s, &req.agent_version, &req.platform, auth.ou_id, &ou_parent),
+        update: super::agent_updates::offer(&s, auth.id, &req.agent_version, &req.platform, auth.ou_id, &ou_parent),
         chat: s.db.chat_after(auth.id, req.chat_since.max(0), 100)?,
         notifications: super::endpoint_notifications::for_agents(&s),
         protection: super::protection::policy_for(&s, auth.id),

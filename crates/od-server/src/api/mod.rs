@@ -8,6 +8,7 @@ pub mod agent_updates;
 pub mod backups;
 mod branding;
 mod ca;
+mod conditional_access;
 mod delegation;
 pub mod device_backups;
 pub mod directory;
@@ -61,7 +62,18 @@ pub fn router(state: AppState) -> Router {
         .route("/baselines/preview", post(directory::preview_baseline))
         .route("/auth/login", post(directory::login))
         .route("/auth/logout", post(directory::logout))
+        .route("/auth/machine/challenge", post(conditional_access::challenge))
+        .route("/auth/machine/prove", post(conditional_access::prove))
+        .route("/conditional-access", get(conditional_access::get))
+        .route("/conditional-access/mode", put(conditional_access::set_mode))
+        .route("/conditional-access/confirm", post(conditional_access::confirm))
+        .route("/conditional-access/off", post(conditional_access::turn_off))
+        .route("/conditional-access/risk", put(conditional_access::set_risk))
+        .route("/conditional-access/machines/{key}", put(conditional_access::set_machine))
+        .route("/conditional-access/sign-ins", get(conditional_access::signins))
+        .route("/conditional-access/check", get(conditional_access::check))
         .route("/auth/oidc", get(oidc::info))
+        .route("/auth/oidc/mfa", post(oidc::mfa))
         .route("/auth/oidc/start", get(oidc::start))
         .route("/auth/oidc/callback", get(oidc::callback))
         .route("/sso/oidc", get(oidc::get_settings).put(oidc::put_settings))
@@ -240,6 +252,7 @@ pub fn router(state: AppState) -> Router {
         .route("/replication/sync", post(replication::sync))
         .route("/replication/promote", post(replication::promote))
         .route("/agent-updates", get(agent_updates::status).put(agent_updates::set_policy))
+        .route("/agent-updates/rollout", post(agent_updates::rollout_action))
         .route("/agent-updates/fetch", post(agent_updates::fetch_all))
         .route(
             "/agent-updates/upload/{platform}",
@@ -276,6 +289,7 @@ pub fn router(state: AppState) -> Router {
         .route("/endpoints/{id}/chat", get(helpdesk::messages).post(helpdesk::reply))
         .route("/agent/shell/{id}", get(shell::agent_ws));
 
+    let api = api.layer(axum::middleware::from_fn_with_state(state.clone(), crate::access::enforce));
     let api = api.layer(axum::middleware::from_fn_with_state(state.clone(), replication::read_only_guard));
     let api = api.layer(axum::middleware::from_fn(crate::ops::rate_limit));
     let mut router = Router::new().nest("/api/v1", api).merge(crate::ops::routes());

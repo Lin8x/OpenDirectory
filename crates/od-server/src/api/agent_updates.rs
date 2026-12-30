@@ -1,6 +1,7 @@
 //! Endpoint Agent updates. The Management Server offers agents older than
 //! itself the matching agent build, following a rollout ring (off, pilot
-//! OUs only, or every endpoint). Builds come from this version's GitHub
+//! OUs only, in stages, or every endpoint). In stages means pilot OUs, then a
+//! quarter of the endpoints, then everyone, stopping when updates fail. Builds come from this version's GitHub
 //! release (or a mirror set with OD_AGENT_UPDATE_URL) and are only accepted
 //! when they match its signed SHA256SUMS, so a mirror needs `SHA256SUMS` and
 //! `SHA256SUMS.sig` next to the builds. On networks without internet access a
@@ -21,6 +22,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::{header, StatusCode};
 use axum::response::IntoResponse;
 use axum::Json;
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -34,14 +36,26 @@ const DEFAULT_SOURCE: &str = "https://github.com/Lin8x/OpenDirectory/releases/do
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct UpdatePolicy {
-    /// "off", "pilot" (only endpoints in pilot OUs) or "all".
+    /// "off", "pilot" (only endpoints in pilot OUs), "staged" or "all".
     pub mode: String,
     #[serde(default)]
     pub pilot_ou_ids: Vec<Uuid>,
+    /// In stages: how long to wait before the next one.
+    #[serde(default = "a_day")]
+    pub wait_hours: u32,
+    /// In stages: pause when more than [`FAIL_PERCENT`] of a stage fails.
+    #[serde(default = "yes")]
+    pub stop_on_failure: bool,
+}
+fn a_day() -> u32 {
+    24
+}
+fn yes() -> bool {
+    true
 }
 impl Default for UpdatePolicy {
     fn default() -> Self {
-        UpdatePolicy { mode: "all".into(), pilot_ou_ids: vec![] }
+        UpdatePolicy { mode: "all".into(), pilot_ou_ids: vec![], wait_hours: a_day(), stop_on_failure: true }
     }
 }
 
@@ -132,9 +146,218 @@ fn in_ou_tree(ou: Option<Uuid>, targets: &[Uuid], ou_parent: &HashMap<Uuid, Opti
     false
 }
 
+// ------------------------------------------------------------------ stages
+
+/// Pilot OUs, then a quarter of the endpoints, then everyone.
+const LAST_STAGE: u8 = 2;
+const SECOND_STAGE_PERCENT: u64 = 25;
+const FAIL_PERCENT: usize = 5;
+/// An agent restarts and checks in within a minute or two of updating, and
+/// rolls back after a few failed starts.
+const FAILED_AFTER_MINUTES: i64 = 30;
+const ROLLOUT_KEY: &str = "agent_rollout";
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Paused {
+    pub at: DateTime<Utc>,
+    pub reason: String,
+}
+
+/// How far this version's rollout is.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Rollout {
+    pub version: String,
+    /// 0: pilot OUs, 1: a quarter of the endpoints too, 2: everyone.
+    pub stage: u8,
+    pub since: DateTime<Utc>,
+    #[serde(default)]
+    pub paused: Option<Paused>,
+}
+
+/// The stored rollout, or a new one when the server has a new version.
+fn rollout(s: &AppState) -> Rollout {
+    s.db.meta_get(ROLLOUT_KEY)
+        .ok()
+        .flatten()
+        .and_then(|j| serde_json::from_str::<Rollout>(&j).ok())
+        .filter(|r| r.version == crate::VERSION)
+        .unwrap_or_else(|| Rollout { version: crate::VERSION.into(), stage: 0, since: Utc::now(), paused: None })
+}
+
+fn save_rollout(s: &AppState, r: &Rollout) -> anyhow::Result<()> {
+    s.db.meta_set(ROLLOUT_KEY, &serde_json::to_string(r)?)
+}
+
+/// The stage an endpoint is in. Which ones are in the second changes with
+/// every version, so the same endpoints aren't always first.
+fn stage_of(id: Uuid, ou: Option<Uuid>, p: &UpdatePolicy, ou_parent: &HashMap<Uuid, Option<Uuid>>) -> u8 {
+    if in_ou_tree(ou, &p.pilot_ou_ids, ou_parent) {
+        return 0;
+    }
+    let h = sha256_hex(format!("{}:{id}", crate::VERSION).as_bytes());
+    let n = u64::from_str_radix(&h[..8], 16).unwrap_or(0) % 100;
+    if n < SECOND_STAGE_PERCENT {
+        1
+    } else {
+        LAST_STAGE
+    }
+}
+
+#[derive(Serialize, Clone, Debug, Default)]
+pub struct Stage {
+    pub total: usize,
+    pub updated: usize,
+    pub failed: usize,
+}
+
+#[derive(Serialize)]
+pub struct RolloutView {
+    #[serde(flatten)]
+    rollout: Rollout,
+    /// When the next stage starts, if nothing goes wrong.
+    next_at: Option<DateTime<Utc>>,
+    stages: Vec<Stage>,
+    /// Endpoints whose update failed, and how.
+    failures: Vec<serde_json::Value>,
+}
+
+fn progress(s: &AppState, p: &UpdatePolicy) -> anyhow::Result<(Vec<Stage>, Vec<serde_json::Value>)> {
+    let ou_parent: HashMap<Uuid, Option<Uuid>> = s.db.list_ous()?.into_iter().map(|o| (o.id, o.parent_id)).collect();
+    let tried = s.db.agent_update_attempts(crate::VERSION)?;
+    let mut stages = vec![Stage::default(); LAST_STAGE as usize + 1];
+    let mut failures = vec![];
+    for e in s.db.list_endpoints()? {
+        // Phones mostly need a tap to update, and the oldest agents can't do
+        // it themselves. Neither says anything about this version.
+        if e.unenrolled_at.is_some() || e.os == od_core::OsFamily::Android || !od_core::policy::version_at_least(&e.agent_version, "0.12.0")
+        {
+            continue;
+        }
+        let st = &mut stages[stage_of(e.id, e.ou_id, p, &ou_parent) as usize];
+        st.total += 1;
+        if od_core::policy::version_at_least(&e.agent_version, crate::VERSION) {
+            st.updated += 1;
+        } else if let Some(at) = tried.get(&e.id).filter(|t| Utc::now() - **t > chrono::Duration::minutes(FAILED_AFTER_MINUTES)) {
+            st.failed += 1;
+            let back = e.last_seen_at.is_some_and(|t| t > *at + chrono::Duration::minutes(1));
+            let what = if back { "Still on the old version" } else { "Hasn't checked in since" };
+            failures.push(serde_json::json!({ "id": e.id, "hostname": e.hostname, "reason": what }));
+        }
+    }
+    Ok((stages, failures))
+}
+
+/// Move the rollout on, or pause it. Runs every minute on the primary.
+pub fn tick(s: &AppState) {
+    if let Err(e) = advance(s, Utc::now()) {
+        tracing::warn!("agent update rollout: {e:#}");
+    }
+}
+
+pub(crate) fn advance(s: &AppState, now: DateTime<Utc>) -> anyhow::Result<()> {
+    let p = policy(s);
+    if p.mode != "staged" {
+        return Ok(());
+    }
+    let mut r = rollout(s);
+    if r.paused.is_some() {
+        return Ok(());
+    }
+    let (stages, _) = progress(s, &p)?;
+    let so_far = &stages[..=r.stage as usize];
+    let (total, updated, failed) = so_far.iter().fold((0, 0, 0), |(t, u, f), x| (t + x.total, u + x.updated, f + x.failed));
+    if p.stop_on_failure && failed * 100 > FAIL_PERCENT * total {
+        let reason = format!("{failed} of {total} endpoints failed to update");
+        s.db.audit("OpenDirectory", "agent_updates.paused", crate::VERSION, &reason);
+        r.paused = Some(Paused { at: now, reason });
+        return save_rollout(s, &r);
+    }
+    let waited = now - r.since >= chrono::Duration::hours(p.wait_hours.into());
+    // Go on only when at least one endpoint shows that this version works.
+    if r.stage < LAST_STAGE && (total == 0 || (waited && updated > 0)) {
+        r.stage += 1;
+        r.since = now;
+        let what = if r.stage == LAST_STAGE { "every endpoint" } else { "25% of endpoints" };
+        s.db.audit("OpenDirectory", "agent_updates.stage", crate::VERSION, &format!("Now updating {what}"));
+    }
+    save_rollout(s, &r)
+}
+
+fn rollout_view(s: &AppState) -> anyhow::Result<Option<RolloutView>> {
+    let p = policy(s);
+    if p.mode != "staged" {
+        return Ok(None);
+    }
+    let r = rollout(s);
+    let (stages, failures) = progress(s, &p)?;
+    let next_at = (r.stage < LAST_STAGE && r.paused.is_none()).then(|| r.since + chrono::Duration::hours(p.wait_hours.into()));
+    Ok(Some(RolloutView { rollout: r, next_at, stages, failures }))
+}
+
+#[derive(Deserialize)]
+pub struct ActionInput {
+    /// "pause", "resume" or "everyone".
+    action: String,
+}
+
+pub async fn rollout_action(State(s): State<AppState>, admin: Admin, Json(inp): Json<ActionInput>) -> ApiResult<Json<Option<RolloutView>>> {
+    if policy(&s).mode != "staged" {
+        return Err(ApiError::conflict("Agent updates don't roll out in stages right now"));
+    }
+    let mut r = rollout(&s);
+    let what = match inp.action.as_str() {
+        "pause" => {
+            r.paused = Some(Paused { at: Utc::now(), reason: format!("Paused by {}", admin.name()) });
+            "Paused"
+        }
+        "resume" => {
+            r.paused = None;
+            // Failures so far were looked at; only new ones pause it again.
+            s.db.clear_agent_update_attempts()?;
+            "Resumed"
+        }
+        "everyone" => {
+            r.paused = None;
+            r.stage = LAST_STAGE;
+            r.since = Utc::now();
+            s.db.clear_agent_update_attempts()?;
+            "Updating every endpoint now"
+        }
+        _ => return Err(ApiError::bad_request("The action must be pause, resume or everyone")),
+    };
+    save_rollout(&s, &r)?;
+    s.db.audit(admin.name(), "agent_updates.rollout", crate::VERSION, what);
+    Ok(Json(rollout_view(&s)?))
+}
+
+impl crate::db::Db {
+    /// An agent started downloading this version.
+    fn agent_update_started(&self, endpoint: Uuid) -> anyhow::Result<()> {
+        // Trying the same version again doesn't restart the clock.
+        self.lock().execute(
+            "INSERT INTO agent_update_attempts(endpoint_id, version, at) VALUES (?1, ?2, ?3)
+             ON CONFLICT(endpoint_id) DO UPDATE SET version = ?2, at = ?3 WHERE version <> ?2",
+            rusqlite::params![endpoint.to_string(), crate::VERSION, Utc::now().timestamp()],
+        )?;
+        Ok(())
+    }
+    fn agent_update_attempts(&self, version: &str) -> anyhow::Result<HashMap<Uuid, DateTime<Utc>>> {
+        let c = self.lock();
+        let mut st = c.prepare("SELECT endpoint_id, at FROM agent_update_attempts WHERE version = ?")?;
+        let rows = st.query_map([version], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
+        let rows = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows.into_iter().filter_map(|(id, at)| Some((Uuid::parse_str(&id).ok()?, DateTime::from_timestamp(at, 0)?))).collect())
+    }
+    fn clear_agent_update_attempts(&self) -> anyhow::Result<()> {
+        self.lock().execute("DELETE FROM agent_update_attempts", [])?;
+        Ok(())
+    }
+}
+
 /// Decide whether to offer this agent an update.
 pub fn offer(
     s: &AppState,
+    id: Uuid,
     agent_version: &str,
     platform: &str,
     ou: Option<Uuid>,
@@ -147,6 +370,10 @@ pub fn offer(
     let eligible = match p.mode.as_str() {
         "all" => true,
         "pilot" => in_ou_tree(ou, &p.pilot_ou_ids, ou_parent),
+        "staged" => {
+            let r = rollout(s);
+            r.paused.is_none() && stage_of(id, ou, &p, ou_parent) <= r.stage
+        }
         _ => false,
     };
     if !eligible {
@@ -170,9 +397,10 @@ pub fn offer(
 /// Agents download the build here.
 pub async fn download(
     State(s): State<AppState>,
-    EndpointCaller(_auth): EndpointCaller,
+    EndpointCaller(auth): EndpointCaller,
     Path(platform): Path<String>,
 ) -> ApiResult<impl IntoResponse> {
+    s.db.agent_update_started(auth.id)?;
     let (bytes, sha) = if platform == "android" {
         let (apk, sha) = super::downloads::android_build();
         (Bytes::from_static(apk), sha.to_string())
@@ -251,6 +479,8 @@ pub struct StatusView {
     outdated: usize,
     /// Agents too old to update themselves (before 0.12); update them once by hand.
     manual: usize,
+    /// Progress, while updates roll out in stages.
+    rollout: Option<RolloutView>,
 }
 
 pub async fn status(State(s): State<AppState>, _a: Admin) -> ApiResult<Json<StatusView>> {
@@ -270,15 +500,22 @@ pub async fn status(State(s): State<AppState>, _a: Admin) -> ApiResult<Json<Stat
             None => serde_json::json!({ "platform": p, "cached": false }),
         })
         .collect();
-    Ok(Json(StatusView { policy: policy(&s), version: crate::VERSION, builds, versions, outdated, manual }))
+    Ok(Json(StatusView { policy: policy(&s), version: crate::VERSION, builds, versions, outdated, manual, rollout: rollout_view(&s)? }))
 }
 
 pub async fn set_policy(State(s): State<AppState>, admin: Admin, Json(p): Json<UpdatePolicy>) -> ApiResult<Json<UpdatePolicy>> {
-    if !["off", "pilot", "all"].contains(&p.mode.as_str()) {
-        return Err(ApiError::bad_request("Mode must be off, pilot or all"));
+    if !["off", "pilot", "staged", "all"].contains(&p.mode.as_str()) {
+        return Err(ApiError::bad_request("Mode must be off, pilot, staged or all"));
+    }
+    if !(1..=24 * 30).contains(&p.wait_hours) {
+        return Err(ApiError::bad_request("Wait between 1 hour and 30 days between stages"));
     }
     if p.mode == "pilot" && p.pilot_ou_ids.is_empty() {
         return Err(ApiError::bad_request("Choose at least one pilot OU"));
+    }
+    if p.mode == "staged" && policy(&s).mode != "staged" {
+        save_rollout(&s, &Rollout { version: crate::VERSION.into(), stage: 0, since: Utc::now(), paused: None })?;
+        s.db.clear_agent_update_attempts()?;
     }
     s.db.meta_set("agent_updates", &serde_json::to_string(&p).map_err(anyhow::Error::from)?)?;
     s.db.audit(admin.name(), "agent_updates.policy", &p.mode, &format!("{} pilot OU(s)", p.pilot_ou_ids.len()));
