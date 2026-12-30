@@ -58,13 +58,18 @@ impl ServerStore {
         self.down.clone()
     }
 
+    fn gave_up(&self) -> bool {
+        self.down.lock().unwrap_or_else(|p| p.into_inner()).is_some()
+    }
+
     fn call(&self, method: &str, path: &str, body: Option<Bytes>) -> Result<Bytes> {
         let url = format!("/agent/backups/repos/{}/{path}", self.repo);
         let mut wait = Duration::from_secs(2);
         for n in 1.. {
             match self.host.call(method, &url, body.clone()) {
                 Ok(b) => return Ok(b),
-                Err(e) if n < TRIES && offline(&e) => {
+                // Once it was given up on, the rest of the run can only fail.
+                Err(e) if n < TRIES && offline(&e) && !self.gave_up() => {
                     tracing::debug!("backup: {e}; trying again");
                     std::thread::sleep(wait);
                     wait *= 2;

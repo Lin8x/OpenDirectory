@@ -642,6 +642,15 @@ pub async fn report(
     rep.message = rep.message.chars().take(4000).collect();
     // The job may be gone by the time a queued backup arrives. Keep it anyway.
     let name = s.db.backup_jobs()?.into_iter().find(|j| j.id == rep.job_id).map_or("Deleted job".to_string(), |j| j.name);
+    let saved = match rep.state {
+        RunState::Running => core::begin(&s, &r).await,
+        _ => core::commit(&s, &r).await,
+    };
+    if let (Err(e), RunState::Done | RunState::Failed) = (saved, rep.state) {
+        // The device sent everything, but the storage doesn't have it.
+        (rep.state, rep.message) = (RunState::Failed, format!("{e:#}"));
+        rep.parts.clear();
+    }
     let state = rep.state;
     let res = core::record(&s, &r, &name, rep);
     if state != RunState::Running {

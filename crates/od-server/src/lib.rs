@@ -22,6 +22,7 @@ pub mod gateway;
 pub mod iam;
 pub mod netsvc;
 pub mod ops;
+pub mod pbs;
 pub mod rbac;
 pub mod reachability;
 pub mod recovery;

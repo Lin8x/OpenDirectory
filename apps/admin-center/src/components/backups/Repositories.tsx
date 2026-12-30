@@ -1,7 +1,7 @@
 // Backup repositories: the storage that backups go to, shared by endpoint
 // backup jobs and Management Server backup jobs.
 import { useState } from "react";
-import { Cloud, FolderSync, Globe, HardDrive, HardDriveUpload, Pencil, Plus, Terminal, Trash2, Upload, Usb } from "lucide-react";
+import { Boxes, Cloud, FolderSync, Globe, HardDrive, HardDriveUpload, Pencil, Plus, Terminal, Trash2, Upload, Usb } from "lucide-react";
 import { del, post, put } from "../../lib/api";
 import { useQuery } from "../../lib/hooks";
 import type { Disk } from "../../lib/types";
@@ -15,6 +15,9 @@ interface Def { label: string; about: string; icon: React.ReactNode; fields: F[]
 export const STORAGE: Record<StorageType, Def> = {
   local: { label: "Folder, disk or network share", about: "On this Management Server, or a share it can reach", icon: <HardDrive />, fields: [["path", "Folder on that drive", "text", "/mnt/backup/opendirectory", "The full path. It's created if it doesn't exist."]], defaults: { path: "" },
     note: "A second disk, a USB disk or an SMB or NFS share is listed once it's mounted on the Management Server. On Windows, you can also enter a network path (\\\\nas-01\\backups)." },
+  pbs: { label: "Proxmox Backup Server", about: "A datastore, with an API token", icon: <Boxes />, fields: [["server", "Server", "text", "pbs-01.example.com:8007"], ["datastore", "Datastore", "text", "main"], ["namespace", "Namespace (optional)", "text", "opendirectory", "It must exist already."], ["token_id", "API token ID", "text", "od@pbs!backup"], ["token_secret", "Token secret", "secret"], ["fingerprint", "Certificate fingerprint", "text", "Learned on first connect", "Compare it with the one on the Proxmox dashboard."]], defaults: { server: "", datastore: "", namespace: "", token_id: "", token_secret: "", fingerprint: "" },
+    help: "In Proxmox Backup Server, open Configuration > Access Control. Add a user such as od@pbs, then an API token for it, and copy the secret: it's shown once. On the Permissions tab, give both the user and the token the DatastorePowerUser role on /datastore/ and the datastore's name.",
+    note: "Backups arrive already encrypted, so Proxmox can store, verify and sync them, but restore them here. Retention is set in the backup job. If a prune job on the Proxmox side covers this datastore, let it keep at least the last snapshot." },
   s3: { label: "S3-compatible storage", about: "AWS, Backblaze B2, R2, Wasabi, MinIO", icon: <Cloud />, fields: [["endpoint", "Endpoint", "text", "https://s3.us-east-1.amazonaws.com"], ["region", "Region", "text", "us-east-1"], ["bucket", "Bucket", "text"], ["prefix", "Folder prefix", "text", "opendirectory"], ["access_key", "Access key ID", "text"], ["secret_key", "Secret access key", "secret"], ["path_style", "Path-style URLs (MinIO, most self-hosted)", "bool"]], defaults: { endpoint: "", region: "us-east-1", bucket: "", prefix: "opendirectory", access_key: "", secret_key: "", path_style: false } },
   sftp: { label: "SFTP", about: "Any SSH server", icon: <Terminal />, fields: [["host", "Host", "text", "backup.example.com"], ["port", "Port", "number"], ["username", "User name", "text"], ["password", "Password", "secret", "Or use a private key"], ["private_key", "Private key (OpenSSH)", "textarea", "-----BEGIN OPENSSH PRIVATE KEY-----"], ["path", "Folder", "text", "backups/opendirectory"], ["host_key", "Pinned host key", "text", "Learned on first connect"]], defaults: { host: "", port: 22, username: "", password: "", private_key: "", path: "", host_key: "" } },
   webdav: { label: "WebDAV", about: "Nextcloud, ownCloud, Synology and others", icon: <FolderSync />, fields: [["url", "Folder URL", "text", "https://cloud.example.com/remote.php/dav/files/me/Backups"], ["username", "User name", "text"], ["password", "Password or app password", "secret"]], defaults: { url: "", username: "", password: "" } },
@@ -33,6 +36,7 @@ export function storagePlace(d: Storage): string {
     case "local": return v("path");
     case "s3": return [v("bucket"), v("prefix")].filter(Boolean).join("/");
     case "sftp": case "ftp": return `${v("host")}${v("path") ? `:${v("path")}` : ""}`;
+    case "pbs": return `${v("server")}: ${[v("datastore"), v("namespace")].filter(Boolean).join("/")}`;
     case "webdav": case "http": return v("url");
     default: return v("folder") || v("folder_id");
   }
