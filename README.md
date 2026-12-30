@@ -13,13 +13,19 @@ Users, security groups, Group Policy and endpoint management for Windows, macOS,
 <br>
 
 <a href="#windows"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/get-windows.svg"><img src="docs/buttons/light/get-windows.svg" width="210" height="54" alt="Get it for Windows"></picture></a> <a href="#macos"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/get-macos.svg"><img src="docs/buttons/light/get-macos.svg" width="210" height="54" alt="Get it for macOS"></picture></a> <a href="#linux"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/get-linux.svg"><img src="docs/buttons/light/get-linux.svg" width="210" height="54" alt="Get it for Linux"></picture></a><br>
-<a href="#android"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/get-android.svg"><img src="docs/buttons/light/get-android.svg" width="210" height="54" alt="Get it for Android"></picture></a> <a href="#iphone-and-ipad"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/get-ios.svg"><img src="docs/buttons/light/get-ios.svg" width="210" height="54" alt="Get it for iPhone and iPad"></picture></a> <a href="#web-app"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/get-web.svg"><img src="docs/buttons/light/get-web.svg" width="210" height="54" alt="Open it as a web app"></picture></a> <a href="#docker"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/get-docker.svg"><img src="docs/buttons/light/get-docker.svg" width="210" height="54" alt="Run it in Docker"></picture></a>
+<a href="#android"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/get-android.svg"><img src="docs/buttons/light/get-android.svg" width="210" height="54" alt="Get it for Android"></picture></a> <a href="#iphone-and-ipad"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/get-ios.svg"><img src="docs/buttons/light/get-ios.svg" width="210" height="54" alt="Get it for iPhone and iPad"></picture></a> <a href="#web-app"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/get-web.svg"><img src="docs/buttons/light/get-web.svg" width="210" height="54" alt="Open it as a web app"></picture></a> <a href="#docker"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/get-docker.svg"><img src="docs/buttons/light/get-docker.svg" width="210" height="54" alt="Run it in Docker"></picture></a><br>
+<a href="https://github.com/Lin8x/OpenDirectory/releases"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/buttons/dark/get-releases.svg"><img src="docs/buttons/light/get-releases.svg" width="210" height="54" alt="All releases and downloads"></picture></a>
 
 <br>
 
-<img src="docs/screenshots/overview.png" alt="The Admin Center overview: users, security groups, endpoints, compliance and recent activity" width="900">
+<p align="center">
+  <img src="docs/screenshots/card-1.webp" width="32%" alt="Every computer on one page. See what needs attention before somebody calls.">
+  <img src="docs/screenshots/card-2.webp" width="32%" alt="Windows, Mac and Linux. Even the laptops that came with Windows Home.">
+  <img src="docs/screenshots/card-3.webp" width="32%" alt="Check on it from your phone. The same servers and devices in the Android app.">
+  <br><sub>Made-up company and people.</sub>
+</p>
 
-**Jump to:** [Overview](#overview) · [Installation](#installation) · [Quick start](#quick-start) · [Building from source](#building-from-source) · [Verifying downloads](#verifying-downloads) · [Self-hosting](#self-hosting) · [Documentation](#documentation) · [Contributing](#contributing) · [Security](#security) · [License](#license)
+**Jump to:** [Overview](#overview) · [Installation](#installation) · [Quick start](#quick-start) · [Why I made this](#why-i-made-this) · [Building from source](#building-from-source) · [Verifying downloads](#verifying-downloads) · [Self-hosting](#self-hosting) · [Documentation](#documentation) · [Contributing](#contributing) · [Security](#security) · [License](#license)
 
 </div>
 
@@ -27,7 +33,11 @@ Users, security groups, Group Policy and endpoint management for Windows, macOS,
 
 # Overview
 
-OpenDirectory manages users, security groups, organizational units, Group Policy, scripts, patches and device inventory for a whole fleet from one console. It works on the editions Active Directory can't reach, including **Windows Home** and unactivated Windows, and on **macOS, Linux and Android** too. Run the directory inside the desktop app for a small office or homelab, or on a dedicated Management Server, in Docker, or with replicas for failover. Check on it from your phone with the read-only Android and iOS apps.
+It starts with three computers and somebody who remembers all the passwords. Then there are fifteen, one person has left, and nobody is sure which laptops they could still sign in to. The usual answer is Windows Server and Active Directory, and that wants a server, licenses, and Windows Pro on every desk.
+
+OpenDirectory is for the people who'd rather not. It manages users, security groups, organizational units, Group Policy, scripts, patches and device inventory for a whole fleet from one console. It works on the editions Active Directory can't reach, including **Windows Home** and unactivated Windows, and on **macOS, Linux and Android** too. Run the directory inside the desktop app for a small office or homelab, or on a dedicated Management Server, in Docker, or with replicas for failover. Check on it from your phone with the read-only Android and iOS apps.
+
+<p align="center"><img src="docs/screenshots/overview.png" alt="The Admin Center overview: users, security groups, endpoints, compliance and recent activity" width="900"></p>
 
 > **Status:** early but working. Linux is verified end to end. Windows and macOS build in CI on every change and still need more real-hardware testing. See the [roadmap](docs/ROADMAP.md).
 
@@ -96,8 +106,6 @@ Learn mode explains every term next to its Active Directory equivalent, a Networ
 </table>
 
 <br>
-
-<sub>Click a section to expand it.</sub>
 
 <sub>Click a section to expand it.</sub>
 
@@ -440,6 +448,22 @@ With the `opendirectory-cli` Linux package, type `odctl` instead of `od`.
 `od init --help` lists every flag, so setup can be fully scripted (`OD_PASSWORD` supplies the password). `od init --dry-run` prints the plan without creating anything. For Docker, see [Docker and web mode](#docker).
 
 </details>
+
+<br>
+
+# Why I made this
+
+Looking after a handful of computers shouldn't need a Windows Server license, and it shouldn't leave out the Macs, the Linux machines and the laptops that came with Windows Home. I wanted those tools to be free and to work on all of them.
+
+In 2022 a man told Tim Cook that he couldn't send his mum certain videos, because he had an iPhone and she didn't, and asked if Apple would fix it. Cook's answer was ["Buy your mom an iPhone."](https://www.npr.org/2022/09/08/1121756012/iphone-android-text-message-green-blue-tim-cook) Apple had already talked about this in private. Years before, one of its executives [wrote in an email](https://www.theverge.com/2021/4/9/22375128/apple-imessage-android-eddy-cue-emails-epic-deposition) that putting iMessage on Android would make it easier for iPhone families to give their kids Android phones. The green bubble was a decision, and it sells iPhones.
+
+Samsung does its own version of this. It ran ads making fun of Apple for taking away the headphone jack, and when it took away its own, it [quietly took the ads down](https://appleinsider.com/articles/19/08/08/samsung-removes-ads-mocking-apple-after-removing-headphone-jack).
+
+After a while you see it everywhere. Your phone or your app won't do some ordinary thing, and you assume it must be hard. Usually it isn't. Somebody worked out that they'd make more money if you couldn't. That bothers me, because tech is the one place where a person with an idea can make almost anything, and most people only ever get to see the fences. You should have some of that freedom too.
+
+So I want there to be free, open source versions of the apps we use every day. They should be safe, with all the code out in the open so anyone can check it. You should be able to back them up, and they should feel good enough that you'd put them on your mum's phone. I build them with AI because that's the quickest way for me to get an app to that point, keep it free, and still add the things people ask for. If something is missing or broken, [tell me](https://github.com/Lin8x/OpenDirectory/issues).
+
+If you'd like to help me keep going, you can [support me on PayPal](https://paypal.me/parprogrammer) (@parprogrammer). The apps stay free either way.
 
 <br>
 

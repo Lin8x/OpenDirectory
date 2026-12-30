@@ -23,6 +23,7 @@ RAW = {
     "container": '<path d="M2 9h20v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zm3 2v8h2v-8zm4 0v8h2v-8zm4 0v8h2v-8zm4 0v8h2v-8zM5 4h4v4H5zm5 0h4v4h-4z"/>',
     "globe": '<path d="M12 1a11 11 0 1 0 0 22 11 11 0 0 0 0-22zm7.9 10h-3.5a17 17 0 0 0-1.5-7 9 9 0 0 1 5 7zM12 3.2c1 1.3 2.2 3.9 2.4 7.8H9.6c.2-3.9 1.4-6.5 2.4-7.8zM9.1 4a17 17 0 0 0-1.5 7H4.1a9 9 0 0 1 5-7zM4.1 13h3.5a17 17 0 0 0 1.5 7 9 9 0 0 1-5-7zm7.9 7.8c-1-1.3-2.2-3.9-2.4-7.8h4.8c-.2 3.9-1.4 6.5-2.4 7.8zm2.9-.8a17 17 0 0 0 1.5-7h3.5a9 9 0 0 1-5 7z"/>',
     "hammer": '<path d="M14 2 9 7l2 2-8.5 8.5a2.1 2.1 0 0 0 3 3L14 12l2 2 6-6-4-4-2 0z"/>',
+    "tag": '<path fill-rule="evenodd" d="M2 4a2 2 0 0 1 2-2h7.6a2 2 0 0 1 1.4.6l8.4 8.4a2 2 0 0 1 0 2.8l-7.6 7.6a2 2 0 0 1-2.8 0L2.6 13A2 2 0 0 1 2 11.6zm5 5.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z"/>',
     "plane": '<path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/>',
 }
 
@@ -36,6 +37,7 @@ BUTTONS = {
     "get-ios": ("apple", "#147EFB", "Get it for", "iPhone & iPad", False),
     "get-web": ("raw:globe", "#5E5CE6", "Open it as a", "Web app", False),
     "get-docker": ("raw:container", "#1D63ED", "Run it in", "Docker", False),
+    "get-releases": ("raw:tag", "#D97706", "All versions", "Releases", False),
     # Download buttons for each install section.
     "exe": ("windows", "#0078D4", "Windows 10 · 11", ".exe installer", False),
     "msi": ("windows", "#0078D4", "Windows · GPO · Intune", ".msi package", False),
