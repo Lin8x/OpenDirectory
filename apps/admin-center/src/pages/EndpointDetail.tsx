@@ -18,6 +18,7 @@ import { ManageTab } from "../components/manage/Manage";
 import { Dialog, Input } from "../components/ui";
 import { ProtectionCard, UnenrollCodeDialog, recentTamper } from "../components/EndpointProtection";
 import { useSession } from "../lib/session";
+import { EndpointSecurityAlerts, useSecurityAlerts } from "../components/SecurityAlerts";
 import { EndpointVulnerabilities, useEndpointVulnerabilities } from "../components/Vulnerabilities";
 
 export default function EndpointDetail() {
@@ -28,8 +29,9 @@ export default function EndpointDetail() {
   const ep = useQuery<Endpoint>(`/endpoints/${id}`, { poll: 8000 });
   const ous = useQuery<OrgUnit[]>("/ous");
   const { features } = useFeatures();
-  const linked = (["vulnerabilities", "backups"] as const).find((t) => t === params.get("tab"));
-  const [tab, setTab] = useState<"overview" | "policy" | "vulnerabilities" | "backups" | "manage" | "scripts" | "helpdesk">(linked ?? "overview");
+  const linked = (["vulnerabilities", "security", "backups"] as const).find((t) => t === params.get("tab"));
+  const [tab, setTab] = useState<"overview" | "policy" | "vulnerabilities" | "security" | "backups" | "manage" | "scripts" | "helpdesk">(linked ?? "overview");
+  const alerts = useSecurityAlerts(ep.data ? `/security-alerts?endpoint=${ep.data.id}` : null);
   const vulns = useEndpointVulnerabilities(ep.data && ep.data.os !== "android" ? ep.data.id : null);
   // Following a link to the tab while this page is already open.
   useEffect(() => { if (linked) setTab(linked); }, [linked, params, id]);
@@ -74,6 +76,7 @@ export default function EndpointDetail() {
       <Tabs value={tab} onChange={setTab} tabs={[
         { id: "overview", label: "Overview" }, { id: "policy", label: "Policy & compliance" },
         ...(e.os === "android" ? [] : [{ id: "vulnerabilities" as const, label: `Vulnerabilities${vulns.data?.findings.length ? ` (${vulns.data.findings.length.toLocaleString()})` : ""}` }, { id: "manage" as const, label: "Manage" }, { id: "scripts" as const, label: "Remote scripts" }]),
+        { id: "security", label: `Security Alerts${alerts.data?.alerts.length ? ` (${alerts.data.alerts.length.toLocaleString()})` : ""}` },
         { id: "backups", label: "Backups" },
         ...(features.helpdesk ? [{ id: "helpdesk" as const, label: "Help desk" }] : []),
       ]} />
@@ -144,6 +147,7 @@ export default function EndpointDetail() {
         </div>
       )}
       {tab === "policy" && <PolicyTab e={e} />}
+      {tab === "security" && <EndpointSecurityAlerts endpoint={e} query={alerts} />}
       {tab === "vulnerabilities" && e.os !== "android" && <EndpointVulnerabilities key={e.id} endpoint={e} query={vulns} />}
       {tab === "backups" && <EndpointBackups key={e.id} endpoint={e} />}
       {tab === "manage" && <ManageTab endpoint={e} />}

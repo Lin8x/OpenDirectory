@@ -2,7 +2,7 @@
 //! password policies (PSOs) applied to security groups by precedence, password
 //! history and expiry, self-service password change, and help-desk reset codes.
 
-use axum::extract::{Path, State};
+use axum::extract::{ConnectInfo, Path, State};
 use axum::http::StatusCode;
 use axum::Json;
 use chrono::{Duration, Utc};
@@ -301,14 +301,18 @@ fn normalize(name: &str) -> String {
 
 /// Change your own password with the current one or a reset code. Uses the
 /// same lockout as sign-in, so it can't be used to guess passwords.
-pub async fn self_service_change(State(s): State<AppState>, Json(inp): Json<ChangeInput>) -> ApiResult<Json<serde_json::Value>> {
+pub async fn self_service_change(
+    State(s): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<std::net::SocketAddr>,
+    Json(inp): Json<ChangeInput>,
+) -> ApiResult<Json<serde_json::Value>> {
     let name = normalize(&inp.username);
     let generic = || ApiError::new(StatusCode::UNAUTHORIZED, "The username, password or code is incorrect");
     if super::directory::locked_out(&s, &name).is_some() {
         return Err(ApiError::new(StatusCode::TOO_MANY_REQUESTS, "Too many failed attempts. Try again later."));
     }
     let Some(user) = s.db.get_user_by_username(&name)? else {
-        super::directory::record_failed_login(&s, &name, "Self-service change: unknown account");
+        super::directory::record_failed_login(&s, &name, "Password change", Some(peer.ip()), "Self-service change: unknown account");
         return Err(generic());
     };
     if let Some(dir) = super::ad_sync::password_owner(&s, user.id) {
@@ -320,7 +324,13 @@ pub async fn self_service_change(State(s): State<AppState>, Json(inp): Json<Chan
                 _ => s.db.user_secrets(user.id)?.password_hash.map(|h| verify_password(&inp.current_password, &h)).unwrap_or(false),
             };
         if !known {
-            super::directory::record_failed_login(&s, &name, "Self-service change: wrong password or code");
+            super::directory::record_failed_login(
+                &s,
+                &name,
+                "Password change",
+                Some(peer.ip()),
+                "Self-service change: wrong password or code",
+            );
             return Err(generic());
         }
         return Err(ApiError::conflict(format!(
@@ -334,7 +344,7 @@ pub async fn self_service_change(State(s): State<AppState>, Json(inp): Json<Chan
         s.db.user_secrets(user.id)?.password_hash.map(|h| verify_password(&inp.current_password, &h)).unwrap_or(false)
     };
     if !ok {
-        super::directory::record_failed_login(&s, &name, "Self-service change: wrong password or code");
+        super::directory::record_failed_login(&s, &name, "Password change", Some(peer.ip()), "Self-service change: wrong password or code");
         return Err(generic());
     }
     if !user.enabled {

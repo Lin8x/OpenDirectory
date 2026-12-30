@@ -10,7 +10,7 @@ const PAGES: Record<string, string> = {
   users: "Directory", groups: "Directory", ous: "Directory", delegation: "Directory", iam: "Directory", "password-policies": "Directory", "recycle-bin": "Directory",
   endpoints: "Endpoints", mobile: "Endpoints", enroll: "Endpoints", scripts: "Endpoints", patches: "Endpoints", vulnerabilities: "Endpoints", backups: "Endpoints", helpdesk: "Endpoints",
   gpos: "Policy",
-  topology: "Monitoring", audit: "Monitoring", replication: "Monitoring",
+  "security-alerts": "Monitoring", topology: "Monitoring", audit: "Monitoring", replication: "Monitoring",
   "domain-controller": "Integrations", integrations: "Integrations",
   "network-services": "Administration", lab: "Administration", settings: "Administration",
 };

@@ -267,7 +267,7 @@ pub fn handle(s: &AppState, cfg: &RadiusConfig, peer: IpAddr, packet: &[u8]) -> 
     }
     let user = s.db.get_user_by_username(&name).ok().flatten();
     let fail = |why: &str| {
-        crate::api::directory::record_failed_login(s, &name, &format!("RADIUS ({}): {why}", client.name));
+        crate::api::directory::record_failed_login(s, &name, "RADIUS", None, &format!("RADIUS ({}): {why}", client.name));
         reject("Access denied")
     };
     let Some(user) = user else { return fail("unknown account") };
@@ -317,6 +317,7 @@ pub fn handle(s: &AppState, cfg: &RadiusConfig, peer: IpAddr, packet: &[u8]) -> 
     }
     s.login_failures.lock().unwrap_or_else(|e| e.into_inner()).remove(&name);
     s.db.audit(&user.username, "radius.accept", &client.name, "");
+    crate::security::sign_in_worked(s, &name, "RADIUS", None);
     reply_attrs.push((18, format!("Welcome, {}", user.display_name).into_bytes()));
     Some(build(ACCESS_ACCEPT, &req, secret, reply_attrs))
 }

@@ -340,6 +340,43 @@ pub fn load_leases(s: &AppState) -> Vec<Lease> {
     s.db.meta_get("dhcp_leases").ok().flatten().and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default()
 }
 
+/// The made-up device this server asks for other DHCP servers as.
+const CHECK_MAC: [u8; 6] = [0x02, 0x6f, 0x64, 0x63, 0x68, 0x6b];
+const CHECK_EVERY: std::time::Duration = std::time::Duration::from_secs(600);
+
+/// A request for an address, sent as a relay would, so that answers come back
+/// to this server. Goes to the broadcast address of the server's network.
+fn check_request(cfg: &DhcpConfig, xid: [u8; 4]) -> Option<(Vec<u8>, SocketAddr)> {
+    let me = ip(&cfg.server_ip)?;
+    let (net, mask) = cfg.scopes.iter().filter_map(|s| cidr(&s.network)).find(|(n, m)| u32::from(me) & m == *n)?;
+    let mut b = vec![0u8; 240];
+    (b[0], b[1], b[2]) = (1, 1, 6);
+    b[4..8].copy_from_slice(&xid);
+    b[24..28].copy_from_slice(&me.octets());
+    b[28..34].copy_from_slice(&CHECK_MAC);
+    b[236..240].copy_from_slice(&[99, 130, 83, 99]);
+    b.extend([53, 1, 1, 55, 3, 1, 3, 6, 255]);
+    b.resize(300, 0);
+    Some((b, (Ipv4Addr::from(net | !mask), 67).into()))
+}
+
+/// An answer to [`check_request`] from another server: who, and what it offers.
+fn other_server(cfg: &DhcpConfig, xid: [u8; 4], raw: &[u8], p: &Packet) -> Option<(Ipv4Addr, [String; 3])> {
+    if p.op != 2 || p.xid != xid || p.chaddr[..6] != CHECK_MAC || p.options.get(&53)?.as_slice() != [2] {
+        return None;
+    }
+    let addresses = |code: u8| -> Vec<Ipv4Addr> {
+        p.options
+            .get(&code)
+            .map(|v| v.chunks(4).filter_map(|c| Some(Ipv4Addr::from(<[u8; 4]>::try_from(c).ok()?))).collect())
+            .unwrap_or_default()
+    };
+    let server = *addresses(54).first()?;
+    let text = |code: u8| addresses(code).iter().map(|a| a.to_string()).collect::<Vec<_>>().join(", ");
+    let offered = Ipv4Addr::new(raw[16], raw[17], raw[18], raw[19]).to_string();
+    (Some(server) != ip(&cfg.server_ip)).then(|| (server, [offered, text(3), text(6)]))
+}
+
 pub async fn serve(s: AppState, cfg: DhcpConfig) -> Result<()> {
     let addr: SocketAddr = cfg.listen.parse().context("DHCP listen address")?;
     let sock = UdpSocket::bind(addr).await.with_context(|| format!("bind DHCP on UDP {addr} (port 67 needs administrator/root rights)"))?;
@@ -347,11 +384,37 @@ pub async fn serve(s: AppState, cfg: DhcpConfig) -> Result<()> {
     tracing::info!("DHCP server listening on {addr}");
     let mut engine = Engine { cfg, leases: load_leases(&s) };
     let mut buf = vec![0u8; 1500];
+    let mut check = tokio::time::interval_at(tokio::time::Instant::now() + std::time::Duration::from_secs(30), CHECK_EVERY);
+    let mut xid = [0u8; 4];
     loop {
-        let (n, peer) = sock.recv_from(&mut buf).await?;
+        let (n, peer) = tokio::select! {
+            r = sock.recv_from(&mut buf) => r?,
+            _ = check.tick() => {
+                xid = rand::random();
+                if crate::security::wants_dhcp_check(&s) {
+                    if let Some((packet, to)) = check_request(&engine.cfg, xid) {
+                        let _ = sock.send_to(&packet, to).await;
+                    }
+                }
+                continue;
+            }
+        };
         let Some(req) = parse(&buf[..n]) else { continue };
+        if req.op != 1 || req.chaddr[..6] == CHECK_MAC {
+            if let Some((server, [offer, gateway, dns])) = other_server(&engine.cfg, xid, &buf[..n], &req) {
+                crate::security::other_dhcp(&s, server.into(), &offer, &gateway, &dns);
+            }
+            // Another OpenDirectory server's check still needs an answer.
+            if req.op != 1 || Some(req.giaddr) == ip(&engine.cfg.server_ip) {
+                continue;
+            }
+        }
         let (resp, changed) = engine.handle(&req);
         if changed {
+            // An acknowledged lease, not just an offer.
+            if let Some(l) = engine.leases.last().filter(|l| !l.offered && l.mac == fmt_mac(&req.chaddr)) {
+                crate::security::device_leased(&s, l);
+            }
             let now = Utc::now();
             engine.leases.retain(|l| l.expires > now);
             if let Ok(j) = serde_json::to_string(&engine.leases) {
@@ -442,6 +505,24 @@ mod tests {
         // Release frees the address.
         e.handle(&packet(7, a, &[]));
         assert!(!e.leases.iter().any(|l| l.ip == "10.0.20.100" && !l.offered));
+    }
+
+    #[test]
+    fn finds_another_dhcp_server() {
+        let mine = engine();
+        let xid = [9, 8, 7, 6];
+        let (raw, to) = check_request(&mine.cfg, xid).unwrap();
+        assert_eq!(to.to_string(), "10.0.20.255:67");
+        let mut other = engine();
+        other.cfg.server_ip = "10.0.20.200".into();
+        other.cfg.scopes[0].gateway = "10.0.20.200".into();
+        let answer = |e: &mut Engine| e.handle(&parse(&raw).unwrap()).0.unwrap();
+        let a = answer(&mut other);
+        let (server, [offer, gateway, _]) = other_server(&mine.cfg, xid, &a, &parse(&a).unwrap()).unwrap();
+        assert_eq!((server.to_string().as_str(), offer.as_str(), gateway.as_str()), ("10.0.20.200", "10.0.20.100", "10.0.20.200"));
+        assert!(other_server(&mine.cfg, [0; 4], &a, &parse(&a).unwrap()).is_none(), "an old answer");
+        let own = answer(&mut engine());
+        assert!(other_server(&mine.cfg, xid, &own, &parse(&own).unwrap()).is_none(), "its own answer");
     }
 
     #[test]

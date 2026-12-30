@@ -24,6 +24,7 @@ pub mod rbac;
 pub mod reachability;
 pub mod recovery;
 pub mod relay;
+pub mod security;
 pub mod service;
 pub mod tls;
 pub mod vuln;
@@ -182,6 +183,7 @@ pub fn build_state(data_dir: &std::path::Path, info: ServerInfo) -> Result<AppSt
 /// Background work: scheduled backups (checked every minute) and the daily
 /// audit log retention chosen at onboarding.
 fn spawn_housekeeping(state: AppState) {
+    security::spawn_upkeep(state.clone());
     let s2 = state.clone();
     tokio::spawn(async move {
         loop {

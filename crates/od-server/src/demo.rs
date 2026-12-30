@@ -30,6 +30,8 @@ use od_core::manage::{
     ContainerInfo, ContainerReport, ImageInfo, ManageQuery, ProcessInfo, ProcessReport, QueryResult, ServiceInfo, ServiceReport,
     SoftwareInfo, SoftwareReport,
 };
+use od_core::netwatch::{self, NetworkFinding};
+use od_core::protection::TamperReport;
 use od_core::vuln::{Finding, PackageFix, Severity};
 use od_core::{
     ComplianceItem, ComplianceState, Disk, Endpoint, Inventory, Job, JobKind, JobStatus, NetInterface, OsFamily, Patch, PatchReport,
@@ -1079,6 +1081,7 @@ pub async fn seed(s: &AppState) -> Result<()> {
     }
 
     seed_vulnerabilities(s, &eps)?;
+    seed_security_alerts(s, &eps)?;
     backups::seed(s, &api, &eps, &ou, &mut r).await?;
 
     // ---- Help desk tickets, one per person and conversation, in every status.
@@ -1330,6 +1333,93 @@ fn demo_finding(id: Uuid, c: &DemoCve) -> Finding {
 const SOURCES: [&str; 5] = ["osv", "nvd", "msrc", "apple", "dnf"];
 
 /// Scanning is on in a demo, with sample results. Nothing is looked up.
+/// A few alerts, raised the way real ones are and then moved back in time.
+fn seed_security_alerts(s: &AppState, eps: &[(Uuid, &Machine)]) -> Result<()> {
+    use crate::security;
+    security::save_settings(s, &security::Settings { enabled: true, notify: None, ..Default::default() })?;
+    let ip = Some([203, 0, 113, 24].into());
+    for name in ["admin", "administrator", "backup", "root", "scanner", "service", "support", "test", "avery.chen"] {
+        security::sign_in_failed(s, name, "Admin Center", ip);
+    }
+    (0..6).for_each(|_| security::sign_in_failed(s, "jordan.patel", "RADIUS", None));
+    let lease = |mac: &str, name: &str, ip: &str| crate::netsvc::dhcp::Lease {
+        mac: mac.into(),
+        ip: ip.into(),
+        hostname: name.into(),
+        expires: Utc::now() + Duration::hours(8),
+        scope: "HQ Staff".into(),
+        offered: false,
+    };
+    security::device_leased(s, &lease("da:a1:19:42:7e:10", "android-7f3c", "10.20.10.143"));
+    if let Some((id, _)) = eps.iter().find(|(_, m)| m.host == "FIN-DT-003").or(eps.first()) {
+        let r = TamperReport::now(od_core::protection::kind::SERVICE_STOPPED, "");
+        security::tampered(s, *id, &r, "Stopped from the Services console. Off for 47 minutes.");
+    }
+    security::demo_threat_list(&s.db)?;
+    for (id, _) in eps.iter().filter(|(_, m)| m.os != OsFamily::Android) {
+        security::agent_config(s, *id, "")?;
+    }
+    if let Some((id, _)) = eps.iter().find(|(_, m)| m.host == "FIN-LT-014") {
+        let f = NetworkFinding {
+            detection: netwatch::THREAT_LIST.into(),
+            remote: Some([203, 0, 113, 66].into()),
+            port: 443,
+            count: 9,
+            program: netwatch::Program {
+                pid: 6120,
+                path: "C:\\Users\\avery.chen\\AppData\\Roaming\\updater32.exe".into(),
+                command: "updater32.exe -s".into(),
+                user: "avery.chen".into(),
+                parent: "WINWORD.EXE".into(),
+                started: Some(ago(9)),
+                sha256: crate::crypto::sha256_hex(b"sample"),
+            },
+            ..Default::default()
+        };
+        if let Some(alert) = security::network_found(s, *id, &f) {
+            let packet = |ms: i64, out: bool, flags: u8, len: u32| {
+                let (me, bad) = ([10, 20, 10, 31], [203, 0, 113, 66]);
+                let (from, to, ports) = if out { (me, bad, [50412u16, 443]) } else { (bad, me, [443, 50412]) };
+                let mut data = vec![0u8; 40];
+                (data[0], data[8], data[9], data[32], data[33]) = (0x45, 64, 6, 5 << 4, flags);
+                data[2..4].copy_from_slice(&(len as u16).to_be_bytes());
+                data[12..16].copy_from_slice(&from);
+                data[16..20].copy_from_slice(&to);
+                data[20..22].copy_from_slice(&ports[0].to_be_bytes());
+                data[22..24].copy_from_slice(&ports[1].to_be_bytes());
+                od_core::packets::Packet { at: ago(8).timestamp_micros() + ms * 1000, len, data }
+            };
+            let mut all = vec![packet(0, true, 2, 52), packet(43, false, 18, 52), packet(44, true, 16, 40)];
+            for i in 0..8 {
+                all.extend([packet(60 + i * 20_000, true, 24, 342), packet(104 + i * 20_000, false, 24, 118)]);
+            }
+            s.db.packets_save(&s.sealer, alert, all)?;
+        }
+    }
+    security::save_settings(s, &security::Settings { enabled: true, ..Default::default() })?;
+    let c = s.db.lock();
+    for (detection, mins) in
+        [(netwatch::THREAT_LIST, 8), ("sign_in_spray", 42), ("sign_in_account", 310), ("new_device", 1700), ("agent_tamper", 1480)]
+    {
+        let at = ago(mins);
+        let rows: Vec<(i64, String)> = c
+            .prepare("SELECT id, data FROM security_alerts WHERE detection = ?")?
+            .query_map([detection], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        for (id, data) in rows {
+            let mut d: serde_json::Value = serde_json::from_str(&data)?;
+            for (i, t) in d["timeline"].as_array_mut().into_iter().flatten().enumerate() {
+                t["at"] = serde_json::json!(at + Duration::seconds(i as i64 * 20));
+            }
+            c.execute(
+                "UPDATE security_alerts SET data = ?1, first_at = ?2, last_at = ?2 WHERE id = ?3",
+                rusqlite::params![d.to_string(), at.timestamp(), id],
+            )?;
+        }
+    }
+    Ok(())
+}
+
 fn seed_vulnerabilities(s: &AppState, eps: &[(Uuid, &Machine)]) -> Result<()> {
     crate::vuln::save_settings(&s.db, &crate::vuln::Settings { scanning: true, ..Default::default() })?;
     for (id, b) in eps {

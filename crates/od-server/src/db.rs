@@ -164,6 +164,26 @@ CREATE TABLE IF NOT EXISTS vuln_findings (
   first_seen INTEGER NOT NULL, fix_seen_at INTEGER, fixed_at INTEGER, fixed_by TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (endpoint_id, cve, package)
 );
+CREATE TABLE IF NOT EXISTS security_alerts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT NOT NULL, detection TEXT NOT NULL, severity INTEGER NOT NULL,
+  title TEXT NOT NULL, summary TEXT NOT NULL, endpoint_id TEXT REFERENCES endpoints(id) ON DELETE CASCADE,
+  place TEXT NOT NULL DEFAULT '', data TEXT NOT NULL DEFAULT '{}', first_at INTEGER NOT NULL, last_at INTEGER NOT NULL,
+  count INTEGER NOT NULL DEFAULT 1, closed_at INTEGER, closed_by TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '', muted INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS security_alerts_key ON security_alerts(key);
+CREATE TABLE IF NOT EXISTS alert_packets (
+  alert_id INTEGER PRIMARY KEY REFERENCES security_alerts(id) ON DELETE CASCADE, at INTEGER NOT NULL,
+  count INTEGER NOT NULL, bytes INTEGER NOT NULL, sealed BLOB NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sign_in_failures (
+  at INTEGER NOT NULL, account TEXT NOT NULL, service TEXT NOT NULL, source TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS sign_in_failures_at ON sign_in_failures(at);
+CREATE TABLE IF NOT EXISTS network_watch (
+  endpoint_id TEXT PRIMARY KEY REFERENCES endpoints(id) ON DELETE CASCADE, at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS known_devices (mac TEXT PRIMARY KEY, first_seen INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS audit (
   id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, actor TEXT NOT NULL,
   action TEXT NOT NULL, target TEXT NOT NULL, details TEXT NOT NULL DEFAULT ''

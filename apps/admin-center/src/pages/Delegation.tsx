@@ -20,7 +20,7 @@ interface Delegation {
 }
 
 const GROUPS: { label: string; perms: Permission[] }[] = [
-  { label: "Endpoints", perms: ["view_endpoints", "remote_desktop", "background_session", "remote_shell", "endpoint_actions", "run_scripts", "read_laps", "help_desk"] },
+  { label: "Endpoints", perms: ["view_endpoints", "remote_desktop", "background_session", "remote_shell", "endpoint_actions", "run_scripts", "read_laps", "capture_packets", "help_desk"] },
   { label: "Endpoint management", perms: ["manage_services", "manage_software", "manage_processes", "manage_containers"] },
   { label: "Accounts", perms: ["view_users", "reset_passwords"] },
 ];

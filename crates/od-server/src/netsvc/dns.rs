@@ -323,7 +323,7 @@ async fn forward(cfg: &DnsConfig, packet: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// Handle one query packet.
-pub async fn handle(s: &AppState, cfg: &DnsConfig, packet: &[u8]) -> Option<Vec<u8>> {
+pub async fn handle(s: &AppState, cfg: &DnsConfig, from: std::net::IpAddr, packet: &[u8]) -> Option<Vec<u8>> {
     let q = parse_question(packet)?;
     let zone = s.db.meta_get("domain").ok().flatten().unwrap_or_default();
     if !zone.is_empty() {
@@ -333,6 +333,7 @@ pub async fn handle(s: &AppState, cfg: &DnsConfig, packet: &[u8]) -> Option<Vec<
             return Some(build_response(&q, &answers, rcode, true, soa_ref));
         }
     }
+    crate::security::looked_up(s, &q.name, from);
     match forward(cfg, packet).await {
         Some(r) => Some(r),
         None => Some(build_response(&q, &[], 2, false, None)), // SERVFAIL
@@ -349,7 +350,7 @@ pub async fn serve(s: AppState, cfg: DnsConfig) -> Result<()> {
     tracing::info!("DNS server listening on {addr}");
     let (s2, cfg2) = (s.clone(), cfg.clone());
     let tcp_task = tokio::spawn(async move {
-        while let Ok((mut c, _)) = tcp.accept().await {
+        while let Ok((mut c, peer)) = tcp.accept().await {
             let (s, cfg) = (s2.clone(), cfg2.clone());
             tokio::spawn(async move {
                 let mut len = [0u8; 2];
@@ -358,7 +359,7 @@ pub async fn serve(s: AppState, cfg: DnsConfig) -> Result<()> {
                     if c.read_exact(&mut buf).await.is_err() {
                         break;
                     }
-                    let Some(resp) = handle(&s, &cfg, &buf).await else { break };
+                    let Some(resp) = handle(&s, &cfg, peer.ip(), &buf).await else { break };
                     let mut out = (resp.len() as u16).to_be_bytes().to_vec();
                     out.extend(resp);
                     if c.write_all(&out).await.is_err() {
@@ -377,7 +378,7 @@ pub async fn serve(s: AppState, cfg: DnsConfig) -> Result<()> {
         let packet = buf[..n].to_vec();
         let (s, cfg, udp) = (s.clone(), cfg.clone(), udp.clone());
         tokio::spawn(async move {
-            if let Some(resp) = handle(&s, &cfg, &packet).await {
+            if let Some(resp) = handle(&s, &cfg, peer.ip(), &packet).await {
                 let resp = if resp.len() > 512 { truncate(resp) } else { resp };
                 let _ = udp.send_to(&resp, peer).await;
             }

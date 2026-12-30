@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use crate::db::DOMAIN_USERS;
-use axum::extract::{Path, Query, State};
+use axum::extract::{ConnectInfo, Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
 use chrono::{Duration, Utc};
@@ -388,7 +388,8 @@ pub(crate) fn locked_out(s: &AppState, name: &str) -> Option<std::time::Duration
     f.get(name).filter(|(n, at)| *n >= threshold && at.elapsed() < window).map(|(_, at)| window.saturating_sub(at.elapsed()))
 }
 
-pub(crate) fn record_failed_login(s: &AppState, name: &str, reason: &str) {
+/// `from` is the address of whoever tried, when it's known.
+pub(crate) fn record_failed_login(s: &AppState, name: &str, service: &str, from: Option<std::net::IpAddr>, reason: &str) {
     let (threshold, window) = lockout_rules(s, name);
     let mut f = s.login_failures.lock().unwrap_or_else(|e| e.into_inner());
     let e = f.entry(name.to_string()).or_insert((0, std::time::Instant::now()));
@@ -404,9 +405,14 @@ pub(crate) fn record_failed_login(s: &AppState, name: &str, reason: &str) {
     };
     drop(f);
     s.db.audit(name, "auth.failed", "", &detail);
+    crate::security::sign_in_failed(s, name, service, from);
 }
 
-pub async fn login(State(s): State<AppState>, Json(req): Json<LoginRequest>) -> ApiResult<Json<SessionResponse>> {
+pub async fn login(
+    State(s): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<std::net::SocketAddr>,
+    Json(req): Json<LoginRequest>,
+) -> ApiResult<Json<SessionResponse>> {
     let fail = || ApiError::new(StatusCode::UNAUTHORIZED, "Incorrect username or password");
     let name = req.username.trim().to_lowercase();
     // Accept DOMAIN\user and user@domain forms, like Windows does.
@@ -420,7 +426,9 @@ pub async fn login(State(s): State<AppState>, Json(req): Json<LoginRequest>) -> 
             format!("Too many failed attempts. Try again in {mins} minute{}.", if mins == 1 { "" } else { "s" }),
         ));
     }
-    let record_failure = |reason: &str| record_failed_login(&s, &name, reason);
+    let record_failure = |reason: &str| {
+        record_failed_login(&s, &name, "Admin Center", Some(peer.ip()), &format!("{reason}, from {}", peer.ip().to_canonical()))
+    };
 
     let Some(user) = s.db.get_user_by_username(&name)? else {
         // Spend comparable time so usernames can't be probed by timing.
@@ -491,6 +499,7 @@ pub async fn login(State(s): State<AppState>, Json(req): Json<LoginRequest>) -> 
     }
     s.login_failures.lock().unwrap_or_else(|e| e.into_inner()).remove(&name);
     s.db.audit(&user.username, "auth.login", "", if mfa { "With MFA" } else { "" });
+    crate::security::sign_in_worked(&s, &name, "Admin Center", Some(peer.ip()));
     Ok(Json(new_session(&s, user.id)?))
 }
 

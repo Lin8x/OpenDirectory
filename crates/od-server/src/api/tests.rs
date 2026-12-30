@@ -1845,3 +1845,6 @@ async fn unenroll_tamper_and_offline_alerts() {
 
 #[path = "vulnerability_tests.rs"]
 mod vulnerability_tests;
+
+#[path = "security_tests.rs"]
+mod security_tests;

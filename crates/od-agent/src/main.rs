@@ -13,6 +13,7 @@ mod jobs;
 mod laps;
 mod machine_proof;
 mod manage;
+mod netwatch;
 mod notify;
 mod patches;
 mod policy;

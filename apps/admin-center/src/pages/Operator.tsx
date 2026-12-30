@@ -343,4 +343,5 @@ export const PERMISSION_LABELS: Record<string, string> = {
   manage_software: "Manage software",
   manage_processes: "End processes",
   manage_containers: "Manage containers",
+  capture_packets: "Packet capture",
 };

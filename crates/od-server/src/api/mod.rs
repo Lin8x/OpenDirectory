@@ -34,6 +34,7 @@ mod remote;
 pub mod replication;
 pub mod samba;
 mod scripts;
+pub(crate) mod security_alerts;
 pub mod server_updates;
 pub mod shell;
 pub(crate) mod vulnerabilities;
@@ -139,6 +140,12 @@ pub fn router(state: AppState) -> Router {
         .route("/endpoints/{id}/laps/rotate", post(endpoints::laps_rotate))
         .route("/jobs", get(endpoints::list_jobs))
         .route("/patches/run", post(endpoints::patch_run))
+        .route("/security-alerts", get(security_alerts::list))
+        .route("/security-alerts/{id}/close", post(security_alerts::close))
+        .route("/security-alerts/{id}/unmute", post(security_alerts::unmute))
+        .route("/security-alerts/{id}/packets", get(security_alerts::packets))
+        .route("/security-alerts/{id}/packets/file", get(security_alerts::packets_file))
+        .route("/settings/security-alerts", get(security_alerts::get_settings).put(security_alerts::put_settings))
         .route("/vulnerabilities", get(vulnerabilities::list))
         .route("/vulnerabilities/summary", get(vulnerabilities::summary))
         .route("/vulnerabilities/endpoints", get(vulnerabilities::endpoints))
@@ -245,6 +252,9 @@ pub fn router(state: AppState) -> Router {
         .route("/agent/jobs/{id}/result", post(agent::job_result))
         .route("/agent/script-runs", post(agent::script_run))
         .route("/agent/software", post(vulnerabilities::agent_report))
+        .route("/agent/network-watch", get(security_alerts::agent_config))
+        .route("/agent/network-findings", post(security_alerts::agent_findings))
+        .route("/agent/packets/{alert}", post(security_alerts::agent_packets))
         .route("/agent/laps", post(agent::laps_escrow))
         .route("/agent/unenroll", post(protection::agent_unenroll))
         .route("/agent/tamper", post(protection::agent_tamper))

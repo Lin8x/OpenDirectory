@@ -13,6 +13,7 @@ Clickable HTML prototypes of new or reworked screens. Each one is approved befor
 | [vulnerabilities](vulnerabilities/) | Vulnerabilities across all endpoints and per endpoint: turning scanning on, open and fixed lists, a CVE and where it is, fixing one endpoint or all with a plan first, progress, and automatic fixes with a maintenance window | Approved | [Open](https://claude.ai/artifact/QKvW8cnQA2VLF2ReMY7rh5) |
 | [backups](backups/) | Endpoint backup: backup jobs with scope, repositories (including Proxmox Backup Server), schedule and Proxmox-style retention policy, a local backup cache, notifications, restore points and restore | Approved | [Open](https://claude.ai/artifact/WU2jTG49PWVyT7CVpWbpni) |
 | [conditional-access](conditional-access/) | Limiting what each account can do from each endpoint, server and replica: access levels, single-account limits, risk, a check of what an account gets, report only and turning on without a lockout, and a limited session. Also the MFA requirement and staged Endpoint Agent updates in Settings | Approved | [Open](https://claude.ai/artifact/K1w8Cdpp6rsvi91qEeHbvp) |
+| [security-alerts](security-alerts/) | Monitoring → Security Alerts: suspicious traffic, sign-ins, new devices and agent tampering, alert details with evidence, the suspicious packets and next steps, closing an alert, what's watched and what can't be seen, and the endpoint's Security Alerts tab | Approved | [Open](https://claude.ai/artifact/SgViM9yC9gNjuVzGb4YmvT) |
 
 Run `./scripts/mockup-status.sh` (or `.ps1` on Windows) for the live list, including which mockups are stale.
 
@@ -50,4 +51,4 @@ The pages load their icons from unpkg.com, so they need a network connection. Fr
 python3 -m http.server 8000 --directory mockups
 ```
 
-Then open http://localhost:8000/admin-center/ or http://localhost:8000/endpoint-desktop/ or http://localhost:8000/setup-wizard/ or http://localhost:8000/vulnerabilities/ or http://localhost:8000/connections/ or http://localhost:8000/backups/ or http://localhost:8000/conditional-access/.
+Then open http://localhost:8000/admin-center/ or http://localhost:8000/endpoint-desktop/ or http://localhost:8000/setup-wizard/ or http://localhost:8000/vulnerabilities/ or http://localhost:8000/connections/ or http://localhost:8000/backups/ or http://localhost:8000/conditional-access/ or http://localhost:8000/security-alerts/.

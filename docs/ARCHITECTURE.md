@@ -100,6 +100,22 @@ Tunnels and proxies that end TLS would break pinning and mutual TLS, so for them
 
 Every 15 seconds the agent sends inventory (on change or every few minutes), compliance results and the versions of the accounts it manages. The server answers with the current RSoP, the accounts to create or update, and queued jobs (remote script, refresh inventory, restart agent). Network failures back off exponentially. Pull-only means endpoints need no inbound ports and work behind NAT.
 
+### Security Alerts
+
+Off by default; a Domain Admin turns it on (`PUT /settings/security-alerts`). `crates/od-server/src/security.rs` holds the detections, which use data the server already has:
+
+- **Sign-ins.** Five failures for one account within an hour, or one address failing on eight accounts. A sign-in that works after five failures makes the alert High. RADIUS clients ask for others, so they don't count as an address.
+- **New devices.** The first DHCP lease of a MAC address that no endpoint has. Devices with a lease when it's turned on are taken as known.
+- **Sign-ins to endpoints.** Agents read SSH sign-ins from the journal on Linux and events 4625 and 4624 from the Security log on Windows once a minute. Ten failures in an hour raise one alert for the endpoint. One that works after ten failures from the same address is Critical.
+- **Second DHCP server.** The built-in DHCP server asks its own network for an address every ten minutes, and anyone else who answers is reported.
+- **Agent tampering.** The reports described under tamper protection.
+- **DNS lookups.** 150 different long, random-looking names under one domain from one device in ten minutes, on networks that use the built-in DNS server.
+- **Connections.** Agents (`crates/od-agent/src/netwatch/`) ask `GET /agent/network-watch` every five minutes what to watch, look at the TCP connection table every 10 seconds (30 on macOS), and compare it themselves: addresses on the threat list, one program trying 30 local addresses on a port within five minutes, programs that newly accept connections, and, off by default, connections at even intervals. Only matches go to `POST /agent/network-findings`, with the program's path, command line, user, parent and SHA-256. The server decides the severity and wording.
+- **Packets.** On Linux the agent reads packets from an `AF_PACKET` socket, keeps the headers (and DNS and DHCP contents) of about the last three minutes in memory, up to 24 MB, and a minute after an alert sends the ones that match it to `POST /agent/packets/{alert}`. The settings can start only at the alert, keep full packets, or turn it off. At most 5,000 packets or 2 MB are kept for an alert, encrypted with the server's key, for seven days. Seeing them needs `endpoint:CapturePackets` and is audited. Above about 60,000 packets a second some are missed. Windows and macOS don't save packets yet.
+- **Threat list.** The server downloads Spamhaus DROP once a day and hands it to agents. Its date and copyright line stay with it and are shown on the page, as its terms ask.
+
+The same thing happening again updates the open alert. Closing one as expected mutes it until someone chooses Alert again. A new alert, or one that gets worse, at or above the chosen severity writes `security.alert` to the Audit Log, which is what Slack, Teams and webhooks receive. Delegated operators see only the alerts of their own endpoints, and only a Domain Admin can close one. 
+
 ### Vulnerability management
 
 Off by default; a Domain Admin turns scanning on (`PUT /settings/vulnerabilities`).

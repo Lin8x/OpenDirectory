@@ -327,10 +327,17 @@ async fn session<T: AsyncRead + AsyncWrite + Unpin>(s: AppState, cfg: LdapConfig
                                 .unwrap_or(false);
                             if ok {
                                 s.login_failures.lock().unwrap_or_else(|e| e.into_inner()).remove(&name);
+                                crate::security::sign_in_worked(&s, &name, "LDAP", Some(peer.ip()));
                                 bound = Some(name);
                                 result(LdapResultCode::Success, "")
                             } else {
-                                crate::api::directory::record_failed_login(&s, &name, &format!("LDAP bind from {}", peer.ip()));
+                                crate::api::directory::record_failed_login(
+                                    &s,
+                                    &name,
+                                    "LDAP",
+                                    Some(peer.ip()),
+                                    &format!("LDAP bind from {}", peer.ip()),
+                                );
                                 bound = None;
                                 result(LdapResultCode::InvalidCredentials, "")
                             }
