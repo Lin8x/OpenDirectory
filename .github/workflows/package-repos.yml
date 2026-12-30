@@ -37,7 +37,7 @@ jobs:
       REPO_SIGNING_KEY: ${{ secrets.REPO_SIGNING_KEY }}
       TAG: ${{ inputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build the repository metadata
         id: build
         run: |
