@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="450" viewBox="0 0 720 450" role="img" aria-label="A rule that says lock after 10 minutes goes out from one card to a Windows, a Mac and a Linux computer. Each one locks and gets a check mark.">
+<defs><filter id="sh" x="-20%" y="-30%" width="140%" height="170%"><feDropShadow dx="0" dy="5" stdDeviation="7" flood-color="#000" flood-opacity=".13"/></filter>
+<style>text{font-family:-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif}.c{transform-box:fill-box;transform-origin:center}
+.a1{animation:a1 9s ease-in-out infinite;}@keyframes a1{0%,14%{opacity:0;transform:translate(230px,-60px)}17%{opacity:1;transform:translate(230px,-60px)}24%{opacity:1;transform:translate(230px,-24px)}34%{opacity:1;transform:translateY(-24px)}40%{opacity:1;transform:none}42%,100%{opacity:0}}
+.a2{animation:a2 9s ease-out infinite;}@keyframes a2{0%,42%{opacity:0;transform:none}46%,94%{opacity:1;transform:none}98%,100%{opacity:0;transform:none}}
+.a3{animation:a3 9s ease-out infinite;}@keyframes a3{0%,47%{opacity:0;transform:scale(.4)}50%,94%{opacity:1;transform:none}98%,100%{opacity:0;transform:none}}
+.a4{animation:a4 9s ease-in-out infinite;}@keyframes a4{0%,14%{opacity:0;transform:translate(0px,-60px)}17%{opacity:1;transform:translate(0px,-60px)}24%{opacity:1;transform:translate(0px,-24px)}34%{opacity:1;transform:translateY(-24px)}40%{opacity:1;transform:none}42%,100%{opacity:0}}
+.a5{animation:a5 9s ease-out infinite;}@keyframes a5{0%,47%{opacity:0;transform:none}51%,94%{opacity:1;transform:none}98%,100%{opacity:0;transform:none}}
+.a6{animation:a6 9s ease-out infinite;}@keyframes a6{0%,52%{opacity:0;transform:scale(.4)}55%,94%{opacity:1;transform:none}98%,100%{opacity:0;transform:none}}
+.a7{animation:a7 9s ease-in-out infinite;}@keyframes a7{0%,14%{opacity:0;transform:translate(-230px,-60px)}17%{opacity:1;transform:translate(-230px,-60px)}24%{opacity:1;transform:translate(-230px,-24px)}34%{opacity:1;transform:translateY(-24px)}40%{opacity:1;transform:none}42%,100%{opacity:0}}
+.a8{animation:a8 9s ease-out infinite;}@keyframes a8{0%,52%{opacity:0;transform:none}56%,94%{opacity:1;transform:none}98%,100%{opacity:0;transform:none}}
+.a9{animation:a9 9s ease-out infinite;}@keyframes a9{0%,57%{opacity:0;transform:scale(.4)}60%,94%{opacity:1;transform:none}98%,100%{opacity:0;transform:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}.a1{opacity:0!important}.a4{opacity:0!important}.a7{opacity:0!important}}</style></defs>
+<rect width="720" height="450" rx="32" fill="#f2f4f8"/>
+<text x="360" y="62" fill="#141820" font-size="35" font-weight="800" text-anchor="middle">Set a rule once</text>
+<text x="360" y="98" fill="#5b6070" font-size="22" text-anchor="middle">Every computer follows it. You stay in your chair.</text>
+<rect x="190" y="126" width="340" height="80" rx="20" fill="#fff" filter="url(#sh)"/>
+<text x="360" y="160" fill="#5b6070" font-size="18" font-weight="600" text-anchor="middle">New rule</text>
+<text x="360" y="188" fill="#141820" font-size="20" font-weight="700" text-anchor="middle">Lock the screen after 10 minutes</text>
+<path d="M360 206V232Q360 246 346 246H130V276" fill="none" stroke="#c9cedb" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+<rect x="54" y="276" width="152" height="100" rx="14" fill="#22262f" filter="url(#sh)"/><rect x="62" y="284" width="136" height="84" rx="8" fill="#b9dcff" /><path d="M30 376H230L218 392H42Z" fill="#8a909e"/>
+<text x="130" y="420" fill="#5b6070" font-size="21" font-weight="600" text-anchor="middle">Windows</text>
+<g class="a1"><circle cx="130" cy="270" r="11" fill="#5c7cfa" /></g>
+<g class="a2"><rect x="62" y="284" width="136" height="84" rx="8" fill="#20263a" /><path d="M119 322v-9a11 11 0 0 1 22 0v9" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" /><rect x="112" y="321" width="36" height="27" rx="6" fill="#fff" /></g>
+<g class="a3 c"><circle cx="198" cy="282" r="18" fill="#1e8e3e" /><path d="M189.9 282l5.76 6.4799999999999995l10.799999999999999 -12.24" fill="none" stroke="#fff" stroke-width="3.96" stroke-linecap="round" stroke-linejoin="round" /></g>
+<path d="M360 206V276" fill="none" stroke="#c9cedb" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+<rect x="284" y="276" width="152" height="100" rx="14" fill="#22262f" filter="url(#sh)"/><rect x="292" y="284" width="136" height="84" rx="8" fill="#b9dcff" /><path d="M260 376H460L448 392H272Z" fill="#8a909e"/>
+<text x="360" y="420" fill="#5b6070" font-size="21" font-weight="600" text-anchor="middle">Mac</text>
+<g class="a4"><circle cx="360" cy="270" r="11" fill="#5c7cfa" /></g>
+<g class="a5"><rect x="292" y="284" width="136" height="84" rx="8" fill="#20263a" /><path d="M349 322v-9a11 11 0 0 1 22 0v9" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" /><rect x="342" y="321" width="36" height="27" rx="6" fill="#fff" /></g>
+<g class="a6 c"><circle cx="428" cy="282" r="18" fill="#1e8e3e" /><path d="M419.9 282l5.76 6.4799999999999995l10.799999999999999 -12.24" fill="none" stroke="#fff" stroke-width="3.96" stroke-linecap="round" stroke-linejoin="round" /></g>
+<path d="M360 206V232Q360 246 374 246H590V276" fill="none" stroke="#c9cedb" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+<rect x="514" y="276" width="152" height="100" rx="14" fill="#22262f" filter="url(#sh)"/><rect x="522" y="284" width="136" height="84" rx="8" fill="#b9dcff" /><path d="M490 376H690L678 392H502Z" fill="#8a909e"/>
+<text x="590" y="420" fill="#5b6070" font-size="21" font-weight="600" text-anchor="middle">Linux</text>
+<g class="a7"><circle cx="590" cy="270" r="11" fill="#5c7cfa" /></g>
+<g class="a8"><rect x="522" y="284" width="136" height="84" rx="8" fill="#20263a" /><path d="M579 322v-9a11 11 0 0 1 22 0v9" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" /><rect x="572" y="321" width="36" height="27" rx="6" fill="#fff" /></g>
+<g class="a9 c"><circle cx="658" cy="282" r="18" fill="#1e8e3e" /><path d="M649.9 282l5.76 6.4799999999999995l10.799999999999999 -12.24" fill="none" stroke="#fff" stroke-width="3.96" stroke-linecap="round" stroke-linejoin="round" /></g>
+</svg>

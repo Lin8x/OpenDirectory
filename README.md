@@ -43,52 +43,53 @@ OpenDirectory is for the people who'd rather not. It manages users, security gro
 
 ## Features
 
+
+<p align="center">
+  <img src="docs/screenshots/how-it-works.svg" width="600" alt="A rule that says lock after 10 minutes goes out from one card to a Windows, a Mac and a Linux computer. Each one locks and gets a check mark.">
+</p>
+
 <table>
 <tr>
-<td width="50%" valign="top">
-
-### Directory
-Users, security groups and OUs with AD-style naming, fine-grained password policies (PSOs), self-service password change, LAPS and a 180-day Recycle Bin. Or run alongside your existing Active Directory domain (coexistence), migrate off it with password capture and a cutover, or add a directory-only replica that reads another OpenDirectory server.
-
-</td>
-<td width="50%" valign="top">
-
-### Group Policy for every OS
-One GPO applies through each platform's native mechanism (`net accounts`, `pwpolicy`, PAM, systemd and more), with OU links, priority, platform filters and RSoP.
-
-</td>
+<td width="50%" valign="top"><h3>👥 Give people an account</h3>One sign-in for every computer.</td>
+<td width="50%" valign="top"><h3>📜 Set a rule once</h3>It works on Windows, Mac and Linux.</td>
 </tr>
 <tr>
-<td valign="top">
-
-### Endpoint management
-Live inventory and compliance, a Script Library with 20 templates, patch management, remote shell, remote desktop in the browser (a GPU-encoded low-latency stream for games and creative apps, plus RDP and VNC), RDP/VNC/SSH tunnels and a help desk chat. Agents report when they're removed, stopped or tampered with, and endpoints that go quiet raise alerts. No inbound ports needed.
-
-</td>
-<td valign="top">
-
-### Network services
-Optional DNS, DHCP, an internal certificate authority with auto-enrollment, RADIUS, a read-only LDAP/LDAPS server and an experimental Samba AD domain controller.
-
-</td>
+<td width="50%" valign="top"><h3>💻 See every computer</h3>What's on, what's off and what needs help.</td>
+<td width="50%" valign="top"><h3>🛠️ Fix it from your desk</h3>See the screen and take over.</td>
 </tr>
 <tr>
-<td valign="top">
-
-### Built for operations
-Security baselines on day one, encrypted scheduled backups of the server and every endpoint to 10+ kinds of storage, replica servers with failover, agents that update themselves in rollout rings, and a full audit log.
-
-</td>
-<td valign="top">
-
-### Approachable
-Learn mode explains every term next to its Active Directory equivalent, a Network Lab simulates designs before you build them, and a Classic layout feels like ADUC and GPMC.
-
-</td>
+<td width="50%" valign="top"><h3>⬆️ Keep them up to date</h3>Send updates to all of them at once.</td>
+<td width="50%" valign="top"><h3>💾 Back up everything</h3>Locked copies, on a schedule.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><h3>🛟 Stay up when a server fails</h3>A second one takes over.</td>
+<td width="50%" valign="top"><h3>🎓 Learn as you go</h3>Every hard word is explained.</td>
 </tr>
 </table>
 
+<details>
+<summary><b>📋 The whole list, for IT people</b></summary>
 <br>
+
+#### Directory
+Users, security groups and OUs with AD-style naming, fine-grained password policies (PSOs), self-service password change, LAPS and a 180-day Recycle Bin. Or run alongside your existing Active Directory domain (coexistence), migrate off it with password capture and a cutover, or add a directory-only replica that reads another OpenDirectory server.
+
+#### Group Policy for every OS
+One GPO applies through each platform's native mechanism (`net accounts`, `pwpolicy`, PAM, systemd and more), with OU links, priority, platform filters and RSoP.
+
+#### Endpoint management
+Live inventory and compliance, a Script Library with 20 templates, patch management, remote shell, remote desktop in the browser (a GPU-encoded low-latency stream for games and creative apps, plus RDP and VNC), RDP/VNC/SSH tunnels and a help desk chat. Agents report when they're removed, stopped or tampered with, and endpoints that go quiet raise alerts. No inbound ports needed.
+
+#### Network services
+Optional DNS, DHCP, an internal certificate authority with auto-enrollment, RADIUS, a read-only LDAP/LDAPS server and an experimental Samba AD domain controller.
+
+#### Built for operations
+Security baselines on day one, encrypted scheduled backups of the server and every endpoint to 10+ kinds of storage, replica servers with failover, agents that update themselves in rollout rings, and a full audit log.
+
+#### Approachable
+Learn mode explains every term next to its Active Directory equivalent, a Network Lab simulates designs before you build them, and a Classic layout feels like ADUC and GPMC.
+
+</details>
 
 <table>
 <tr>
